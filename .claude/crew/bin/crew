@@ -1,0 +1,7 @@
+#!/bin/sh
+# crew launcher (portable): finds agent-crew via $AGENT_CREW_SKILL, else ~/.claude/skills/agent-crew
+S="${AGENT_CREW_SKILL:-$HOME/.claude/skills/agent-crew}"
+if [ ! -f "$S/scripts/crew.py" ]; then echo "agent-crew not found at $S" >&2; exit 2; fi
+if command -v py >/dev/null 2>&1; then exec py -3 "$S/scripts/crew.py" "$@"; fi
+if command -v python3 >/dev/null 2>&1; then exec python3 "$S/scripts/crew.py" "$@"; fi
+exec python "$S/scripts/crew.py" "$@"

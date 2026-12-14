@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+/sample_data/
+/.cache/
+.claude/settings.local.json
+.claude/crew/.state/

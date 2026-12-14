@@ -1,0 +1,216 @@
+{
+  "name": "3d-analysis-lab",
+  "models": {
+    "secondary": "opus",
+    "helper": "sonnet"
+  },
+  "limits": {
+    "running": 5,
+    "concurrent": {
+      "sonnet": 5,
+      "opus": 2,
+      "fable": 1
+    },
+    "contextWarn": 400000
+  },
+  "workdir": "docs/crew",
+  "progressSources": [],
+  "tools": {
+    "map": ""
+  },
+  "peers": [],
+  "roles": {
+    "communicator": {
+      "kind": "communicator",
+      "model": "sonnet",
+      "paths": [],
+      "description": "cross-repo questions and answers, card.md, product.json, inbox, requests",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "PowerShell",
+        "SendMessage"
+      ]
+    },
+    "steward": {
+      "kind": "helper",
+      "model": "opus",
+      "paths": [
+        "docs/lessons.md",
+        "lessons.md"
+      ],
+      "description": "turns each run's errors into lessons, keeps the index, proposes checks",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "PowerShell"
+      ]
+    },
+    "doctor": {
+      "kind": "doctor",
+      "model": "sonnet",
+      "paths": [],
+      "description": "surveys the code map before the crew is designed; coexistence checks; health",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "PowerShell"
+      ]
+    },
+    "triage": {
+      "kind": "helper",
+      "model": "sonnet",
+      "paths": [],
+      "description": "reads inbox escalations, proposes kind/severity/route, drafts reports",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "PowerShell"
+      ]
+    },
+    "builder-data": {
+      "kind": "secondary",
+      "model": "opus",
+      "paths": [
+        "semlab/data/",
+        "tests/data/"
+      ],
+      "description": "Data registry (nested folder scan, sqlite), SEM csv and TEM loaders, manual TEM entry model, SEM-TEM alignment",
+      "dept": "build",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "PowerShell"
+      ],
+      "check": "checks/builder-data.py",
+      "checkSeconds": 300
+    },
+    "builder-ml": {
+      "kind": "secondary",
+      "model": "opus",
+      "paths": [
+        "semlab/ml/",
+        "tests/ml/"
+      ],
+      "description": "RidgeCV validation (LOFO site, LODO die, LOWO wafer), automatic feature selection, unsupervised image features, experiment log",
+      "dept": "build",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "PowerShell"
+      ],
+      "check": "checks/builder-ml.py",
+      "checkSeconds": 300
+    },
+    "builder-plot": {
+      "kind": "secondary",
+      "model": "opus",
+      "paths": [
+        "semlab/plot/",
+        "tests/plot/"
+      ],
+      "description": "Chart widgets on tk Canvas only: wafer map, per-structure lines, scatter, box, parity",
+      "dept": "build",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "PowerShell"
+      ],
+      "check": "checks/builder-plot.py",
+      "checkSeconds": 300
+    },
+    "builder-ui": {
+      "kind": "secondary",
+      "model": "opus",
+      "paths": [
+        "semlab/ui/",
+        "semlab/runtime/",
+        "tests/ui/"
+      ],
+      "description": "Main window, background job system (threads and process pool, cancel, progress), all tabs",
+      "dept": "build",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "PowerShell"
+      ],
+      "check": "checks/builder-ui.py",
+      "checkSeconds": 300
+    },
+    "_archived": {
+      "designer": {
+        "kind": "secondary",
+        "model": "opus",
+        "paths": [
+          "docs/spec/"
+        ],
+        "description": "Module contracts, threading model and per-tab interaction spec for the SEM/TEM lab GUI",
+        "dept": "design",
+        "tools": [
+          "Read",
+          "Write",
+          "Edit",
+          "Grep",
+          "Glob",
+          "Bash",
+          "PowerShell"
+        ],
+        "check": "checks/designer.py",
+        "checkSeconds": 300
+      }
+    },
+    "qa": {
+      "kind": "secondary",
+      "model": "opus",
+      "paths": [
+        "tools/",
+        "tests/e2e/"
+      ],
+      "description": "Synthetic SEM, TEM and image fixtures, UI-thread latency measurement, end-to-end acceptance tests on Python 3.8",
+      "dept": "quality",
+      "tools": [
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "Bash",
+        "PowerShell"
+      ],
+      "check": "checks/qa.py",
+      "checkSeconds": 600
+    }
+  }
+}

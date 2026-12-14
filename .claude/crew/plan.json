@@ -1,0 +1,394 @@
+{
+  "items": [
+    {
+      "id": "W1-spec",
+      "role": "designer",
+      "title": "Write the version 1 specification the four builders and qa work from",
+      "wave": "W1",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T20:23:56",
+      "brief": "W1-spec.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "`docs/spec/architecture.md`: the packages and the dependency rule above made concrete (module list per",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "`docs/spec/contracts.md`: the complete public API of `semlab.data`, `semlab.ml`, `semlab.plot` and",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "`docs/spec/data-formats.md`: the SEM csv, every TEM csv variant the importer accepts with a small",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "`docs/spec/ui.md`: the window layout and every tab (Registry, Features, Alignment, Model, Images,",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "`docs/spec/acceptance.md`: a numbered checklist of what version 1 must do, each line something qa can",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-14T20:24:04",
+      "runsBefore": 0,
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-14T20:39:25",
+      "note": "docs/spec/ holds architecture.md, contracts.md, data-formats.md, ui.md, acceptance.md; checks/designer.py passes."
+    },
+    {
+      "id": "W2-data",
+      "role": "builder-data",
+      "title": "Build semlab.data: loaders, positions, alignment search, modelling table, workspace",
+      "wave": "W2",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-14T20:41:19",
+      "brief": "W2-data.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "`errors.py`, `schema.py`, `semcsv.py`: roles, sniffing, `load_sem_csv` with `-999` as missing, chunked",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "`features.py`: `expand_careareas`, `location_groups`, `add_local_coords` (the pitch estimate and its",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "`tem.py`: every TEM csv shape of `data-formats.md` section 2, the mapping guess, the grid and long",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "`align.py`: `search_alignment` and `alignment_pairs` exactly as contracts 1.5, with tests for forward,",
+          "state": "open"
+        },
+        {
+          "n": "5",
+          "text": "`dataset.py`: `build_model_table`, `join_site_features`.",
+          "state": "open"
+        },
+        {
+          "n": "6",
+          "text": "`images.py` and `cache.py`: names, wafer guess, loading 8-bit and 16-bit tiff, thumbnails, the table",
+          "state": "open"
+        },
+        {
+          "n": "7",
+          "text": "`store.py`: `Workspace` with every method of contracts 1.8, safe from several threads at once (a",
+          "state": "open"
+        },
+        {
+          "n": "8",
+          "text": "`semlab/data/__init__.py` re-exports the public names of contracts section 1.",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W2-ml",
+      "role": "builder-ml",
+      "title": "Build semlab.ml: RidgeCV validation, feature selection, image features, experiment store",
+      "wave": "W2",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-14T20:41:19",
+      "brief": "W2-ml.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "`errors.py`, `validate.py`: `group_labels`, `prepare_xy`, `make_fold_batches`, `run_fold_batch`,",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "`select.py`: `none`, `auto`, `forward`, with the pruning of near-duplicate features.",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "Tests: the leakage test;",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "`imgfeat.py`: `image_stats` (every key of the contract, finite on a flat image too), `image_vector`,",
+          "state": "open"
+        },
+        {
+          "n": "5",
+          "text": "`experiments.py`: `ExperimentStore` with every method of contracts 2.5, the csv artifacts, and a",
+          "state": "open"
+        },
+        {
+          "n": "6",
+          "text": "`semlab/ml/__init__.py` re-exports the public names of contracts section 2.",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W2-plot",
+      "role": "builder-plot",
+      "title": "Build semlab.plot: fast chart widgets on tkinter.Canvas",
+      "wave": "W2",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-14T20:41:20",
+      "brief": "W2-plot.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "`palette.py`, `ticks.py`: the functions of contracts 3.2.",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "`core.py`: `Chart` with margins, axes, title, labels, the empty, message and busy states, zoom, pan,",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "`scatter.py`: `ScatterChart` with groups and legend, the fit line, the identity line with equal",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "`line.py`: `LineChart` with `LineSeries`, categories, the band, emphasis, the right-hand axis.",
+          "state": "open"
+        },
+        {
+          "n": "5",
+          "text": "`box.py`, `bar.py`: `BoxChart`, `BarChart` (horizontal and vertical, negative values, the secondary",
+          "state": "open"
+        },
+        {
+          "n": "6",
+          "text": "`wafermap.py`: `WaferMap` with `set_dies` (colour bar, marks, selection, arrow keys) and",
+          "state": "open"
+        },
+        {
+          "n": "7",
+          "text": "`diemap.py`: `DieMap` with row and column guides and `set_alignment`.",
+          "state": "open"
+        },
+        {
+          "n": "8",
+          "text": "`imageview.py`: `ImageView` that resamples only the visible part.",
+          "state": "open"
+        },
+        {
+          "n": "9",
+          "text": "`semlab/plot/__init__.py` re-exports the public names of contracts section 3, and",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W2-ui-shell",
+      "role": "builder-ui",
+      "title": "Build semlab.runtime and the application shell: jobs, window, shared widgets",
+      "wave": "W2",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-14T20:41:20",
+      "brief": "W2-ui-shell.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "`semlab/runtime/jobs.py`: `JobManager`, `JobHandle`, `JobContext`, `Cancelled` exactly as contracts",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "`semlab/runtime/stall.py`: `StallMonitor`.",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "Tests of the runtime without a display: order of callbacks, a superseded job calls nothing, a",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "`semlab/ui/theme.py` and `settings.py`: the restyled ttk theme of `ui.md` section 2, DPI scaling,",
+          "state": "open"
+        },
+        {
+          "n": "5",
+          "text": "`semlab/ui/state.py`: the shared context (SEM dataset, wafer, care area, TEM dataset, current die,",
+          "state": "open"
+        },
+        {
+          "n": "6",
+          "text": "`semlab/ui/widgets/`: `VirtualTable` (a million rows, sort, filter, selection, keyboard, copy),",
+          "state": "open"
+        },
+        {
+          "n": "7",
+          "text": "`semlab/ui/app.py`: `main(argv)` with `--workspace` and `--stall-report`, the `App` window with menu,",
+          "state": "open"
+        },
+        {
+          "n": "8",
+          "text": "A hidden developer command `python -m semlab --demo-jobs` that starts a few long fake jobs of each",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W2-fixtures",
+      "role": "qa",
+      "title": "Build the synthetic fixture generator and the acceptance test skeleton",
+      "wave": "W2",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-14T20:41:20",
+      "brief": "W2-fixtures.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "`tools/synth/`: `make_fixtures(out, preset=\"small\", seed=7) -> dict` and the command line of",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "`tests/e2e/test_fixtures.py`: the generator is deterministic for a seed;",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "`tests/e2e/`: test modules for sections A to F of `acceptance.md`, one test per line, named by the",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "`tools/bench/`: the latency bench of `acceptance.md` section G as a script",
+          "state": "open"
+        },
+        {
+          "n": "5",
+          "text": "Generate `sample_data/` with the `medium` preset so the owner and the builders can open the",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W3-ui-tabs-a",
+      "role": "builder-ui",
+      "title": "Build the Registry, Features and Alignment tabs against the real packages",
+      "wave": "W3",
+      "after": [
+        "W2-data",
+        "W2-plot",
+        "W2-ui-shell",
+        "W2-fixtures"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-14T20:41:21",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Registry tab with scan, role editing, TEM mapping dialog and TEM editor (ui.md 3)",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Features tab with its four views (ui.md 4)",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "Alignment tab with position diagram, candidates, fit and stored alignments (ui.md 5)",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "Stall test with real jobs on the medium fixtures",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W3-ui-tabs-b",
+      "role": "builder-ui",
+      "title": "Build the Model, Images and Experiments tabs against the real packages",
+      "wave": "W3",
+      "after": [
+        "W3-ui-tabs-a",
+        "W2-ml"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-14T20:41:21",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Model tab: readiness, run of the three schemes in the process pool, results (ui.md 6)",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Images tab: folders, thumbnail grid, viewer, extraction (ui.md 7)",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "Experiments tab: table, detail, compare, load settings, export (ui.md 8)",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "Stall test with a validation, a scan and thumbnails running at once",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W4-acceptance",
+      "role": "qa",
+      "title": "Prove acceptance.md sections A to G on the built application and report what fails",
+      "wave": "W4",
+      "after": [
+        "W3-ui-tabs-b"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-14T20:41:22",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Every acceptance test runs with none skipped",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Latency bench of section G with its numbers",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "A report of each failing line with the role it goes to",
+          "state": "open"
+        }
+      ]
+    }
+  ]
+}
