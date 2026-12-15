@@ -1,0 +1,24 @@
+{
+  "layout": 2,
+  "paths": [
+    "tools/bench/scenarios.py",
+    "tools/bench/__main__.py",
+    "tests/e2e/test_bench.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "timeout",
+    "budget",
+    "median",
+    "_timed_draw",
+    "idle_baseline",
+    "judge",
+    "gc.collect",
+    "G1",
+    "G4",
+    "G5",
+    "G6",
+    "G7",
+    "ms"
+  ]
+}

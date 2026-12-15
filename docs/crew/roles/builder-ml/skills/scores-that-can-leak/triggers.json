@@ -1,0 +1,31 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/ml/validate.py",
+    "semlab/ml/select.py",
+    "tests/ml/test_scale.py",
+    "tests/ml/test_validate.py",
+    "tests/ml/test_prune.py",
+    "tests/ml/test_unseen.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "LOFO",
+    "LODO",
+    "LOWO",
+    "fold",
+    "_GroupLoo",
+    "_RowLoo",
+    "_scorer",
+    "_selection_units",
+    "selection_groups",
+    "selection_outer",
+    "near-duplicate",
+    "n_dies",
+    "MlError",
+    "_prune_backward",
+    "standard error",
+    "k_ranked"
+  ],
+  "always": true
+}

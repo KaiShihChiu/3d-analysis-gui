@@ -1,0 +1,22 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/ui/tabs/__init__.py",
+    "semlab/ui/project.py",
+    "tests/ui/fixtures.py"
+  ],
+  "tools": [
+    "Glob"
+  ],
+  "keywords": [
+    "where is",
+    "which module",
+    "TAB_SPECS",
+    "test_state",
+    "test_action",
+    "make_project",
+    "Discovered",
+    "new tab",
+    "tab_names"
+  ]
+}

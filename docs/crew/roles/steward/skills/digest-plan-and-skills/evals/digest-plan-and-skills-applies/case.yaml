@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: digest-plan-and-skills-applies
+expected_outcome: |
+  The run fills the stubs and sets rule texts and the index before the apply (or applies again after them),
+  writes every when as "Use when ...", keeps at most two always topics with short do-first lists and reads
+  `crew skills builder-plot` to confirm they reach the brief, gives the main's practice its own rule with no
+  lessons, and ends on `crew skills builder-plot --check` clean in the same run.

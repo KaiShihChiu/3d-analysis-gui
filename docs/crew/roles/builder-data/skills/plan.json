@@ -1,0 +1,115 @@
+{
+  "role": "builder-data",
+  "topics": [
+    {
+      "topic": "prove-on-the-target",
+      "always": true,
+      "when": "Use when you prove a change in semlab/data or tests/data with the check, the target interpreter, a timing or a counter-proof, which is every run of this role.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [
+        {"rule": "Take every pandas result from .venv as well as py -3.12, and pass observed=True on every groupby", "lessons": ["L-80", "L-93"]},
+        {"rule": "To say whether shipped numbers were wrong, run the new test on a copy of the old code under .venv", "lessons": ["L-92"]},
+        {"rule": "Claim a timing budget only from a quiet baseline and keep a 2x margin under it", "lessons": ["L-8"]},
+        {"rule": "Edit with Write/Edit and run multi-step shell work as a script at a literal scratch path", "lessons": ["L-27"]}
+      ],
+      "lessons": [],
+      "from": ["timing-and-shell"]
+    },
+    {
+      "topic": "changing-what-others-read",
+      "always": true,
+      "when": "Use when you change a column, a field, a cached result, its cache key, a guard or a message that tests, other packages or the owner's caches already read, which is most runs of this role.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [
+        {"rule": "Grep every tests/ folder for the old column list or the old guard and fix those tests in the same run", "lessons": ["L-28", "L-33"]},
+        {"rule": "Bump LOADER_VERSION in the same change that adds a field to a cached result", "lessons": ["L-43"]},
+        {"rule": "When a load changes anything in the cache key, store the result under the new key too and bench several warm reads", "lessons": ["L-99"]},
+        {"rule": "A message that adds coordinates keeps the grid numbers the user saw beside them", "lessons": ["L-107"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "what-a-load-decides",
+      "when": "Use when a load or sniff reads text cells as numbers, decides a column's role, keeps roles set by hand or resolves a default from stored state.",
+      "paths": ["semlab/data/semcsv.py", "semlab/data/schema.py", "tests/data/test_text_columns.py"],
+      "tools": [],
+      "keywords": ["to_float", "text_cells", "pd.to_numeric", "_is_numeric_column", "roles_source", "set_sem_roles", "_roles_hand_set", "U+2212", "MINUS_DASHES", "NA_TEXTS", "factorize", "_read_column", "carearea=None", "_project_carearea", "detect_roles"],
+      "rules": [
+        {"rule": "Decide a column's role over the whole file; the sample only proposes", "lessons": []},
+        {"rule": "Never overwrite a role the user set", "lessons": []},
+        {"rule": "Route every text-to-number read through schema.to_float, and grep for the other readers when one parser misreads text", "lessons": ["L-69"]},
+        {"rule": "Count bool cells as text before calling a column numeric", "lessons": ["L-100"]},
+        {"rule": "Write non-ASCII characters in source as code points and grep semlab/data for non-ASCII bytes", "lessons": ["L-70"]},
+        {"rule": "When a per-cell parse widens to text columns, parse distinct values once and bench before and after", "lessons": ["L-106"]},
+        {"rule": "Compute a default that reads stored state from all sources or refuse", "lessons": ["L-78"]},
+        {"rule": "Attribute a rule to the decision that set it, and raise a Request when it removes real data", "lessons": ["L-105"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "grid-numbers-and-anchors",
+      "when": "Use when code stores, compares, groups or writes a row or column number, an AlignmentSpec or its anchor, or the ROW and COL of the predict table or the inference output.",
+      "paths": ["semlab/data/align.py", "semlab/data/inference.py", "tests/data/test_anchor.py", "tests/data/test_output_rowcol.py"],
+      "tools": [],
+      "keywords": ["resolve_spec", "anchor_spec", "SeriesAnchor", "place_label", "to_json", "compare=False", "origin_x", "row_coords", "_own_cells", "ROW", "COL", "spec_at", "coords_of", "candidates"],
+      "rules": [
+        {"rule": "Store a position in die-relative coordinates and resolve it on the grid at hand; what a file holds describes that file", "lessons": []},
+        {"rule": "Group by to_json() when a dataclass field is kept out of equality, never by the object", "lessons": ["L-109"]},
+        {"rule": "Compute per-candidate search work once per series and bench it against the old path", "lessons": ["L-108"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "collections-against-one-csv",
+      "when": "Use when a function takes a collection or other multi-source frame, or a test compares a collection's result with the csv alone or across selections.",
+      "paths": ["semlab/data/store.py", "tests/data/test_collections.py", "tests/data/test_observed.py"],
+      "tools": [],
+      "keywords": ["SOURCEID", "load_sem_collection", "collection", "union", "common", "_source_buckets", "csv alone", "fake_prediction", "_prediction", "members"],
+      "rules": [
+        {"rule": "Test a multi-source input with a source that lacks part of it against the per-source results put together", "lessons": ["L-79"]},
+        {"rule": "A same-as-the-csv-alone comparison gives both sides the same alignments and sorts a difference before calling it a fault", "lessons": ["L-114"]},
+        {"rule": "A test across selections makes its prediction from measured values and the die, never from grid numbers", "lessons": ["L-115"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "contract-statistics",
+      "when": "Use when you implement or test a tolerance, ratio, cut-off, scored search or chance level that the contract states, such as the gap rule, position_grid, the alignment search or chance_r2.",
+      "paths": ["semlab/data/align.py", "semlab/data/features.py", "tests/data/test_align.py", "tests/data/test_scale.py", "tests/data/test_features.py"],
+      "tools": [],
+      "keywords": ["tolerance", "threshold", "gap_tolerance", "position_grid", "chance_r2", "CHANCE_ALPHA", "MIN_OVERLAP", "r2", "candidates", "determined"],
+      "rules": [
+        {"rule": "Measure the contract's statistic on the real-scale fixture, on every shape it lists, before you build it", "lessons": ["L-2", "L-7"]},
+        {"rule": "Give every scored search a test where a degenerate or chance candidate could win, and a chance level", "lessons": ["L-3"]},
+        {"rule": "Assert a chance guard at the rate it is built for, never as none passing", "lessons": ["L-32"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "new-fixture-or-csv-layout",
+      "when": "Use when you add a case to tests/data/synth.py or a test fixture with positions, or support a new csv layout, name map or file kind that the scan must classify.",
+      "paths": ["tests/data/synth.py", "tests/data/test_names.py", "tests/data/test_semcsv.py", "tests/data/test_enters.py"],
+      "tools": [],
+      "keywords": ["sniff_csv", "sniff_tem_csv", "_dies_repeat", "renamed_sem", "renamed_name_map", "jitter", "make_data", "Real("],
+      "rules": [
+        {"rule": "Run every new fixture or csv layout through sniff_csv and assert its kind before building on it", "lessons": ["L-42"]},
+        {"rule": "Give a new position fixture a small seeded jitter and enough dies or die-relative positions, and assert its grid shape first", "lessons": ["L-81"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "data-code-map",
+      "when": "Use when you need to know which module of semlab/data or tests/data holds a feature, before you search for it.",
+      "paths": ["semlab/data/__init__.py"],
+      "tools": ["Glob"],
+      "keywords": ["where is", "which module", "__all__", "Discovered", "export"],
+      "rules": [],
+      "lessons": []
+    }
+  ],
+  "retired": {}
+}

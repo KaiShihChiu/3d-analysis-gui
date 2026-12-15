@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: widget-subclass-and-close-applies
+expected_outcome: |
+  ChoiceStrip stores its options and selection, and names its test hook, under names that are not tkinter
+  internals (not `_options`, not `state`; the hook is `page_state` or `test_state`), shadow_scan.py prints OK,
+  `act_set_scope` sets the state it compares before setting the strip so the on_change round trip does not
+  recurse, and a test closes the App while the progressbar runs and asserts the process ends, relying on the
+  Tcl-level cancel of pending afters rather than after_cancel on the progressbar's timer.

@@ -1,0 +1,231 @@
+{
+  "schema": 1,
+  "run_id": "20261214-213412-56588d",
+  "agent_id": "a69901f8541fbf198",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-14T13:34:12.408000+00:00",
+  "ended": "2026-12-14T13:39:59.871000+00:00",
+  "duration_s": 347,
+  "messages": 33,
+  "tools": {
+    "Glob": 1,
+    "Read": 6,
+    "Bash": 17,
+    "Grep": 3,
+    "Write": 3,
+    "Edit": 34
+  },
+  "skills": {},
+  "tokens": {
+    "input": 66,
+    "output": 29271,
+    "cache_read": 1732890,
+    "cache_create": 69132,
+    "total": 1831359
+  },
+  "peak_context": 78091,
+  "start_context": 16442,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 61649,
+  "model_s": 261.7,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 11.2,
+    "edit": 22.4,
+    "wait": 0.0,
+    "shell": 52.1,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 15,
+    "edit": 37,
+    "wait": 0,
+    "shell": 12,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 22895,
+    "check": 0,
+    "tool": 9005,
+    "model": 27483,
+    "prompt": 2267,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.21,
+  "rereads": {
+    "count": 1,
+    "tokens": 3003
+  },
+  "largest_result": {
+    "tokens": 6532,
+    "chars": 14447,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 187,
+  "tool_calls": {
+    "Glob": 1,
+    "Read": 6,
+    "Bash": 17,
+    "Grep": 3,
+    "Write": 3,
+    "Edit": 34
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Glob",
+    "path": "(outside the repository)"
+  },
+  "first_edit": {
+    "seconds": 180,
+    "model_s": 117.1,
+    "requests": 16,
+    "searches": 5,
+    "reads": 7,
+    "read_files": 10,
+    "tokens_in": {
+      "total": 38413,
+      "read_search": 19355,
+      "reads": 14616,
+      "searches": 4739
+    },
+    "path": "docs/lessons.md"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/lessons.md",
+        "first": 1,
+        "last": 202,
+        "delivered": 227,
+        "repeated": 20,
+        "repeat_ranges": [
+          {
+            "first": 166,
+            "last": 169
+          },
+          {
+            "first": 173,
+            "last": 176
+          },
+          {
+            "first": 180,
+            "last": 183
+          },
+          {
+            "first": 187,
+            "last": 190
+          },
+          {
+            "first": 194,
+            "last": 197
+          }
+        ],
+        "repeat_context": {
+          "after-source-edit": 20
+        }
+      },
+      {
+        "path": "lessons.md",
+        "first": 1,
+        "last": 138,
+        "delivered": 138,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/bar.py",
+        "first": 48,
+        "last": 61,
+        "delivered": 16,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 58,
+            "last": 59
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 2
+        }
+      },
+      {
+        "path": "semlab/plot/core.py",
+        "first": 160,
+        "last": 160,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/app.py",
+        "first": 499,
+        "last": 513,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_scale.py",
+        "first": 33,
+        "last": 270,
+        "delivered": 5,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_timing.py",
+        "first": 100,
+        "last": 155,
+        "delivered": 3,
+        "repeated": 0
+      }
+    ],
+    "searches": 11,
+    "search_batches": 11,
+    "search_requests": 17,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 37,
+      "succeeded": 37,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797255343.676
+    },
+    "unknown": 16,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 2,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 14,
+    "output_lines": {
+      "examined": 697,
+      "attributed": 405
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 3,
+      "bytes": 35666,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

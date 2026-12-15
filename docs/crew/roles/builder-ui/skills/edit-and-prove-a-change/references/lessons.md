@@ -1,0 +1,71 @@
+# Lessons behind lessons-builder-ui-edit-and-prove-a-change
+
+## L-46 — 2026-12-14 — [crew-builder-ui] I deleted the screenshots I had looked at by clearing the fold
+- What: [crew-builder-ui] I deleted the screenshots I had looked at by clearing the folder before a re-run => rule: never clear an evidence folder; write new files beside the old ones
+- Why: the screenshots the role had looked at and fixed from were the only record of eight layout faults; clearing `shots/` before a re-run left the main nothing to check, and the next captures were black
+- How to apply: name captures with the run and a step number (`walk-<run>/<nn>-<step>-<size>.png`), never `rm` or empty the folder, Read every new PNG and write in the handoff what each shows; walk the real application on `sample_data/`, not a fixture built for the test
+- Rule: Never clear an evidence folder; write new screenshots beside the old ones and say in the handoff what each one shows
+- Source: handoff-rule of run 20261214-213322-010603#f7cd504265
+
+## L-64 — 2026-12-14 — [crew-builder-ui] The 1280x775 walk showed cut titles, a cut hint and a cut note
+- What: [crew-builder-ui] The 1280x775 walk showed cut titles, a cut hint and a cut note that all tests passed => rule: walk both 1280x775 and 2048x1100 and read every capture before hand-back.
+- Why: tests assert state, not pixels; at 1280x775 the context-bar hint, the Alignment chart titles and the Across TEM note ran off the right edge while all 63 tests passed, and only the captures showed it
+- How to apply: walk the real App on sample_data at 1280x775 and 2048x1100 with `background.capture`, Read every PNG, fix what is cut, and list in the handoff what each capture shows
+- Rule: Walk the real application on sample_data at 1280x775 and 2048x1100 under .venv, write the expected numbers to shots.txt first, and read every capture against them before hand-back
+- Source: handoff-rule of run 20261214-223157-ee0ce3#992d2f7d7d
+
+## L-75 — 2026-12-15 — [crew-builder-ui] A watcher violation named a window that was not ours => rule:
+- What: [crew-builder-ui] A watcher violation named a window that was not ours => rule: before chasing a violation, read the flagged process's start time and parent with Win32_Process.
+- Why: check4 flagged the owner's Spotify (pid 13948): `checks/_watch.py` `_grow` adopted it because its long-dead parent's pid 28520 had been reused by a suite worker; the fault was the watcher's, not the role's code, and a rerun was clean
+- How to apply: before chasing a violation or a red step, ask whose it is: read the flagged process's CreationDate and ParentProcessId with `Get-CimInstance Win32_Process -Filter "ProcessId=<pid>"`, and for a red test check whether another role's package changed under the run (mtimes, its handoff's Requests)
+- Rule: When a check or the watcher goes red mid-run, find out whose it is (other roles' package mtimes and Requests, the flagged process's start time and parent) before reading your own code
+- Source: handoff-rule of run 20261214-230924-74cf4c#e6ef66462f
+
+## L-87 — 2026-12-15 — [crew-builder-ui] A PowerShell `.Replace` loop over a one-element array flattene
+- What: [crew-builder-ui] A PowerShell `.Replace` loop over a one-element array flattened into a string replaced every "p" with "a" in alignment.py, with no backup; it took a token-by-token restore against the repo vocabulary and the stale pyc => rule: edit source only with the Edit/Write tools, never with shell string replacement.
+- Why: there is no git history to restore from; a one-element array flattened into a string turned the replace into a letter swap across the whole of alignment.py, and the file had to be rebuilt by hand from the repo's vocabulary and a stale .pyc
+- How to apply: before any scripted or multi-place edit, copy the file to the run's scratch folder; edit with the Edit tool one place at a time, and a script that rewrites a file runs on the copy first and is diffed before it touches the source
+- Rule: Copy a file to the run's scratch folder before any scripted or multi-place edit; otherwise edit with the Edit tool one place at a time, never by shell string replacement
+- Source: handoff-rule of run 20261215-001958-0ebe4a#7f1b7a1654
+
+## L-89 — 2026-12-15 — [crew-builder-ui] Every test passed while the walk showed phantom wafers (catego
+- What: [crew-builder-ui] Every test passed while the walk showed phantom wafers (categorical groupby) and an off-by-one band => rule: walk the collection case after any data-shape change and read each chart against the numbers in shots.txt.
+- Why: a collection frame has categorical LOTID/WAFERID; under the target's pandas 2.0.3 a groupby without `observed=True` made a phantom "LOT03 / W02" map of empty dies, and a band drew one step left of its line; tests on one-csv fixtures passed and only the walk on sample_data showed both
+- How to apply: after a change to the shape of the data a tab reads (a collection, a new key), walk the collection case ("All SEM csv") under `.venv\Scripts\python.exe`, write the numbers each chart should show to shots.txt, and read each capture against them
+- Rule: Walk the real application on sample_data at 1280x775 and 2048x1100 under .venv, write the expected numbers to shots.txt first, and read every capture against them before hand-back
+- Source: handoff-rule of run 20261215-001958-0ebe4a#be9bf23a7c
+
+## L-103 — 2026-12-15 — [crew-builder-ui] The All SEM csv pool listed 3 of 12 features while every test
+- What: [crew-builder-ui] The All SEM csv pool listed 3 of 12 features while every test passed, because the tests use one csv => rule: check the brief's numbers in the walk on the collection, not only on a single csv.
+- Why: in W3-ui-flow walk1 on the All SEM csv collection showed 3 of the 12 features in the Model pool (features common to every csv) while every test passed, because the tests load one csv; the expected "12 in the pool" written in shots.txt before the walk caught it, and `prepare_table` now loads collections with `features="union"` (run 20261215-012318-52892a)
+- How to apply: write the brief's numbers into shots.txt before the walk, and walk the collection (All SEM csv) as well as a single csv; a number that differs is a finding to fix before any layout work
+- Rule: Walk the real application on sample_data at 1280x775 and 2048x1100 under .venv, write the expected numbers to shots.txt first, and read every capture against them before hand-back
+- Source: handoff-rule of run 20261215-012318-52892a#4a6d4812a0
+
+## L-112 — 2026-12-15 — [crew-builder-ui] The per_wafer walk gave RMSE 1.71 against truth until the shif
+- What: [crew-builder-ui] The per_wafer walk gave RMSE 1.71 against truth until the shifted wafer's csv was re-aligned, and "Use this alignment" first stored the in-use row again => rule: in a walk, read every "to check" status row and act on it as the owner would, before reading the model's numbers.
+- Why: in W3-ui-tabs-c the per_wafer walk gave RMSE 1.71 (then 0.69) against truth.json until the shifted LOT01 W02 (R2 0.003, "to check") was re-aligned to offset +4; "Use this alignment" first stored the in-use row again because the in-use candidate was preselected. W3-ui-models then made "Use own best" one step (run 20261215-021305-91c45e)
+- How to apply: in a walk, read the Alignment status card first and act on each "to check" row as the owner would (re-align, Use own best), then read the Model and Predict numbers against shots.txt
+- Rule: In a walk, act on every "to check" status row as the owner would before reading the model's numbers
+- Source: handoff-rule of run 20261215-021305-91c45e#197093d6fc
+
+## L-142 — 2026-12-15 — [crew-builder-ui] The walk found five layout faults that every test passed: the
+- What: [crew-builder-ui] The walk found five layout faults that every test passed: the zoom digit under the image, a stale selection frame, a one-row folder tree, a size not restored, and a cut title => rule: a new tab is done only after its walk screenshots at 1280 and 2048 are read, and each fault gets a test or state key where one can say it.
+- Why: the Images tab's tests passed while the walk showed a zoom digit covered by the image, a stale selection frame, a folder tree one row high at 1280, a remembered size that did not reach the cells (96 px thumbnails in 128 px cells) and a cut title (W3-ui-tabs-d, run 20261215-045803-5c279a)
+- How to apply: read all screenshots of the new tab at both sizes (19 per size there); for each fault add an assert where a state can say it, as LargeGridTest now presets size 96 and checks it after the App opens
+- Rule: Make the walk check itself: assert each step's preconditions before its shot, and give each fault it finds a test or a test_state key where one can say it
+- Source: handoff-rule of run 20261215-045803-5c279a#6b6b31d42e
+
+## L-149 — 2026-12-15 — [crew-builder-ui] Two walk steps changed silently (a target label, and a sample_
+- What: [crew-builder-ui] Two walk steps changed silently (a target label, and a sample_data folder layout) and the numbers missed shots.txt => rule: the walk asserts the step's preconditions (target offered, folders selected) and stops the step's shot when one fails.
+- Why: in W3-ui-tabs-e the app offered "All SEM csv (8 wafers)" where the walk script chose "All SEM csv", so Predict ran on 8 wafers instead of the 2 unseen ones; and sample_data's images became two folders, the script selected one, giving 25 images (expected 50) and 12 of 24 dies, so the D-36 numbers main asked for were not produced (run 20261215-054934-e2478c)
+- How to apply: before each step's shot the walk script asserts what the step needs (the target label offered, the folder count selected, the n expected) and writes a failed step as failed, with no shot, instead of shooting what came
+- Rule: Make the walk check itself: assert each step's preconditions before its shot, and give each fault it finds a test or a test_state key where one can say it
+- Source: handoff-rule of run 20261215-054934-e2478c#bb95ef3c7c
+
+## L-150 — 2026-12-15 — [crew-builder-ui] I edited experiments_jobs.py by script before copying it to sc
+- What: [crew-builder-ui] I edited experiments_jobs.py by script before copying it to scratch => rule: copy every file a scripted edit touches into scratch/bak before the script runs, even for one line.
+- Why: L-87 (a PowerShell replace that ruined alignment.py, rebuilt by hand with no git history) was already a rule, and in W3-ui-tabs-e the role still ran a script on `semlab/ui/experiments_jobs.py` before copying it, judging a one-line change too small to need the copy (run 20261215-054934-e2478c)
+- How to apply: the first line of any script that edits source copies each file it touches to `<scratch>/bak/`; one-line changes included. A rule that recurs after it was taught is a candidate for a guard
+- Rule: Copy a file to the run's scratch folder before any scripted or multi-place edit; otherwise edit with the Edit tool one place at a time, never by shell string replacement
+- Source: handoff-rule of run 20261215-054934-e2478c#c978600331

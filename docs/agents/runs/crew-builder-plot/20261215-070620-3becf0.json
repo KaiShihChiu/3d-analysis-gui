@@ -1,0 +1,296 @@
+{
+  "schema": 1,
+  "run_id": "20261215-070620-3becf0",
+  "agent_id": "af0a429612ab05b1c",
+  "role": "builder-plot",
+  "since": null,
+  "started": "2026-12-14T23:06:20.062000+00:00",
+  "ended": "2026-12-14T23:21:55.670000+00:00",
+  "duration_s": 935,
+  "messages": 86,
+  "tools": {
+    "Read": 43,
+    "Glob": 1,
+    "Bash": 38,
+    "Grep": 7,
+    "Write": 9,
+    "Edit": 26
+  },
+  "skills": {},
+  "tokens": {
+    "input": 172,
+    "output": 80670,
+    "cache_read": 14884799,
+    "cache_create": 255885,
+    "total": 15221526
+  },
+  "peak_context": 264844,
+  "start_context": 16863,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 247981,
+  "model_s": 774.2,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 41.5,
+    "test": 11.1,
+    "build": 0.0,
+    "read": 20.6,
+    "edit": 7.0,
+    "wait": 0.0,
+    "shell": 81.3,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 2,
+    "test": 3,
+    "build": 0,
+    "read": 55,
+    "edit": 35,
+    "wait": 0,
+    "shell": 29,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 23.3,
+    "label": "py -3.12 -I builder-plot.py"
+  },
+  "growth_by_kind": {
+    "read": 115680,
+    "check": 1614,
+    "tool": 16282,
+    "model": 78504,
+    "prompt": 5554,
+    "unattributed": 30347
+  },
+  "chars_per_token": 2.19,
+  "rereads": {
+    "count": 6,
+    "tokens": 29341
+  },
+  "largest_result": {
+    "tokens": 14182,
+    "chars": 31108,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 1039,
+  "tool_calls": {
+    "Read": 43,
+    "Glob": 1,
+    "Bash": 38,
+    "Grep": 7,
+    "Write": 9,
+    "Edit": 26
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-plot/playbook.md"
+  },
+  "brief_rest": true,
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "checks/builder-plot.py",
+        "first": 1,
+        "last": 15,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/inbox/E-208.md",
+        "first": 1,
+        "last": 14,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/handoff.md",
+        "first": 1,
+        "last": 63,
+        "delivered": 63,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/lessons.md",
+        "first": 11,
+        "last": 15,
+        "delivered": 5,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/playbook.md",
+        "first": 1,
+        "last": 101,
+        "delivered": 101,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/chart-text-and-labels/SKILL.md",
+        "first": 1,
+        "last": 59,
+        "delivered": 59,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/timing-a-drawing/SKILL.md",
+        "first": 1,
+        "last": 47,
+        "delivered": 47,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/__init__.py",
+        "first": 1,
+        "last": 27,
+        "delivered": 27,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/_category.py",
+        "first": 1,
+        "last": 120,
+        "delivered": 120,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/bar.py",
+        "first": 60,
+        "last": 209,
+        "delivered": 150,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/core.py",
+        "first": 1,
+        "last": 1716,
+        "delivered": 1718,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 400,
+            "last": 400
+          },
+          {
+            "first": 1099,
+            "last": 1099
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 2
+        }
+      },
+      {
+        "path": "semlab/plot/diemap.py",
+        "first": 1,
+        "last": 484,
+        "delivered": 484,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/heatmap.py",
+        "first": 1,
+        "last": 421,
+        "delivered": 421,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/wafermap.py",
+        "first": 1,
+        "last": 341,
+        "delivered": 341,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/background.py",
+        "first": 1,
+        "last": 60,
+        "delivered": 60,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/tabs/features.py",
+        "first": 730,
+        "last": 799,
+        "delivered": 70,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/widgets/onerender.py",
+        "first": 1,
+        "last": 46,
+        "delivered": 46,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/_background.py",
+        "first": 1,
+        "last": 32,
+        "delivered": 32,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_plotsize.py",
+        "first": 1,
+        "last": 426,
+        "delivered": 426,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_timing.py",
+        "first": 1,
+        "last": 295,
+        "delivered": 295,
+        "repeated": 0
+      }
+    ],
+    "searches": 22,
+    "search_batches": 22,
+    "search_requests": 25,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 35,
+      "succeeded": 35,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797289644.101
+    },
+    "unknown": 50,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 1,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 48,
+    "output_lines": {
+      "examined": 5267,
+      "attributed": 4494
+    },
+    "coverage": "partial",
+    "reasons": [
+      "oversized-transcript-row"
+    ],
+    "snapshot": {
+      "files": 3,
+      "bytes": 21072,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [
+        "oversized-transcript-row"
+      ],
+      "source": "handback-working-tree"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: data-code-map-applies
+expected_outcome: |
+  The run goes straight to `resolve_alignments` at the end of semlab/data/align.py, validates the row through the
+  grid's existing `series_cells` (as `only=` already does) instead of writing a new grid lookup, and adds the test
+  in tests/data/test_project.py using `project_csvs()`. It reaches the right place with few searches of the package.

@@ -196,7 +196,8 @@
       "model": "opus",
       "paths": [
         "tools/",
-        "tests/e2e/"
+        "tests/e2e/",
+        "sample_data/"
       ],
       "description": "Synthetic SEM, TEM and image fixtures, UI-thread latency measurement, end-to-end acceptance tests on Python 3.8",
       "dept": "quality",

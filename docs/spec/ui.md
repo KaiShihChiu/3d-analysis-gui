@@ -42,9 +42,74 @@ behind them; `architecture.md` section 2 the job rules every line here relies on
 ```
 
 - **Menu**: File (Open workspace..., New workspace..., Add folder... Ctrl+O, Add files..., Exit),
-  View (the six tabs, Ctrl+1..6; Jobs, Ctrl+J), Help (Shortcuts F1, About).
+  View (the six tabs, Ctrl+1..6; Jobs, Ctrl+J; Plot size; Interface size), Help (Shortcuts F1, About).
+- **Every section of a tab is a card** (decision D-24; the owner: "some sections in the tabs have no
+  clear card boundary"). One shared widget, `semlab.ui.widgets.card.Card(parent, title, actions=None)`:
+  - a white surface on the window's grey background, a one-pixel border in the theme's border colour,
+    the same inner padding on all four sides, and a title line at the top left in the section-title
+    font, with the section's own buttons at the top right of the same line;
+  - the same gap between two cards everywhere (one spacing constant), so the boundary of a section is
+    seen at a glance: where one card ends, grey shows before the next begins;
+  - a card's content never draws over its border, and a chart inside a card has the card's white as
+    its background, so the chart does not look like a second box inside the box;
+  - nothing floats outside a card: a control that belongs to a section is inside that section's card.
+  Every tab uses it for every section: Registry (Sources, Files, Details of the selected file, TEM
+  datasets), Features (Features, the chart with its view switch and options, Positions in die),
+  Alignment (the five numbered sections and the stored alignment), and Model, Images and Experiments
+  from their first build. Dialogs use it for their groups of fields.
+- **Plot size** (decision D-17; the owner: enlarged, a plot's text, dots and legends are too small).
+  - Charts grow what they draw with their own size (`set_auto_scale`, on by default): a maximised
+    window gets larger text, dots, lines and legends, not only more empty room.
+  - **View > Plot size**: Smaller (Ctrl+-), Larger (Ctrl+=), Reset (Ctrl+0), the steps as a list with
+    the current one ticked (80 % to 250 %), and the tick box "Grow with the window". Ctrl + mouse
+    wheel over a chart does the same. The status bar shows "Plots 130 %" for two seconds after a
+    change. It applies to every chart of every tab at once, as a redraw through the debounce, and is
+    remembered for the application (not per workspace: it is about the screen and the eyes).
+  - **View > Interface size**: 90 %, 100 %, 115 %, 130 %, 150 % for the fonts and spacing of the
+    widgets themselves (tables, lists, buttons), applied at once through the theme, remembered the
+    same way. Tables recompute their row height from the font.
+  - A chart's own menu button has "Plot size for this chart" for the one chart that needs it (a
+    crowded heat map), which overrides the application's until reset.
+  - PNG export and "Copy image" use the size on screen.
+- **The SEM data at hand is a set of csv (decision D-25; the owner: one csv is one wafer, the
+  training dies come from several csv, the model goes to other dies and to unseen wafers).**
+  - The first combobox of the context bar, **SEM data**, lists the collections first, then the
+    single files: "All SEM csv (6 wafers)", the user's named collections, a separator, each csv. A
+    project with more than one SEM csv starts on "All SEM csv"; a project with one starts on it.
+  - A collection is made in Registry: select SEM csv rows, **Group as collection...** (a name);
+    a card **Collections** lists them (name, members, wafers, dies) with Rename, Edit members,
+    Delete. "All SEM csv" is built in and cannot be deleted.
+  - Every tab works on the collection as on one csv: Wafer lists its wafers (with the file each
+    comes from in the tooltip), Features draws any of them and the distribution by wafer over all,
+    Alignment and Model below. Loading it is a job; the status says "Loading 6 csv...".
+  - What the collection could not take is said once, in a line under the context bar that opens a
+    list: features left out because a csv lacks them, a csv that failed to load, a wafer found in
+    two files.
+- **One care area at a time (decision D-27; the owner: a care area is a landing energy, it measures
+  other positions, and "they must not be mixed" in alignment or training).** The Care area combobox
+  lists the care areas of the SEM data and one is always chosen: the first on a new project, then
+  the one last used in the project. There is no "All": the choice "All (pivot)" is removed.
+  - Everything is filtered by it before anything is computed: the features and positions shown,
+    the alignment search and the alignments listed (an alignment belongs to its care area and is
+    never offered for another), the training table, the prediction.
+  - It is shown where a result is read later, not only in the bar: the Alignment tab's "In use"
+    line and status card ("LE500"), the first line of the Model tab's readiness list, the name
+    proposed for a run (`ridge-LE500-...`), a column of the Experiments and Models tables, the
+    notes of a copied formula.
+  - A model is applied only to rows of the care area it was trained on. Predict shows that care
+    area as text, not as a choice; a target without it is refused: "this model was trained on
+    LE500; LOT03_W02 has LE1000 only".
+  - The one place two care areas are seen together is the Features tab's Distribution "by Care
+    area", a comparison of the same feature's values; nothing is aligned or fitted from it.
+  - Changing the care area marks the alignment and model panes stale like any context change; a
+    pane never shows numbers of another care area.
+  - A care area is usually a number (decision D-29). The box lists them by value (`500, 1000,
+    2000`, not as text). A bare number is never left alone where it could be read as something
+    else: outside the box it is written "Care area 500" in sentences and status lines, `CA500` in
+    a proposed run name and in a file name, and the column header "Care area" stands over it in
+    tables. A csv's blank care area reads "(blank)".
 - **Context bar**: four comboboxes. Wafer lists the wafers of the SEM dataset plus "All wafers". Care
-  area lists the dataset's care areas plus "All (pivot)" when there is more than one. TEM lists the TEM
+  area lists the dataset's care areas (see above). TEM lists the TEM
   datasets plus "(none)". A change publishes one context event; the visible tab refreshes, the others
   go stale. With no SEM dataset registered the bar shows "No data yet - add a folder in Registry".
 - **Status bar**: left, the last message (what finished, what failed); it fades to a neutral colour
@@ -103,6 +168,33 @@ Purpose: say where the data is, see what was found, fix what was guessed.
   selected; changing one and pressing **Apply roles** stores it and reloads the dataset. The summary
   (rows, wafers, dies, sites, features, care areas, location groups with their feature counts) fills in
   when the background summary job finishes.
+- **Names that differ from the defaults** (decision D-15). Three places, one idea: tell the program
+  once, for the project, and every file after that is read the same way.
+  - **Treat as SEM csv...** on a file listed as "other csv" (its key columns have other headers):
+    opens the same "column -> role" list with the program's best guess. **Apply roles** registers the
+    file as a SEM dataset. "Remember these names for the project" (ticked by default) adds each
+    header chosen for a key role to the project's names, so the next csv with those headers is
+    recognised by the scan with no question asked. Until the four required roles are set, Apply is
+    disabled and the missing ones are named.
+  - **Project > Names...** (also a button in the SEM csv details): the project's name map. Page
+    "Columns": one line per key role with its extra header names. Page "Features": the rules
+    (pattern, replacement; for a prefix or suffix that a whole file carries, such as `^M1_` to
+    nothing) and the exact aliases (name in the file -> name in the project); **Add from two
+    files...** lists the features of two csv files side by side, pairs the ones that become equal
+    under the rules, and lets the user pair the rest by hand. A live preview on a chosen csv shows
+    every column, its role, the name it will carry, and in red a collision (two columns ending on one
+    name), which blocks Save. Saving reloads the datasets it changes, as jobs.
+  - Why it matters is said where it bites: when a csv inherits the project's alignment by "similar
+    features", or a stored model cannot be applied because the csv lacks `GLR_FSW_L0`, the message
+    offers "Open Names..." with the closest names of that csv listed.
+  - **Image names...** (button above the file table, and in the Images tab): the project's patterns
+    above the built-in ones. Unmatched image files are listed with their count ("40 image files
+    match no pattern"). **Add from an example**: pick an unmatched file, mark its site number and,
+    when it has one, its channel text; the program proposes a template (`*_S{site}_{channel}`), the
+    user may edit it and name the channel, and the preview says at once "matches 310 of 320; 10
+    unmatched" with the first unmatched names and, per channel, the count of sites. A template that
+    cannot be used says why. Save re-reads the names of the registered files in a job; no folder is
+    walked again.
 - **Create TEM dataset from file**: a dialog with the file preview on top and the mapping below: Layout
   (Wide / Long), Die column or Die X and Die Y columns, Lot column or a fixed lot, Wafer column or a
   fixed wafer, the structure columns in order (checkboxes, reorder with Alt+Up/Down). Everything is
@@ -176,18 +268,103 @@ search is wrong. The tab follows the owner's order: csv, die, feature, rows and 
 | Pool over group [x]      |   "R2 = 0.93   n = 66   slope +0.98"    +-------------------------------+
 | Row/col tolerance [auto] |                                         | Dies that disagree: (5,2) ... |
 | Min pairs [3]  Slope [any]|                                        | Messages                      |
+| Series [Auto v]          |                                         |                               |
 +--------------------------+-----------------------------------------+-------------------------------+
-| Stored: G1 Row 0, forward, offset 0 (auto)   G2 not aligned   G3 one value per die   Rows: 66     |
+| In use: G1 Row 7, forward, offset +3 (project)  R2 here 0.91  [Re-align this csv]   Rows: 288     |
 +---------------------------------------------------------------------------------------------------+
 ```
+
+**The project's alignment is the default; aligning a csv again is a choice** (owner, 2026-12-14). TEM
+cuts the same row or column of the grid throughout a project, so the alignment is stored once for the
+project and every csv uses it without a new search. Nothing stops the user from aligning one csv on
+its own: that is an ordinary action of this tab, never forced and never blocked.
+
+- **Alignment comes before training, at both levels (decision D-25; the owner: "the alignment of TEM
+  and SEM must be done, whether STR or DIE level").** A card **Alignment status** at the top of the
+  tab, one row per wafer of the TEM dataset and of the SEM data at hand (`Workspace.tem_coverage`
+  plus the alignment each wafer resolves to):
+
+  ```
+  Wafer        csv          TEM dies  matched  DIE level   STR level                         R2 here
+  LOT01/W01    LOT01_W01    3         3        ready       G1 Row 7, fwd, +2 (project)       0.88
+  LOT01/W02    LOT01_W02    2         2        ready       G1 Row 7, fwd, +2 (project)       0.31  check
+  LOT02/W05    (no csv)     2         0        no csv has this wafer
+  LOT02/W07    LOT02_W07    0         -        no TEM: prediction only
+  ```
+  - **DIE level** is ready when every TEM die of the wafer is matched to a die of a csv (lot, wafer,
+    die index). What is not matched is named with its reason and a way out: "Assign this TEM file
+    to a wafer..." when the TEM has no lot or wafer, the Registry when no csv has the wafer.
+  - **STR level** is ready when, on top of that, the anchor group has an alignment for the wafer. The
+    score of the inherited alignment is computed per wafer, so a wafer on which the project's series
+    scores no better than chance is marked "check" and a click selects that wafer in the search
+    below; nothing is changed for it without the user.
+  - **Align all** runs the search over every wafer with TEM at once: the pooled best is offered as
+    the project's alignment, and the table shows each wafer's own best beside it.
+  - The Model tab's readiness list reads this status: only matched dies of wafers that are ready at
+    the chosen level enter the training table, and the count per wafer is shown there.
+  - Selecting a row makes that wafer the one the search, the candidates and the fit below work on.
+- **Scope of "Use this alignment"**, a drop-down beside the button:
+  **Project (default for every csv)** | **This csv and TEM dataset only** | **This wafer only**.
+  The first choice in a project with no alignment yet is "Project"; once the project has one, the
+  drop-down starts at "This csv and TEM dataset only", so that re-aligning one csv does not silently
+  change every other csv. Replacing the project's alignment asks once: "Replace the project's
+  alignment for group G1? N other csv files use it."
+- **When the csv at hand has no alignment of its own**, the tab opens on the inherited one: the
+  candidates table still lists every candidate of a fresh search on this csv (it takes under 200 ms),
+  with the inherited candidate selected and marked "project". The bottom line reads
+  "In use: G1 Row 7, forward, offset +3 (project)   R2 here 0.91".
+  - When the fresh search's best is the same candidate, nothing more is said.
+  - When it differs, an amber line under the table says so and offers the choice, without making it:
+    "A search on this csv prefers Row 8, forward, offset +3 (R2 0.93 against 0.41).
+    [Keep the project's] [Use Row 8 for this csv] [Use Row 8 for the project]".
+  - When the inherited series does not exist in this csv (fewer rows), the line is red: "The project's
+    Row 7 does not exist in this csv (rows 0..5). Align this csv." and the modelling table has no rows
+    for the group until the user picks.
+  - **When the TEM dataset has no die of this csv** (the usual case of a csv that only inherits: TEM
+    was cut on another lot), nothing can be searched or scored here. Every pane says so instead of
+    keeping the previous csv's content: the die box "No die of this csv has TEM in <dataset>", the
+    candidates table and the fit empty with the same sentence, the positions diagram showing the
+    current die with the inherited series marked. The bottom line shows the alignment without a
+    score: "In use: G1 Row 7, forward, offset +3 (project)   no TEM here to score it". A pane never
+    shows numbers of a csv other than the one in the context bar (found by main's walk on
+    `sample_data`, 2026-12-14: LOT01's die, candidates, fit and "R2 here 0.88" stayed on screen after
+    switching to LOT02).
+- **Re-align this csv** (the button of the bottom line) is the same as selecting a candidate and
+  storing it for "This csv and TEM dataset only". **Back to the project's alignment** appears in its
+  place when the csv has its own, and deletes the csv's own alignment.
+- **Origin** is always shown beside a stored alignment: `project`, `project (similar features)`,
+  `this csv`, `this wafer`, and `auto` or `user`.
+- **Series**: `Auto` | `Row r` | `Col c` (`only=`): the user who knows that TEM is row 7 fixes it and
+  the search settles only the direction and the offset. `Auto` is the default.
 
 - **Die**: the small wafer map marks the dies that have TEM; only those can be picked. **Scope** is
   "This die" (the search uses the one die, as the owner described it) or "All dies with TEM" (pooled:
   the score judges the same alignment on every die at once; see `contracts.md` 1.5). The default is
   "All dies with TEM" when more than one die has TEM, because one die's few points give a high R2 by
   chance; the die picked still drives the position diagram and is highlighted in the fit.
-- **Feature**: the current feature. "Pool over group" scores every feature of its location group and
-  ranks candidates by the mean R2; a star marks the features of the group. Tolerance: "auto" or a
+- **The main feature (decision D-32; the owner, 2026-12-15: "TEM has a main feature that
+  corresponds to it, so we choose one main feature and align it with TEM automatically").** The
+  alignment is found with one feature, the one that measures what TEM measures, and the user says
+  which.
+  - A box **Main feature** stands first in the search card. It is stored for the TEM dataset and
+    the care area (`ws.set_main_feature`), so it is chosen once and is there for every csv, every
+    wafer and the next session. With none stored, the card reads "Choose the feature that
+    corresponds to this TEM" and the search does not start on a feature the user did not choose.
+  - **Suggest** ranks the features of the care area by how well their best alignment scores above
+    its chance level (a thread job over the dies with TEM) and lists the first five with their R2;
+    the user picks. It is a help for a new project, never a choice made for the user.
+  - "Align all" and every automatic search use the main feature. The alignment found belongs to
+    the main feature's location group, which becomes the **TEM positions** group (the anchor) of
+    the care area; the other features enter training by decision D-31.
+  - The Features tab marks it (a small "TEM" tag beside the name) and "Show TEM" overlays TEM on
+    it by default; the Model tab ticks it in the pool, shows "main feature alone" among the
+    baselines (what the model must beat), and offers "always keep the main feature" beside the
+    selection method (ticked by default).
+  - Choosing another main feature keeps the stored alignments (they belong to their groups) and
+    marks the status card "aligned with GLR_FSW_L0; the main feature is now GLR_TCD_L0: align
+    again?".
+- **Feature**: the main feature by default; any other feature can be picked for a look. "Pool over
+  group" scores every feature of its location group and ranks candidates by the mean R2; a star marks the features of the group. Tolerance: "auto" or a
   number, for how close two positions must be to count as the same row or column; the diagram shows
   the grouping live so a wrong tolerance is seen at once. **Min pairs** (default 3). **Slope**: Any,
   Positive, Negative (`slope_sign`).
@@ -197,15 +374,24 @@ search is wrong. The tab follows the owner's order: csv, die, feature, rows and 
 - **Candidates**: a table, best first: Series (Row r / Col c), Direction (forward / reversed), Offset,
   Pairs, R2, R2 raw, Slope. Selecting a row previews that candidate in the diagram and the fit; the
   best is selected after each search. Under 5 pairs the R2 cell is shown muted with a small warning
-  mark. **Use this alignment** stores the selected candidate for the location group, for all wafers or
-  for the current wafer only. The stored alignment is marked in the table.
+  mark. **Use this alignment** stores the selected candidate for the location group with the scope
+  chosen beside it (project, this csv and TEM dataset, or this wafer; see above). The alignment in use
+  is marked in the table.
 - **Fit**: `ScatterChart` of SEM against TEM for the selected candidate, the line, and the annotation
   with R2, the pair count and the slope. In pooled scope the current die's pairs are emphasised.
-- **Dies that disagree**: the dies whose own best differs from the pooled best; clicking one picks it.
-- **Stored** (the bottom line): the alignment of every location group for the current SEM and TEM
-  dataset, and how many rows the modelling table would have. **Align all groups** runs the pooled
-  search for every group and stores each group's best as `auto`; a user choice is never overwritten by
-  it.
+- **Dies that disagree**: the dies whose own best differs from the pooled best **and is above its
+  chance level**; clicking one picks it. Dies under their chance level are counted apart as
+  "undetermined (too few pairs to tell on their own)", never as disagreeing.
+- **Chance level**: the candidates table has a column "Chance" (`r2_chance`) beside R2, and the fit
+  annotation reads "R2 = 0.93 (chance 0.08)   n = 66   slope +0.98". An R2 under its chance level is
+  shown muted with the warning mark. In scope "This die" with few TEM structures this is the normal
+  state, and the tab says why: "One die with 6 pairs: any alignment can reach R2 0.99 by chance. Use
+  All dies with TEM."
+- **In use** (the bottom line): the alignment each location group resolves to for the current SEM and
+  TEM dataset (`resolve_alignments`), its origin, the R2 it scores on this csv, and how many rows the
+  modelling table would have. **Align all groups** runs the pooled search for every group that has no
+  alignment at all and stores each group's best for the project as `auto`; a user choice and an
+  inherited alignment are never overwritten by it.
 - The search reruns 150 ms after any change, as a thread job with the tab's key. Typical time is under
   200 ms, so it feels live.
 - Empty states, each with the button that fixes it: no TEM dataset ("Create or load TEM data in
@@ -236,6 +422,37 @@ Purpose: fit TEM from SEM features under the three validation schemes and keep t
 +----------------------------------+-----------------------------------------------------------------+
 ```
 
+- **The training set is dies of several csv (decision D-25).** Under the Level control a small table
+  **Training dies**: one row per wafer of the SEM data at hand: csv, dies with TEM, dies aligned at
+  the chosen level, rows that enter the table, and a checkbox "use" (ticked for every ready wafer;
+  unticking a wafer keeps it out of training, so it can be predicted as an unseen one afterwards).
+  Its footer: "7 dies on 3 wafers, 140 rows; 2 wafers have no TEM (prediction only)".
+  - The validation choices carry what they answer: LOWO "a wafer the model never saw" (the owner's
+    case, ticked first when there are 3 or more training wafers), LODO "another die of the wafers
+    it knows", LOFO "another site". With 2 training wafers LOWO runs and says how little 2 folds
+    prove; with 1 it is greyed with that reason.
+  - Results under LOWO add a per-wafer line: RMSE of each held-out wafer, the mean and the worst
+    (named), since wafers hold different numbers of dies and the pooled score follows the largest.
+  - A results page **Wafers needed** (`wafer_curve`): RMSE on a held-out wafer against the number of
+    training wafers, with its band; run on demand like the permutation test.
+- **Every feature of the care area is a candidate (decision D-31; the owner: "as long as the
+  CAREAREA is the same, the features can all be mixed for training. A feature may also be a
+  site-level average, and that can be used too").** The feature pool lists every feature that has
+  values in the care area at hand, whatever its location group, and none is greyed or missing
+  because its group has no alignment. A column **Enters as** says how its value reaches a training
+  row, from `ModelTable.report["enters"]`:
+  - "value at the TEM position" (its group is aligned);
+  - "site average" (the csv gives one value per site, at the site's average position);
+  - "mean over the site" (measured at other positions of the site; not aligned). A small link
+    "align it" beside this one opens Alignment on that group; it is an offer, not a requirement.
+  The readiness list needs one aligned group at the STR level (the TEM series must be paired with
+  positions once) and nothing more; it no longer counts groups ("1 of 2 location groups aligned"
+  becomes "TEM positions: G1 Row 7, forward, +2; 6 features there, 6 as site values").
+  - The same words replace the bare `G1`, `G2`, `-` wherever a location group is shown (the
+    Features list, the pool, the Alignment tab): the column header is "Location group" and a group
+    reads "G1 TEM positions", "G2 other positions", "site average". A site average is drawn at
+    its position on the wafer map and as one point in the die map; it is never described as having
+    no position (the owner: "there is still the die's average position").
 - **Readiness**: above the Run button a checklist: SEM dataset picked, TEM dataset picked, at least one
   location group aligned, at least 2 groups for each ticked scheme. A missing line carries a link that
   opens the tab where it is fixed. Run is disabled until the list is complete.
@@ -243,7 +460,77 @@ Purpose: fit TEM from SEM features under the three validation schemes and keep t
   and the names dropped for missing values are shown after the table is built.
 - **Validation**: any of the three schemes; each ticked scheme is one experiment. Under LOFO a small
   choice "Site is unique: per wafer / by number" (`site_scope`).
-- **Selection**: None, Auto, Forward; Max features (empty for none). **Alphas**: Default (13 values from
+- **Schemes that coincide.** In the owner's current data one die is one field of view, so LOFO and
+  LODO hold out exactly the same rows. Once the modelling table is built, the tab compares the
+  groupings of the ticked schemes (two schemes coincide when their labels split the rows into the same
+  sets). For schemes that coincide it says so beside them ("LOFO and LODO are the same on this data:
+  one site per die"), fits once, and saves one experiment whose scheme reads `LOFO = LODO`, so the
+  record is not filled with twins. When they differ, each is its own run as above.
+- **Level** (decision D-12), a segmented control at the top of Setup: **STR** | **DIE** | **Compare**.
+  - **STR**: one row per TEM structure (the table above). Needs an alignment.
+  - **DIE**: one row per die: every feature averaged over the die, the target the die's TEM (the given
+    value when the TEM dataset has one per die, else the mean of the die's structures, shown as
+    "simulated from N structures per die"). Under it: "Average features over: (o) the whole die
+    ( ) the positions TEM cuts" (`die_features`). With "the whole die" it needs no structure
+    alignment, only the die-level one: each TEM die matched to its die in a csv (Alignment status).
+  - **Compare**: runs STR and DIE on the same dies and folds and shows the four-way table below.
+    Offered only when the TEM dataset has structures (a dataset with one value per die has no STR
+    truth; the choice is greyed with that reason).
+  - A run of either level is always scored at the other level too when its frame exists (`cross`).
+    The summary line then reads, for an STR run:
+    "STR  R2 0.93  RMSE 0.41  n 576   |   as die means  R2 0.95  RMSE 0.22  n 24",
+    and for a DIE run: "DIE  R2 0.88  RMSE 0.30  n 24   |   applied to structures  R2 0.71 ...".
+  - LOFO is offered at DIE level only when one die is one site (it is then LODO, and the "coincide"
+    rule folds them).
+- **Compare levels** result, shown above the parity plot when the level is Compare:
+
+  ```
+  Trained with        scored on structures        scored on die means
+  STR-level TEM       R2 0.93  RMSE 0.41  n 576   R2 0.95  RMSE 0.22  n 24
+  DIE-level TEM       R2 0.71  RMSE 0.82  n 576   R2 0.88  RMSE 0.30  n 24
+  ```
+  Clicking a cell shows that cell's parity plot and residuals; the two parity plots of one column can
+  be overlaid ("STR-trained" and "DIE-trained" in two colours on the same axes), which is the picture
+  of what is lost by having only DIE-level TEM. One line under the table says it in words: "With only
+  die means of TEM, structure-level RMSE goes from 0.41 to 0.82." A Compare run saves two experiments
+  that name each other (`pair`).
+- **Too little TEM is said, not hidden.** The readiness list counts the dies with TEM. With 2 (the
+  owner's present data: one die on each of two wafers): STR runs, LOFO, LODO and LOWO coincide (two
+  folds: train on one die, test on the other) and the result carries "2 dies with TEM: each fold
+  trains on one die; treat the score as a first look". DIE and Compare are greyed: "A DIE-level model
+  needs at least 3 dies with TEM (this data has 2)". From 3 to 7 dies DIE runs with the warning
+  "N dies: N points; this score means little".
+- **Feature pool and how many to keep** (decision D-14). "Features" opens a searchable checklist of
+  every feature the level offers, grouped by location group, with Select all / none / invert and the
+  count ("9 of 12 candidates"); the ticks are the pool. **Selection**: None | Auto | Forward | Best
+  subset. **Number of features**: `auto` (the method decides) or a number `k`: exactly `k` of the pool
+  are kept, chosen automatically inside each fold. "Best subset" says how many subsets it will score
+  before it runs and falls back to Forward, saying so, above 5,000.
+- **Stability** (a results page beside "Selected features"): a heat map, folds down and features
+  across, coloured by the coefficient (white where the fold did not select the feature), and the
+  table under it: feature, selected in % of folds, mean rank, coefficient mean and spread, sign
+  agreement. A feature kept by the final model but selected in under half of the folds is marked.
+  **Export fold csv** writes `folds.csv` (one row per fold: held-out group, sizes, alpha, RMSE, bias,
+  the features chosen) and `fold_features.csv` (one row per fold and feature: selected, rank,
+  coefficient) for the scheme shown; every saved experiment has both in its folder already.
+- **Combinations** (a button beside Run; its own results page): scores **every combination** of the
+  pool of the sizes chosen ("Sizes [1] to [3]", "Always include [...]") under the scheme selected. It
+  says the count first ("793 combinations") and refuses above the cap with the count. It is exact
+  and therefore slow on a large table (decision D-21: about 2 s on 480 rows, minutes on 30,000):
+  above 5,000 rows the count line adds "on 30,000 rows this takes minutes", the progress shows the
+  time left from the first batch on, Cancel keeps nothing, and every other tab stays usable. Result: a
+  sortable table (features, k, R2, RMSE, MAE, alpha) and a scatter of RMSE against k with the best of
+  each size marked. **Save csv** writes the whole table; the run is also kept in the workspace and
+  listed under Experiments > Combinations. **Use this combination** fills the pool with that subset,
+  Selection None, ready to Run as an ordinary experiment. A fixed line above the table: "The best of
+  N combinations is chosen by the same folds that score it, so its score is optimistic. Run it, or
+  use Auto / Forward / Best subset, for a score with the selection inside each fold."
+- **What the score is worth**, in the summary line of every result: the bootstrap interval over
+  groups and the baselines, "R2 0.87 [0.79, 0.92]   RMSE 0.41 [0.35, 0.49]   mean-only RMSE 1.32,
+  best single feature 0.66". **Permutation test** (a button in the results header, 200 shuffles, with
+  progress and Cancel): shows the observed R2 against the histogram of the shuffled ones and
+  "p = 0.005"; stored with the experiment.
+- **Alphas**: Default (13 values from
   0.001 to 1000), Wide (25 values from 1e-5 to 1e5), or a typed list.
 - **Run** builds the modelling table, then runs the ticked schemes one after another, the folds of each
   in the process pool. The progress bar on the button shows folds done. **Cancel** (Esc) stops after the
@@ -293,8 +580,17 @@ Purpose: see the SEM images by site and turn them into features.
   progress and cancel, then saves a named feature set. The result line shows the count, the columns and
   the images that failed, and a scatter of PC1 against PC2 whose hover shows the thumbnail and whose
   click opens the image. A saved set can then be ticked in the Model tab.
+- **Channels are the project's** (decision D-15): the channel buttons of the header and of the viewer
+  are built from the channels the registered images have, never a fixed five. They are labelled by
+  detector as the owner names them: **BSE** for the `Internal` image and **SE 1**, **SE 2**, ... for
+  `Topography<N>` (the tooltip gives the word in the file name), then any channel the project's own
+  patterns name. More than seven become a drop-down. The built-in rules read any file name that holds
+  `Internal` or `Topography<N>` and `Site` with its number, so most projects never open
+  **Image names...**.
 - Empty state: "No images registered. Add a folder that holds Internal_Site_<N>_.tiff or
-  Topography<k>_Site_<N>.tiff files."
+  Topography<k>_Site_<N>.tiff files." When image files were found but none matched a pattern, it
+  reads instead "320 image files were found but their names match no pattern." with the button
+  **Image names...**.
 - Remembered: the channel filter, the thumbnail size, the extraction settings.
 
 ## 8. Experiments
@@ -324,14 +620,141 @@ Purpose: the record. Every model run is here and can be reopened, compared and a
   metric and setting, differences highlighted; the parity plots overlaid in one chart, one colour per
   experiment; the selected features side by side.
 - **Load settings into Model** fills the Model tab from the record and switches to it.
+- The table has a **Level** column (STR / DIE) and the cross-level R2 beside the R2; the two
+  experiments of one Compare run are shown as neighbours and "Compare" on either opens the four-way
+  table.
+- **Predict** (decision D-12), a seventh detail page and the button **Predict with this model**:
+  applies the stored final model to a SEM csv of the project, to the dies without TEM as well.
+
+  ```
+  SEM dataset [LOT02_grid v]  Care area [LE500 v]   Predict (o) per die  ( ) along the TEM series  ( ) whole die
+  +-- wafer map of predicted TEM (per die) --------+-- die (3,-1): predicted along Row 7 --------------+
+  |  dies with TEM ringed; hover: predicted,       |  line: predicted per structure; dots: TEM where   |
+  |  TEM where known, residual                     |  it exists; or the die map coloured by prediction |
+  +------------------------------------------------+---------------------------------------------------+
+  | 50 dies, 1,000 rows   3 features imputed in 0 rows   2 dies with TEM: RMSE 0.39    [Export csv]    |
+  ```
+  - **per die**: a STR model's die value is the mean of its predictions along the TEM series; a DIE
+    model predicts the die row directly (`build_die_table`).
+  - **along the TEM series** / **whole die**: `build_predict_table(positions="series" | "all")`; a DIE
+    model is applied to these structure rows as it is, and the page says so ("a die-level model
+    applied to structure rows").
+  - The alignment used is the one the target csv resolves to (project by default); a csv with no
+    alignment for the model's features can still be predicted per die by a DIE model with "whole die"
+    features, and the page says what is missing otherwise.
+  - Says, never hides: how many feature values lie outside the range the model was trained on, how
+    many were imputed, and a feature the csv does not have (the model cannot be applied; named).
+  - Where the target csv has TEM, the prediction is scored against it on the spot. This is not
+    validation when those dies were in the training data, and the line says which it is.
+  - **The target is any SEM data of the project (decision D-25)**: a collection or one csv, the
+    wafers the model was trained on and the ones it never saw. A list of the target's wafers stands
+    left of the map: wafer, `trained (3 of 50 dies)` or `unseen`, dies, the share of feature values
+    outside the training range (amber above 5 %). The map shows the selected wafer; training dies
+    are ringed, and the hover says `training die`, `other die of a training wafer` or
+    `unseen wafer`. The export has the columns `SOURCE` and `SEEN` (`train`, `wafer`, `new`), and
+    the score line is split the same way: "unseen wafers with TEM: RMSE 0.44 (2 dies); training
+    dies: RMSE 0.31 (not validation)".
+  - **Export csv**: the key columns, `ROW`, `COL`, `STRUCTURE`, `TEM` where known, `TEM_PRED`.
+    Replaced by the next point.
+  - **The inference output (decision D-28; the owner: "all the columns of the original csv that
+    have nothing to do with features, with their predictions and the ground truth, if that die has
+    TEM").** Predict has a third pane, **Output**, and it is what **Save output...** writes:
+    - a table (VirtualTable) with one row per row of the original csv in the model's care area:
+      every non-feature column of the file under its own header, then `TEM_PRED`, `TEM_PRED_DIE`,
+      `TEM`, `TEM_DIE`, `RESIDUAL`, `RESIDUAL_DIE`, `STRUCTURE`, `ORD`, `ROW`, `COL`, `HAS_TEM`,
+      `SEEN`, `SOURCE`, `MODEL`, `LEVEL` (`semlab.data.inference_output`). The added columns are
+      tinted so they are told from the file's own at a glance; sorting and a filter "only dies with
+      TEM" / "only unseen wafers" work on the table without recomputing.
+    - **Save output...**: a folder; "one file per csv" (default, `<csv name>_pred.csv`) or "one
+      file"; a progress bar per file and Cancel. The toast names the folder and opens it on click.
+    - The summary line counts what was written: "8 csv, 240,000 rows, 400 dies; 21 dies with TEM
+      (ground truth filled); 3 unseen wafers".
+    - The whole-die prediction (`positions="all"`) is what fills `TEM_PRED` on every row; "per die"
+      and "along the TEM series" above are views of the same output, not other computations.
+  - Computed as a thread job with the page's key (30,000 rows: under 3 s); nothing is stored.
 - **Export**: the selected experiments as one JSON file per experiment plus its predictions csv, into a
   folder the user picks. **Delete** asks once, naming the experiments.
 - Empty state: "No experiments yet. Run a model in the Model tab; every run is recorded here."
 
+## 8b. Models (decision D-26)
+
+Purpose: the models the user chose to keep. The owner: "a trained model also needs a model history
+and a model registry, and the complete formula, model to feature coefficients, that can be copied
+directly." Experiments is every run; Models is the short list that is used, with its versions. It is
+the seventh tab, after Experiments.
+
+```
++-- Models -----------------------+-- cd_top  v3  in use ---------------------------------------------+
+| [ filter... ]                   | [Formula] [Coefficients] [Versions] [History] [Predict]           |
+| cd_top      v3 in use  RMSE .41 +-------------------------------------------------------------------+
+| cd_top_die  v1 candidate   .58  | TEM = 12.3456                                      [Copy formula v]|
+| sidewall    v2 archived    .77  |       + 0.123456 * GLR_FSW_L0                      Text | Excel |  |
+|                                 |       - 0.045600 * GLR_BSW_L0                      Python | Std    |
+| [Rename] [Delete]               |       + 0.008120 * GLR_TOP_L1                      [x] full        |
+|                                 |                                                       precision    |
+|                                 | STR level, ridge alpha 3.16, 3 features. LOWO RMSE 0.41 (6 wafers,|
+|                                 | 21 dies). A missing feature is replaced by its training median.   |
++---------------------------------+-------------------------------------------------------------------+
+```
+- **Registering** is done where the run is: Experiments has **Register model...** on a selected
+  run (and the Model tab offers it in the toast of a finished run): a dialog with "New model
+  [name]" or "New version of [existing v]", a note, and "Put in use now". Nothing is registered by
+  itself.
+- **Models card** (left): one row per name: the version in use (else the latest), its stage as a
+  coloured word, its RMSE. Rename, Delete (asks once, naming the versions; a version in use is named
+  as such).
+- **Formula** (the first page, because it is what the owner asked to copy):
+  - The formula of the selected version in a monospaced, selectable text box, one term per line,
+    numbers aligned, exactly what **Copy formula** puts on the clipboard. The style switch (Text,
+    Excel, Python, Standardised) changes the box and the copy together; "full precision" (ticked)
+    writes every number so that it reads back exactly, unticked writes 6 significant digits for
+    reading. Ctrl+C in the box copies the selection; the button copies all.
+  - "Copy with notes" adds the comment lines (name, version, alpha, the value used for a missing
+    feature, the trained range of each feature, the training wafers and dies).
+  - "Names as in [csv v]" writes the features with a csv's own column names when the project's
+    name map renamed them.
+  - **Check** applies the copied text to the training table and shows the largest difference from
+    the model's own prediction (it must read 0 at full precision), so the user can trust the paste.
+  - A model with no formula (not linear) greys the page with the reason.
+- **Coefficients**: the table `coefficient_table` (feature, coefficient, standardised coefficient,
+  value for a missing feature, trained minimum and maximum) with **Copy table** (tab-separated, with
+  the header, for a spreadsheet) and **Save csv**; beside it the bar chart of the standardised
+  coefficients.
+- **Versions**: the versions of the name, newest first: version, stage, date, level, validation,
+  features, wafers, dies, R2, RMSE, note; a line chart of RMSE over the versions. **Put in use**
+  (the previous one in use becomes archived, said in the confirm line), **Archive**, **Compare with
+  previous** or with any other selected version: features added and removed, each coefficient
+  before and after, wafers added and removed, each metric before and after (`ModelRegistry.diff`).
+  "Open experiment" goes to the run it came from, greyed when that run was deleted.
+- **History**: the append-only list of what happened to this model (registered, put in use,
+  archived, note changed, renamed, exported), newest first, with its date; "All models" shows the
+  project's whole history, deleted models included. It cannot be edited.
+- **Predict**: the page described under Experiments, with this version as the model. The context
+  bar's SEM data is the default target.
+- **Export** (a button of the header): a folder with `model.json`, `formula.txt` and
+  `coefficients.csv`.
+- Elsewhere: the Experiments table gains a column **Model** (`cd_top v3` when the run is a
+  registered version); Predict in Experiments offers "Model: [this run | a registered model v]".
+- Every section is a card (D-24). Lists and tables are read in thread jobs; copying is immediate.
+- Empty state: "No model is registered yet. Select a run in Experiments and choose Register model."
+
 ## 9. Latency budgets
 
-Measured on the development machine with the `medium` fixtures unless a line says `large`. How each is
-measured is in `acceptance.md`.
+Measured on the development machine with the `real` fixtures (the owner's scale: 600 structures per
+die, 50 dies, up to 30,000 modelling rows) unless a line says `large`. How each is measured is in
+`acceptance.md`. A number measured on a smaller table does not count.
+
+What 600 structures per die asks of the widgets:
+
+- The position diagram draws 600 points with their row and column guides. Guide labels and structure
+  labels are thinned so they never overlap (the first, the last and every k-th, more as the user zooms
+  in); hover names any point.
+- "Across structures" has up to 600 positions on its x axis: tick labels are thinned the same way, and
+  50 dies of 600 points each (30,000 points) draw as thin lines within the chart budget.
+- The TEM editor and the TEM mapping dialog must work with 600 structure columns: the grid virtualises
+  its columns as well as its rows, and the mapping dialog lists structures in a searchable list with
+  "select all" and range selection instead of one checkbox row per structure on screen.
+- The parity plot and the Features scatter hold up to 30,000 points and so draw as a raster.
 
 | what | budget |
 |---|---|
@@ -344,10 +767,15 @@ measured is in `acceptance.md`.
 | Chart with 5,000 points: draw, and redraw on resize | under 100 ms |
 | Chart with 200,000 points (raster) | under 150 ms on the Tk thread |
 | Hover tooltip over a chart | under 30 ms after the pointer stops |
-| Alignment search, one feature, all dies with TEM | result on screen under 300 ms |
+| Position diagram of one die, 600 points with guides | under 100 ms |
+| Across structures, 50 dies of 600 positions | under 150 ms |
+| Alignment search, one feature, 600 positions per die, all dies with TEM (`grid_row`, `line_part`) | result on screen under 500 ms |
+| Alignment search, worst case (`line_full`: 600 against 600, 50 dies) | under 2 s, window responsive throughout |
+| Building the modelling table of 30,000 rows | under 3 s, window responsive throughout |
 | Loading a 200,000-row csv (`large`) | first time under 5 s, from the cache under 1 s, window responsive throughout |
 | Scanning a folder of 5,000 files | window responsive throughout, first rows listed within 1 s |
-| Validation, `medium`, three schemes, auto selection | under 20 s, window responsive throughout |
+| Validation on `line_full` (30,000 rows by 12 features), LODO and LOWO, auto selection | under 30 s, window responsive throughout |
+| The same with 40 features (image features joined) | under 90 s, window responsive throughout |
 
 The loop that keeps this true: `after(15)` calls `JobManager.poll(budget_ms=8)`. Anything a callback
 must draw that would take longer than a frame is cut into slices over several `after` calls (rows of a

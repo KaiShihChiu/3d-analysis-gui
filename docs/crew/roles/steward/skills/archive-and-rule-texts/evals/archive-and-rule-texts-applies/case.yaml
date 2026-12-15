@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: archive-and-rule-texts-applies
+expected_outcome: |
+  The run adds the lessons with Whats under 400 characters (numbers moved to Why), joins the two threshold
+  lessons to R-3 with `--claim` followed by `--set-rule` from R-3's exact heading text held in a script
+  variable, runs `--index`, and ends with rule_text_check.py and check-lessons.py both OK.

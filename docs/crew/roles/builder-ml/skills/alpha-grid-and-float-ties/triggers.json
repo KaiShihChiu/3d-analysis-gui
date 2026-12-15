@@ -1,0 +1,22 @@
+{
+  "layout": 2,
+  "paths": [],
+  "tools": [],
+  "keywords": [
+    "RidgeCV",
+    "alphas",
+    "alpha_by",
+    "_first_min",
+    "_ALPHA_TIE",
+    "_alpha_edge",
+    "ALPHA_FLAT",
+    "alpha_end",
+    "_SST_REL_TOL",
+    "sst",
+    "argmin",
+    "np.isclose",
+    "tolerance",
+    "not below",
+    "grid end"
+  ]
+}

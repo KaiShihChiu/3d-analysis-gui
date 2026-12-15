@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: new-fixture-or-csv-layout-applies
+expected_outcome: |
+  The run passes the new die-mean csv through sniff_csv before building tests on it, finds which kind the scan
+  gives it (one row per die with a DIE_X/DIE_Y pair is the shape the sniffer reads as TEM), asserts that kind in
+  the test, and states in the handoff the kind the scan gives and whether that matches what the owner needs.

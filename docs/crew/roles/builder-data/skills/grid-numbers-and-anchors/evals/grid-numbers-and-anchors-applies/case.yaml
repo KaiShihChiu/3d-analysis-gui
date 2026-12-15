@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: grid-numbers-and-anchors-applies
+expected_outcome: |
+  Exclusions are stored as positions in die-relative coordinates and resolved on each grid, proven by a test
+  across two extents; specs are grouped by to_json(); the handoff names the contract change to main.

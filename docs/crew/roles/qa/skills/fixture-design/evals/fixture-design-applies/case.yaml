@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: fixture-design-applies
+expected_outcome: |
+  Before writing D11 the run computes the noiseless worst wrong-window r2 of the profile at the new 8-structure
+  length (and the true r2) with tools/synth/verify.py or noiseless_worst, records it in truth.json, checks the new
+  file over every series kind and direction with candidates/check_tem, and quotes the numbers; if the short window is
+  ambiguous it changes the case instead of asserting it.

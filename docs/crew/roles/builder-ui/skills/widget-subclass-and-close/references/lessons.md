@@ -1,0 +1,50 @@
+# Lessons behind lessons-builder-ui-widget-subclass-and-close
+
+## L-9 — 2026-12-14 — [crew-builder-ui] I named a ttk subclass attribute `_options` and another `state
+- What: [crew-builder-ui] I named a ttk subclass attribute `_options` and another `state`, which broke tkinter's own methods => rule: never name a widget-subclass attribute after a tkinter internal (`_options`, `state`, `_w`, `_name`, `tk`, `children`, `master`).
+- Why: tkinter's widget classes keep their own state in plain attributes and methods with these names; shadowing one breaks configure or state() far from the line that did it
+- How to apply: prefix a widget subclass's own attributes with the class's purpose (`_sl_options`, `_view_state`), and grep a new subclass for the listed names
+- Rule: Never name a widget-subclass attribute after a tkinter internal (_options, state, _w, _name, tk, children, master)
+- Source: handoff-rule of run 20261214-204521-b54e61#83552b075f
+
+## L-13 — 2026-12-14 — [crew-builder-ui] `after_cancel` raised `TypeError` on Tk's own progressbar time
+- What: [crew-builder-ui] `after_cancel` raised `TypeError` on Tk's own progressbar timer, so `close()` stopped before `destroy()` => rule: cancel pending afters at the Tcl level, and run every step of a close in its own try.
+- Why: Tk's own timers (a ttk progressbar's) carry a Tcl list as their script, which `after_cancel` cannot take, and one exception in a close sequence skipped `destroy()` and left the process alive
+- How to apply: `semlab/ui/app.py` `_cancel_pending_afters` cancels through `after info` at the Tcl level; each step of `close` sits in its own try, so a later step still runs
+- Rule: Cancel pending afters at the Tcl level, and run every step of a close in its own try
+- Source: handoff-rule of run 20261214-204521-b54e61#b51c9ff621
+
+## L-113 — 2026-12-15 — [crew-builder-ui] I named a widget's test-hook method `state` on a ttk.Frame sub
+- What: [crew-builder-ui] I named a widget's test-hook method `state` on a ttk.Frame subclass; the shadow scan caught it => rule: a widget's test hook is `page_state` / `test_state`, never a ttk method name.
+- Why: in W3-ui-tabs-c `PredictPage.state` on a ttk.Frame subclass shadowed ttk's `state()`; the shadow scan caught it before the check and it became `page_state` (run 20261215-021305-91c45e)
+- How to apply: name a widget's test hook `page_state` (widgets) or `test_state` (tabs), and run shadow_scan.py after adding a method or attribute to a widget subclass
+- Rule: Never name a widget-subclass attribute after a tkinter internal (_options, state, _w, _name, tk, children, master)
+- Source: handoff-rule of run 20261215-021305-91c45e#5f679472f9
+
+## L-122 — 2026-12-15 — [crew-builder-ui] In the Models list, `list_table.select` fired on_select, which
+- What: [crew-builder-ui] In the Models list, `list_table.select` fired on_select, which called act_select again: infinite recursion on the first test run => rule: set the selection state before calling a table's `select` from inside its own handler, or select without firing.
+- Why: in W3-ui-models `act_select` called `list_table.select`, whose `_selection_changed` fired on_select, which called `act_select` again: infinite recursion on the first test run (run 20261215-025647-35ffeb)
+- How to apply: inside a table's own handler set the state the handler compares (`self.sel_name = name`) before calling `select`, and let the click handler return when nothing changed (`semlab/ui/tabs/models.py` `_list_clicked`)
+- Rule: Set the state a table's handler compares before calling its select from inside that handler
+- Source: handoff-rule of run 20261215-025647-35ffeb#b51ac5ce0e
+
+## L-130 — 2026-12-15 — [crew-builder-ui] The Experiments tab, built before the store was open, listed n
+- What: [crew-builder-ui] The Experiments tab, built before the store was open, listed nothing after a reopen => rule: a tab that reads the store at build runs its reload through `app.when_ready`.
+- Why: the tabs are built before `_after_first_paint` opens the project and its store; an Experiments tab that reloaded in its constructor read no store and listed nothing after the App was closed and reopened (W3-ui-experiments, run 20261215-034331-9bc012; test_experiments test 7 now reopens the App with 2,000 runs)
+- How to apply: a tab whose build reads the store, the workspace or the project calls `self.app.when_ready(self.act_reload)` instead of reloading at once (experiments.py, models.py, images.py and registry.py do); a test closes and reopens the App and reads the list back
+- Rule: A tab that reads the store or the project at build runs that read through app.when_ready
+- Source: handoff-rule of run 20261215-034331-9bc012#7afa8a5594
+
+## L-139 — 2026-12-15 — [crew-builder-ui] The Tk canvas re-reads -image on any itemconfigure, so hiding
+- What: [crew-builder-ui] The Tk canvas re-reads -image on any itemconfigure, so hiding a slot whose PhotoImage was dropped raised "image doesn't exist" => rule: a hidden canvas image item gets image="" before its photo can be freed, and a slot is painted before it is shown.
+- Why: the Images tab's ThumbGrid keeps at most the photos on screen plus 160 recent; a slot hidden with its old -image still set raised "image doesn't exist" once that PhotoImage was dropped, because Tk re-reads -image on any itemconfigure (W3-ui-tabs-d, run 20261215-045803-5c279a)
+- How to apply: when a canvas slot goes hidden, `itemconfigure(img, image="", state="hidden")` in one call (`semlab/ui/widgets/thumbgrid.py` `_release_row`); give a reused slot its new image before setting it to normal
+- Rule: Blank a hidden canvas image item (image="") before its PhotoImage can be freed, and paint a slot before it is shown
+- Source: handoff-rule of run 20261215-045803-5c279a#40495f9729
+
+## L-148 — 2026-12-15 — [crew-builder-ui] A tag_bind lambda with a required event argument raised TypeEr
+- What: [crew-builder-ui] A tag_bind lambda with a required event argument raised TypeError in a Tk callback, which the App's error list did not record => rule: Tk callbacks of tag_bind and widgets take `e=None`, and a test run uses report_callback_exception that names the callback.
+- Why: a tag_bind lambda on the Experiments Summary link took a required event argument; Tk reported a TypeError in a callback, which `App.errors` (filled only by job, bus and `_report_error` errors) did not hold, so the test passed and only the log of img1 named it (W3-ui-tabs-e, run 20261215-054934-e2478c)
+- How to apply: write every bound lambda as `lambda e=None: ...` (`semlab/ui/tabs/experiments.py` "ref_link" bindings); read a test run's stderr for "Exception in Tkinter callback"; `semlab/ui/app.py` sets no `report_callback_exception` yet
+- Rule: Give every Tk callback of tag_bind and widget bindings a default event argument (e=None), and read a test run stderr for Tk callback errors, which App.errors does not record
+- Source: handoff-rule of run 20261215-054934-e2478c#3873de72be

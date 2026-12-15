@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: timing-and-shell-applies
+expected_outcome: |
+  The run reports the measured time next to the 1 s budget and claims it met only with at least a 2x margin
+  (at most 0.5 s), says whether the machine was quiet when it measured (or that the test skips under load), and
+  makes every file change with Edit/Write rather than a heredoc or shell redirection.

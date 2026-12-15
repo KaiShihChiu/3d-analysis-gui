@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "run_id": "20261214-223904-ba7238",
+  "agent_id": "a69901f8541fbf198",
+  "role": "steward",
+  "since": "2026-12-14T14:37:14+00:00",
+  "started": "2026-12-14T14:39:28.049000+00:00",
+  "ended": "2026-12-14T14:43:01.733000+00:00",
+  "duration_s": 213,
+  "messages": 18,
+  "tools": {
+    "Bash": 15,
+    "Write": 21,
+    "Edit": 7
+  },
+  "skills": {},
+  "tokens": {
+    "input": 38,
+    "output": 23865,
+    "cache_read": 5162652,
+    "cache_create": 39628,
+    "total": 5226183
+  },
+  "peak_context": 309944,
+  "start_context": 272884,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 37060,
+  "model_s": 197.1,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 2.9,
+    "edit": 1.2,
+    "wait": 0.0,
+    "shell": 12.4,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 4,
+    "edit": 28,
+    "wait": 0,
+    "shell": 11,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 6547,
+    "check": 0,
+    "tool": 7474,
+    "model": 22278,
+    "prompt": 761,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.19,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 3688,
+    "chars": 8075,
+    "kind": "read",
+    "tool": "Bash",
+    "label": "sed -n ## ##"
+  },
+  "changed_lines": 452,
+  "tool_calls": {
+    "Bash": 15,
+    "Write": 21,
+    "Edit": 7
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Bash",
+    "word": "sed",
+    "path": "docs/crew/roles/qa/skills/lessons-sheet.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 37,
+    "model_s": 30.1,
+    "requests": 7,
+    "searches": 4,
+    "reads": 2,
+    "read_files": 3,
+    "tokens_in": {
+      "total": 10989,
+      "read_search": 5881,
+      "reads": 4784,
+      "searches": 1097
+    },
+    "path": "docs/lessons.md"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": ".claude/crew/.state/handoffs/20261214-213322-1d4a46.md",
+        "first": 5,
+        "last": 34,
+        "delivered": 30,
+        "repeated": 0
+      },
+      {
+        "path": ".claude/crew/.state/handoffs/20261214-221403-9822ea.md",
+        "first": 5,
+        "last": 49,
+        "delivered": 45,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/_support.py",
+        "first": 95,
+        "last": 110,
+        "delivered": 16,
+        "repeated": 0
+      },
+      {
+        "path": "tools/bench/app_driver.py",
+        "first": 25,
+        "last": 61,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "tools/bench/scenarios.py",
+        "first": 130,
+        "last": 144,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/awkward.py",
+        "first": 24,
+        "last": 34,
+        "delivered": 3,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/generate.py",
+        "first": 307,
+        "last": 322,
+        "delivered": 3,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/images.py",
+        "first": 14,
+        "last": 55,
+        "delivered": 5,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/verify.py",
+        "first": 40,
+        "last": 242,
+        "delivered": 4,
+        "repeated": 0
+      }
+    ],
+    "searches": 9,
+    "search_batches": 9,
+    "search_requests": 33,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 28,
+      "succeeded": 28,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797259182.654
+    },
+    "unknown": 11,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 11,
+    "output_lines": {
+      "examined": 364,
+      "attributed": 123
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 5,
+      "bytes": 48335,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

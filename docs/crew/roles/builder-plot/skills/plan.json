@@ -1,0 +1,70 @@
+{
+  "role": "builder-plot",
+  "topics": [
+    {
+      "topic": "export-and-look",
+      "always": true,
+      "when": "Use when you change anything that draws, which is nearly every run: export the gallery at both pages and sizes and look at the pixels before hand-back.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [
+        {"rule": "Export the gallery after any drawing change and look at every PNG", "lessons": ["L-6"]},
+        {"rule": "Look at the small page too after tuning for scale, and at the largest factor too after tuning the reference", "lessons": ["L-24"]},
+        {"rule": "When a painter feature is first used for real, compare the PNG geometry with the canvas", "lessons": ["L-36"]},
+        {"rule": "Look at the charts inside the real application on sample_data, not only the gallery", "lessons": []}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "chart-text-and-labels",
+      "when": "Use when you draw, measure, shorten or thin text in a chart: tick labels, feature names, titles, fonts.",
+      "paths": ["semlab/plot/core.py", "semlab/plot/heatmap.py", "tests/plot/test_plotsize.py"],
+      "tools": [],
+      "keywords": ["font", "measure", "text_width", "_text_width", "truncate_middle", "nametofont", "ui_family", "UI_FAMILIES", "family", "label", "thin_labels"],
+      "rules": [
+        {"rule": "Measure text only through the chart's cached text width", "lessons": ["L-22"]},
+        {"rule": "Resolve font families against tkfont.families() and assert the drawn family in a test", "lessons": ["L-52"]},
+        {"rule": "Cut long labels in the middle so the end that tells them apart stays", "lessons": ["L-34"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "marks-at-density-and-size",
+      "when": "Use when you draw many points, rows or rasters, or a mark whose size grows with the size factor, and colour, spacing or overview decide what can be read.",
+      "paths": ["semlab/plot/scatter.py", "semlab/plot/diemap.py", "semlab/plot/wafermap.py"],
+      "tools": [],
+      "keywords": ["rasterize_points", "density_shade", "PhotoImage", "RGBA", "STAMP_BUDGET", "_point_r", "typical_spacing", "ROW_READ", "DENSE_ROWS", "overview", "colour bar", "shade"],
+      "rules": [
+        {"rule": "Never change a colour that encodes a value", "lessons": ["L-23"]},
+        {"rule": "Rasters on a canvas are opaque RGB with the background painted in", "lessons": ["L-4"]},
+        {"rule": "Cap any mark that grows with the factor at half the neighbour gap", "lessons": ["L-54"]},
+        {"rule": "Above the size where each row can be read, draw an overview and let hover name the row", "lessons": ["L-35"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "timing-a-drawing",
+      "when": "Use when you measure or budget how long a chart takes to draw, or add a case to tests/plot/test_timing.py.",
+      "paths": ["tests/plot/test_timing.py"],
+      "tools": [],
+      "keywords": ["perf_counter", "TimingTest", "TimingLargeFactorTest", "TimingLargeUserTest", "budget", "withdraw", "background_root", "ms"],
+      "rules": [
+        {"rule": "Time and capture drawing in a mapped, cloaked background window, never withdrawn or off screen", "lessons": ["L-5"]},
+        {"rule": "Time every drawing change at the largest size factor as well as at the reference", "lessons": ["L-53"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "plot-code-map",
+      "always": true,
+      "when": "Use when you need to know which module of semlab/plot or tests/plot holds a chart, a painter or a constant, before you search for it.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [],
+      "lessons": []
+    }
+  ],
+  "retired": {}
+}

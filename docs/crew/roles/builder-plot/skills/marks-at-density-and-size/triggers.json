@@ -1,0 +1,23 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/plot/scatter.py",
+    "semlab/plot/diemap.py",
+    "semlab/plot/wafermap.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "rasterize_points",
+    "density_shade",
+    "PhotoImage",
+    "RGBA",
+    "STAMP_BUDGET",
+    "_point_r",
+    "typical_spacing",
+    "ROW_READ",
+    "DENSE_ROWS",
+    "overview",
+    "colour bar",
+    "shade"
+  ]
+}

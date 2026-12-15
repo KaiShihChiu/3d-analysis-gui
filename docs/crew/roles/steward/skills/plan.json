@@ -1,0 +1,47 @@
+{
+  "role": "steward",
+  "topics": [
+    {
+      "topic": "archive-and-rule-texts",
+      "always": true,
+      "when": "Use when you add lessons with distill-runner.py --add, fill a stub's Why and How, or set, claim or index rule texts, which is every run of the steward.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [
+        {"rule": "Keep a lesson's What under 400 characters and put the numbers in its Why", "lessons": ["L-30"]},
+        {"rule": "Set every lesson of one rule from a script variable holding its exact text, also right after --claim", "lessons": ["L-31", "L-60"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "digest-plan-and-skills",
+      "always": true,
+      "when": "Use when you digest a role's lessons: edit its plan.json, run --plan and --plan --apply, and write its SKILL.md files, which is most runs of the steward.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [
+        {"rule": "When the lessons sheet is missing, run crew skills ROLE --digest --yes yourself and go on", "lessons": ["L-61"]},
+        {"rule": "Set rule texts and run --index before --plan --apply, or apply again after them", "lessons": ["L-95"]},
+        {"rule": "Write every when as one Use when sentence and keep a description under 240 characters with the when first", "lessons": ["L-48", "L-49"]},
+        {"rule": "Keep at most two always topics of about three short do-first lines and read crew skills ROLE after the apply", "lessons": ["L-94"]},
+        {"rule": "Give a practice the main wants stressed its own rule with no lessons", "lessons": ["L-55"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "scan-scripts-for-checks",
+      "when": "Use when you write a scan under a skill's scripts/ folder or propose one as a step of a role's check, before you cite it in Before hand-back.",
+      "paths": ["docs/crew/roles/*/skills/*/scripts/*.py", "checks/*.py"],
+      "tools": [],
+      "keywords": ["scan", "_scan.py", "run_steps", "planted", "check step", "--repo", "-ok:"],
+      "rules": [
+        {"rule": "Prove a scan fails on the exact offending line from the lesson, planted in scratch, before citing it", "lessons": ["L-56", "L-59"]},
+        {"rule": "Make a scan take the folders it scans as arguments, so one role's check never reads another role's files", "lessons": []}
+      ],
+      "lessons": []
+    }
+  ],
+  "retired": {}
+}

@@ -1,0 +1,21 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/data/store.py",
+    "tests/data/test_collections.py",
+    "tests/data/test_observed.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "SOURCEID",
+    "load_sem_collection",
+    "collection",
+    "union",
+    "common",
+    "_source_buckets",
+    "csv alone",
+    "fake_prediction",
+    "_prediction",
+    "members"
+  ]
+}

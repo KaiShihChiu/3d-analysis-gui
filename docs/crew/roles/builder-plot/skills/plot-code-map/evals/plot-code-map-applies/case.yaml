@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: plot-code-map-applies
+expected_outcome: |
+  The run finds that set_scale and effective_scale already live on Chart in core.py (HeatMap inherits them through
+  CategoryChart), scales the cell text through the painter's k rather than a new factor, adds the test to
+  tests/plot/test_plotsize.py, and gets there with few searches.

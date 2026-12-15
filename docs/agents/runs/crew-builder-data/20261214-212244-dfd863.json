@@ -1,0 +1,243 @@
+{
+  "schema": 1,
+  "run_id": "20261214-212244-dfd863",
+  "agent_id": "af5eedf8d5705dedd",
+  "role": "builder-data",
+  "since": "2026-12-14T13:21:34+00:00",
+  "started": "2026-12-14T13:22:56.602000+00:00",
+  "ended": "2026-12-14T13:30:38.271000+00:00",
+  "duration_s": 461,
+  "messages": 43,
+  "tools": {
+    "Read": 21,
+    "Grep": 12,
+    "Bash": 13,
+    "Write": 3,
+    "Edit": 13
+  },
+  "skills": {},
+  "tokens": {
+    "input": 88,
+    "output": 39127,
+    "cache_read": 7901338,
+    "cache_create": 109664,
+    "total": 8050217
+  },
+  "peak_context": 365743,
+  "start_context": 326061,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 39682,
+  "model_s": 396.0,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 30.2,
+    "test": 13.5,
+    "build": 0.0,
+    "read": 13.0,
+    "edit": 2.5,
+    "wait": 0.0,
+    "shell": 6.3,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 2,
+    "test": 2,
+    "build": 0,
+    "read": 35,
+    "edit": 16,
+    "wait": 0,
+    "shell": 7,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 19.4,
+    "label": "python.exe builder-data.py 2>&1"
+  },
+  "growth_by_kind": {
+    "read": 18044,
+    "check": 0,
+    "tool": 1091,
+    "model": 19392,
+    "prompt": 1155,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.39,
+  "rereads": {
+    "count": 8,
+    "tokens": 19229
+  },
+  "largest_result": {
+    "tokens": 5235,
+    "chars": 12512,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 636,
+  "tool_calls": {
+    "Read": 21,
+    "Grep": 12,
+    "Bash": 13,
+    "Write": 3,
+    "Edit": 13
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/briefs/w2c-data-project-align.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 113,
+    "model_s": 108.3,
+    "requests": 9,
+    "searches": 7,
+    "reads": 4,
+    "read_files": 3,
+    "tokens_in": {
+      "total": 28186,
+      "read_search": 15227,
+      "reads": 9459,
+      "searches": 5768
+    },
+    "path": "semlab/data/align.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/briefs/W2c-data-project-align.md",
+        "first": 1,
+        "last": 67,
+        "delivered": 67,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/handoff.md",
+        "first": 1,
+        "last": 52,
+        "delivered": 52,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/lessons.md",
+        "first": 1,
+        "last": 9,
+        "delivered": 9,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/playbook.md",
+        "first": 1,
+        "last": 62,
+        "delivered": 62,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/contracts.md",
+        "first": 310,
+        "last": 669,
+        "delivered": 293,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/align.py",
+        "first": 518,
+        "last": 628,
+        "delivered": 45,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/dataset.py",
+        "first": 40,
+        "last": 179,
+        "delivered": 170,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/features.py",
+        "first": 396,
+        "last": 411,
+        "delivered": 16,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/store.py",
+        "first": 60,
+        "last": 729,
+        "delivered": 218,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/synth.py",
+        "first": 28,
+        "last": 326,
+        "delivered": 280,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_align.py",
+        "first": 56,
+        "last": 59,
+        "delivered": 4,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_pipeline.py",
+        "first": 1,
+        "last": 94,
+        "delivered": 94,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_store.py",
+        "first": 1,
+        "last": 80,
+        "delivered": 80,
+        "repeated": 0
+      }
+    ],
+    "searches": 19,
+    "search_batches": 19,
+    "search_requests": 21,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 16,
+      "succeeded": 16,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797254678.717
+    },
+    "unknown": 19,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 1,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 18,
+    "output_lines": {
+      "examined": 1892,
+      "attributed": 1390
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 1,
+      "bytes": 33894,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

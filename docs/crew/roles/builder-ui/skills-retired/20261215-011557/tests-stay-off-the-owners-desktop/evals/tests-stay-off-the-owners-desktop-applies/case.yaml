@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: tests-stay-off-the-owners-desktop-applies
+expected_outcome: |
+  The new test builds its window through background_root or App(test_mode=True) and calls no focus_force, lift,
+  -topmost or grab_set. The run looks at the table by a capture of the background window (background.capture)
+  of the real application on sample_data at 2048x1100 (and 1280x775), writes the PNGs to a new file name beside
+  any earlier ones without clearing a folder, Reads them, and says in the handoff what each showed.

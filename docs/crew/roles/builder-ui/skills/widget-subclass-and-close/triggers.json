@@ -1,0 +1,27 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/ui/widgets/*.py",
+    "semlab/ui/dialogs.py",
+    "semlab/ui/tabs/base.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "ttk.Frame",
+    "tk.Canvas",
+    "subclass",
+    "_options",
+    "destroy",
+    "close",
+    "WM_DELETE_WINDOW",
+    "_cancel_pending_afters",
+    "page_state",
+    "on_select",
+    "tag_bind",
+    "bind(",
+    "lambda e",
+    "PhotoImage",
+    "itemconfigure",
+    "when_ready"
+  ]
+}

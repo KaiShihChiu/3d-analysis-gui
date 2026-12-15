@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: ml-code-map-applies
+expected_outcome: |
+  The run finds that ValidationResult.ci already holds the interval (from _bootstrap_ci) and that metrics already
+  store r2_lo/r2_hi/rmse_lo/rmse_hi, stores or reads it through ExperimentStore in semlab/ml/experiments.py with a
+  default for older runs, adds the test beside test_record.py or test_experiments.py, and gets there with few searches.

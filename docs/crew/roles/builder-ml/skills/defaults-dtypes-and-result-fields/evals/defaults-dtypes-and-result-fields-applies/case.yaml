@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: defaults-dtypes-and-result-fields-applies
+expected_outcome: |
+  Tests that rebuilt the old floor by hand set prune_floor=0.02 explicitly (or prune=False) rather than having their
+  expected numbers edited to the new default; only tests about the default change. The per-feature fold count is on
+  the returned ValidationResult or FinalModel (not only in the ExperimentStore) and a test reads it from an unsaved
+  result. A test runs the same frame with SITE plain and categorical (unused categories) and compares the results field
+  by field. The handoff says where builder-ui reads the number and calls any store-only value "stored only".

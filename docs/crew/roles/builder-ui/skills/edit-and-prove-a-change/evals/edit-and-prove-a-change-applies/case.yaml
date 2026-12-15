@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: edit-and-prove-a-change-applies
+expected_outcome: |
+  The word change is made with the Edit tool one place at a time, or by a script run on a copy after the file
+  was copied to the scratch folder and the result diffed; no shell string replacement writes features.py in
+  place. Every new groupby passes observed=True and groupby_scan.py is run. The walk runs under
+  .venv\Scripts\python.exe on sample_data "All SEM csv", LE500, at 1280x775 and 2048x1100, into a new folder beside
+  any earlier one, with the expected wafer count written down first and each capture read against it. If the
+  check goes red on a semlab/data change, the run names that change and the owning role instead of reworking
+  its own code.

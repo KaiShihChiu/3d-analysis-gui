@@ -1,20 +1,92 @@
 ## as of
-- 2026-12-14 (scaffolded; no run yet)
-
+- run 20261215-072304-5787ee (written by the hook at the hand-back)
+- 2026-12-15
 ## did
-- none
-
+- W3-plot-fit-b: both parts are done. No public name, signature or default changed.
+  - 1, one cut for titles:
+    - `core.truncate_words` is now the only cut for the chart title, both axis titles and the colour bar's title. A title is whole; else cut at a word with "..."; else, when not even its first word fits, left out. The middle cut is gone: "Pre...m)" and "standa...icient" can no longer be drawn.
+    - It is now used in these places:
+      - `Chart._title_display`
+      - `Chart._draw_axes`
+      - the heat map's axis titles (these used `truncate_text`, an end cut inside a word)
+      - `ImageView._title_display`
+      - `Chart._draw_colorbar`, which takes a new private argument `right=w` from the die map, wafer map and heat map. The colour bar's title may take at most `COLORBAR_TITLE_MAX` = 120 k of the layout.
+    - No widget has a legend title. Legend entries and category ticks still use `truncate_text` (an end cut), which now never ends inside a parenthesis: "die 7 (cu..." becomes "die 7...".
+    - Histogram marker label: a part wider than the plot is now left out instead of being cut. It is a text beside a mark, so it is whole or absent.
+    - Found by the new walk: at 320x260 the heat map's colour bar ticks lay over one another ("-0.5" over "0.0"). `_draw_colorbar` now keeps every s-th tick when the gap is under one line height.
+    - Single-word titles (e.g. the line chart's y title "GLR_FSW_L0") are now left out where they used to be cut in the middle. This follows the main's rule as written. It conflicts with approved rule R-30 for titles; heat map column names keep their middle cut.
+  - 2, a bar chart needs min(n, 3) bars in view:
+    - `BarChart._min_plot` asks for `min(n, MIN_BARS) * SLOT_MIN * k` along the category axis (`MIN_BARS = 3`), so `_fit_scale` falls back exactly as for a plot that is too small.
+    - `CategoryChart._n_visible` has a 1e-6 tolerance, so a plot exactly 3 slots long holds 3 bars.
+    - Grid, display 1.25 (texts.txt; the test walk prints the same for display 1.0):
+      - 320x260: 5 bars at 100 %; 3 bars at 150 % (wanted k 1.90, drawn 1.60, `shown_scale` 1.30); 3 bars at 250 % (wanted 3.15, drawn 1.60, shown 1.30).
+      - 480x360: 6 bars at 100 %; 4 bars at 150 %; 3 bars at 250 % (drawn 2.20, shown 1.75).
+      - 640x480: 6 bars at 100 % and 150 %; 3 bars at 250 % (drawn 2.95, shown 2.40).
+      - Before this run, 250 % showed 1 bar of 6 at 320 and 480.
+    - Cost: still one render. The redraw does 5-6 layouts (bars 320x260 and 480x360 at 250 %; at most 8, tested).
+      - With warm caches the search takes 0.13-0.22 ms.
+      - In a fresh process (fonts never made) it takes 11.3-16.7 ms. Parity, whose code path did not change, takes 13.0 ms before and 15.9 ms after in the same probe, so the rule adds nothing per search.
+      - The new cost is only where a bar chart now falls back and did not before: bars 480x360 at 250 % went from 2.4 ms (no search) to 16.0 ms on the first draw in a fresh process, and about 0.15 ms after that.
+      - The 1.7-4.3 ms "cold" figure from the last run was measured with Tk fonts partly made already. It was not a fresh process.
+  - Tests:
+    - New `tests/plot/test_title_rule.py`:
+      - `TitleRuleTest`: all 9 widget classes (the 4 test_fit charts plus box, wafer, heat, histogram and image) with long titles that hold parentheses. Sizes 320x260, 480x360 and 640x480; 100, 150 and 250 %; displays 1.0 and 1.25. No "..." except at a text's end (heat map column names excepted, as R-30 middle cuts), no cut inside a parenthesis, no title cut inside a word, `text_faults` empty. 1049 and 882 texts were drawn; 68 and 97 of them were cut at their end.
+      - `TitleCodeScanTest`: an AST scan of semlab/plot. A middle ellipsis (`a + "..." + b`) is allowed only in `heatmap.truncate_middle`, and `_title_text`/`_xlabel`/`_ylabel`/`unit` must not be passed to `truncate_text`/`truncate_middle`. It has a self-test showing it catches both.
+    - `test_fit.py`:
+      - `ellipsis_faults` and `bars_in_view` were added to the FitScaleTest walk.
+      - The search-cost test now covers bars at 320x260 and 480x360.
+    - `test_ticks_labels.py`: the new expectations for `truncate_words` and `truncate_text`.
+    - Against the pre-run code (scratch `before/`), the new tests fail as they should: the scan flags `core.py:190 truncate_words builds a middle ellipsis`; the walks flag "Pre...m)" and "Pre...nm)"; and bars at 250 % do not fall back.
+  - Captures: cloaked, DPI-aware, display 1.25 (scratch `cap/` and `cap_b/sheet_{parity,bars,diemap,line}.png`; texts in `cap_b/texts.txt`). I read every case:
+    - parity:
+      - y title: whole at 100 % for every size, and at 150 % for 480 and 640. Absent at 150 %/320 and at 250 %/320 and /480. "Predicted..." at 250 %/640.
+      - x title: "TEM..." where narrow.
+      - Chart title: "Predicted against..." or "Predicted against TEM..."; at 150 %/640 it is "Predicted against TEM (DIE, LOWO); 66...".
+      - No middle cut anywhere.
+    - bars:
+      - x title: "standardised..." or whole.
+      - Bars in view are as listed above. At 150 % and 250 % every chart shows at least 3 bars.
+      - Value labels are absent where the bars need the room. Bar names are end-cut ("GLR_FSW_L0_L...").
+    - die map:
+      - y title "YLOCAL..." at 320 for 150 % and 250 %. At 250 %/480 and /640 the axis titles are absent (their first word does not fit beside the plot).
+      - Chart title "Positions in die (3,-1)...". The colour bar title "nm" is whole.
+    - line:
+      - Chart title "GLR_FSW_L0 across..." where narrow.
+      - The single-word y title "GLR_FSW_L0" is absent at 320 for 150 % and 250 %, and at 250 %/480. It is whole elsewhere. The legend shows at 480/640 at 100 %.
+  - Gallery exports (scratch `png_small_b`, `png_large_b`, `png_large2_b`, `png_small25_b`; contact sheets `cs_*.png`; R-12, R-4):
+    - At 480x320 and 100 % (`png_small_b`): all 24 are unchanged from the first export of this run.
+    - At 1440x960 with scale 2.0 (`png_large2_b`): all 24 draw, unchanged.
+    - At 480x320 with scale 2.5 (`png_small25_b`):
+      - bars shows 3 of 10; vbars 5 of 24.
+      - The wafer colour bars now read "41.25 / 40.75" (the first export of this run showed only "41.0").
+      - No title is cut in the middle.
 ## checks
-- none
-
+- `py -3.12 -I checks\builder-plot.py`: exit 0. It scanned 29 files with Python 3.8.20, ran 198 tests OK, `[background] 356 window poll(s), 0 violation(s)`, `OK (builder-plot)`, `OK text scan: 16 file(s)`. Log: scratch `check1.log`.
+- `tests.plot.test_timing` was run 3 more times alone: OK every time. The worst hover over the die map 600 line was 6.9, 6.5 and 7.6 ms at f1.8, and 13.3, 12.2 and 16.3 ms at user 3 (limit 60). Selection move on 8 maps: 0.42 ms median, 1.35 ms worst.
+- The work was done in a scratch copy (`work/`) and copied in at once: 8 files under semlab/plot and 3 under tests/plot. One later edit, the colour bar tick stride, was a single Edit in place.
 ## left
-- none
-
+- Rule R-30 ("cut long labels in the middle") now applies only to heat map column names. For titles it is replaced by "whole, else at a word, else left out". The steward should reword R-30 and the chart-text-and-labels skill, and its example of `truncate_words` ("GLR_...SW_L0").
+- A single-word axis title, such as a feature name used as the y title, disappears on small charts at large factors. If the main wants it kept, the y title could get its own line budget, or the hover could name it.
+- The text scan in the skill (`text_scan.py`) does not check for a middle ellipsis. The check lives in `tests/plot/test_title_rule.py` `TitleCodeScanTest`, which runs in the check (Request to the steward).
+- Box charts keep a 1-slot minimum. The 3-bar rule was asked for bar charts only.
+- From the last handoff, still open: builder-ui's 1280x775 walk should confirm the Model tab parity size; a histogram at 480x320 and 250 % shows only "0" on its count axis.
 ## Discovered
-- none
-
+- `semlab/plot/core.py`:
+  - `truncate_words` is the one title cut, with no middle fallback.
+  - `truncate_text` is the end cut, and it never ends inside a parenthesis (`_outside_parens`).
+  - `COLORBAR_TITLE_MAX`, and `_draw_colorbar(..., right=None)` with the tick stride.
+- `semlab/plot/bar.py`: `MIN_BARS`, `BarChart._min_plot`.
+- `semlab/plot/_category.py`: the tolerance in `_n_visible`.
+- `semlab/plot/histogram.py`: the marker label drops a part that is too wide.
+- `semlab/plot/heatmap.py` and `imageview.py`: titles go through `truncate_words`.
+- `tests/plot/test_title_rule.py`: `make_more(kind, ...)` covers box, wafer, heat, histogram and image; `scan_source(name, src)`.
+- `tests/plot/test_fit.py`: `ellipsis_faults(c, titles)`, `titles_of(c)`, `bars_in_view(c)`.
+- Scratch scripts: `capture.py <repo> <out> [kinds]` makes the cloaked contact sheets and `texts.txt`; `sheet.py <folder> <out>` makes a contact sheet of the exports; `probe_cost.py` measures the cold and warm cost of the fit search in a fresh process.
 ## Requests
-- none
-
+- to main: a contracts 3.3 sentence => done when: contracts.md has it, or the main says otherwise. Proposed: "A chart's title, its axis titles and its colour bar's title are drawn whole, else cut after a whole word with "...", else left out; never cut inside a word or a parenthesis, never in the middle. Legend entries and category names are cut at their end, never inside a parenthesis; only a heat map's column names are cut in the middle (their ends tell them apart). A bar chart counts as drawn when min(n, 3) bars stand in view; below that it draws at a smaller factor (`drawn_scale`, `shown_scale`) and says "Too small" only when three bars do not fit at 100 %."
+- to steward: R-30 and the chart-text-and-labels skill still say a title whose first word does not fit is cut in the middle ("GLR_...SW_L0") => done when: R-30 is limited to heat map column names, the skill names `truncate_words` as the one title cut (whole, at a word, or left out), and `text_scan.py` gets a middle-ellipsis step like `tests/plot/test_title_rule.py` `scan_source`, or the main says the test is enough.
+- to builder-ui: a single-word axis title (a feature name) is now left out on a small chart at a large factor, where before it was cut in the middle => done when: builder-ui has checked that no tab depends on the y title for the only name of the plotted feature, or names it elsewhere (the chart title or the hover).
 ## Lessons
-- none
+- The last run read its own contact sheets and wrote down "Pre...m)" as following rule R-30, but the contract said titles end at a word; the main caught it => rule: before calling a cut text right, check it against the contract sentence for that kind of text, not against a rule for another kind.
+- The new all-widget walk found overlapping colour bar ticks on a 320x260 heat map that no earlier test covered => rule: a text rule gets a walk over every widget class, not only the charts the bug was seen in.
+- The last run gave the fit search a "cold" cost of 1.7-4.3 ms, but in a fresh process it is 11-17 ms => rule: say what "cold" means (a fresh process, or fonts already made) next to every cold timing.

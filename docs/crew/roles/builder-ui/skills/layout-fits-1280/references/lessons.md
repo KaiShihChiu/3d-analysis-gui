@@ -1,0 +1,64 @@
+# Lessons behind lessons-builder-ui-layout-fits-1280
+
+## L-73 — 2026-12-15 — [crew-builder-ui] The first 1280 walk showed whole cards pushed off the bottom a
+- What: [crew-builder-ui] The first 1280 walk showed whole cards pushed off the bottom and charts at "Too small", while every test passed => rule: walk 1280x775 after any layout change and give each chart its own page before squeezing four on one.
+- Why: the 1280x775 window is short; the Model tab pushed whole cards off the bottom and drew four result charts so small they read "Too small", and no test measures that
+- How to apply: after any layout change walk 1280x775 first; give each chart its own page (a Segmented page bar) before putting several on one, let empty notes `grid_remove`, and keep buttons narrow (`width=-6`)
+- Rule: After any layout change walk 1280x775 and give each chart its own page before squeezing several on one
+- Source: handoff-rule of run 20261214-230924-74cf4c#a288a806e3
+
+## L-74 — 2026-12-15 — [crew-builder-ui] `option_add("*Font")` silently overrode the bold section-title
+- What: [crew-builder-ui] `option_add("*Font")` silently overrode the bold section-title style, so every Title.TLabel had always been plain => rule: set a label's font as a widget option, and check a style change in a capture.
+- Why: an option-database font (`option_add("*Font", ...)`) wins over a ttk style's font, so the bold `Title.TLabel` style never showed and every section title had always been plain; no test reads a font
+- How to apply: pass `font=` on the widget itself (the Card title does), and confirm any style or theme change in a capture of the walk, not by reading the style table
+- Rule: Set a label's font with font= on the widget, because option_add("*Font") overrides a style's font; check every style change in a capture
+- Source: handoff-rule of run 20261214-230924-74cf4c#ec7eedb034
+
+## L-102 — 2026-12-15 — [crew-builder-ui] Each fix of the 1280 Alignment layout moved "Too small" to ano
+- What: [crew-builder-ui] Each fix of the 1280 Alignment layout moved "Too small" to another chart (fit, then die map; at 2048 the pooled line did it) => rule: after a layout change, walk both sizes and read every chart of every step, including the transient lines (pooled best, suggestions, options open).
+- Why: in W3-ui-flow each 1280x775 fix of the Alignment layout moved "Too small" to another chart (the fit, then the die map; at 2048 the pooled line took a row), and it took ten walks (walk1..walk10); two runs later (W3-ui-models) the Positions diagram and the die map still read "Too small" at 1280, because each walk was read for the chart just changed (runs 20261215-012318-52892a, 20261215-025647-35ffeb)
+- How to apply: after a layout change, open every capture of the tab at 1280x775 and 2048x1100 and write each chart's state in shots.txt, the transient states too (pooled best, suggestions, options open, status table shown); "Too small" anywhere at the reference size is a failed walk, fixed before hand-back, not a line under left
+- Rule: Read every chart of every capture of the tab at both sizes, not only the one changed; "Too small" at 1280x775 fails the walk
+- Source: handoff-rule of run 20261215-012318-52892a#5f112b20ae
+
+## L-104 — 2026-12-15 — [crew-builder-ui] Two suggestion buttons per line widened column 0 beyond the 12
+- What: [crew-builder-ui] Two suggestion buttons per line widened column 0 beyond the 1280 window and cut every right-hand button => rule: content in a weight-0 grid column must fit the narrowest window; check the right edge of each 1280 capture.
+- Why: in W3-ui-flow the Alignment suggestions put two buttons per line in a weight-0 grid column; at 1280 the column grew past the window and cut every button on the right of the tab, which no test reads (run 20261215-012318-52892a)
+- How to apply: size content of a weight-0 grid column (button rows, suggestion lists, labels without wraplength) for the 1280 window at 125 %, one button per line or wrapped; Read the right edge of every 1280 capture
+- Rule: Fit a weight-0 column, a toolbar and a table's leading columns inside 1280 at 125 %: free text last, a second toolbar row
+- Source: handoff-rule of run 20261215-012318-52892a#4b86cb9ae5
+
+## L-110 — 2026-12-15 — [crew-builder-ui] walk1 at 1280x775 showed the new Predict page with a "Too smal
+- What: [crew-builder-ui] walk1 at 1280x775 showed the new Predict page with a "Too small" wafer map and an Output table with no rows, while all 11 new tests passed => rule: a new page gets its 1280 walk before its tests are called done; fold lists and notes on a short tab first.
+- Why: in W3-ui-tabs-c the 11 new Predict tests passed while walk1 at 1280x775 showed a "Too small" wafer map and an Output table with no rows; the run-list fold, the notes fold and the one-line Output toolbar came from that walk (run 20261215-021305-91c45e)
+- How to apply: walk a new page or tab at 1280x775 before calling its tests done; on a short tab fold lists to one line and notes to the first ("Show runs", "All 6 notes") before a chart is shrunk
+- Rule: Read every chart of every capture of the tab at both sizes, not only the one changed; "Too small" at 1280x775 fails the walk
+- Source: handoff-rule of run 20261215-021305-91c45e#9eed461c60
+
+## L-111 — 2026-12-15 — [crew-builder-ui] The run list folded at 2048x1100 too, because `theme.px(800)`
+- What: [crew-builder-ui] The run list folded at 2048x1100 too, because `theme.px(800)` is 1000 real px at the owner's 125 % and the tab is about 915 => rule: set fold thresholds from the real tab heights the walk measures, not from window sizes in 100 % px.
+- Why: the Experiments run list folded at 2048x1100 as well as at 1280, because `theme.px(800)` is 1000 real px at the owner's 125 % and the tab there is about 915 px high; `LIST_FOLD_HEIGHT` is 640 now (run 20261215-021305-91c45e)
+- How to apply: read the tab's real height at both sizes in the walk (`frame.winfo_height()`), choose the threshold between the two, compare against `theme.px(THRESHOLD)`, and write both heights in the handoff
+- Rule: Set fold thresholds from the tab heights the walk measures at 125 %, not from window sizes in 100 % px
+- Source: handoff-rule of run 20261215-021305-91c45e#ac02d89850
+
+## L-123 — 2026-12-15 — [crew-builder-ui] walk1 at 1280 put the formula buttons and the status table's R
+- What: [crew-builder-ui] walk1 at 1280 put the formula buttons and the status table's R2 / Own best columns off the right edge, while all tests passed => rule: a long free-text column goes last in a table, and a toolbar wider than 1280 at 125 % gets a second row before the tests are called done.
+- Why: in W3-ui-models walk1 at 1280 put the Models formula buttons and the Alignment status table's R2 here / Own best columns off the right edge while all 114 tests passed; the status columns were reordered so the long STR label comes last (run 20261215-025647-35ffeb)
+- How to apply: put a long free-text column last in a table; give a toolbar wider than 1280 at 125 % a second row; Read the right edge of the 1280 capture before calling the tests done
+- Rule: Fit a weight-0 column, a toolbar and a table's leading columns inside 1280 at 125 %: free text last, a second toolbar row
+- Source: handoff-rule of run 20261215-025647-35ffeb#96afae3c2b
+
+## L-128 — 2026-12-15 — [crew-builder-ui] walk1 at 1280 showed "Too small" on Alignment and a squeezed E
+- What: [crew-builder-ui] walk1 at 1280 showed "Too small" on Alignment and a squeezed Experiments summary while every test passed => rule: a layout change is done only after the 1280 walk is read chart by chart.
+- Why: in W3-ui-experiments (run 20261215-034331-9bc012) every test passed while walk1 at 1280x775 showed "Too small" on Alignment's charts and a squeezed Experiments summary; five walks later walk5 showed the die map, positions, fit and candidates all drawn. The same fault as L-102 and L-110, a third run in a row
+- How to apply: after any layout change, read every chart of the tab in the 1280x775 capture and write its state in shots.txt; "Too small" there fails the walk and is fixed in the same run
+- Rule: Read every chart of every capture of the tab at both sizes, not only the one changed; "Too small" at 1280x775 fails the walk
+- Source: handoff-rule of run 20261215-034331-9bc012#6192196970
+
+## L-132 — 2026-12-15 — [crew-builder-ui] A two-line prune note under the bars left 2 of 3 bars at 1280;
+- What: [crew-builder-ui] A two-line prune note under the bars left 2 of 3 bars at 1280; one line plus weight 0 on the hidden scatter's row gave 3 of 3 (which of the two mattered is not measured) => rule: a line under a chart is one line on a short tab, and a hidden chart's row weight goes to 0.
+- Why: on the Model Result page at 1280x775 (E-161) the two-line prune note took the room of a coefficient bar, 2 of 3 bars were drawn; with the note on one line, cut in the middle with the whole text on hover, and weight 0 on the row of the hidden parity scatter, all 3 showed (W3-ui-experiments, run 20261215-034331-9bc012)
+- How to apply: on a short tab a note under a chart is one line cut in the middle (`tooltip.ellipsize_middle`, whole text in a tooltip; model.py `_fit_prune_note`, `_set_line` / `_fit_line`); a chart that is hidden gets `rowconfigure(row, weight=0)` so the shown one takes the height
+- Rule: On a short tab keep a line under a chart to one line and give a hidden chart's row weight 0
+- Source: handoff-rule of run 20261215-034331-9bc012#e554d04d7e

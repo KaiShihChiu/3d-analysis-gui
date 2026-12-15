@@ -1,0 +1,20 @@
+{
+  "layout": 2,
+  "paths": [
+    "tests/data/synth.py",
+    "tests/data/test_names.py",
+    "tests/data/test_semcsv.py",
+    "tests/data/test_enters.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "sniff_csv",
+    "sniff_tem_csv",
+    "_dies_repeat",
+    "renamed_sem",
+    "renamed_name_map",
+    "jitter",
+    "make_data",
+    "Real("
+  ]
+}

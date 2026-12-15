@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: alpha-grid-and-float-ties-applies
+expected_outcome: |
+  The per-fold R2 compares its total sum of squares with a relative tolerance (1e-12 of the raw sum of squares, as
+  _SST_REL_TOL) and gives NaN for a one-die or flat held-out wafer instead of a huge negative number. The best_pair
+  alpha is chosen through validate._first_min (or the helper the fit uses), the one-alpha RidgeCV gets its grid as a
+  list, and the "not below" warning uses a relative margin, so the test where the model is the best pair does not warn.

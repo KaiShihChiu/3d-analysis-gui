@@ -1,0 +1,14 @@
+# crew-builder-ml: evidence log
+
+One line per run, appended by `record_run.py`. The run record itself is under `docs/agents/runs/crew-builder-ml/`.
+
+- 2026-12-14 run `20261214-204507-253e1c`: end_turn, tools 67, tokens 3464157, peak context 133079
+- 2026-12-14 run `20261214-210459-fb4d81`: end_turn, tools 65, tokens 7477130, peak context 221006
+- 2026-12-14 run `20261214-213321-77949a`: end_turn, tools 91, tokens 13794845, peak context 338834
+- 2026-12-14 run `20261214-215515-e40331`: end_turn, tools 153, tokens 17341601, peak context 362500
+- 2026-12-15 run `20261215-000042-0d16b9`: end_turn, tools 87, tokens 9609348, peak context 210217
+- 2026-12-15 run `20261215-001948-e6d384`: end_turn, tools 144, tokens 13234571, peak context 265449
+- 2026-12-15 run `20261215-004942-42034f`: end_turn, tools 83, tokens 5306109, peak context 141098
+- 2026-12-15 run `20261215-031055-cfd71d`: end_turn, tools 59, tokens 3472294, peak context 138771
+- 2026-12-15 run `20261215-032233-ba2680`: end_turn, tools 147, tokens 24273147, peak context 319956
+- 2026-12-15 run `20261215-054924-6ae27a`: end_turn, tools 207, tokens 31017655, peak context 364963

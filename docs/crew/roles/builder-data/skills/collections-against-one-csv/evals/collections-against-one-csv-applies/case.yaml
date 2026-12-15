@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: collections-against-one-csv-applies
+expected_outcome: |
+  The collection path is tested with a member lacking part of the input, against per-member results put
+  together with the same alignments on both sides; any fake prediction is frame-independent; differences are
+  split into numbering vs groups that exist on one side only.

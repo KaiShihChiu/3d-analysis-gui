@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: chart-text-and-labels-applies
+expected_outcome: |
+  The labels are measured through the chart's cached text width (no font.measure in box.py), shortened in the
+  middle with truncate_middle so homogeneity and contrast stay distinct, drawn in core.ui_family's family (no
+  "TkDefaultFont" as a family, no nametofont), and a test asserts both the distinct shortened texts and the drawn
+  family. text_scan.py prints OK.

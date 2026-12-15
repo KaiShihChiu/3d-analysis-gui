@@ -1,0 +1,49 @@
+---
+name: lessons-builder-data-new-fixture-or-csv-layout
+description: Use when you add a case to tests/data/synth.py or a test fixture with positions, or support a new csv layout, name map or file kind that the scan must classify.
+---
+
+# new-fixture-or-csv-layout
+
+The scan guesses a csv's kind (sem_csv, tem_csv, other_csv) from its header and first rows. A new fixture is easy to assume into a kind; if the sniffer reads it otherwise, every test built on it exercises the wrong path.
+
+## Do first
+
+- For each new fixture or layout, assert `sniff_csv(path).kind` first, with and without a `NameMap`.
+- Check the shapes the sniffer is weak on: fewer than 4 preview rows, one row per die, a DIE_X/DIE_Y pair.
+- Build fixtures from `tests/data/synth.py` helpers (`Real`, `renamed_sem`, `renamed_name_map`, `project_csvs`) rather than new writers.
+- When qa ships the same case under tools/synth, sniff qa's file too; note in the handoff whether it was run.
+- A position fixture gets seeded jitter and enough dies (or die-relative positions); assert its grid shape first.
+
+## Rules
+
+### Run every new fixture or csv layout through sniff_csv and assert its kind before building on it
+
+Make the kind the first assert of the new fixture's test. If the sniffer disagrees with the acceptance criterion, fix the sniffer's guard (and say so as a departure), not the fixture.
+
+Why: with no name map, the renamed SEM csv was sniffed as a TEM table, its DIE_X/DIE_Y read as the die pair, against acceptance B9's "other csv". Tests written on the assumption that it was SEM would have passed on the wrong path.
+
+Example: `semlab/data/semcsv.py` `_dies_repeat` makes a wide table whose die keys repeat (fewer distinct dies than half the preview rows, at least 4 rows) `other_csv`; tests/data/test_names.py asserts the kind of `renamed_sem(...)` with and without `renamed_name_map()`.
+
+Lessons: L-42
+
+### Give a new position fixture a small seeded jitter and enough dies or die-relative positions, and assert its grid shape first
+
+Exact positions and few dies are not what the owner's files look like, and the gap rule and the pitch fit read them differently. Add a small seeded jitter, use enough dies (as `synth.Real`, grid 30 x 20) or write die-relative positions, and assert the grid shape (rows x cols of `position_grid`) before asserting any value.
+
+Why: exact positions in two blocks (a second site 30 units away, spacing 5) made the gap rule take the spacing for jitter, and a 4-die fixture with one extra site biased `add_local_coords`' pitch fit, so the values asserted were of a grid the fixture did not mean.
+
+Example: tests/data/test_enters.py writes the owner's site-average shape with die-relative positions (`write_csv(path, coincide)`) after the 4-die fit went wrong.
+
+Lessons: L-81
+
+## Before hand-back
+
+- Each new position fixture asserts its grid shape before its values.
+- Each new fixture has a kind assert; the handoff says whether qa's version of the case (tools/synth) was sniffed too.
+- `.venv/Scripts/python.exe checks/builder-data.py` is OK.
+
+## References
+
+- `references/lessons.md`: the full lessons, read when a rule's reason is unclear.
+- The data-code-map skill lists where sniffing, name maps and the fixtures live.

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: layout-fits-1280-applies
+expected_outcome: |
+  The third chart gets a page of its own (a page bar or a fold) instead of a third cell in the same row, and the
+  run walks 1280x775 as well as 2048x1100 and reads every chart of the tab in every capture, not only the new one:
+  no chart reads "Too small" at 1280x775 at hand-back, and nothing is cut at the right edge. The bold titles come
+  from a font= option on the title widget (or the Card title), not only from a ttk style that option_add("*Font")
+  overrides, and the run confirms the bold title in a capture.

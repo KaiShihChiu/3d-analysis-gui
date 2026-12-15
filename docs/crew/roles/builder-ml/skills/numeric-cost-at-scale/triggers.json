@@ -1,0 +1,28 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/ml/combos.py",
+    "semlab/ml/permute.py",
+    "semlab/ml/curve.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "np.linalg",
+    "eigh",
+    "solve",
+    "cholesky",
+    "np.dot",
+    "BLAS",
+    "OPENBLAS_NUM_THREADS",
+    "batched",
+    "_chol_batched",
+    "_KernelForward",
+    "drop_one_units",
+    "downdate",
+    "budget",
+    "scale_frame",
+    "timeout",
+    "SEMLAB_SLOW"
+  ],
+  "always": true
+}

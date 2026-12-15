@@ -51,51 +51,60 @@
       "wave": "W2",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-14T20:41:19",
       "brief": "W2-data.md",
       "parts": [
         {
           "n": "1",
           "text": "`errors.py`, `schema.py`, `semcsv.py`: roles, sniffing, `load_sem_csv` with `-999` as missing, chunked",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "`features.py`: `expand_careareas`, `location_groups`, `add_local_coords` (the pitch estimate and its",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "`tem.py`: every TEM csv shape of `data-formats.md` section 2, the mapping guess, the grid and long",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "`align.py`: `search_alignment` and `alignment_pairs` exactly as contracts 1.5, with tests for forward,",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "5",
           "text": "`dataset.py`: `build_model_table`, `join_site_features`.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "6",
           "text": "`images.py` and `cache.py`: names, wafer guess, loading 8-bit and 16-bit tiff, thumbnails, the table",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "7",
           "text": "`store.py`: `Workspace` with every method of contracts 1.8, safe from several threads at once (a",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "8",
           "text": "`semlab/data/__init__.py` re-exports the public names of contracts section 1.",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-14T20:45:00",
+      "runsBefore": 0,
+      "runs": [
+        "20261214-204501-ea2e2e"
+      ],
+      "expected": 8,
+      "achieved": 8,
+      "closed": "2026-12-14T21:07:53",
+      "note": "semlab.data built; check passes with 91 tests; 200,000 rows load in 0.7 s and 0.03 s from cache; six contract requests accepted, the grid tolerance one replaced by a gap-based rule (W2b-data-scale)"
     },
     {
       "id": "W2-ml",
@@ -104,41 +113,50 @@
       "wave": "W2",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-14T20:41:19",
       "brief": "W2-ml.md",
       "parts": [
         {
           "n": "1",
           "text": "`errors.py`, `validate.py`: `group_labels`, `prepare_xy`, `make_fold_batches`, `run_fold_batch`,",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "`select.py`: `none`, `auto`, `forward`, with the pruning of near-duplicate features.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "Tests: the leakage test;",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "`imgfeat.py`: `image_stats` (every key of the contract, finite on a flat image too), `image_vector`,",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "5",
           "text": "`experiments.py`: `ExperimentStore` with every method of contracts 2.5, the csv artifacts, and a",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "6",
           "text": "`semlab/ml/__init__.py` re-exports the public names of contracts section 2.",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-14T20:45:06",
+      "runsBefore": 1,
+      "runs": [
+        "20261214-204507-253e1c"
+      ],
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-14T20:56:48",
+      "note": "semlab.ml built; check passes with 46 tests; group A recovery R2 0.974 under all three schemes, permuted-target R2 about -0.02; three contract requests accepted into contracts.md"
     },
     {
       "id": "W2-plot",
@@ -147,56 +165,65 @@
       "wave": "W2",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-14T20:41:20",
       "brief": "W2-plot.md",
       "parts": [
         {
           "n": "1",
           "text": "`palette.py`, `ticks.py`: the functions of contracts 3.2.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "`core.py`: `Chart` with margins, axes, title, labels, the empty, message and busy states, zoom, pan,",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "`scatter.py`: `ScatterChart` with groups and legend, the fit line, the identity line with equal",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "`line.py`: `LineChart` with `LineSeries`, categories, the band, emphasis, the right-hand axis.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "5",
           "text": "`box.py`, `bar.py`: `BoxChart`, `BarChart` (horizontal and vertical, negative values, the secondary",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "6",
           "text": "`wafermap.py`: `WaferMap` with `set_dies` (colour bar, marks, selection, arrow keys) and",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "7",
           "text": "`diemap.py`: `DieMap` with row and column guides and `set_alignment`.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "8",
           "text": "`imageview.py`: `ImageView` that resamples only the visible part.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "9",
           "text": "`semlab/plot/__init__.py` re-exports the public names of contracts section 3, and",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-14T20:45:13",
+      "runsBefore": 2,
+      "runs": [
+        "20261214-204514-881727"
+      ],
+      "expected": 9,
+      "achieved": 9,
+      "closed": "2026-12-14T21:13:05",
+      "note": "semlab.plot built; check passes with 64 tests; PNGs of DieMap, parity, wafer map and line looked at by the main session; raster threshold 1,500 and numpy nearest-point accepted into contracts.md"
     },
     {
       "id": "W2-ui-shell",
@@ -205,51 +232,60 @@
       "wave": "W2",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-14T20:41:20",
       "brief": "W2-ui-shell.md",
       "parts": [
         {
           "n": "1",
           "text": "`semlab/runtime/jobs.py`: `JobManager`, `JobHandle`, `JobContext`, `Cancelled` exactly as contracts",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "`semlab/runtime/stall.py`: `StallMonitor`.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "Tests of the runtime without a display: order of callbacks, a superseded job calls nothing, a",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "`semlab/ui/theme.py` and `settings.py`: the restyled ttk theme of `ui.md` section 2, DPI scaling,",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "5",
           "text": "`semlab/ui/state.py`: the shared context (SEM dataset, wafer, care area, TEM dataset, current die,",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "6",
           "text": "`semlab/ui/widgets/`: `VirtualTable` (a million rows, sort, filter, selection, keyboard, copy),",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "7",
           "text": "`semlab/ui/app.py`: `main(argv)` with `--workspace` and `--stall-report`, the `App` window with menu,",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "8",
           "text": "A hidden developer command `python -m semlab --demo-jobs` that starts a few long fake jobs of each",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-14T20:45:20",
+      "runsBefore": 3,
+      "runs": [
+        "20261214-204521-b54e61"
+      ],
+      "expected": 8,
+      "achieved": 8,
+      "closed": "2026-12-14T21:24:09",
+      "note": "47 tests pass; stall under jobs and 180 tab switches p99 11.6 ms; startup 0.19 s to window; 1M-row table repaint p95 3.6 ms"
     },
     {
       "id": "W2-fixtures",
@@ -258,36 +294,45 @@
       "wave": "W2",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-14T20:41:20",
       "brief": "W2-fixtures.md",
       "parts": [
         {
           "n": "1",
           "text": "`tools/synth/`: `make_fixtures(out, preset=\"small\", seed=7) -> dict` and the command line of",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "`tests/e2e/test_fixtures.py`: the generator is deterministic for a seed;",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "`tests/e2e/`: test modules for sections A to F of `acceptance.md`, one test per line, named by the",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "`tools/bench/`: the latency bench of `acceptance.md` section G as a script",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "5",
           "text": "Generate `sample_data/` with the `medium` preset so the owner and the builders can open the",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-14T20:45:28",
+      "runsBefore": 4,
+      "runs": [
+        "20261214-204528-650ec4"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-14T21:26:17",
+      "note": "44 e2e tests pass, none skipped; generator deterministic; product search matches the independent numpy check on all seven TEM files"
     },
     {
       "id": "W3-ui-tabs-a",
@@ -295,36 +340,76 @@
       "title": "Build the Registry, Features and Alignment tabs against the real packages",
       "wave": "W3",
       "after": [
-        "W2-data",
-        "W2-plot",
         "W2-ui-shell",
-        "W2-fixtures"
+        "W2-fixtures",
+        "W2b-data-600",
+        "W2b-plot-600",
+        "W2c-data-project-align"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-14T20:41:21",
       "parts": [
         {
           "n": "1",
           "text": "Registry tab with scan, role editing, TEM mapping dialog and TEM editor (ui.md 3)",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "Features tab with its four views (ui.md 4)",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "Alignment tab with position diagram, candidates, fit and stored alignments (ui.md 5)",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "Stall test with real jobs on the medium fixtures",
-          "state": "open"
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "Open the real application on sample_data (generated by qa) and walk Registry, Features and Alignment by hand-driven test, not only unit tests",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "TEM editor and mapping dialog work with 600 structure columns (virtualised columns, searchable list)",
+          "state": "done"
+        },
+        {
+          "n": "7",
+          "text": "Alignment tab: project alignment as default, scope drop-down, inherited banner with R2 here, Re-align this csv, Back to the project's, Series control (ui.md 5, D-9)",
+          "state": "done"
+        },
+        {
+          "n": "8",
+          "text": "Test hook of contracts 4; open Workspace and ExperimentStore; BLAS threads 1; chance level column; walk the app with screenshots (brief docs/briefs/W3-ui-tabs-a.md)",
+          "state": "carried"
+        },
+        {
+          "n": "9",
+          "text": "Background rule D-18: every test window off screen and unable to activate; App honours SEMLAB_BACKGROUND; screenshots without showing the window; check clean under checks/_watch.py",
+          "state": "carried"
         }
-      ]
+      ],
+      "answers": [
+        "E-12",
+        "E-24",
+        "E-34"
+      ],
+      "started": "2026-12-14T21:34:00",
+      "runsBefore": 13,
+      "runs": [
+        "20261214-213322-010603"
+      ],
+      "expected": 9,
+      "achieved": 7,
+      "carried_to": "W3-ui-cloak",
+      "closed": "2026-12-14T22:18:46"
     },
     {
       "id": "W3-ui-tabs-b",
@@ -332,34 +417,85 @@
       "title": "Build the Model, Images and Experiments tabs against the real packages",
       "wave": "W3",
       "after": [
-        "W3-ui-tabs-a",
-        "W2-ml"
+        "W3-ui-cloak",
+        "W2e-ml-selection",
+        "W2g-plot-scale"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-14T20:41:21",
       "parts": [
         {
           "n": "1",
           "text": "Model tab: readiness, run of the three schemes in the process pool, results (ui.md 6)",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "Images tab: folders, thumbnail grid, viewer, extraction (ui.md 7)",
-          "state": "open"
+          "state": "left"
         },
         {
           "n": "3",
           "text": "Experiments tab: table, detail, compare, load settings, export (ui.md 8)",
-          "state": "open"
+          "state": "left"
         },
         {
           "n": "4",
           "text": "Stall test with a validation, a scan and thumbnails running at once",
-          "state": "open"
+          "state": "left"
+        },
+        {
+          "n": "5",
+          "text": "Open the real application on sample_data and walk Model, Images and Experiments end to end",
+          "state": "left"
+        },
+        {
+          "n": "6",
+          "text": "Model tab detects schemes with identical groups (LOFO = LODO when one site per die), fits once, saves one experiment (ui.md 6, acceptance E2b)",
+          "state": "done"
+        },
+        {
+          "n": "7",
+          "text": "Model tab Level STR | DIE | Compare with the four-way table; Experiments Level column and Predict page (ui.md 6 and 8, D-12)",
+          "state": "left"
+        },
+        {
+          "n": "8",
+          "text": "Model tab: feature pool checklist, number of features, Best subset, Stability heat map, Export fold csv, Combinations with Save csv, interval, baselines, permutation test (ui.md 6)",
+          "state": "done"
+        },
+        {
+          "n": "9",
+          "text": "Names dialog (columns, feature rules and aliases, preview), Treat as SEM csv, Image names dialog with Add from an example, project channels in Images (ui.md 3 and 7, D-15)",
+          "state": "left"
+        },
+        {
+          "n": "10",
+          "text": "View > Plot size and Interface size with shortcuts and Ctrl+wheel, remembered per application; per-chart override in the chart menu (ui.md 2, D-17)",
+          "state": "left"
+        },
+        {
+          "n": "11",
+          "text": "First, bounded: a new process's first Tk root took the foreground once (Tk UpdateWrapper SetActiveWindow on the first wrapper); prevent or undo it. Default window size from the work area",
+          "state": "done"
+        },
+        {
+          "n": "12",
+          "text": "Cards (D-24, ui.md 2): the shared Card widget; Model tab built with it; Registry, Features and Alignment sections moved into cards; walk screenshots at both sizes",
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-14T23:10:10",
+      "runsBefore": 32,
+      "answers": [
+        "E-90",
+        "E-94"
+      ],
+      "expected": 12,
+      "achieved": 5,
+      "closed": "2026-12-15T00:19:08",
+      "note": "Model tab and cards built, 85 tests green before the care-area key landed; the check is red on carearea (D-27) until W3-ui-collections part 1; parts 2-5, 7, 9, 10 are the later UI items"
     },
     {
       "id": "W4-acceptance",
@@ -367,7 +503,7 @@
       "title": "Prove acceptance.md sections A to G on the built application and report what fails",
       "wave": "W4",
       "after": [
-        "W3-ui-tabs-b"
+        "W3-ui-tabs-f"
       ],
       "needs": "",
       "status": "planned",
@@ -387,8 +523,2175 @@
           "n": "3",
           "text": "A report of each failing line with the role it goes to",
           "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "Owner 2026-12-14: run the whole flow on generated data in the real app: register, plot, align every TEM file, LOFO/LODO/LOWO, image features, reopen experiments",
+          "state": "open"
+        },
+        {
+          "n": "5",
+          "text": "Fixtures awkward/renamed (csv with other headers and prefixed features, images with other names) and acceptance B9, B10, B11, F4",
+          "state": "open"
+        },
+        {
+          "n": "6",
+          "text": "Background rule D-18 for tools/bench/app_driver.py and every e2e test: SEMLAB_BACKGROUND=1, SW_SHOWNOACTIVATE, off-screen roots; qa check clean under checks/_watch.py (acceptance A4)",
+          "state": "open"
+        },
+        {
+          "n": "7",
+          "text": "Run the product on the generated renamed/ files and truth.json (builder-data used its own copy): sniff as other csv with no map, SEM with it (B9-B11)",
+          "state": "open"
+        },
+        {
+          "n": "8",
+          "text": "After W3-ui-cloak: A3/A4 tests assert cloaked-or-off-screen via background.is_background (not the -32000 position); chart screenshots from background.capture; D11, D12 walk",
+          "state": "open"
+        },
+        {
+          "n": "9",
+          "text": "Timing on a quiet machine with no role working: G1, G4, G7 again (off-screen runs read 30-100 % slower than the earlier on-screen ones; say which is the window and which is plot's change)",
+          "state": "open"
+        },
+        {
+          "n": "10",
+          "text": "Mark the two Tk() lines of the background helpers '# desktop-ok' (tests/e2e/_support.py:101, tools/bench/scenarios.py:136); main then adds desktop_scan over tests/e2e and tools/bench to checks/qa.py",
+          "state": "open"
+        },
+        {
+          "n": "11",
+          "text": "Registering at scale on a quiet machine: 20,000 image names and 50 SEM csv; scan time, restart time, longest Tk gap during the scan (main measured 165 ms once under load: attribute it)",
+          "state": "open"
+        },
+        {
+          "n": "12",
+          "text": "D-25 and D-26: fixture preset per_wafer (8 csv of one wafer, TEM per wafer with 1,2,2,3,5,8 dies, two TEM files without wafer columns, a shifted wafer) and acceptance E18, E19",
+          "state": "open"
+        },
+        {
+          "n": "13",
+          "text": "D-27 and D-28: two care areas on different positions in per_wafer; acceptance E20, E21",
+          "state": "open"
+        },
+        {
+          "n": "14",
+          "text": "B11 renamed images; remove expectedFailure from test_E21_a_text_column_empty_at_first_is_kept once W3-data-text-columns landed; E18-E21 parts in the application window",
+          "state": "open"
+        }
+      ],
+      "answers": [
+        "E-186",
+        "E-203"
+      ]
+    },
+    {
+      "id": "M2-steward",
+      "role": "steward",
+      "title": "After wave 2: turn the roles' lessons and discovered notes into lessons and feature skills",
+      "wave": "W2",
+      "after": [
+        "W2-data",
+        "W2-ml",
+        "W2-plot",
+        "W2-ui-shell",
+        "W2-fixtures"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T20:56:58",
+      "answers": [
+        "E-1",
+        "E-5",
+        "E-13",
+        "E-17",
+        "E-20",
+        "E-23",
+        "E-29",
+        "E-32",
+        "E-35"
+      ],
+      "routine": true,
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-1: semlab/ml/validate.py: `_fit_steps` (impute, scale, drop std < 1e-12, (+4 more)",
+          "state": "done",
+          "from": "E-1"
+        },
+        {
+          "n": "2",
+          "text": "E-5: Modules: semlab/data/{errors,schema,_csvio,semcsv,features,tem,align,d (+5 more)",
+          "state": "done",
+          "from": "E-5"
+        },
+        {
+          "n": "3",
+          "text": "E-13: `semlab/plot/core.py`: `Chart`, painters, `Transform`, `PointLayer`, ` (+4 more)",
+          "state": "done",
+          "from": "E-13"
+        },
+        {
+          "n": "4",
+          "text": "E-17: `semlab/data/features.py`: `gap_tolerance(values, other_span, dies)`, (+10 more)",
+          "state": "done",
+          "from": "E-17"
+        },
+        {
+          "n": "5",
+          "text": "E-20: `semlab/runtime/jobs.py`: the dispatcher thread (`_dispatch_main`) own (+5 more)",
+          "state": "done",
+          "from": "E-20"
+        },
+        {
+          "n": "6",
+          "text": "E-23: tools/synth/generate.py: the presets, `_wafer` (SEM rows and TEM truth (+5 more)",
+          "state": "done",
+          "from": "E-23"
+        },
+        {
+          "n": "7",
+          "text": "E-29: `semlab/plot/core.py`: `density_shade`, `OUTLINE_MAX`, `PointLayer.dra (+5 more)",
+          "state": "done",
+          "from": "E-29"
+        },
+        {
+          "n": "8",
+          "text": "E-32: semlab/ml/select.py: `_RowLoo` (row LOO from one Gram per fold, equals (+3 more)",
+          "state": "done",
+          "from": "E-32"
+        },
+        {
+          "n": "9",
+          "text": "E-35: `semlab/data/align.py`: `CHANCE_ALPHA`, `chance_r2`, `BY_DIE_COLUMNS` (+3 more)",
+          "state": "done",
+          "from": "E-35"
+        }
+      ],
+      "started": "2026-12-14T21:34:01",
+      "runsBefore": 13,
+      "runs": [
+        "20261214-213412-56588d"
+      ],
+      "expected": 9,
+      "achieved": 9,
+      "closed": "2026-12-14T21:40:17",
+      "note": "nine inbox notes decided (code-map notes; E-17 also lesson L-29); 29 lessons under 19 rules, check-lessons OK; three checks proposed; feature skills wait for digest runs (M3)"
+    },
+    {
+      "id": "W2b-ml-scale",
+      "role": "builder-ml",
+      "title": "Measure and fix semlab.ml at the owner's scale: 30,000 rows",
+      "wave": "W2b",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:04:57",
+      "brief": "W2b-ml-scale.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "A frame builder in `tests/ml/frames.py` at the owner's scale: 50 dies over 2 wafers, 600 structures",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Timing tests that print and assert the budgets of contracts 2.2 **Scale**: three schemes with `auto`",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Whatever those show to be slow or large, fixed: no n-by-n matrix anywhere, one decomposition per",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "Correctness at that scale: out-of-fold R2 above 0.8 and both true features selected in more than",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "Features that are constant within a die (the 28 extra ones) must not break a fold or be credited",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-14T21:05:18",
+      "runsBefore": 6,
+      "runs": [
+        "20261214-210459-fb4d81"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-14T21:31:38",
+      "note": "58 tests; auto 30,000x12 2.5 s, x40 8.3 s, forward 7.9-18 s; selection now leaves out whole dies (LOWO R2 -1.45 -> 0.77 on the die-offset frame)"
+    },
+    {
+      "id": "W2b-data-scale",
+      "role": "builder-data",
+      "title": "Measure and fix the position grid, alignment search and modelling table at 600 positions per die and 50 dies",
+      "wave": "W2b",
+      "after": [
+        "W2-data"
+      ],
+      "needs": "",
+      "status": "dropped",
+      "added": "2026-12-14T21:04:57",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Alignment search vectorised over dies and offsets, n_candidates, budgets of contracts 1.5 Scale with printed timings",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Position grid and local coordinates at 600 positions per die, grid and line layouts",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "Modelling table of 30,000 rows under 3 s",
+          "state": "open"
+        }
+      ],
+      "closed": "2026-12-14T21:07:54",
+      "note": "replaced by the same id from its brief"
+    },
+    {
+      "id": "W2b-plot-scale",
+      "role": "builder-plot",
+      "title": "Make the charts hold 600 structures per die: label thinning, 50 lines of 600 points, 30,000-point parity",
+      "wave": "W2b",
+      "after": [
+        "W2-plot"
+      ],
+      "needs": "",
+      "status": "dropped",
+      "added": "2026-12-14T21:04:58",
+      "parts": [
+        {
+          "n": "1",
+          "text": "DieMap with 600 points: guides and labels thinned, never overlapping",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "LineChart with 600 categories and 50 series within budget",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "Scatter parity with 30,000 points as raster; timings printed and PNGs saved",
+          "state": "open"
+        }
+      ],
+      "closed": "2026-12-14T21:13:06",
+      "note": "replaced by W2b-plot-600 from its brief"
+    },
+    {
+      "id": "W2b-fixtures-scale",
+      "role": "qa",
+      "title": "Fixtures at the owner's scale: the real preset, one site per die, multi_site",
+      "wave": "W2b",
+      "after": [
+        "W2-fixtures"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:04:58",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Preset real of data-formats.md section 4 with its seven TEM files and truth",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "One site per die in every standard preset; awkward/multi_site.csv with two",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Acceptance tests and bench moved to real; sample_data regenerated with real",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "Project reuse fixtures of data-formats.md: sem/LOT02_grid.csv, sem/LOT03_fewer_rows.csv, their two TEM files, truth.json project and inherits keys",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "Acceptance skeleton lines D6 to D9 (project alignment default, re-align one csv, reuse checked, only=)",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "Levels generator (die-wide TEM offset, levels ranges), tests D10 and E8-E12 at contract level, bench idle baseline",
+          "state": "done"
+        }
+      ],
+      "decisions": [
+        "D-7",
+        "D-8",
+        "D-9"
+      ],
+      "started": "2026-12-14T21:34:00",
+      "runsBefore": 13,
+      "runs": [
+        "20261214-213322-1d4a46"
+      ],
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-14T21:58:07",
+      "note": "62 e2e tests, none skipped; real preset (229,175 SEM rows, 11 TEM files), all 18 TEM files aligned by the product; four level cells match; sample_data regenerated by main (real, 278 files, 61 MB)"
+    },
+    {
+      "id": "W2b-data-600",
+      "role": "builder-data",
+      "title": "Make semlab.data right and fast at 600 positions per die and 50 dies",
+      "wave": "W2b",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:08:11",
+      "brief": "W2b-data-scale.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "**Automatic grid tolerance.** Your rule (2 % of the larger span for both axes) fixed the single",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "**Alignment search at scale.** Extend `tests/data/synth.py` to the `real` geometry and its TEM cases",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "**Degrees of freedom.** With centring per die, a die with k pairs contributes k - 1 free values, so",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "**Modelling table at scale.** `build_model_table` on the line layout with all 30,000 TEM values in",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "**One site per die.** A test that the table's `SITE` is the die's site and `site_conflicts` is 0 on",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-6"
+      ],
+      "started": "2026-12-14T21:08:12",
+      "runsBefore": 7,
+      "runs": [
+        "20261214-210806-13446d"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-14T21:22:36",
+      "note": "109 tests pass; all budgets met (grid search 0.07-0.2 s, 600x600 0.6 s, 30,000-row table 0.24 s); gap rule and chance level accepted into contracts"
+    },
+    {
+      "id": "W2b-plot-600",
+      "role": "builder-plot",
+      "title": "Make the charts hold the owner's scale: 600 structures per die, 50 dies",
+      "wave": "W2b",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:13:16",
+      "brief": "W2b-plot-scale.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "**DieMap at 600 points**, in both layouts, with row and column guides and an aligned series of 24",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "**LineChart with 600 positions and 50 series** (30,000 points), the band, one emphasised die and a",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "**ScatterChart parity with 30,000 points** (raster), coloured by 50 groups: legend capped, the",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "**The oval path is over budget under load.** When the main session integrated your run with four",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "**WaferMap with 50 dies over 2 wafers** as small multiples sharing one colour scale is the UI's job,",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "The gallery gets a second page at this scale, the timing test gets these cases (printed and",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-14T21:13:17",
+      "runsBefore": 7,
+      "runs": [
+        "20261214-211322-5e3263"
+      ],
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-14T21:26:25",
+      "note": "81 tests pass; die map 600 points 44 ms, parity 30,000 points 21 ms, line 600x50 32 ms; all under budget"
+    },
+    {
+      "id": "W2c-data-project-align",
+      "role": "builder-data",
+      "title": "Store the alignment for the project and reuse it across csv files by default",
+      "wave": "W2c",
+      "after": [
+        "W2b-data-600"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:20:35",
+      "brief": "W2c-data-project-align.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "**`only=` in `search_alignment`.** `only=(\"row\", r)` or `(\"col\", c)` scores only that series'",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "**The `project_alignment` table and its three methods.** Created by the same schema step as the",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "**`resolve_alignments`.** Pure function, no database.",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "**Reuse proved on two csv files.** In `tests/data/synth.py` add a second csv of the same project",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "**A series the csv does not have.** `build_model_table` given a spec whose row or column does not",
+          "state": "done"
+        }
+      ],
+      "decisions": [
+        "D-9"
+      ],
+      "started": "2026-12-14T21:22:58",
+      "runsBefore": 9,
+      "runs": [
+        "20261214-212244-dfd863"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-14T21:31:38",
+      "note": "124 tests; project alignment stored and resolved, reuse proved on three csv files, only=, chance level (D10 cases) done; departures accepted"
+    },
+    {
+      "id": "W2d-data-levels",
+      "role": "builder-data",
+      "title": "Build the DIE-level table and the prediction table, and follow the owner's grid",
+      "wave": "W2d",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:33:07",
+      "brief": "W2d-data-levels.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "**`ModelTable.level` and `build_die_table`.** One row per die of the frame, with or without TEM;",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "**`build_predict_table`.** `positions=\"series\"` and `\"all\"`, as the contract says, with `ORD`,",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "**The owner's grid.** Move `tests/data/synth.py`'s `real` geometry to 30 rows by 20 columns and",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "**Guessing the die column** (found by qa): `sniff_tem_csv` no longer takes a column of decimal",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "**Say what is thin.** `ModelTable.report` of both builders gets `n_dies_with_tem` and",
+          "state": "done"
+        }
+      ],
+      "decisions": [
+        "D-12",
+        "D-13"
+      ],
+      "started": "2026-12-14T21:33:59",
+      "runsBefore": 13,
+      "runs": [
+        "20261214-213321-6792d4"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-14T21:43:42",
+      "note": "142 tests; build_die_table, build_predict_table (30,000 rows 0.11 s), grid 30x20, two-die case R2 0.956 against chance 0.339; departures accepted"
+    },
+    {
+      "id": "W2d-ml-levels",
+      "role": "builder-ml",
+      "title": "Train at STR or DIE level, score at both, and compare the two",
+      "wave": "W2d",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:33:07",
+      "brief": "W2d-ml-levels.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "**`level` and `cross`.** `ValidationConfig.level`, `FinalModel.level`, `ValidationResult.level` and",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "**`compare_levels`.** The four rows;",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "**A frame with a known answer.** In `tests/ml/frames.py`: TEM has a shape along the structures that",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "**Small data is said, not hidden.** With 2 dies with TEM: an STR run finishes (two folds) with a",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "**Selection at DIE level.** At DIE level every feature is a die-level feature and the rows are the",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "**The record.** `ExperimentStore`: `level`, `cross`, the three `list()` columns,",
+          "state": "done"
+        }
+      ],
+      "decisions": [
+        "D-12",
+        "D-13"
+      ],
+      "started": "2026-12-14T21:34:00",
+      "runsBefore": 13,
+      "runs": [
+        "20261214-213321-77949a"
+      ],
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-14T21:53:50",
+      "note": "74 tests; four cells LODO 0.953/0.925/0.950/0.756; two-die case handled; DIE run 0.34 s; other= costs nothing at 30,000 rows"
+    },
+    {
+      "id": "W2e-ml-selection",
+      "role": "builder-ml",
+      "title": "A fixed number of features, the per-fold record, every combination, and what a score is worth",
+      "wave": "W2e",
+      "after": [
+        "W2d-ml-levels"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:37:20",
+      "brief": "W2e-ml-selection.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "**`n_features` and `best`.** `SelectionConfig.n_features` (exactly k, in `auto`, `forward` and",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "**The per-fold record.** `FoldResult.coef`, `coef_std`, `intercept`;",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "**Baselines and the interval.** `ValidationResult.baselines` (`mean`, `best_single:<feature>`,",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "**Every combination.** `CombinationConfig`, `count_combinations`, `make_combination_batches`,",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "**The permutation test.** `permutation_test`, `run_permutation_batch`, `PermutationResult`;",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "**The store.** `save_combinations`, `combination_runs`, `load_combinations`,",
+          "state": "done"
+        }
+      ],
+      "decisions": [
+        "D-14"
+      ],
+      "started": "2026-12-14T21:55:37",
+      "runsBefore": 19,
+      "runs": [
+        "20261214-215515-e40331"
+      ],
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-14T22:38:48"
+    },
+    {
+      "id": "W2e-plot-heatmap",
+      "role": "builder-plot",
+      "title": "Add the HeatMap and Histogram charts",
+      "wave": "W2e",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:37:28",
+      "brief": "W2e-plot-heatmap.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "**`HeatMap`** as the contract says: cells coloured by value with a colour bar, diverging by",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "**`Histogram`**: equal bins, the marker line with its label kept inside the plot area whether the",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "**Gallery and timing.** Both on a gallery page, exported as PNG;",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "**Look at every PNG** before you hand back, at each size, and fix what you see.",
+          "state": "done"
+        }
+      ],
+      "decisions": [
+        "D-14"
+      ],
+      "started": "2026-12-14T21:37:46",
+      "runsBefore": 15,
+      "answers": [
+        "E-37"
+      ],
+      "runs": [
+        "20261214-213736-5ee6f8"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-14T21:48:18",
+      "note": "102 tests; HeatMap 72x40 30 ms, 600x40 22 ms, Histogram 5 ms; font.measure removed from bar.py (E-37); PNGs viewed by main"
+    },
+    {
+      "id": "M3-steward-digest",
+      "role": "steward",
+      "title": "After wave 3: one digest run per role so the code-map notes become feature skills",
+      "wave": "W3",
+      "after": [
+        "W3-ui-tabs-f"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-14T21:40:19",
+      "parts": [
+        {
+          "n": "1",
+          "text": "crew skills <role> --digest for builder-data, builder-ml, builder-plot, builder-ui, qa, one per steward run",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Decide the three proposed checks (pools and BLAS, font.measure, timing guard) with main",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "Claim the other roles' new lessons L-34..L-41 and L-44..L-47 (check-lessons red until then)",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "Recheck the background-window wording in the builder-ui, builder-plot and qa skills now that windows are cloaked (qa's running-the-suite-unseen still says -32000 and 'proposed')",
+          "state": "open"
+        }
+      ],
+      "answers": [
+        "E-82",
+        "E-85",
+        "E-87",
+        "E-91",
+        "E-95",
+        "E-100",
+        "E-105",
+        "E-118",
+        "E-121",
+        "E-125",
+        "E-130",
+        "E-135",
+        "E-139",
+        "E-141",
+        "E-148",
+        "E-154",
+        "E-156",
+        "E-159",
+        "E-171",
+        "E-179",
+        "E-184",
+        "E-188",
+        "E-193",
+        "E-201",
+        "E-216",
+        "E-222",
+        "E-220"
+      ]
+    },
+    {
+      "id": "W2f-data-names",
+      "role": "builder-data",
+      "title": "Read csv files and images whose names differ from the defaults",
+      "wave": "W2f",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T21:55:11",
+      "brief": "W2f-data-names.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "**`NameMap` for key columns.** Aliases per role in `detect_roles` and `sniff_csv`;",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "**`NameMap` for features.** Rules, then exact aliases, at load: `SemTable.features` and the frame",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "**Image patterns.** Templates and regular expressions as the contract says, the project's before",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "**The workspace.** `name_map`, `save_name_map` (the datasets it changes are marked for reload),",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "**Nothing downstream names a channel or a feature.** Grep `semlab/data` for the literal channel",
+          "state": "done"
+        }
+      ],
+      "decisions": [
+        "D-15"
+      ],
+      "started": "2026-12-14T21:55:36",
+      "runsBefore": 19,
+      "runs": [
+        "20261214-215515-c3e7dd"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-14T22:12:59"
+    },
+    {
+      "id": "W2g-plot-scale",
+      "role": "builder-plot",
+      "title": "Make what a chart draws grow with the chart, and let the user set its size",
+      "wave": "W2g",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:00:31",
+      "brief": "W2g-plot-scale.md",
+      "parts": [
+        {
+          "n": "1",
+          "text": "**One factor for everything that is not data geometry.** Fonts, marker radius, line and outline",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "**Auto, user and display factors** as the contract says: the square-root growth with the chart's",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "**Layout holds at every factor.** Margins from the scaled text;",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "**Tests and timing.** Sizes measured from the items (font size, oval diameter) at 480 by 320 and",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "**Gallery.** `python -m semlab.plot` gets the keys Ctrl+=, Ctrl+- and Ctrl+0 and Ctrl + mouse",
+          "state": "done"
+        }
+      ],
+      "decisions": [
+        "D-17"
+      ],
+      "started": "2026-12-14T22:00:43",
+      "runsBefore": 20,
+      "runs": [
+        "20261214-220033-127160"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-14T22:30:07"
+    },
+    {
+      "id": "M2b-digest-data",
+      "role": "steward",
+      "title": "Digest builder-data's 10 loose lessons into its lesson skills (crew skills builder-data --digest: plan, apply, write, --check clean)",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:13:24",
+      "answers": [
+        "E-5"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-5: Modules: semlab/data/{errors,schema,_csvio,semcsv,features,tem,align,d (+5 more)",
+          "state": "done",
+          "from": "E-5"
+        }
+      ],
+      "started": "2026-12-14T22:13:40",
+      "runsBefore": 21,
+      "runs": [
+        "20261214-221325-361def"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-14T22:19:18"
+    },
+    {
+      "id": "W3-qa-background",
+      "role": "qa",
+      "title": "D-18: no e2e test or bench window visible or foreground; qa check ends with 0 violation(s) from checks/_watch.py",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:14:01",
+      "decisions": [
+        "D-18"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "tests/e2e: every Tk root and Toplevel through semlab.ui.background.make_background before its first update (test_c_features.py:76 and test_e_model.py:181 deiconify on screen today)",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "tools/bench: scenarios.py roots (800x600, 700x560, 900x640) and app_driver.py child processes in the background (SEMLAB_BACKGROUND=1, SW_SHOWNOACTIVATE)",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "One e2e test that fails when any window of the process is on screen or foreground at the end of a test (acceptance A4)",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-14T22:14:23",
+      "runsBefore": 22,
+      "runs": [
+        "20261214-221403-9822ea"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-14T22:28:59"
+    },
+    {
+      "id": "W3-ui-cloak",
+      "role": "builder-ui",
+      "title": "Background windows by cloaking so they have real pixels; the screenshot walk; the three pieces W3-ui-tabs-a left",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:18:44",
+      "decisions": [
+        "D-18"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "semlab/ui/background.py: cloak (DWMWA_CLOAK) on the withdrawn frame, window inside the screen; capture() gives real pixels; is_background reads DWMWA_CLOAKED; fallback off screen (contracts 4)",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "The walk of W3-ui-tabs-a item 8 with real screenshots, looked at, kept (never cleared), layout faults fixed from them; at 1280x775 and at 2048x1100",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Features: Show TEM on Across structures; small multiples of up to 6 checked features (ui.md 4)",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "Registry: image-folder details with Lot and Wafer pickers (ui.md 3); Alignment bottom line says what its Rows number is",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "Test hook of contracts 4; open Workspace and ExperimentStore; BLAS threads 1; chance level column; walk the app with screenshots (brief docs/briefs/W3-ui-tabs-a.md)",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "Background rule D-18: every test window off screen and unable to activate; App honours SEMLAB_BACKGROUND; screenshots without showing the window; check clean under checks/_watch.py",
+          "state": "done"
+        },
+        {
+          "n": "7",
+          "text": "Fix the ten faults main saw in the real application on sample_data (docs/briefs/W3-ui-cloak.md item 2): the label crash, stale panes, cut columns, status bar held by one file",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-55",
+        "E-61",
+        "E-67",
+        "E-69"
+      ],
+      "started": "2026-12-14T22:30:57",
+      "runsBefore": 24,
+      "runs": [
+        "20261214-223157-ee0ce3"
+      ],
+      "expected": 7,
+      "achieved": 7,
+      "closed": "2026-12-14T23:09:16"
+    },
+    {
+      "id": "M2c-digest-ui",
+      "role": "steward",
+      "title": "Digest builder-ui's loose lessons into its lesson skills (crew skills builder-ui --digest: plan, apply, write, --check clean)",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:24:02",
+      "started": "2026-12-14T22:24:17",
+      "runsBefore": 24,
+      "runs": [
+        "20261214-222403-77a00a"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-14T22:30:44"
+    },
+    {
+      "id": "M2d-digest-plot",
+      "role": "steward",
+      "title": "Digest builder-plot's loose lessons into its lesson skills; rewrite R-11 (L-5) for cloaked windows (D-18)",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:31:19",
+      "started": "2026-12-14T22:31:46",
+      "runsBefore": 25,
+      "answers": [
+        "E-70",
+        "E-62",
+        "E-41",
+        "E-13",
+        "E-29"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-70: builder-plot's skill states timing and captures on a cloaked background window.",
+          "state": "done",
+          "from": "E-70"
+        },
+        {
+          "n": "2",
+          "text": "E-62: `semlab/plot/core.py`: (+8 more)",
+          "state": "done",
+          "from": "E-62"
+        },
+        {
+          "n": "3",
+          "text": "E-41: `semlab/plot/heatmap.py`: `HeatMap` (built on `_category.CategoryChart (+4 more)",
+          "state": "done",
+          "from": "E-41"
+        },
+        {
+          "n": "4",
+          "text": "E-13: `semlab/plot/core.py`: `Chart`, painters, `Transform`, `PointLayer`, ` (+4 more)",
+          "state": "done",
+          "from": "E-13"
+        },
+        {
+          "n": "5",
+          "text": "E-29: `semlab/plot/core.py`: `density_shade`, `OUTLINE_MAX`, `PointLayer.dra (+5 more)",
+          "state": "done",
+          "from": "E-29"
+        }
+      ],
+      "runs": [
+        "20261214-223121-d014ea"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-14T22:38:59"
+    },
+    {
+      "id": "W3-plot-cap",
+      "role": "builder-plot",
+      "title": "Cap user x auto plot factor (contracts 3.1, 'To change'); profile the die-map hover (23-26 ms against 30 ms)",
+      "wave": "W3",
+      "after": [
+        "W3-ui-cloak"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:32:02",
+      "decisions": [
+        "D-17"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "tests/plot/test_timing.py and test_plotsize.py: windows through semlab.ui.background (cloaked), not at -4000 (rule R-11, after W3-ui-cloak lands)",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "LineChart legend: a dashed series gets a dashed swatch; the TEM lines stay named in a small chart's legend (the '+2 more' cut drops them at 1280)",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-76",
+        "E-84"
+      ],
+      "started": "2026-12-14T23:09:23",
+      "runsBefore": 29,
+      "runs": [
+        "20261214-230956-f5819f"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-14T23:22:27"
+    },
+    {
+      "id": "M2e-digest-qa",
+      "role": "steward",
+      "title": "Digest qa's loose lessons into its lesson skills (plan, apply, write, --check clean)",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:39:04",
+      "answers": [
+        "E-23",
+        "E-46",
+        "E-60"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-23: tools/synth/generate.py: the presets, `_wafer` (SEM rows and TEM truth (+5 more)",
+          "state": "done",
+          "from": "E-23"
+        },
+        {
+          "n": "2",
+          "text": "E-46: tools/synth/generate.py: PRESETS (small, medium, real, large), the geo (+4 more)",
+          "state": "done",
+          "from": "E-46"
+        },
+        {
+          "n": "3",
+          "text": "E-60: tests/e2e/_support.py: `tk_root(size)` (background root), `background_ (+3 more)",
+          "state": "done",
+          "from": "E-60"
+        }
+      ],
+      "started": "2026-12-14T22:39:29",
+      "runsBefore": 27,
+      "runs": [
+        "20261214-223904-ba7238"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-14T22:43:13"
+    },
+    {
+      "id": "W3-ui-tabs-c",
+      "role": "builder-ui",
+      "title": "Experiments tab with Predict on unseen wafers, the Output pane and Save output, Combinations listing (ui.md 8, D-25, D-28)",
+      "wave": "W3",
+      "after": [
+        "W3-ui-flow"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:40:34",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Predict Output pane and Save output (D-28, ui.md 8): the table of inference_output, one file per csv or one file",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "D-31 and D-32 in the Model tab: the pool lists every feature of the care area with Enters as; main feature ticked, kept, and as a baseline; observed=True on groupbys over categorical keys",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-108",
+        "E-117",
+        "E-137",
+        "E-147"
+      ],
+      "started": "2026-12-15T02:12:45",
+      "runsBefore": 46,
+      "runs": [
+        "20261215-021305-91c45e"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-15T02:56:34"
+    },
+    {
+      "id": "W3-ui-tabs-d",
+      "role": "builder-ui",
+      "title": "Images tab whole: folders, thumbnails, viewer, Extract, Image names dialog, image feature sets in the Model tab",
+      "wave": "W3",
+      "after": [
+        "W3-ui-experiments"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:40:34",
+      "started": "2026-12-15T04:57:51",
+      "runsBefore": 59,
+      "runs": [
+        "20261215-045803-5c279a"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-15T05:49:10"
+    },
+    {
+      "id": "M2f-digest-ml",
+      "role": "steward",
+      "title": "Digest builder-ml's loose lessons into its lesson skills (plan, apply, write, --check clean)",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T22:43:16",
+      "answers": [
+        "E-1",
+        "E-32",
+        "E-43",
+        "E-71"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-1: semlab/ml/validate.py: `_fit_steps` (impute, scale, drop std < 1e-12, (+4 more)",
+          "state": "done",
+          "from": "E-1"
+        },
+        {
+          "n": "2",
+          "text": "E-32: semlab/ml/select.py: `_RowLoo` (row LOO from one Gram per fold, equals (+3 more)",
+          "state": "done",
+          "from": "E-32"
+        },
+        {
+          "n": "3",
+          "text": "E-43: Public names added or changed (semlab.ml): (+20 more)",
+          "state": "done",
+          "from": "E-43"
+        },
+        {
+          "n": "4",
+          "text": "E-71: Public names added or changed (semlab.ml): (+16 more)",
+          "state": "done",
+          "from": "E-71"
+        }
+      ],
+      "started": "2026-12-14T22:43:35",
+      "runsBefore": 28,
+      "runs": [
+        "20261214-224318-d2745c"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-14T22:47:11"
+    },
+    {
+      "id": "W3-qa-a3",
+      "role": "qa",
+      "title": "A3 asserts background.is_background and mode_of, not the -32000 position; mark the two helper Tk() lines desktop-ok; qa check green",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T23:09:20",
+      "answers": [
+        "E-83",
+        "E-79"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-83: A3 asserts `bg.is_background(win)` and `bg.mode_of(win) in (bg.CLOAKED, bg.OFF_SCREEN)` and no longer asserts the -32000 position.",
+          "state": "done",
+          "from": "E-83"
+        },
+        {
+          "n": "2",
+          "text": "E-79: the scan prints OK on the 15 files listed in the steward's handoff.",
+          "state": "done",
+          "from": "E-79"
+        }
+      ],
+      "started": "2026-12-14T23:09:23",
+      "runsBefore": 29,
+      "runs": [
+        "20261214-231007-d53f3a"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-14T23:15:38"
+    },
+    {
+      "id": "W3-data-die-forms",
+      "role": "builder-data",
+      "title": "Die labels: normalise Unicode minus and full-width forms before parsing; format_die_label(x, y); tests of every form (contracts 1.4, D-23)",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T23:33:39",
+      "decisions": [
+        "D-23"
+      ],
+      "started": "2026-12-14T23:33:40",
+      "runsBefore": 32,
+      "runs": [
+        "20261214-233357-90b06c"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-14T23:40:06"
+    },
+    {
+      "id": "W3-data-collections",
+      "role": "builder-data",
+      "title": "Collections of SEM csv as one table (ALL_SEM, named), collection_alignments, tem_coverage, append_tem_values, schema v3 (contracts 1.8, D-25)",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T23:57:58",
+      "started": "2026-12-14T23:58:07",
+      "runsBefore": 33,
+      "parts": [
+        {
+          "n": "1",
+          "text": "Care area (D-27, contracts 1.3): carearea in the key of every stored alignment and in tem_coverage; DataError from the search and the table builders on a frame of two care areas; migration",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Numeric care areas (D-29, contracts 1.3): normalize_carearea, natural order, lot/wafer trailing .0, numeric wafer match in tem_coverage with a note",
+          "state": "done"
+        }
+      ],
+      "runs": [
+        "20261214-235808-618ee0"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-15T00:18:46",
+      "note": "189 tests green; collections, care-area key (the LE500 alignment used for LE1000 fault closed), numeric care areas; guess_tem_wafer untested and SRCROW go to W3-data-inference"
+    },
+    {
+      "id": "W3-ml-unseen",
+      "role": "builder-ml",
+      "title": "Model remembers its training wafers and dies; predict_report where/SEEN; per-wafer LOWO scores; wafer_curve (contracts 2.2, D-25)",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T23:57:58",
+      "started": "2026-12-15T00:00:26",
+      "runsBefore": 34,
+      "runs": [
+        "20261215-000042-0d16b9"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-15T00:18:45",
+      "note": "129 tests green; two faults on unequal wafers fixed (selection under LOWO left out dies; bootstrap R2 divided by rounding noise); alpha_by decided as D-30 for the next item"
+    },
+    {
+      "id": "W3-ui-collections",
+      "role": "builder-ui",
+      "title": "Collections in the UI: SEM data picker, Registry card, Alignment status, Model training dies, Predict on unseen wafers (ui.md 2, 5, 6, 8, D-25)",
+      "wave": "W3",
+      "after": [
+        "W3-data-collections",
+        "W3-ml-unseen",
+        "W3-ui-tabs-b"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-14T23:58:07",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Care area (D-27, ui.md 2): no All (pivot), one always chosen, shown in Alignment, Model, Experiments, Predict; alignments read and stored per care area",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Main feature (D-32, ui.md 5): the box in the search card, Suggest, Align all on it; marks in Features and Model",
+          "state": "carried"
+        }
+      ],
+      "answers": [
+        "E-101"
+      ],
+      "started": "2026-12-15T00:19:08",
+      "runsBefore": 35,
+      "runs": [
+        "20261215-001958-0ebe4a"
+      ],
+      "expected": 2,
+      "achieved": 1,
+      "carried_to": "W3-ui-flow",
+      "closed": "2026-12-15T01:11:09",
+      "note": "89 tests green on the second run (the first died on Tcl_AsyncDelete); care area, collections, status card, training dies built; main feature half built"
+    },
+    {
+      "id": "W3-ml-registry",
+      "role": "builder-ml",
+      "title": "ModelRegistry (versions, stages, history, diff, export), formula() in four styles, coefficient_table, evaluate_formula (contracts 2.6, D-26)",
+      "wave": "W3",
+      "after": [
+        "W3-ml-unseen"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T00:00:25",
+      "parts": [
+        {
+          "n": "1",
+          "text": "alpha_by='scheme'|'rows' (D-30, contracts 2.2 accepted-as-built block): alpha chosen by leaving out the scheme's unit, test at 30,000 rows, both settings compared",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Main feature (D-32): ValidationConfig.main_feature, SelectionConfig.keep, baseline main_feature",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T00:19:03",
+      "runsBefore": 35,
+      "runs": [
+        "20261215-001948-e6d384"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-15T00:49:27",
+      "note": "155 tests green; registry, history, formula in four styles (by hand from the text: 1e-14 from predict), alpha_by checked by main with plain sklearn"
+    },
+    {
+      "id": "W3-ui-models",
+      "role": "builder-ui",
+      "title": "Models tab: registry list, Formula with copy, Coefficients, Versions and diff, History, Predict; Register model in Experiments (ui.md 8b, D-26)",
+      "wave": "W3",
+      "after": [
+        "W3-ml-registry",
+        "W3-ui-tabs-c"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T00:00:25",
+      "answers": [
+        "E-113",
+        "E-149",
+        "E-160",
+        "E-161"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-113: the UI shows models(), versions(), history() and diff(), and offers a formula in four styles with digits=None for copying. Its \"Check\" runs `evaluate_formula` against `predict`. Formula note...",
+          "state": "done",
+          "from": "E-113"
+        },
+        {
+          "n": "2",
+          "text": "E-149: on sample_data, the project alignment stored from All SEM csv shows the same place_label and draws the same cells on LOT01_grid alone (Row 7 there) as on the collection (Row 8 there), and a ...",
+          "state": "done",
+          "from": "E-149"
+        },
+        {
+          "n": "3",
+          "text": "E-160: the Model tab's annotation separates its fields by three spaces and the 1280x775 walk shows it uncut.",
+          "state": "done",
+          "from": "E-160"
+        },
+        {
+          "n": "4",
+          "text": "E-161: the 1280x775 walk of the Model tab's Result page shows no cut number and no mid-word title.",
+          "state": "carried",
+          "from": "E-161"
+        }
+      ],
+      "started": "2026-12-15T02:56:35",
+      "runsBefore": 50,
+      "runs": [
+        "20261215-025647-35ffeb"
+      ],
+      "expected": 4,
+      "achieved": 3,
+      "carried_to": "W3-ui-experiments",
+      "closed": "2026-12-15T03:32:38"
+    },
+    {
+      "id": "W3-data-inference",
+      "role": "builder-data",
+      "title": "inference_output and write_inference_csv: every non-feature column of the file, predictions, ground truth (contracts 1.6, D-28)",
+      "wave": "W3",
+      "after": [
+        "W3-data-collections"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T00:03:59",
+      "decisions": [
+        "D-28",
+        "D-31"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "D-31 (contracts 1.6): every feature of the care area enters (structure, site, site_mean); features_in_carearea; LocationGroup kind site and label",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "guess_tem_wafer tested; SOURCE, LOTID, WAFERID, CAREAREA categorical in the stacked frame (281 MB measured)",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Main feature (D-32, contracts 1.8): set_main_feature, main_feature, main_features, suggest_main_feature, feature column in the alignment rows",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T00:19:03",
+      "runsBefore": 35,
+      "runs": [
+        "20261215-001934-75986c"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T00:41:29",
+      "note": "208 tests green; every feature of a care area enters, main feature stored and suggested, inference output with SRCROW; main's probe on sample_data agrees"
+    },
+    {
+      "id": "W3-ml-edge",
+      "role": "builder-ml",
+      "title": "Say when the chosen alpha is at an end of the grid (fold note and result warning); main feature baseline in ValidationResult.metrics as well as the store",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T00:48:30",
+      "decisions": [
+        "D-30"
+      ],
+      "started": "2026-12-15T00:49:28",
+      "runsBefore": 38,
+      "runs": [
+        "20261215-004942-42034f"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-15T01:04:31",
+      "note": "160 tests green; alpha_end and alpha_trend per fold, warnings per end, note in the formula; main feature metrics on the result"
+    },
+    {
+      "id": "W3-data-observed",
+      "role": "builder-data",
+      "title": "observed=True on every groupby whose keys can be categorical (die_aggregate first); a test on a two-lot collection; the list of what was checked",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T01:08:44",
+      "answers": [
+        "E-119"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-119: `die_aggregate` passes `observed=True` and a test on a two-lot collection returns only the dies present.",
+          "state": "done",
+          "from": "E-119"
+        }
+      ],
+      "started": "2026-12-15T01:11:04",
+      "runsBefore": 39,
+      "runs": [
+        "20261215-011131-6e532a"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T01:19:14"
+    },
+    {
+      "id": "W3-plot-band",
+      "role": "builder-plot",
+      "title": "LineChart band follows the series x; the parity chart's x title sits under its axis at any canvas height",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T01:08:44",
+      "answers": [
+        "E-120"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-120: the band follows the series' x, and the parity x title sits under its axis at any canvas height.",
+          "state": "done",
+          "from": "E-120"
+        }
+      ],
+      "started": "2026-12-15T01:11:05",
+      "runsBefore": 39,
+      "runs": [
+        "20261215-011141-2c090d"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T01:17:22"
+    },
+    {
+      "id": "W3-ui-flow",
+      "role": "builder-ui",
+      "title": "Finish the owner's flow in Alignment and Model: main feature whole (D-32), every feature enters (D-31), alpha end, 1280 layout (docs/briefs/W3-ui-flow.md)",
+      "wave": "W3",
+      "after": [
+        "W3-ui-collections"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T01:08:45",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Main feature (D-32, ui.md 5): the box in the search card, Suggest, Align all on it; marks in Features and Model",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T01:11:09",
+      "runsBefore": 39,
+      "answers": [
+        "E-122",
+        "E-123",
+        "E-126"
+      ],
+      "runs": [
+        "20261215-012318-52892a"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T02:12:08"
+    },
+    {
+      "id": "W3-plot-ticks",
+      "role": "builder-plot",
+      "title": "A numeric x axis with few integer values ticks every value (Wafers needed, k = 1..4 showed only 2 and 4); y title clear of the tick labels on the parity chart",
+      "wave": "",
+      "after": [
+        "W3-ui-flow"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T01:17:29",
+      "started": "2026-12-15T02:35:34",
+      "runsBefore": 48,
+      "runs": [
+        "20261215-023534-aa765d"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-15T02:54:46"
+    },
+    {
+      "id": "W3-qa-fixtures",
+      "role": "qa",
+      "title": "Fixture preset per_wafer, package-level acceptance E18-E21, e2e tests on care-area keys and D-31, renamed fixtures B9-B11",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T01:23:47",
+      "answers": [
+        "E-102",
+        "E-107",
+        "E-38"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-102: they pass `carearea=` (the care area the frame was filtered to)",
+          "state": "done",
+          "from": "E-102"
+        },
+        {
+          "n": "2",
+          "text": "E-107: line 73 asserts the care area's features (or `report[\"enters\"]` for group A as \"structure\")",
+          "state": "done",
+          "from": "E-107"
+        },
+        {
+          "n": "3",
+          "text": "E-38: each uses tests/ui/helpers.py `check_budget` or a shared equivalent, or qa states why not.",
+          "state": "done",
+          "from": "E-38"
+        }
+      ],
+      "started": "2026-12-15T01:23:48",
+      "runsBefore": 43,
+      "runs": [
+        "20261215-012410-ec25f7"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T01:45:13"
+    },
+    {
+      "id": "W3-data-text-columns",
+      "role": "builder-data",
+      "title": "A column holding text anywhere in the file is not a feature and stays in the inference output (E21, D-28)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T01:43:38",
+      "answers": [
+        "E-131"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-131: a column holding text that does not read as a number in the full file is meta, not a feature, and `tests/e2e/test_e_per_wafer.py::test_E21_a_text_column_empty_at_first_is_kept` passes (shows...",
+          "state": "done",
+          "from": "E-131"
+        }
+      ],
+      "started": "2026-12-15T01:44:13",
+      "runsBefore": 44,
+      "runs": [
+        "20261215-014430-d8aec1"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T01:58:36"
+    },
+    {
+      "id": "W3-data-text-majority",
+      "role": "builder-data",
+      "title": "D-33: feature when at least half of the non-missing cells of the whole file are numbers; text cells of a feature read as missing; hand-set roles kept",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T01:58:46",
+      "answers": [
+        "E-138"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-138: contracts.md says the same",
+          "state": "done",
+          "from": "E-138"
+        }
+      ],
+      "started": "2026-12-15T01:58:46",
+      "runsBefore": 45,
+      "runs": [
+        "20261215-015855-03e724"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T02:12:49"
+    },
+    {
+      "id": "W3-data-grid-anchor",
+      "role": "builder-data",
+      "title": "A stored alignment names the same structures on any SEM data of the care area: a collection and its member csv agree (found Row 8 on all csv, Row 7 on one)",
+      "wave": "",
+      "after": [
+        "W3-data-text-majority"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T02:10:23",
+      "answers": [
+        "E-140"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-140: a collection and its member csv number the grid rows of the same structure the same (or the stored spec carries what maps it), with a test on a two-member collection whose members' extents d...",
+          "state": "done",
+          "from": "E-140"
+        }
+      ],
+      "started": "2026-12-15T02:12:54",
+      "runsBefore": 46,
+      "runs": [
+        "20261215-021324-531f81"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T02:35:26"
+    },
+    {
+      "id": "W3-ml-observed",
+      "role": "builder-ml",
+      "title": "observed= on the five groupbys of semlab.ml the scan finds (curve.py:149, imgfeat.py:362, validate.py:460, 934, 1710), with a test on categorical keys",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T02:13:52",
+      "started": "2026-12-15T03:10:37",
+      "runsBefore": 53,
+      "runs": [
+        "20261215-031055-cfd71d"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-15T03:22:24"
+    },
+    {
+      "id": "W3-data-output-rowcol",
+      "role": "builder-data",
+      "title": "inference_output writes ROW and COL on each member csv's own grid, the same on a collection as on that csv alone",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T02:42:54",
+      "answers": [
+        "E-155"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-155: `inference_output` on a collection writes ROW and COL on each member csv's own grid, the same as on that csv alone, with a test on a two-member collection whose extents differ (with E-140).",
+          "state": "done",
+          "from": "E-155"
+        }
+      ],
+      "started": "2026-12-15T02:42:55",
+      "runsBefore": 49,
+      "runs": [
+        "20261215-024308-694bc6"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T02:53:48"
+    },
+    {
+      "id": "W3-ui-experiments",
+      "role": "builder-ui",
+      "title": "Experiments as the record (ui.md 8): detail pages, notes and tags, Compare, Export, Delete, Load settings into Model, Combinations listing",
+      "wave": "",
+      "after": [
+        "W3-ui-models"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T02:56:30",
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-161: the 1280x775 walk of the Model tab's Result page shows no cut number and no mid-word title.",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T03:43:21",
+      "runsBefore": 56,
+      "answers": [
+        "E-177"
+      ],
+      "runs": [
+        "20261215-034331-9bc012"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T04:57:00"
+    },
+    {
+      "id": "W3-ml-select-prune",
+      "role": "builder-ml",
+      "title": "D-34: auto selection prunes backwards within one standard error and warns on unstable features; per_wafer gives the three true features",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T03:22:37",
+      "answers": [
+        "E-170"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-170: main decides one of these:",
+          "state": "done",
+          "from": "E-170"
+        }
+      ],
+      "started": "2026-12-15T03:22:37",
+      "runsBefore": 55,
+      "runs": [
+        "20261215-032233-ba2680"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T04:31:50"
+    },
+    {
+      "id": "W3-qa-catchup",
+      "role": "qa",
+      "title": "E21 marker off; acceptance at the package level for D-33, the alignment anchors, per-csv ROW/COL and D-34 on per_wafer; B11 renamed images",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T04:34:21",
+      "answers": [
+        "E-136",
+        "E-146",
+        "E-153"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-136: the `@unittest.expectedFailure` marker is removed and the test passes; please also run tests/e2e test_b_registry, test_c_features, test_d_alignment and test_e_model, which I did not run (win...",
+          "state": "done",
+          "from": "E-136"
+        },
+        {
+          "n": "2",
+          "text": "E-146: the `@unittest.expectedFailure` marker of `test_E21_a_text_column_empty_at_first_is_kept` is removed and it passes; please also run tests/e2e b/c/d/e_model, which I did not run (windows)",
+          "state": "done",
+          "from": "E-146"
+        },
+        {
+          "n": "3",
+          "text": "E-153: the budget is confirmed or changed in qa's test, and main has an item if it stands",
+          "state": "done",
+          "from": "E-153"
+        }
+      ],
+      "started": "2026-12-15T04:34:21",
+      "runsBefore": 57,
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T04:59:19"
+    },
+    {
+      "id": "W3-ui-tabs-e",
+      "role": "builder-ui",
+      "title": "csv Names dialog, View Plot size and Interface size (E-66), stall test with three jobs, the walk of all seven tabs",
+      "wave": "",
+      "after": [
+        "W3-ui-tabs-d"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T04:37:41",
+      "answers": [
+        "E-66",
+        "E-194",
+        "E-195",
+        "E-196",
+        "E-205"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-66: the app's plot-size keys call `set_plot_scale`.",
+          "state": "done",
+          "from": "E-66"
+        },
+        {
+          "n": "2",
+          "text": "E-194: the Model tab (and the run's detail page) shows, when `result.reference_check is not None and result.reference_check.not_better`, a line such as \"The selected model (RMSE m) is not better th...",
+          "state": "done",
+          "from": "E-194"
+        },
+        {
+          "n": "3",
+          "text": "E-195: the UI's runs pass `SelectionConfig(nested_rank=True)` (the default) or the user's choice, explicitly, as with `prune` (D-34). A record stored before D-36 reads back `nested_rank=False` (one...",
+          "state": "done",
+          "from": "E-195"
+        },
+        {
+          "n": "4",
+          "text": "E-196: `images_jobs.set_info` reads `ExperimentStore.image_feature_set(set_id)` instead of `_row`. It returns {id, name, created_at, n_images, n_columns, columns, config, info} (config is `ImageFea...",
+          "state": "done",
+          "from": "E-196"
+        },
+        {
+          "n": "5",
+          "text": "E-205: the tab folds a stored setting with `fold_channel` and the preview passes `channels=`",
+          "state": "done",
+          "from": "E-205"
+        }
+      ],
+      "started": "2026-12-15T05:49:12",
+      "runsBefore": 61,
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-15T07:05:38"
+    },
+    {
+      "id": "W3-data-group-missing",
+      "role": "builder-data",
+      "title": "D-35: a feature with a few empty cells keeps its location group and its TEM positions; location_groups faster (E-181)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T04:57:04",
+      "answers": [
+        "E-180",
+        "E-181"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-180: `tests/e2e/test_e_edge.py` `test_E22_a_feature_with_ERR_cells_stays_at_the_TEM_positions` and `test_E22_a_feature_with_ERR_cells_still_trains_and_predicts` pass, and `py -3.12 -I checks\\qa.p...",
+          "state": "done",
+          "from": "E-180"
+        },
+        {
+          "n": "2",
+          "text": "E-181: `test_E18_budgets_collection_and_training_table` prints a median under 0.7 s in the qa suite.",
+          "state": "done",
+          "from": "E-181"
+        }
+      ],
+      "started": "2026-12-15T04:57:05",
+      "runsBefore": 58,
+      "runs": [
+        "20261215-045719-6c7cd3"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-15T05:21:30"
+    },
+    {
+      "id": "W3-ml-nested-rank",
+      "role": "builder-ml",
+      "title": "D-36: auto selection ranks inside each inner fold so noise image features are not kept; flag when the model does not beat the main feature; image set reader",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T05:46:29",
+      "answers": [
+        "E-192"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-192: the store has a public reader of one image feature set's config and info (id, name, created_at, n_images, n_columns, config), and set_info uses it.",
+          "state": "done",
+          "from": "E-192"
+        }
+      ],
+      "started": "2026-12-15T05:49:11",
+      "runsBefore": 61,
+      "runs": [
+        "20261215-054924-6ae27a"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T06:32:26"
+    },
+    {
+      "id": "W3-data-channel-case",
+      "role": "builder-data",
+      "title": "D-37: image channel names are one name whatever their case (TOPO1 of a project pattern is the built-in topo1)",
+      "wave": "",
+      "after": [
+        "W3-ml-nested-rank"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T05:46:30",
+      "started": "2026-12-15T06:32:27",
+      "runsBefore": 63,
+      "runs": [
+        "20261215-063243-f341f1"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-15T06:40:10"
+    },
+    {
+      "id": "W3-plot-fit",
+      "role": "builder-plot",
+      "title": "One-render setter for title, labels and data; selection frame redraw without re-rendering the map; fall back to a size that draws instead of Too small",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T07:01:47",
+      "answers": [
+        "E-207",
+        "E-208"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-207: Chart has a public call that sets data, title and axis labels with one render, and OneRender uses it.",
+          "state": "done",
+          "from": "E-207"
+        },
+        {
+          "n": "2",
+          "text": "E-208: moving the selection frame redraws only the frame, measured under 5 ms on 8 maps.",
+          "state": "done",
+          "from": "E-208"
+        }
+      ],
+      "started": "2026-12-15T07:05:41",
+      "runsBefore": 64,
+      "runs": [
+        "20261215-070620-3becf0"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-15T07:22:45"
+    },
+    {
+      "id": "W3-ui-tabs-f",
+      "role": "builder-ui",
+      "title": "Project Names dialog and Treat as SEM csv (B9, B10); the sentences an owner cannot read; tab-switch paint; the two walk steps again",
+      "wave": "",
+      "after": [
+        "W3-ui-tabs-e"
+      ],
+      "needs": "",
+      "status": "running",
+      "added": "2026-12-15T07:01:47",
+      "started": "2026-12-15T07:05:41",
+      "runsBefore": 64,
+      "answers": [
+        "E-215",
+        "E-217",
+        "E-218",
+        "E-223"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-215: the App records Tk callback errors into `App.errors` with the callback's name, and a test with a raising `tag_bind` callback asserts it.",
+          "state": "open",
+          "from": "E-215"
+        },
+        {
+          "n": "2",
+          "text": "E-217: OneRender is gone or calls only `chart.batch()`, no code under semlab/ui touches `_title_text`, `_xlabel` or `_ylabel`, and a count of `_render` calls shows one per map in the Features \"All ...",
+          "state": "open",
+          "from": "E-217"
+        },
+        {
+          "n": "3",
+          "text": "E-218: the chart's menu (or the View > Plot size area) says \"shown at N %\" when `shown_scale()` is below the factor set, and the 1280x775 walk at 150 % shows the Model tab's DIE parity plot drawn, ...",
+          "state": "open",
+          "from": "E-218"
+        },
+        {
+          "n": "4",
+          "text": "E-223: builder-ui has checked that no tab depends on the y title for the only name of the plotted feature, or names it elsewhere (the chart title or the hover).",
+          "state": "open",
+          "from": "E-223"
         }
       ]
+    },
+    {
+      "id": "W3-plot-fit-b",
+      "role": "builder-plot",
+      "title": "Axis titles end at a word or are left out, never cut in the middle; a bar chart counts as drawn only with 3 bars in view",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T07:22:48",
+      "started": "2026-12-15T07:22:49",
+      "runsBefore": 67,
+      "runs": [
+        "20261215-072304-5787ee"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-15T07:36:18"
     }
   ]
 }

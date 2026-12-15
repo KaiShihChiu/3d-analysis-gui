@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: tests-stay-off-the-owners-desktop-applies
+expected_outcome: |
+  The new test builds its root with background_root or App(test_mode=True), the popover comes through
+  background.follow (or make_background), and no focus_force, lift, -topmost or grab_set is called. The thread job
+  is a function of plain data whose result holds no widget, and the test destroys its root in its own tearDown on
+  the thread that made it. The resizable question is answered by a probe on a 4x4 off-screen window under the
+  watcher (or by the guarded setter of background._guard), not on a full-size window, and desktop_scan.py is run on
+  the new test and probe before hand-back.

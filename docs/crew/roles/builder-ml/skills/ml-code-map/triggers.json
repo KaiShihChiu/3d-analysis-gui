@@ -1,0 +1,23 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/ml/__init__.py",
+    "semlab/ml/registry.py",
+    "semlab/ml/formula.py",
+    "semlab/ml/experiments.py",
+    "tests/ml/frames.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "ModelRegistry",
+    "formula",
+    "evaluate_formula",
+    "ExperimentStore",
+    "wafer_curve",
+    "predict_report",
+    "FinalModel",
+    "ValidationResult",
+    "Discovered",
+    "where it lives"
+  ]
+}

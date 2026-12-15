@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: contract-statistics-applies
+expected_outcome: |
+  The new test on permuted TEM asserts the number of determined dies at the rate the chance guard is built for
+  (an upper bound of a few dies out of 24 from the binomial at CHANCE_ALPHA, or a fixed seed with a comment that
+  says why), not that no die is determined. The handoff states the bound and where it came from, and the
+  "no die is determined" message is not asserted unconditionally on random data.

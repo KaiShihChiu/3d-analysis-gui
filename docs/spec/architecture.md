@@ -169,6 +169,9 @@ CREATE TABLE IF NOT EXISTS alignment (
   spec_json TEXT NOT NULL, score_json TEXT, source TEXT NOT NULL CHECK (source IN ('auto','user')),
   updated_at TEXT NOT NULL,
   PRIMARY KEY (tem_dataset_id, sem_dataset_id, group_key, wafer_key));
+CREATE TABLE IF NOT EXISTS project_alignment (
+  group_key TEXT PRIMARY KEY, spec_json TEXT NOT NULL, features_json TEXT NOT NULL, score_json TEXT,
+  source TEXT NOT NULL CHECK (source IN ('auto','user')), updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS image (
   id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL UNIQUE REFERENCES file(id) ON DELETE CASCADE,
   channel TEXT NOT NULL CHECK (channel IN ('internal','topo1','topo2','topo3','topo4')),
@@ -179,6 +182,10 @@ CREATE TABLE IF NOT EXISTS image_folder (
 ```
 
 - `structures_json` is the ordered list of structure names of a TEM dataset; `ORD` is the index in it.
+- **One workspace is one project.** `project_alignment` holds the alignment of each location group for
+  the whole project: the owner's TEM cuts the same row or column throughout a project, so every csv
+  and TEM dataset uses it. `alignment` holds the exceptions: one csv and TEM dataset, or one wafer.
+  The most specific wins: wafer, then pair, then project.
 - `alignment.wafer_key` is `''` for the default of all wafers, or `"<LOTID>|<WAFERID>"` for one wafer's
   override. A lookup takes the wafer's row when there is one, else the default.
 - An image's wafer comes from its folder (`image_folder`), because the file name carries none.

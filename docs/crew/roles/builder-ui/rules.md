@@ -1,5 +1,29 @@
 # crew-builder-ui rules
-
-Drafted by the role, approved by the main (approved rules carry `approved: <date>`). Each rule: Trigger, Tier, Enforced-by.
-
-- none yet
+Drafted by the steward from the role's lessons (digests of runs 20261214-222403-77a00a, 20261215-011331-b9c671, 20261215-033303-c63ebe and 20261215-070604-211ab4), approved by the main (`approved: <date>`; "proposed" waits for it). By instance count; each names its lesson skill, tier and what enforces it.
+- R-46 (3): walk sample_data and the collection at 1280x775 and 2048x1100 under .venv, expected numbers in shots.txt first, read every capture against them. Skill: edit-and-prove-a-change (always). Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-74 (3, +L-128): read every chart of the tab in every capture at both sizes, not only the one changed; "Too small" at 1280x775 fails the walk. Skill: layout-fits-1280. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-1 (3): claim a timing budget only from a quiet baseline (check_budget), with a 2x margin. Skill: tk-stays-responsive-under-jobs. Tier 2. Enforced-by: none. approved: 2026-12-14
+- R-24 (2): every test window through semlab.ui.background (cloaked, D-18); run desktop_scan as soon as a test makes a window. Skill: tests-stay-off-the-owners-desktop (always). Tier 1. enforced: checks/builder-ui.py `[background]` watcher and desktop scan (D-19). approved: 2026-12-14
+- R-5 (2): every script that can start the pool has a main guard, BLAS threads at 1 and a timeout. Skill: process-pool-and-os-calls. Tier 2. Enforced-by: none. approved: 2026-12-14
+- R-8 (2): keep Tk responsive through the App's 0.5 ms switch interval, never by yielding the GIL by hand; measure with StallMonitor. Skill: tk-stays-responsive-under-jobs. Tier 2. Enforced-by: none. approved: 2026-12-14
+- R-45 (2): probe frame-changing Tk calls only on a 4x4 off-screen window under the watcher; never the real wm transient on a background window. Skill: tests-stay-off-the-owners-desktop (always). Tier 1. Enforced-by: none (background._guard holds the product side). approved: 2026-12-15
+- R-13 (2): never name a widget-subclass attribute or test hook after a tkinter internal (`page_state`, not `state`). Skill: widget-subclass-and-close. Tier 1. enforced: checks/builder-ui.py shadow scan (D-19). approved: 2026-12-14
+- R-75 (2): weight-0 columns, toolbars and a table's first columns fit 1280 at 125 %; free text last, a second toolbar row. Skill: layout-fits-1280. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-52 (2, +L-150): copy a file to scratch before any scripted or multi-place edit, one line included; otherwise Edit one place at a time. Recurred after it was taught: a guard is proposed (handoff of 20261215-070604-211ab4). Skill: edit-and-prove-a-change (always). Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-48 (2, +L-147): draw only the page shown and only when its content changed; a result that lands on a hidden tab is drawn after on_show. Skill: tk-stays-responsive-under-jobs. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-90 (2): the walk asserts each step's preconditions before its shot, and each fault it finds gets a test or test_state key. Skill: edit-and-prove-a-change (always). Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-91 (2): timers through TabBase.debounce; app.release(key) after a hand after_cancel; a continuous gesture also gets a throttle. Skill: tk-stays-responsive-under-jobs. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-73 / R-16 / R-23 / R-47 (1 each): Tk roots kept by tkthread, no Tk object in a job / clipboard through the widget hook / stop only your own PID tree / probe the premise of a window remedy. Skill: tests-stay-off-the-owners-desktop (always). Tier 1. enforced: R-73 tests/ui/test_tkthread.py, R-16 and R-23 the desktop scan; R-47 none. approved: 2026-12-14/15
+- R-77 / R-51 / R-25 (1 each): act on every "to check" row before reading model numbers / a red check: whose is it first / never clear an evidence folder. Skill: edit-and-prove-a-change (always). Tier 1. Enforced-by: none. approved: 2026-12-14/15
+- R-76 / R-49 / R-50 (1 each): fold thresholds from measured tab heights / one chart per page, fold before squeezing / font= on the widget, style changes checked in a capture. Skill: layout-fits-1280. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-26 / R-53 (1 each): count the Tcl calls of a per-event redraw, make it incremental / a job the user did not ask for waits for the busy jobs. Skill: tk-stays-responsive-under-jobs. Tier 1. Enforced-by: none. approved: 2026-12-14/15
+- R-78 / R-14 (1 each): set the state a handler compares before select / cancel afters at the Tcl level, each close step in its own try. Skill: widget-subclass-and-close. Tier 1. Enforced-by: none. approved: 2026-12-14/15
+- R-15 (1): declare restype/argtypes for every ctypes handle call; read the side effect back. Skill: process-pool-and-os-calls. Tier 1. Enforced-by: none. approved: 2026-12-14
+- R-79 (1): when you add a tab, grep tests/ui for tab counts before running the check. Skill: ui-code-map. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-92 (1): a tab that reads the store or the project at build runs that read through app.when_ready. Skill: widget-subclass-and-close. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-93 (1): a hidden canvas image item gets image="" before its PhotoImage can be freed; a slot is painted before it is shown. Skill: widget-subclass-and-close. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-94 (1): every bound Tk callback takes e=None; read the test's stderr for "Exception in Tkinter callback" (App.errors misses it). Skill: widget-subclass-and-close. Tier 1. Enforced-by: none (a report_callback_exception that records into App.errors would enforce it). approved: 2026-12-15
+- R-95 (1): every ml config field is sent explicitly, back-compat default included, and a test reads it back from the stored config. Skill: config-and-columns-sent-to-ml. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-96 (1): joined sparse columns: the readiness line states the missing share and what ml will do. Skill: config-and-columns-sent-to-ml. Tier 1. Enforced-by: none. approved: 2026-12-15
+- R-97 (1): on a short tab a line under a chart is one line, and a hidden chart's row gets weight 0. Skill: layout-fits-1280. Tier 1. Enforced-by: none. approved: 2026-12-15
+- Without a lesson (main's report): results that pass through pandas come from .venv (pandas 2.0.3); every groupby with observed=. Skill: edit-and-prove-a-change (always). enforced: groupby scan step of checks/builder-ui.py (and of builder-data's and builder-ml's). approved: 2026-12-15

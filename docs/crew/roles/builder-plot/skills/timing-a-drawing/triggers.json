@@ -1,0 +1,17 @@
+{
+  "layout": 2,
+  "paths": [
+    "tests/plot/test_timing.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "perf_counter",
+    "TimingTest",
+    "TimingLargeFactorTest",
+    "TimingLargeUserTest",
+    "budget",
+    "withdraw",
+    "background_root",
+    "ms"
+  ]
+}

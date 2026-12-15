@@ -1,0 +1,253 @@
+{
+  "schema": 1,
+  "run_id": "20261214-204514-881727",
+  "agent_id": "afcb0ee58f14ae6bd",
+  "role": "builder-plot",
+  "since": null,
+  "started": "2026-12-14T12:45:13.875000+00:00",
+  "ended": "2026-12-14T13:12:11.652000+00:00",
+  "duration_s": 1617,
+  "messages": 75,
+  "tools": {
+    "Read": 30,
+    "Grep": 3,
+    "Bash": 28,
+    "Write": 30,
+    "Edit": 57
+  },
+  "skills": {},
+  "tokens": {
+    "input": 150,
+    "output": 182164,
+    "cache_read": 11872235,
+    "cache_create": 246298,
+    "total": 12300847
+  },
+  "peak_context": 255257,
+  "start_context": 14600,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 240657,
+  "model_s": 1539.8,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 10.4,
+    "test": 18.2,
+    "build": 0.0,
+    "read": 8.1,
+    "edit": 17.1,
+    "wait": 0.0,
+    "shell": 24.2,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 2,
+    "test": 7,
+    "build": 0,
+    "read": 35,
+    "edit": 87,
+    "wait": 0,
+    "shell": 17,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "test",
+    "count": 2,
+    "seconds": 5.7,
+    "label": "python.exe -B -m unittest"
+  },
+  "growth_by_kind": {
+    "read": 23844,
+    "check": 3423,
+    "tool": 13905,
+    "model": 180715,
+    "prompt": 1965,
+    "unattributed": 16806
+  },
+  "chars_per_token": 2.35,
+  "rereads": {
+    "count": 1,
+    "tokens": 3758
+  },
+  "largest_result": {
+    "tokens": 12154,
+    "chars": 28532,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 5327,
+  "tool_calls": {
+    "Read": 30,
+    "Grep": 3,
+    "Bash": 28,
+    "Write": 30,
+    "Edit": 57
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/briefs/w2-plot.md"
+  },
+  "first_edit": {
+    "seconds": 273,
+    "model_s": 266.8,
+    "requests": 10,
+    "searches": 3,
+    "reads": 10,
+    "read_files": 11,
+    "tokens_in": {
+      "total": 33106,
+      "read_search": 23248,
+      "reads": 22463,
+      "searches": 785
+    },
+    "path": "semlab/plot/palette.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "checks/_common.py",
+        "first": 1,
+        "last": 80,
+        "delivered": 80,
+        "repeated": 0
+      },
+      {
+        "path": "checks/_scan.py",
+        "first": 1,
+        "last": 82,
+        "delivered": 82,
+        "repeated": 0
+      },
+      {
+        "path": "checks/builder-plot.py",
+        "first": 1,
+        "last": 8,
+        "delivered": 8,
+        "repeated": 0
+      },
+      {
+        "path": "docs/briefs/W2-plot.md",
+        "first": 1,
+        "last": 63,
+        "delivered": 63,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      },
+      {
+        "path": "docs/requirements.md",
+        "first": 1,
+        "last": 124,
+        "delivered": 124,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/acceptance.md",
+        "first": 85,
+        "last": 104,
+        "delivered": 20,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/architecture.md",
+        "first": 60,
+        "last": 74,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/contracts.md",
+        "first": 1,
+        "last": 928,
+        "delivered": 172,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/ui.md",
+        "first": 1,
+        "last": 360,
+        "delivered": 360,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/__init__.py",
+        "first": 1,
+        "last": 12,
+        "delivered": 12,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/core.py",
+        "first": 33,
+        "last": 38,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/diemap.py",
+        "first": 9,
+        "last": 222,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/wafermap.py",
+        "first": 9,
+        "last": 213,
+        "delivered": 2,
+        "repeated": 0
+      }
+    ],
+    "searches": 5,
+    "search_batches": 5,
+    "search_requests": 5,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 87,
+      "succeeded": 87,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797252586.606
+    },
+    "unknown": 28,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 1,
+    "unmatched_blocks": 26,
+    "output_lines": {
+      "examined": 1058,
+      "attributed": 961
+    },
+    "coverage": "partial",
+    "reasons": [
+      "oversized-transcript-row"
+    ],
+    "snapshot": {
+      "files": 3,
+      "bytes": 6915,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [
+        "oversized-transcript-row"
+      ],
+      "source": "handback-working-tree"
+    }
+  }
+}

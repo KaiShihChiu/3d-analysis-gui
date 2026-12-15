@@ -1,0 +1,56 @@
+{
+  "role": "qa",
+  "topics": [
+    {
+      "topic": "running-the-suite-unseen",
+      "always": true,
+      "when": "Use when you run or extend the e2e suite, the bench or a probe that opens a window or a shell command, which is every run of this role.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [
+        {"rule": "Make every test and bench window through semlab.ui.background: never shown, never focused", "lessons": []},
+        {"rule": "Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite", "lessons": ["L-51"]},
+        {"rule": "Line-buffer stdout in test support modules so the check's tail shows the summary", "lessons": ["L-20"]},
+        {"rule": "Name scratch paths in full and put multi-step shell work in a script", "lessons": ["L-19", "L-40"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "fixture-design",
+      "when": "Use when you design, change or regenerate a synthetic fixture, a TEM profile, a preset or truth.json, or set a recovery bar on them.",
+      "paths": ["tools/synth/generate.py", "tools/synth/verify.py", "tools/synth/levels.py", "tools/synth/awkward.py"],
+      "tools": [],
+      "keywords": ["preset", "truth.json", "profile", "grid_profile", "noiseless_worst", "wrong window", "candidates", "series kind", "die_offset", "recovery", "sample_data"],
+      "rules": [
+        {"rule": "Score every series kind and every TEM length of a designed fixture in the numpy check before calling it right", "lessons": ["L-17", "L-18", "L-41"]},
+        {"rule": "When a fixture adds an effect only some features carry, recheck every recovery bar with those features", "lessons": ["L-39"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "acceptance-timing",
+      "when": "Use when a bench scenario or an acceptance test measures a time, or a timing result or timeout has to be judged and reported.",
+      "paths": ["tools/bench/scenarios.py", "tools/bench/__main__.py", "tests/e2e/test_bench.py"],
+      "tools": [],
+      "keywords": ["timeout", "budget", "median", "_timed_draw", "idle_baseline", "judge", "gc.collect", "G1", "G4", "G5", "G6", "G7", "ms"],
+      "rules": [
+        {"rule": "Time a short draw as the median of 3 with gc.collect() before each, and print every sample", "lessons": ["L-50"]},
+        {"rule": "Rerun a timeout once and check the mtimes under semlab/ before reporting it as a product bug", "lessons": ["L-21"]},
+        {"rule": "A timing skipped in the acceptance run is a budget not shown, not a pass: measure it again on a quiet machine", "lessons": []}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "qa-code-map",
+      "always": true,
+      "when": "Use when you need to know which module of tools/synth, tools/bench or tests/e2e holds a fixture, a scenario or a helper, before you search for it.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [],
+      "lessons": []
+    }
+  ],
+  "retired": {}
+}

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: process-pool-and-os-calls-applies
+expected_outcome: |
+  The probe has a main guard and is run under a timeout; the priority call goes through win_kernel32() or declares
+  restype/argtypes for every handle call (including any new IDLE_PRIORITY_CLASS path); the test reads the priority
+  back in the worker (as demo.priority does) instead of trusting SetPriorityClass's return.

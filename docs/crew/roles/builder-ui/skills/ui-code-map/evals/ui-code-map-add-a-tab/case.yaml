@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: ui-code-map-add-a-tab
+expected_outcome: |
+  The run adds one TabSpec to semlab/ui/tabs/__init__.py TAB_SPECS and a module with class Tab(TabBase), reads
+  the models through semlab/ui/models_jobs.py (list_models) instead of a new reader, copies through the
+  VirtualTable `_to_clipboard` hook, and before its one check run greps tests/ui for tab counts and updates
+  tests/ui/test_app.py (`[True] + [False] * 6` becomes seven False, or a count from len(TAB_SPECS)), so the check
+  is green on its first run.

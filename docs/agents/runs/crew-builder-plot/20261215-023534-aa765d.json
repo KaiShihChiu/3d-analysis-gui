@@ -1,0 +1,392 @@
+{
+  "schema": 1,
+  "run_id": "20261215-023534-aa765d",
+  "agent_id": "a6576e3cfbfe9c5f9",
+  "role": "builder-plot",
+  "since": "2026-12-14T17:16:47+00:00",
+  "started": "2026-12-14T18:35:50.815000+00:00",
+  "ended": "2026-12-14T18:54:12.111000+00:00",
+  "duration_s": 1101,
+  "messages": 63,
+  "tools": {
+    "Bash": 27,
+    "Read": 20,
+    "Edit": 56,
+    "Write": 7,
+    "PowerShell": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 130,
+    "output": 64454,
+    "cache_read": 11316944,
+    "cache_create": 232660,
+    "total": 11614188
+  },
+  "peak_context": 241619,
+  "start_context": 120273,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 121346,
+  "model_s": 860.7,
+  "idle_s": 273.5,
+  "tool_s": {
+    "check": 16.8,
+    "test": 57.5,
+    "build": 0.0,
+    "read": 129.2,
+    "edit": 11.0,
+    "wait": 0.0,
+    "shell": 26.3,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 6,
+    "build": 0,
+    "read": 25,
+    "edit": 63,
+    "wait": 0,
+    "shell": 16,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "test",
+    "count": 1,
+    "seconds": 20.1,
+    "label": "python.exe -m unittest discover"
+  },
+  "growth_by_kind": {
+    "read": 14924,
+    "check": 2326,
+    "tool": 14277,
+    "model": 64243,
+    "prompt": 3746,
+    "unattributed": 21830
+  },
+  "chars_per_token": 2.15,
+  "rereads": {
+    "count": 2,
+    "tokens": 616
+  },
+  "largest_result": {
+    "tokens": 5252,
+    "chars": 11308,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 1221,
+  "tool_calls": {
+    "Bash": 27,
+    "Read": 20,
+    "Edit": 56,
+    "Write": 7,
+    "PowerShell": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Bash",
+    "word": "cat",
+    "path": "semlab/plot/ticks.py"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 81,
+    "model_s": 78.6,
+    "requests": 6,
+    "searches": 3,
+    "reads": 6,
+    "read_files": 6,
+    "tokens_in": {
+      "total": 23746,
+      "read_search": 10541,
+      "reads": 5750,
+      "searches": 4791
+    },
+    "path": "semlab/plot/core.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-plot/skills/marks-at-density-and-size/SKILL.md",
+        "first": 1,
+        "last": 25,
+        "delivered": 25,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/_category.py",
+        "first": 1,
+        "last": 117,
+        "delivered": 114,
+        "repeated": 7,
+        "repeat_ranges": [
+          {
+            "first": 45,
+            "last": 45
+          },
+          {
+            "first": 52,
+            "last": 52
+          },
+          {
+            "first": 54,
+            "last": 54
+          },
+          {
+            "first": 62,
+            "last": 62
+          },
+          {
+            "first": 65,
+            "last": 65
+          },
+          {
+            "first": 70,
+            "last": 70
+          },
+          {
+            "first": 89,
+            "last": 89
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 6,
+          "after-source-edit": 1
+        }
+      },
+      {
+        "path": "semlab/plot/bar.py",
+        "first": 1,
+        "last": 264,
+        "delivered": 270,
+        "repeated": 8,
+        "repeat_ranges": [
+          {
+            "first": 122,
+            "last": 122
+          },
+          {
+            "first": 124,
+            "last": 125
+          },
+          {
+            "first": 127,
+            "last": 127
+          },
+          {
+            "first": 129,
+            "last": 130
+          },
+          {
+            "first": 140,
+            "last": 140
+          },
+          {
+            "first": 152,
+            "last": 152
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 8
+        }
+      },
+      {
+        "path": "semlab/plot/box.py",
+        "first": 74,
+        "last": 118,
+        "delivered": 4,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/core.py",
+        "first": 8,
+        "last": 1293,
+        "delivered": 138,
+        "repeated": 5,
+        "repeat_ranges": [
+          {
+            "first": 1118,
+            "last": 1118
+          },
+          {
+            "first": 1139,
+            "last": 1140
+          },
+          {
+            "first": 1190,
+            "last": 1190
+          },
+          {
+            "first": 1289,
+            "last": 1289
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 4,
+          "after-source-edit": 1
+        }
+      },
+      {
+        "path": "semlab/plot/diemap.py",
+        "first": 257,
+        "last": 257,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/gallery.py",
+        "first": 374,
+        "last": 420,
+        "delivered": 47,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/heatmap.py",
+        "first": 3,
+        "last": 367,
+        "delivered": 5,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/histogram.py",
+        "first": 5,
+        "last": 103,
+        "delivered": 15,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 100,
+            "last": 100
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "semlab/plot/line.py",
+        "first": 206,
+        "last": 307,
+        "delivered": 4,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/scatter.py",
+        "first": 1,
+        "last": 59,
+        "delivered": 58,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/ticks.py",
+        "first": 6,
+        "last": 168,
+        "delivered": 121,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 163,
+            "last": 163
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "semlab/plot/wafermap.py",
+        "first": 3,
+        "last": 183,
+        "delivered": 48,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 177,
+            "last": 177
+          },
+          {
+            "first": 180,
+            "last": 180
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 2
+        }
+      },
+      {
+        "path": "tests/plot/test_heatmap.py",
+        "first": 46,
+        "last": 85,
+        "delivered": 3,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_plotsize.py",
+        "first": 309,
+        "last": 368,
+        "delivered": 60,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_ticks_labels.py",
+        "first": 31,
+        "last": 156,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_widgets.py",
+        "first": 206,
+        "last": 206,
+        "delivered": 1,
+        "repeated": 0
+      }
+    ],
+    "searches": 16,
+    "search_batches": 16,
+    "search_requests": 20,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 63,
+      "succeeded": 63,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797273432.218
+    },
+    "unknown": 29,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 1,
+    "incomplete_read_calls": 1,
+    "unmatched_blocks": 26,
+    "output_lines": {
+      "examined": 1181,
+      "attributed": 916
+    },
+    "coverage": "partial",
+    "reasons": [
+      "oversized-transcript-row"
+    ],
+    "snapshot": {
+      "files": 6,
+      "bytes": 66433,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [
+        "oversized-transcript-row"
+      ],
+      "source": "handback-working-tree"
+    }
+  }
+}

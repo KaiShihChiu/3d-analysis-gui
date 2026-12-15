@@ -1,0 +1,22 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/plot/core.py",
+    "semlab/plot/heatmap.py",
+    "tests/plot/test_plotsize.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "font",
+    "measure",
+    "text_width",
+    "_text_width",
+    "truncate_middle",
+    "nametofont",
+    "ui_family",
+    "UI_FAMILIES",
+    "family",
+    "label",
+    "thin_labels"
+  ]
+}

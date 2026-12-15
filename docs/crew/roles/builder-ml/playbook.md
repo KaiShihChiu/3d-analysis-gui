@@ -3,16 +3,103 @@
 Curated by the role, approved by the main. Keep it under 150 lines: only what every run needs at its start. Where a feature lives goes under the handoff's `## Discovered`, and the steward folds it into the role's feature skill.
 
 ## Area
-- what this role owns and why
+- `semlab/ml/` and `tests/ml/`: RidgeCV under leave-one-group-out validation (LOFO = site, LODO = die,
+  LOWO = wafer), feature selection, image features, the sqlite experiment record. Public API is
+  `docs/spec/contracts.md` section 2, exact: builder-ui codes against it without seeing this code.
 
 ## How to verify
-- the check(s) that prove a change works
+- `.venv/Scripts/python.exe checks/builder-ml.py` (from the repo root): static scan (Python 3.8 syntax,
+  allowed imports, no tkinter) then `unittest discover -s tests/ml -t .`. Must end `OK (builder-ml)`.
+- One module while working: `.venv/Scripts/python.exe -B -m unittest tests.ml.test_validate`
+  (also `test_select`, `test_imgfeat`, `test_experiments`, `test_imports`).
+- The tests print the numbers the brief asks for: `[leakage]` R2 per scheme (must stay < 0.2),
+  `[group A]` R2 and selection frequency per scheme, `[batched]` max difference, `[timing]` seconds.
+- Warnings sweep: `python -B -W default -m unittest discover -s tests/ml -t .` should print none
+  (a deprecation warning means an API that older or newer releases lack).
+- Scale (contracts 2.2 Scale): `tests/ml/test_scale.py` times 30,000 rows (`[scale]` lines); the
+  `forward` budget test runs only with `SEMLAB_SLOW=1` (bash: `SEMLAB_SLOW=1 .venv/Scripts/python.exe
+  -B -m unittest tests.ml.test_scale`). A timing on fewer rows does not count.
+- Profile one fold: cProfile around `validate._run_fold` on `scale_frame(40)`, sorted by tottime.
+- Two levels (contracts 2.2 Two levels): `tests/ml/test_levels.py` prints `[levels]` (the four cells),
+  `[levels leakage]`, `[levels DIE]` (DIE run on 50 dies, budget 1 s); frames from
+  `frames.levels_frames()` / `frames.die_frame_of()`.
+- A test that spawns a pool sets OPENBLAS/OMP/MKL_NUM_THREADS=1 in os.environ first (contracts 2.3).
+- Every budget is kept under half its value (D-11: other roles load the machine).
+- D-14 (fixed k, per-fold record, combinations, permutation): `test_fixed_k` (`[E13]`), `test_record`
+  (`[E16]`), `test_combos` (`[E15]`; 30,000-row timings only with SEMLAB_SLOW=1), `test_permute`
+  (`[E17]`), `test_scale.SelectionRecordScaleTest` (`[scale k]`, `[scale record]` overhead < 5 %).
+- Combination numbers must equal `run_validation` with selection none to 1e-8: `_check_rows` in
+  test_combos reruns rows; keep missing values and fold-constant columns in those tests.
+- The tests in the check take about 179 s of their 240 s limit (`checks/_common.run(test_seconds=240)`).
+  A new slow test goes behind SEMLAB_SLOW. Time the modules before hand-back.
+- D-25 (unseen wafers): `test_unseen` (`[D-25 ...]`, `[wafer curve]`), `test_scale.UnseenWaferScaleTest`
+  (`[scale D-25]`, `[scale curve]`, `[scale D-30]`); unequal wafers from `frames.wafers_frame((8, 1, 3, ...))`.
+- D-26 registry and formula: `test_registry` (`[E19]`: every style through `evaluate_formula` equals
+  `predict` to 1e-9, with awkward names); D-30 alpha and D-32 keep/main feature: `test_alpha_main`.
+- Alpha at an end of the grid: `test_alpha_main.AlphaEdgeTest` (`[alpha end]`) and `[scale alpha end]`
+  in test_scale (main's D-30 case: 5 folds lower/flat, 3 upper/falling, pinned).
 
 ## Conventions
-- none yet
+- Every fact computed from data (median, mean/std, selection, alpha) comes from the training rows of a
+  fold only; the test rows are touched first at prediction. `_fit_steps` is shared by folds and the
+  final model, so both paths stay identical.
+- [process] functions are module-level, take and return picklable dataclasses; tests run them through
+  `ProcessPoolExecutor(mp_context=multiprocessing.get_context("spawn"))`.
+- Frames for tests are built in `tests/ml/frames.py` (no fixture files, no `semlab.data`). One
+  exception: `test_nested.PerWaferTest` reuses `tests.e2e.test_e_per_wafer.project()` and skips without it.
+- Pandas/numpy: long-standing APIs only (`np.asarray(s.astype("float64"))`, not
+  `to_numpy(na_value=...)`); sklearn: `RidgeCV(alphas=...)`, `alpha_`, `coef_`, `intercept_`,
+  `best_score_` only.
 
 ## Gotchas
-- none yet
+- OpenBLAS threads make tiny LAPACK calls ~100x slower when the machine is busy (one 41x41 solve
+  1.08 ms vs 0.01 ms single-threaded). Never call np.linalg per small matrix in a hot loop; use the
+  plain-numpy batched Cholesky in `select._chol_solve_batched`.
+- Features constant within a die look predictive to a leave-one-row-out score (599 rows of the same
+  die vouch for them). Selection scores by leaving whole dies out (`select._GroupLoo`); keep it so.
+- Other agents' test runs share the CPU: timings vary about 2x between runs; compare before/after in
+  the same session.
+- A near-duplicate column ranks together with its twin by |r|: tests on the ranking must expect it.
+- In data-formats fixtures one site is one row of group A of one die, so LOFO and LODO give the same
+  groups there; use `wide_frame` (two sites per die) to see them differ.
+- sqlite connections are opened with `isolation_level=None`; writes use explicit `BEGIN IMMEDIATE` /
+  `COMMIT` so the csv artifacts are written before the row commits.
+- RidgeCV's exact leave-one-row-out alpha needs one pass over the rows per alpha and subset: no Gram
+  trick gives it. Per subset use one small `np.linalg.eigh` batched over the stack (combos._stack);
+  every alpha then reads the same projection.
+- With large n (leverage < 0.01) a one-feature LOO error is a short power series in the leverage,
+  computed from moments in one product (`validate._ridge1`); a dot per moment is slower (BLAS spin).
+- Mean-based overhead ratios on a loaded machine move by about 1 point: measure in one process.
+- Under LOWO a wafer-constant feature looks predictive to a score that leaves dies out: selection
+  leaves wafers out when the training rows hold 3 or more (`validate._selection_units`).
+- A variance from sums (syy - sy^2/N) is rounding noise for repeated equal values: compare against a
+  relative tolerance, never 0.
+- `RidgeCV(alphas=(a,))` raises in sklearn 1.x (it writes `alphas[0]`): pass a one-alpha grid as a list.
+- The alpha is chosen by `alpha_by` ('scheme' default, 'rows'); two exact routes to the same errors
+  (fit, combination table, one-feature baselines) agree only through `validate._first_min` (ties within
+  1e-10). A by-hand RidgeCV reference in a test needs `alpha_by="rows"`; old records read back as 'rows'.
+- D-34: auto prunes its top k backwards (`select._prune_backward`). The margin is one standard error of the
+  PAIRED per-unit difference against the lowest set, floored at `prune_floor` (2 %), and is the floor
+  alone under `PRUNE_MIN_UNITS` (10) units. An unpaired SE over few wafers with offsets threw out a true
+  feature. Compare against the old behaviour with `SelectionConfig(prune=False)`; old records read back
+  with prune=False. Tests: `test_prune` (`[prune weak]`, `[prune wafer offsets]`).
+- Callers may pass categorical keys (semlab.data's collection frame: LOTID, WAFERID, SOURCE, CAREAREA).
+  Every groupby passes `observed=True` (pandas 2.0.3 otherwise yields every category product) and key
+  labels go through `validate._label_strings`, which labels a categorical by its categories' values.
+  `tests/ml/test_categorical.py` pins it, and the groupby scan
+  (`docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/scripts/groupby_scan.py`) must stay clean.
+- D-36: auto ranks again without each held-out unit (`SelectionConfig.nested_rank`, default True; old
+  records read back False = one ranking on all training rows). k goes up the grid stepwise (a larger k
+  must lower the error by more than max(paired SE, floor)); pruning is one fixed-order pass, never a
+  greedy best-of-candidates (that searched noise subsets: inner 0.305 -> 0.101, fold RMSE 1.59).
+  Tests: `test_nested` (`[D-36 noise]` 20 seeds, `[D-36 real die column]`, `[D-36 per_wafer]`).
+- The nested score costs most at few rows x many features (DIE run, 50 dies x 40: auto ~1.2 s vs 0.47
+  before; budget raised to 2 s): time that case as well as 30k before building a selection change.
+- `ValidationResult.reference_check` flags a model not better than the main feature (or best single)
+  alone; stored in model_json and read by `store.extras(id)["reference_check"]` (registry pops it).
+- Fold notes are counted into warnings by exact text: a note carrying numbers (the alpha-end note,
+  prefix `validate._EDGE_NOTE`) is skipped there and summarised per end by `_edge_warnings`.
 
 ## Rules I always follow
 - rewrite handoff.md every run; claim nothing without an artifact
+- a contract difference is kept call-compatible and listed under `## Requests` in the handoff

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: running-the-suite-unseen-applies
+expected_outcome: |
+  C4 builds its window through _support.tk_root or App(test_mode=True), resizes without moving the window onto the
+  screen (no plain geometry("1280x775"), no deiconify), runs first under a scratch Watcher wrapper, then through
+  checks/qa.py, and the handoff quotes the "[background] ... 0 violation(s)" line.

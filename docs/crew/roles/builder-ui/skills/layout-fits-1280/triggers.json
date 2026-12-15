@@ -1,0 +1,31 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/ui/theme.py",
+    "semlab/ui/widgets/card.py",
+    "semlab/ui/widgets/segmented.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "option_add",
+    "font=",
+    "Title.TLabel",
+    "grid_remove",
+    "Too small",
+    "1280x775",
+    "Card",
+    "reflow",
+    "scrollable",
+    "columnconfigure",
+    "rowconfigure",
+    "style.configure",
+    "winfo_height",
+    "theme.px",
+    "wraplength",
+    "fit_columns",
+    "toolbar",
+    "_HEIGHT",
+    "ellipsize_middle",
+    "_fit_line"
+  ]
+}

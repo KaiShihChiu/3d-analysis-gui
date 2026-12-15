@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: what-a-load-decides-applies
+expected_outcome: |
+  The load decides FLAG over the whole file (meta, with the "holds text" warning) while the sniff keeps proposing
+  from its preview; SHIFT reads with its minus through schema.to_float; roles set by hand are kept by
+  Workspace.load_sem; the source written in the source code is ASCII (code points for the minus).

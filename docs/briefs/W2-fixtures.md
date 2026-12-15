@@ -40,11 +40,11 @@ that the runner-up is clearly below it, and store those numbers in `truth.json`.
    line (`test_B1_scan_finds_everything`), written against the contracts and skipped while the package
    under test is missing.
 4. `tools/bench/`: the latency bench of `acceptance.md` section G as a script
-   `python -m tools.bench [--preset medium]` that prints one line per scenario with its numbers and
+   `python -m tools.bench [--preset real]` that prints one line per scenario with its numbers and
    exits 1 when a budget of `ui.md` section 9 is broken. In this run: the scenarios that need only
    `semlab.runtime` and `semlab.plot` if they are there, the rest as named stubs that print "not
    measured yet: needs <package>".
-5. Generate `sample_data/` with the `medium` preset so the owner and the builders can open the
+5. Generate `sample_data/` with the `real` preset so the owner and the builders can open the
    application on it.
 
 ## Done when

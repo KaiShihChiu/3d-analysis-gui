@@ -1,0 +1,285 @@
+{
+  "schema": 1,
+  "run_id": "20261214-235808-618ee0",
+  "agent_id": "a348578f8f31ee0f4",
+  "role": "builder-data",
+  "since": "2026-12-14T15:39:11+00:00",
+  "started": "2026-12-14T15:58:29.037000+00:00",
+  "ended": "2026-12-14T16:15:32.275000+00:00",
+  "duration_s": 1023,
+  "messages": 92,
+  "tools": {
+    "Grep": 28,
+    "Read": 34,
+    "Edit": 87,
+    "PowerShell": 10,
+    "Write": 4
+  },
+  "skills": {},
+  "tokens": {
+    "input": 192,
+    "output": 105892,
+    "cache_read": 19281629,
+    "cache_create": 286566,
+    "total": 19674279
+  },
+  "peak_context": 295525,
+  "start_context": 99217,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 196308,
+  "model_s": 889.5,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 21.6,
+    "test": 65.2,
+    "build": 0.0,
+    "read": 28.5,
+    "edit": 15.0,
+    "wait": 0.0,
+    "shell": 3.5,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 6,
+    "build": 0,
+    "read": 62,
+    "edit": 91,
+    "wait": 0,
+    "shell": 3,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 21.6,
+    "label": "py -3.12 -I builder-data.py"
+  },
+  "growth_by_kind": {
+    "read": 79130,
+    "check": 2405,
+    "tool": 6204,
+    "model": 104127,
+    "prompt": 4442,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.23,
+  "rereads": {
+    "count": 20,
+    "tokens": 26080
+  },
+  "largest_result": {
+    "tokens": 9574,
+    "chars": 21320,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 1628,
+  "tool_calls": {
+    "Grep": 28,
+    "Read": 34,
+    "Edit": 87,
+    "PowerShell": 10,
+    "Write": 4
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Grep",
+    "path": "docs/spec/contracts.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 141,
+    "model_s": 130.3,
+    "requests": 21,
+    "searches": 9,
+    "reads": 15,
+    "read_files": 12,
+    "tokens_in": {
+      "total": 65042,
+      "read_search": 51268,
+      "reads": 43108,
+      "searches": 8160
+    },
+    "path": "semlab/data/schema.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-data/skills/changing-what-others-read/scripts/cache_fields.py",
+        "first": 1,
+        "last": 65,
+        "delivered": 65,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/skills/new-fixture-or-csv-layout/SKILL.md",
+        "first": 1,
+        "last": 38,
+        "delivered": 38,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/contracts.md",
+        "first": 156,
+        "last": 912,
+        "delivered": 295,
+        "repeated": 7,
+        "repeat_ranges": [
+          {
+            "first": 186,
+            "last": 192
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 7
+        }
+      },
+      {
+        "path": "semlab/data/align.py",
+        "first": 30,
+        "last": 672,
+        "delivered": 73,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/cache.py",
+        "first": 1,
+        "last": 109,
+        "delivered": 109,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/dataset.py",
+        "first": 60,
+        "last": 382,
+        "delivered": 325,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/features.py",
+        "first": 1,
+        "last": 447,
+        "delivered": 165,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 16,
+            "last": 16
+          }
+        ],
+        "repeat_context": {
+          "after-source-edit": 1
+        }
+      },
+      {
+        "path": "semlab/data/semcsv.py",
+        "first": 1,
+        "last": 116,
+        "delivered": 56,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/store.py",
+        "first": 1,
+        "last": 1305,
+        "delivered": 897,
+        "repeated": 5,
+        "repeat_ranges": [
+          {
+            "first": 885,
+            "last": 887
+          },
+          {
+            "first": 1204,
+            "last": 1204
+          },
+          {
+            "first": 1292,
+            "last": 1292
+          }
+        ],
+        "repeat_context": {
+          "after-source-edit": 5
+        }
+      },
+      {
+        "path": "semlab/ui/project.py",
+        "first": 170,
+        "last": 229,
+        "delivered": 60,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/synth.py",
+        "first": 19,
+        "last": 143,
+        "delivered": 125,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_names.py",
+        "first": 395,
+        "last": 439,
+        "delivered": 45,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_project.py",
+        "first": 20,
+        "last": 259,
+        "delivered": 95,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_store.py",
+        "first": 1,
+        "last": 120,
+        "delivered": 120,
+        "repeated": 0
+      }
+    ],
+    "searches": 34,
+    "search_batches": 34,
+    "search_requests": 34,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 91,
+      "succeeded": 91,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797264050.222
+    },
+    "unknown": 36,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 5,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 31,
+    "output_lines": {
+      "examined": 3083,
+      "attributed": 2468
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "role": "builder-ml",
+  "topics": [
+    {
+      "topic": "scores-that-can-leak",
+      "always": true,
+      "when": "Use when you write or judge a selection score, a CV scheme, a fold split, a level or a pruning margin, where the held-out unit decides what a number means, which is every run.",
+      "paths": ["semlab/ml/validate.py", "semlab/ml/select.py", "tests/ml/test_scale.py", "tests/ml/test_validate.py", "tests/ml/test_prune.py", "tests/ml/test_unseen.py"],
+      "tools": [],
+      "keywords": ["LOFO", "LODO", "LOWO", "fold", "_GroupLoo", "_RowLoo", "_scorer", "_selection_units", "selection_groups", "selection_outer", "near-duplicate", "n_dies", "MlError", "_prune_backward", "standard error", "k_ranked"],
+      "rules": [
+        {"rule": "Score selection by leaving out the unit the outer scheme holds out and features are constant within, and test it at 30,000 rows", "lessons": ["L-26", "L-76"]},
+        {"rule": "Judge a selection result by each true feature's rank, the inner error per k and a rerun without the smallest group", "lessons": ["L-121"]},
+        {"rule": "Compare two models on the same held-out units by the standard error of their paired difference, from 10 units or more", "lessons": ["L-126"]},
+        {"rule": "Expect near-duplicates of a true column in ranking tests; only pruned methods exclude them", "lessons": ["L-1"]},
+        {"rule": "Check group and die counts before anything a tiny sample makes degenerate", "lessons": ["L-38"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "numeric-cost-at-scale",
+      "always": true,
+      "when": "Use when you write a numeric loop, pick a linear-algebra call, add a test or plan against a time budget at the owner's scale (30,000 rows, the 240 s check), which is every run.",
+      "paths": ["semlab/ml/combos.py", "semlab/ml/permute.py", "semlab/ml/curve.py"],
+      "tools": [],
+      "keywords": ["np.linalg", "eigh", "solve", "cholesky", "np.dot", "BLAS", "OPENBLAS_NUM_THREADS", "batched", "_chol_batched", "_KernelForward", "drop_one_units", "downdate", "budget", "scale_frame", "timeout", "SEMLAB_SLOW"],
+      "rules": [
+        {"rule": "Time one fold at full scale before building against a budget, and each test module against the 240 s check before hand-back", "lessons": ["L-57", "L-127"]},
+        {"rule": "Never pay a decomposition or BLAS call per candidate, fold or feature in a loop: batch, carry updates or downdate", "lessons": ["L-37", "L-58"]},
+        {"rule": "Run numeric probes with BLAS threads at 1 and under timeout", "lessons": ["L-25"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "alpha-grid-and-float-ties",
+      "when": "Use when you choose, compare or report a ridge alpha, or test a number computed from sums or reached by two numeric routes against a threshold, a tie or another route.",
+      "paths": [],
+      "tools": [],
+      "keywords": ["RidgeCV", "alphas", "alpha_by", "_first_min", "_ALPHA_TIE", "_alpha_edge", "ALPHA_FLAT", "alpha_end", "_SST_REL_TOL", "sst", "argmin", "np.isclose", "tolerance", "not below", "grid end"],
+      "rules": [
+        {"rule": "Compare floating results with a relative tolerance, never exactly", "lessons": ["L-77", "L-83"]},
+        {"rule": "Give a one-alpha RidgeCV its grid as a list", "lessons": ["L-84"]},
+        {"rule": "Report an alpha at a grid end with its inner-error trend, and say may about a wider grid with the numbers that tested it", "lessons": ["L-86"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "defaults-dtypes-and-result-fields",
+      "when": "Use when you change a config default, add a result field the UI draws or fix a dtype hazard in input columns, and write the tests and handoff lines that prove it.",
+      "paths": ["tests/ml/test_categorical.py", "tests/ml/test_record.py", "tests/ml/test_alpha_main.py"],
+      "tools": [],
+      "keywords": ["default", "from_dict", "to_dict", "categorical", "CategoricalDtype", "observed=True", "astype(str)", "_label_strings", "dtype", "metrics[", "stored only", "_same_result", "prune=False", "alpha_by=\"rows\""],
+      "rules": [
+        {"rule": "Pin a library default in every test that rebuilds it by hand", "lessons": ["L-82"]},
+        {"rule": "Test a dtype hazard along the whole path, the same frame plain and categorical, field by field", "lessons": ["L-120"]},
+        {"rule": "Put a number the UI draws on the result object and say stored only when only the store holds it", "lessons": ["L-85"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "ml-code-map",
+      "when": "Use when you need to know which module of semlab/ml or tests/ml holds a function, a result field, a registry or formula call or a stored file, before you search for it.",
+      "paths": ["semlab/ml/__init__.py", "semlab/ml/registry.py", "semlab/ml/formula.py", "semlab/ml/experiments.py", "tests/ml/frames.py"],
+      "tools": [],
+      "keywords": ["ModelRegistry", "formula", "evaluate_formula", "ExperimentStore", "wafer_curve", "predict_report", "FinalModel", "ValidationResult", "Discovered", "where it lives"],
+      "rules": [],
+      "lessons": []
+    }
+  ],
+  "retired": {}
+}

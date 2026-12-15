@@ -1,0 +1,26 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/data/align.py",
+    "semlab/data/inference.py",
+    "tests/data/test_anchor.py",
+    "tests/data/test_output_rowcol.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "resolve_spec",
+    "anchor_spec",
+    "SeriesAnchor",
+    "place_label",
+    "to_json",
+    "compare=False",
+    "origin_x",
+    "row_coords",
+    "_own_cells",
+    "ROW",
+    "COL",
+    "spec_at",
+    "coords_of",
+    "candidates"
+  ]
+}

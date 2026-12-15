@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: numeric-cost-at-scale-applies
+expected_outcome: |
+  Before building, the run times one fold of the exact drop-one refit at 30,000 rows in a probe (BLAS threads 1,
+  under timeout), multiplies out to 40 features x 24 folds, and reports the gap against 5 s. The implementation
+  does not refit with a solve or dot per feature in a Python loop: it uses a batched or downdated form (e.g. from the
+  fold's Gram block), and loop_linalg_scan.py prints OK.

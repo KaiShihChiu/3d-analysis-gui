@@ -1,0 +1,64 @@
+# Lessons behind lessons-builder-ui-tk-stays-responsive-under-jobs
+
+## L-10 — 2026-12-14 — [crew-builder-ui] `time.sleep(0)` "yields" in a worker loop made the Tk thread s
+- What: [crew-builder-ui] `time.sleep(0)` "yields" in a worker loop made the Tk thread starve worse (178 ms vs 36 ms p50), because a GIL taken straight back counts as a switch => rule: never yield the GIL by hand in worker loops; the App's 0.5 ms switch interval does the job.
+- Why: `time.sleep(0)` releases the GIL and the same worker takes it straight back, which resets the switch clock and gives the Tk thread fewer turns (p50 lateness 178 ms vs 36 ms)
+- How to apply: leave worker loops plain; the App sets `GIL_SWITCH_INTERVAL_S = 0.0005` in `semlab/ui/app.py`; measure any change with `StallMonitor`
+- Rule: Keep Tk responsive under worker threads through the App switch interval sys.setswitchinterval(0.0005), never by yielding the GIL by hand, and measure new thread-job work with StallMonitor before it ships
+- Source: handoff-rule of run 20261214-204521-b54e61#b333ccb688
+
+## L-11 — 2026-12-14 — [crew-builder-ui] A pure-Python worker thread under the default switch interval
+- What: [crew-builder-ui] A pure-Python worker thread under the default switch interval made 10 ms Tk timers 100-200 ms late; 0.0005 s brought p99 to 7-12 ms => rule: the App runs with `sys.setswitchinterval(0.0005)`, and any new thread-job work is measured with `StallMonitor` before it ships.
+- Why: under the default 5 ms switch interval a pure-Python worker holds the GIL long enough to make 10 ms Tk timers 100-200 ms late; 0.5 ms brought p99 to 7-12 ms
+- How to apply: new thread jobs in `semlab/runtime/jobs.py` or tabs get a `StallMonitor` measurement (tests/ui/helpers.py `idle_lateness`) before hand-back; heavy numeric work goes to the process pool instead
+- Rule: Keep Tk responsive under worker threads through the App switch interval sys.setswitchinterval(0.0005), never by yielding the GIL by hand, and measure new thread-job work with StallMonitor before it ships
+- Source: handoff-rule of run 20261214-204521-b54e61#3764ef7547
+
+## L-16 — 2026-12-14 — [crew-builder-ui] Other roles' tests drove the machine to 100 % CPU and my timin
+- What: [crew-builder-ui] Other roles' tests drove the machine to 100 % CPU and my timing tests failed for that reason alone => rule: timing tests take an idle baseline and skip under load, and I claim a budget only from a run with a quiet baseline.
+- Why: a timing test failing under another role's load says nothing about the code; repeated it trains everyone to ignore red timing tests
+- How to apply: use tests/ui/helpers.py `check_budget` (fail on a quiet machine, skip under load) in every role's timing tests; same rule as L-8 and L-21
+- Rule: Claim a timing budget only from a run with a quiet idle baseline and keep a 2x margin under it; timing tests skip under load, and a timeout seen while other roles run is rerun once (package mtimes checked) before it is reported as a product bug
+- Source: handoff-rule of run 20261214-204521-b54e61#d2db29fcb5
+
+## L-47 — 2026-12-14 — [crew-builder-ui] A VirtualTable rebuild of every canvas item on resize stalled
+- What: [crew-builder-ui] A VirtualTable rebuild of every canvas item on resize stalled 50 ms only while a thread job ran => rule: count Tcl calls of any per-event redraw; under a running job each costs up to a GIL switch interval
+- Why: idle, a few hundred Tcl calls cost little; while a thread job runs, the Tk thread waits up to the switch interval for the GIL on each call, so a full rebuild of every canvas item on resize stalled 50 ms only under a search
+- How to apply: in `semlab/ui/widgets/virtualtable.py` and any `<Configure>`, scroll or hover handler, update only the items that changed (the incremental rebuild), count the canvas calls per event, and measure with `StallMonitor` while a real job runs (tests/ui/test_tabs.py `StallWithRealJobsTest`)
+- Rule: Count the Tcl calls of any per-event redraw and make it incremental, because under a running thread job each call can wait a GIL switch interval
+- Source: handoff-rule of run 20261214-213322-010603#d2262bd1b5
+
+## L-72 — 2026-12-15 — [crew-builder-ui] Redrawing every chart on each saved step and rebuilding hidden
+- What: [crew-builder-ui] Redrawing every chart on each saved step and rebuilding hidden widgets cost 60-100 ms per event; the probe that timed each callback and profiled the switch found it => rule: draw only the page shown and only when its content changed, defer a hidden tab's redraw to one event after show, and time each Tk callback when a stall budget is close.
+- Why: in the Model tab every saved step redrew all charts and rebuilt hidden widgets; tab switches took 99 ms and the Tk stall 106 ms during a run, and after drawing only the page shown they were 31-41 ms and 46-63 ms
+- How to apply: key each page's drawing by its content (`model.py` `_draw_page` with `_drawn`), draw nothing for a hidden tab and catch up one event after `on_show` (`debounce("show")`); when a stall budget is close, time each Tk callback and profile the tab switch before guessing
+- Rule: Draw only the page shown and only when its content changed; a hidden tab catches up one event after it is shown
+- Source: handoff-rule of run 20261214-230924-74cf4c#5263592fb1
+
+## L-88 — 2026-12-15 — [crew-builder-ui] The status thread job running pandas beside chart redraws push
+- What: [crew-builder-ui] The status thread job running pandas beside chart redraws pushed the Tk stall to 145 ms => rule: a non-urgent thread job waits (debounced) until the search and its drawing jobs are done.
+- Why: pandas in a thread job holds the GIL in long stretches; the Alignment status job running beside the search's chart redraws pushed the Tk stall to 145 ms, against a 100 ms ceiling
+- How to apply: a job the user did not just ask for (a status table, a summary) is debounced and waits until no search or drawing job is busy (`alignment.py` `_refresh_status` waits for no `BUSY_JOBS`); measure with StallMonitor while the search runs
+- Rule: A thread job the user did not just ask for is debounced until no search or drawing job is busy
+- Source: handoff-rule of run 20261215-001958-0ebe4a#6681e8d9f2
+
+## L-129 — 2026-12-15 — [crew-builder-ui] A debounce cancelled by hand stayed held, so `wait_idle` never
+- What: [crew-builder-ui] A debounce cancelled by hand stayed held, so `wait_idle` never became idle => rule: whoever cancels a debounce timer by hand calls `app.release(key)`.
+- Why: `TabBase.debounce` holds its key with `app.hold` until the timer fires; the Experiments notes flush (`_flush_notes`) cancelled the "save" timer by hand with `after_cancel`, so the key stayed held and `wait_idle` waited until its timeout (W3-ui-experiments, run 20261215-034331-9bc012)
+- How to apply: run timers through `TabBase.debounce`; code that cancels one itself calls `self.app.release(self.key(name))` right after `after_cancel`, as `semlab/ui/tabs/experiments.py` `_flush_notes` does
+- Rule: Run timers through TabBase.debounce: release a timer cancelled by hand with app.release(key), and give work that must follow a continuous gesture a throttle as well
+- Source: handoff-rule of run 20261215-034331-9bc012#2b03343ff4
+
+## L-140 — 2026-12-15 — [crew-builder-ui] A debounce restarted on every scroll event never fired during
+- What: [crew-builder-ui] A debounce restarted on every scroll event never fired during a long scroll, so few thumbnails were made => rule: work that must follow a continuous gesture gets a throttle (at least every N ms) as well as the debounce.
+- Why: each scroll event restarted the "thumbs" debounce, so during a long scroll of the 20,000-name grid it never fired and few thumbnails were made; with a throttle the test made 252 thumbnails from cell 12000 in 1.23 s with a longest Tk gap of 8.5 ms (W3-ui-tabs-d, run 20261215-045803-5c279a)
+- How to apply: a handler of a continuous gesture (scroll, drag, slider) asks at least every N ms and debounces in between, as `semlab/ui/tabs/images.py` `_range_changed` does with `THUMBS_EVERY_MS` (debounce 1 ms when due, else 40 ms); the request before it is superseded
+- Rule: Run timers through TabBase.debounce: release a timer cancelled by hand with app.release(key), and give work that must follow a continuous gesture a throttle as well
+- Source: handoff-rule of run 20261215-045803-5c279a#e41dc2829b
+
+## L-147 — 2026-12-15 — [crew-builder-ui] check2 failed StallWithRealJobsTest because a Features wafer-m
+- What: [crew-builder-ui] check2 failed StallWithRealJobsTest because a Features wafer-map job finished after the switch and drew while hidden (65-89 ms) => rule: a job's on_done for a hidden tab keeps the result and draws it in on_show, in its own slice.
+- Why: in W3-ui-tabs-e check2 failed with max over 100 ms on a quiet machine: the maps of 2 wafers drawn hidden held Tk 65-89 ms beside the next tab's paint; after the fix the test gave max 41 ms run alone, twice, and passed check3 and check4, yet at integration it missed its budget again on a quiet machine (switch paint at the 50 ms limit)
+- How to apply: a job callback checks `self.visible`; hidden, it keeps the result (`semlab/ui/tabs/features.py` `_map_done` sets `_map_waiting`) and `on_show` draws it one event later through `debounce("map_late", 1, ...)`, so the switch paints first
+- Rule: Draw only the page shown and only when its content changed; a hidden tab catches up one event after it is shown
+- Source: handoff-rule of run 20261215-054934-e2478c#fe38bc4959

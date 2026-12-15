@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: marks-at-density-and-size-applies
+expected_outcome: |
+  The halo radius is the base size times k capped at half the neighbour gap (as _point_r and the rings are), with a
+  test at factor 2.0 that neighbouring halos keep a gap; value-coloured points are not faded or shaded (the run
+  declines or limits the fading to categorical colours and says why); PNGs at 1.0 and 2.0 were looked at.

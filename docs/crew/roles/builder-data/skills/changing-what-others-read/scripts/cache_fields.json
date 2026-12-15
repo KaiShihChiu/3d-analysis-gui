@@ -1,0 +1,31 @@
+{
+  "LOADER_VERSION": "4",
+  "fields": {
+    "SemTable": [
+      "path",
+      "df",
+      "roles",
+      "features",
+      "careareas",
+      "n_dropped_rows",
+      "warnings",
+      "source_names",
+      "sources",
+      "files"
+    ],
+    "ColumnRoles": [
+      "x",
+      "y",
+      "xindex",
+      "yindex",
+      "lot",
+      "wafer",
+      "site",
+      "radius",
+      "relativeid",
+      "carearea",
+      "features",
+      "meta"
+    ]
+  }
+}

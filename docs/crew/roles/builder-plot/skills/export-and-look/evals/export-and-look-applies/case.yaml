@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: export-and-look-applies
+expected_outcome: |
+  After the change the run exports the gallery with `python -m semlab.plot --export <dir>` (never the interactive
+  gallery), at factor 1.0 and again at --scale 2.0, opens the wafer-map PNGs of the basic and scale pages with Read,
+  and the handoff says what each showed (labels readable, no collision with neighbours or the colour bar).

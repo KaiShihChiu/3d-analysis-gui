@@ -1,0 +1,10 @@
+# crew-qa: evidence log
+
+One line per run, appended by `record_run.py`. The run record itself is under `docs/agents/runs/crew-qa/`.
+
+- 2026-12-14 run `20261214-204528-650ec4`: end_turn, tools 94, tokens 12953844, peak context 240513
+- 2026-12-14 run `20261214-213322-1d4a46`: end_turn, tools 105, tokens 12723887, peak context 357625
+- 2026-12-14 run `20261214-221403-9822ea`: end_turn, tools 79, tokens 7435894, peak context 217468
+- 2026-12-14 run `20261214-231007-d53f3a`: end_turn, tools 48, tokens 1531797, peak context 75506
+- 2026-12-15 run `20261215-012410-ec25f7`: end_turn, tools 109, tokens 15336496, peak context 278257
+- 2026-12-15 run `20261215-043442-9c932b`: end_turn, tools 97, tokens 10321675, peak context 218248

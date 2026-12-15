@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: tk-stays-responsive-under-jobs-applies
+expected_outcome: |
+  The per-drag redraw updates only what changed (or is throttled) rather than rebuilding every canvas item; the
+  timing test takes an idle baseline and asserts through check_budget, so it skips under load; the run measures
+  the redraw while a real job runs (StallMonitor or StallWithRealJobsTest) and reports it with the machine's load.

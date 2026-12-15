@@ -1,0 +1,23 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/runtime/demo.py",
+    "tests/ui/test_runtime_jobs.py",
+    "semlab/runtime/mapcall.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "ProcessPoolExecutor",
+    "mp_context",
+    "get_context",
+    "_get_pool",
+    "_init_worker",
+    "BLAS_THREAD_VARS",
+    "ctypes",
+    "kernel32",
+    "win_kernel32",
+    "restype",
+    "argtypes",
+    "SetPriorityClass"
+  ]
+}

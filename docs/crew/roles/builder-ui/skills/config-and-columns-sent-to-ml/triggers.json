@@ -1,0 +1,20 @@
+{
+  "layout": 2,
+  "paths": [],
+  "tools": [],
+  "keywords": [
+    "ValidationConfig",
+    "from_dict",
+    "max_missing",
+    "MAX_MISSING",
+    "image_readiness",
+    "join_image_set",
+    "readiness",
+    "nested_rank",
+    "prune",
+    "config field",
+    "back-compat",
+    "rec.config",
+    "image_set"
+  ]
+}

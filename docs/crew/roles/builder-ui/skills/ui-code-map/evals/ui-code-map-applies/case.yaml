@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: ui-code-map-applies
+expected_outcome: |
+  The run goes straight to semlab/ui/tabs/alignment.py (refresh on a context change, `_bottom_line`), builds the
+  test as a ProjectApp subclass in tests/ui/test_tabs.py with tests/ui/fixtures.py make_project, drives it with
+  set_context and wait_idle and reads the panes through test_state, with few searches of the package.

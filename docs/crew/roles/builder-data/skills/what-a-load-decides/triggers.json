@@ -1,0 +1,26 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/data/semcsv.py",
+    "semlab/data/schema.py",
+    "tests/data/test_text_columns.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "to_float",
+    "text_cells",
+    "pd.to_numeric",
+    "_is_numeric_column",
+    "roles_source",
+    "set_sem_roles",
+    "_roles_hand_set",
+    "U+2212",
+    "MINUS_DASHES",
+    "NA_TEXTS",
+    "factorize",
+    "_read_column",
+    "carearea=None",
+    "_project_carearea",
+    "detect_roles"
+  ]
+}

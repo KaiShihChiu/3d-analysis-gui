@@ -3,16 +3,96 @@
 Curated by the role, approved by the main. Keep it under 150 lines: only what every run needs at its start. Where a feature lives goes under the handoff's `## Discovered`, and the steward folds it into the role's feature skill.
 
 ## Area
-- what this role owns and why
+- `semlab/runtime/`: the job system (thread jobs, process jobs, process maps, poll with a budget,
+  supersede by key, cancel) and `StallMonitor`. No tkinter, nothing of `semlab.ui/data/ml/plot`.
+- `semlab/ui/`: the application (`app.py` `main(argv)`, `App`), theme, settings, shared state and
+  event bus, shared widgets, the six tabs. The owner's first requirement lives here: every action is
+  low latency, work is concurrent, switching tabs never disturbs running work.
+- `tests/ui/`: unittest only; tests with a window destroy it and shut the process pool down.
 
 ## How to verify
-- the check(s) that prove a change works
+- The role check: `.venv/Scripts/python.exe checks/builder-ui.py` (static scan for Python 3.8 and
+  allowed imports, no tkinter under runtime, then `unittest discover -s tests/ui -t .`). It prints
+  only the last 25 lines; for every line run the suite into a log in the scratch folder:
+  `.venv/Scripts/python.exe -B -m unittest discover -s tests/ui -t . -p "test*.py" > <scratch>/suite.log 2>&1`
+  and grep `^(FAIL|ERROR):|skipped|^\[` from it.
+- The measured budgets print as `[...]` lines: `[startup]` (main to mapped, under 1.5 s, no heavy
+  module loaded at map), `[stall, 3 thread jobs + ...]` (p99 < 50 ms, max < 100 ms while switching
+  tabs 180 times), `[VirtualTable 1,000,000 rows ...] repaint`, sort/filter stall, `[shutdown]`,
+  `[poll budget]`.
+- Timing tests take an idle Tk baseline before and after (`tests/ui/helpers.idle_lateness`). A missed
+  budget fails on a quiet machine (idle p95 under 15 ms) and is skipped, naming the load, on a busy
+  one. A skip is not proof: rerun when the machine is quiet (`Get-Counter '\Processor(_Total)\% Processor Time'`).
+- Fast loops: `python -B -m unittest tests.ui.test_runtime_jobs` (no display, ~6 s);
+  `tests.ui.test_app` (~15 s); `tests.ui.test_virtualtable` (~10 s).
+- See the app: `python -m semlab --workspace <scratch>/ws --demo-jobs --stall-report` (set
+  `SEMLAB_HOME=<scratch>/home` so `~/.semlab` is untouched); `--exit-when-mapped` prints startup time.
+- Probe scripts that create an `App` or a pool must have `if __name__ == "__main__":` (Windows spawn
+  re-runs the script in every worker) and run with `timeout 90`.
 
 ## Conventions
-- none yet
+- Every callback of a job runs inside `JobManager.poll` on the Tk thread; the App calls it from
+  `after(15)` with `budget_ms=8`. A worker never touches a widget.
+- A view submits with a key `<tab>.<view>` (`TabBase.submit(..., view=...)`): the latest request wins,
+  a superseded job calls nothing. Hiding a tab never cancels its jobs.
+- Tabs subclass `semlab.ui.tabs.base.TabBase`; `TAB_SPECS[i].module` names the module holding
+  `Tab`; it is imported when the tab is first built, never at startup.
+- No module of `semlab/ui` imports `semlab.data/ml/plot`, numpy, pandas, scipy or sklearn at module
+  level (`tests/ui/test_layering.py` enforces it): import inside functions or in tab modules.
+- Settings: `app.settings` (workspace `settings.json`) and `app.app_settings` (`~/.semlab/app.json`),
+  dotted keys; changes are saved by a debounced thread job, synchronously only at exit.
+- Context: `app.state.set(...)` publishes one `"context"` event; changing `sem_dataset` resets wafer,
+  care area, die, feature unless given together.
+- Process functions are module-level in `semlab.data`/`semlab.ml` (`semlab.runtime.demo` for fakes).
+- Widget attributes must not shadow tkinter internals: never name an attribute `_options`, `state`,
+  `_w`, `_name`, `tk`, `children`, `master` on a widget subclass.
 
 ## Gotchas
-- none yet
+- GIL: the Tk thread re-takes the GIL around every Tcl call. A worker thread running Python code with
+  the default switch interval (5 ms, about 15 ms on Windows) makes timers 100-200 ms late. `App` sets
+  `sys.setswitchinterval(0.0005)` (Windows rounds the wait to 0 ms) and restores it on close.
+- Never put `time.sleep(0)` "yields" in worker loops: the worker re-takes the GIL, CPython counts a
+  switch and the Tk thread starves worse.
+- `time.sleep(0.002)` on Windows sleeps about 15 ms; spin on `perf_counter` in timing tests.
+- `ttk` progressbar timers carry a Tcl list as script: cancel pending afters with
+  `tk.call("after", "cancel", id)`, not `after_cancel`.
+- ctypes on Win64: declare `restype = HANDLE` for `GetCurrentProcess` (`runtime.jobs.win_kernel32()`),
+  or the handle is truncated and the call fails silently.
+- Python 3.8 `ProcessPoolExecutor`: terminating busy workers after `shutdown(wait=False)` crashes its
+  management thread; terminate first, drop cancelled work items first (InvalidStateError).
+- Never read or write the system clipboard in a test (other programs change it); replace
+  `table._to_clipboard`.
+- Other roles run heavy tests on the same machine: timing numbers vary 3-5x with load. The idle Tk
+  baseline can look quiet while other programs hold the CPU at 45-70 %: `idle_lateness` also reports
+  `cpu_pct`, and `check_budget` skips over 30 %.
+- An off-screen Tk window does not leave its widgets' pixels (Windows clips the paint to the screen):
+  `background.capture` (PrintWindow) gives black for the App; only a plain Label came out.
+- Every Tcl call costs up to one GIL switch interval while a thread job runs Python: a widget that
+  rebuilds 300 canvas items on resize stalls 50 ms during an alignment search (rebuild incrementally).
+- D-24: every section is `semlab.ui.widgets.card.Card` (body / head / actions / paint). Under a Card
+  a ttk Frame, Label, Checkbutton, Radiobutton without a style turns white through the option
+  database; an explicit grey style (Muted/Error/Title.TLabel) needs `card.paint(widget)` after a
+  dynamic rebuild. `option_add("*Font")` overrides a style's font: pass `font=` on the widget.
+- ttk buttons have an 11-character minimum width: `width=-4` (or 0) keeps a 1280 column narrow.
+- The 1280x775 window is short: a note label that is empty must `grid_remove` (`model._note`).
+- `theme.px(n)` scales with the display: at the owner's 125 % a `px(800)` height threshold is 1000 real
+  px, more than the 2048x1100 window's tab (about 915). Set fold thresholds from the walk's real tab
+  heights (about 590 at 1280x775, 915 at 2048x1100), not from the window size.
+- A tab that reads the store at build calls `self.app.when_ready(self.act_reload)`, never `act_reload()`
+  alone: a tab built before the project opened (a reopened workspace) listed nothing and no event came.
+- Cancelling a `TabBase.debounce` timer by hand must `self.app.release(self.key(name))` too, or
+  `wait_idle` waits for it forever.
+- `App(test_mode=True)` drives the tabs: `wait_idle()`, `set_context(sem_dataset="LOT01_grid", ...)`,
+  `tab(n).test_state()/test_action()`; fixtures `tests/ui/fixtures.make_project(folder)` (2 s).
 
 ## Rules I always follow
 - rewrite handoff.md every run; claim nothing without an artifact
+- a Tk-thread stall over 50 ms is a defect: measure new work with `StallMonitor` under real jobs
+- leave no window, mainloop or worker process running at hand-back (check `Win32_Process` for
+  `spawn_main` and my probe names)
+- D-18: no test, probe or bench window is ever visible or foreground: every test root goes through
+  `tests/ui/helpers.background_root` (semlab.ui.background.make_background), every App under test is
+  `App(test_mode=True)`, every `python -m semlab` child gets `background_subprocess_kwargs()`
+  (SEMLAB_BACKGROUND=1 + SW_SHOWNOACTIVATE); every Toplevel goes through `background.follow`;
+  never focus_force, lift, -topmost, grab_set, nor ImageGrab of the screen
+- kill only by the process tree of a PID I started, never by a command-line pattern

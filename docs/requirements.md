@@ -50,6 +50,126 @@ Numbered scope (the owner's numbering skips 4):
   must also be tried reversed and fitted again. The GUI must show a diagram of the feature's physical
   positions and the R2 of the best alignment.
 
+- **One die is one field of view, for now** (owner, 2026-12-14, fourth message). In the current data a
+  die has exactly one `SITE`, so every feature of a die, whatever its physical position, comes from the
+  same image, and LOFO and LODO form the same groups. "For now" is the owner's word: the program keeps
+  the two schemes apart and must stay right when a die has several sites.
+
+- **Scale** (owner, 2026-12-14, fifth message): one die holds **600 structures** and there are **50 dies**
+  in all. A test on 400 rows is nowhere near enough. Everything that is measured or claimed to work is
+  measured at this scale: 600 positions per die in the position grid and the alignment search, and a
+  modelling table of up to 600 x 50 = 30,000 rows.
+
+- **Layout and the project** (owner, 2026-12-14, sixth message): the 600 structures lie on a **grid**.
+  TEM cuts only **one row or one column** of it. Within one **project** it is normally the same row or
+  column every time, so different csv files of the project can share it. The alignment is therefore a
+  property of the project, found once and reused by every csv **by default**.
+- **Sharing is the default, not a rule** (owner, 2026-12-14, seventh message): a csv can still be
+  aligned again on its own. Re-aligning one csv is a choice the user makes; it is never forced and
+  never forbidden, and it does not change the project's alignment unless the user says so.
+- **Grid size** (owner, 2026-12-14, eighth message): the 600 structures are **30 by 20**. Read by main
+  as 30 rows by 20 columns (the question asked was "rows by columns"); nothing in the program may
+  depend on it.
+- **How much TEM there is now** (same message): "at present 2 wafers, one each". Read by main as: TEM
+  exists on **two wafers, one die on each**, so two dies with TEM in all. To be confirmed by the
+  owner. Consequences the program must state itself instead of failing or pretending: an STR-level
+  model has only two groups, so LODO and LOWO are the same two folds; a DIE-level model has two
+  points and cannot be validated.
+- **Parallel work of the crew** (same message): keep running the roles in parallel (decision D-11).
+- **Two levels, STR and DIE** (same message). Sometimes TEM is a **die-level mean**. Sometimes all
+  features are averaged to die level and a **die-level model** is built and used to predict the
+  values of other dies. So the program needs a structure-level (**STR**) and a die-level (**DIE**)
+  system, both able to predict. A DIE-level model must also be able to predict **STR-level** values,
+  because the owner wants to compare how well prediction does when the model is trained with
+  STR-level TEM and when it is trained with DIE-level TEM (simulating the latter from the former).
+- **Feature selection, folds and combinations** (owner, 2026-12-14, ninth message):
+  1. Automatic feature selection: the user picks the candidate features, and the program selects
+     automatically **the number of features the user sets**.
+  2. **Every fold** of LODO, LOWO and LOFO can be saved as csv, to judge how stable a feature is
+     across folds.
+  3. The model performance of **every feature combination** can be saved as csv.
+  4. The owner asked which other validation tests could be run, or whether this is enough. Main's
+     answer, built unless the owner says otherwise (decision D-14): baselines (mean only, best single
+     feature), a bootstrap interval over dies, and a permutation test. Offered and not built until
+     asked for: a learning curve over the number of TEM dies, leave-one-lot-out, holding out a wafer
+     zone (centre against edge), holding out one structure position.
+- **Names that differ from the defaults** (owner, 2026-12-14, tenth message): if a feature name, or
+  an image file name, is not like the present defaults, what must be changed so that everything
+  downstream still works? Main's answer, built (decision D-15): feature names were never fixed (every
+  numeric non-key column is a feature); what is added is a **name map stored for the project** (other
+  headers for the key columns, rules and aliases that give a feature one name across csv files) and
+  **image name patterns stored for the project**, both set in the GUI with a live preview, never by
+  editing code.
+- **What an image name is sure to hold** (owner, 2026-12-14, eleventh message): a **BSE** image has
+  the text `Internal` and the text `Site` with the corresponding site number; an **SE** image has
+  `topography<N>` and the site number in the same form. Nothing else of the file name is promised, so
+  the built-in rules look for exactly these and ignore the rest of the name.
+- **Plot size** (owner, 2026-12-14, twelfth message): when the GUI is enlarged, the text, the dots
+  and the legends of a plot sometimes feel too small. So what a chart draws grows with the chart, and
+  the user can set the size (decision D-17).
+- **Tests run in the background** (owner, 2026-12-14, thirteenth and fourteenth messages): the owner
+  noticed the small plot elements while the tests were running, and then said that the tests keep
+  jumping to the foreground and disturb their work. No test window may be seen or take the foreground
+  (decision D-18).
+- **How a die is written** (owner, 2026-12-14): "make the die format (XINDEX, YINDEX)", then "or let
+  it be compatible with these several forms". Read as: every usual way of writing a die in a TEM file
+  is accepted, and the product itself writes and shows `(x, y)` (decision D-23).
+- **Sections are cards** (owner, 2026-12-14): "the sections in some tabs have no clear card boundary;
+  adjust it" (decision D-24, ui.md section 2).
+- **Several csv are one training set** (owner, 2026-12-14; first asked what grouping csv files into
+  one project dataset would bring, then said how they work): "we always take dies, a different
+  number of them, from different csv (one csv is one wafer) for training, and then infer on other
+  dies, which will be dies of unseen wafers." So: one csv is one wafer; the training rows are the
+  dies that have TEM, spread over several csv with a different count in each; the model is then
+  applied to the other dies and above all to wafers it never saw. The product's unit for analysis
+  and modelling is therefore a set of csv, not one csv, and the validation that answers the owner's
+  question is leave-one-wafer-out (decision D-25).
+  The owner added: "the training itself holds the dies that are already aligned, which may come
+  from different wafers (csv); the training is either STR-level or DIE-level; before it, the
+  alignment of TEM and SEM must be done, whether STR or DIE level." Read as: alignment is a gate
+  before training at both levels. At the DIE level it means each TEM die is matched to its die in
+  the right csv (lot, wafer, die index); at the STR level it means, on top of that, the structures
+  of the TEM series are matched to SEM positions. Only aligned dies enter the training set, and the
+  program shows, per csv, which dies those are.
+- **Model history, model registry, the formula** (owner, 2026-12-14): "a trained model also needs a
+  model history and a model registry, and offer the complete formula, model to feature
+  coefficients, that can be copied directly (if it is Ridge)." Read as: beside the record of every
+  run, a short list of named models with versions and a stage (which one is in use), an
+  append-only history of what happened to each, and the model written out as
+  `TEM = intercept + coefficient * feature ...` in the features' own units, exact enough that the
+  pasted formula gives the model's predictions (decision D-26).
+- **What inference writes** (owner, 2026-12-14): "the output of inference must contain all the
+  columns of the original csv that have nothing to do with features, and their predictions, and
+  the GT (if that die has TEM)" (decision D-28).
+- **CAREAREA is filtered first** (owner, 2026-12-14): "when aligning or training a model, the data
+  must be filtered by CAREAREA beforehand, because it stands for a different landing energy, which
+  measures different positions; they must not be mixed" (decision D-27). The earlier design let
+  the user pick "All (pivot)", which put the features of several care areas side by side: removed.
+  The owner added: "a care area is usually a number." So `1`, `1.0` and `01` are one care area,
+  the lists sort by value, and a bare number is labelled where it is shown (decision D-29).
+- **Within one care area every feature can be used together** (owner, 2026-12-15, correcting
+  main, who had said that only the features of the aligned location group G1 could enter the
+  training table and that G2 needed an alignment of its own): "not right. As long as the CAREAREA
+  is the same, the features can all be mixed for training. A feature may also be a site-level
+  average, and that can be used too." So the care area is the only wall. Inside it no feature is
+  kept out of training because of where it was measured: a feature measured at the TEM positions
+  enters with its value there, and a feature that is a site-level average, or that is measured
+  elsewhere in the site, enters with its site's value on every row of that site (decision D-31).
+  And, correcting main's "one value per die, no structure position": "that is not right either;
+  there is still the die's average position." A site-level average is a measurement with a place:
+  its row in the csv carries the average position of the die (site). It is shown and plotted there,
+  and it is never described as having no position.
+- **What a site average looks like, and the main feature** (owner, 2026-12-15, confirming main's
+  reading and adding): "yes, a site average is one row per site, the other features are -999. TEM
+  has a main feature that corresponds to it, so we choose one main feature and align it with TEM
+  automatically." So the alignment is found on one feature the user names, the one that measures
+  what TEM measures; it is stored with the TEM dataset and the care area and used by every
+  automatic search (decision D-32). The owner then agreed that feature selection keeps the main
+  feature in every fold by default ("keeping the main feature by default is fine").
+- **Registering many files** (owner asked whether it slows the first loading): measured by main, a
+  restart does not rescan (20,000 image names: window 0.37 s, ready 1.4 s, the same as 277 files);
+  the scale case is in acceptance.
+
 ## 3. Hard limits
 
 - Python 3.8 syntax and standard library only, plus numpy, pandas, scipy, scikit-learn and Pillow.
@@ -102,13 +222,47 @@ Numbered scope (the owner's numbering skips 4):
   always shown beside R2, and the same alignment can be scored **pooled over all dies of a wafer and over
   several features**, since the physical layout is the same in every die: the alignment that wins pooled
   is the one proposed, and a die whose own best differs is flagged rather than silently given its own.
-- The chosen alignment (series kind, which row or column, direction, offset) is stored with the TEM
-  dataset, can be overridden by hand, and is what the modelling table is built from.
+- The chosen alignment (series kind, which row or column, direction, offset) is stored **for the
+  project** (one workspace is one project) per location group, and every SEM csv and TEM dataset of
+  the project uses it. It can be overridden for one csv and TEM dataset, or for one wafer, and by hand.
+  It is what the modelling table is built from.
+- When a csv inherits the project's alignment, the program still checks it on that csv's own data: it
+  shows the R2 the inherited alignment scores there and says so when a fresh search would pick another.
+  Reuse must never be silent, because a csv that lacks a row of positions would number its rows
+  differently.
+- The user can also fix the series by hand ("TEM is row 7") and let the search settle only the
+  direction and the offset.
 - **assumption**: the TEM file itself may be wide (`die, T1, T2, ...`) or long (`die, structure, value`),
   and the die may be written as one column (for example `3,-2` or a die name) or as two (`XINDEX`,
   `YINDEX`), with or without lot and wafer columns. The importer shows a mapping preview and lets the
   user fix it. A TEM dataset that names no lot or wafer is attached to a wafer the user picks.
 - TEM values can also be typed by hand in a grid (die by structure), and edited after loading.
+
+### Two levels: STR and DIE (the main session's reading of the owner's eighth message)
+- **STR level**: one row per TEM structure. Its features are the SEM values at the position the
+  alignment pairs with that structure; its target is that structure's TEM value.
+- **DIE level**: one row per die. Its features are each SEM feature averaged over the die; its target
+  is the die's TEM: the value given when the TEM dataset has one value per die, otherwise the mean of
+  the die's TEM structures (this is how DIE-level TEM is *simulated* from STR-level TEM).
+- **assumption**: "averaged over the die" means over every valid position of the feature in the die
+  (all 600), which needs no alignment. The alternative, averaging only the positions TEM cuts, is
+  offered as a choice because it is the fairer partner of a mean over the TEM structures.
+- A model is trained at one level and **evaluated at both**, under the same validation folds:
+
+  | trained with | evaluated at STR | evaluated at DIE |
+  |---|---|---|
+  | STR-level TEM | the usual out-of-fold prediction | the STR predictions of a held-out die, averaged |
+  | DIE-level TEM | the die model applied to the held-out die's STR rows | the usual out-of-fold prediction |
+
+  The four numbers side by side are the comparison the owner asked for: what is lost by having only
+  DIE-level TEM. Folds are by die or by wafer at both levels, so a held-out die is unseen at both.
+- **Prediction**: a stored model of either level can be applied to any SEM csv of the project, to the
+  dies without TEM as well: per die (a wafer map of predicted TEM) and per structure (along the row
+  or column TEM cuts, or over the whole die).
+- **assumption**: one run uses one TEM dataset. Training on a DIE-level TEM dataset and scoring
+  against a different STR-level TEM dataset is not in version 1.
+- A DIE-level model has one point per die with TEM. Under 3 such dies it cannot be validated at all,
+  and under about 8 its scores mean little; the program says so in those words.
 
 ### Images
 - `Internal_Site_<N>_.tiff` and `Topography<k>_Site_<N>.tiff` with `k` in 1 to 4. `<N>` is the `SITE`

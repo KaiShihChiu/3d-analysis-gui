@@ -1,0 +1,130 @@
+{
+  "role": "builder-ui",
+  "topics": [
+    {
+      "topic": "tests-stay-off-the-owners-desktop",
+      "always": true,
+      "when": "Use when a test, probe or walk creates a Tk root, a Toplevel or a thread near Tk, starts a process, takes a screenshot or copies text, which is every run of this role.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [
+        {"rule": "Make every test window through semlab.ui.background and run desktop_scan as soon as the test exists", "lessons": ["L-45", "L-65"]},
+        {"rule": "Keep every Tk root in semlab.ui.tkthread from creation and release it on its own thread", "lessons": ["L-101"]},
+        {"rule": "Probe frame-changing Tk calls on a 4x4 off-screen window under the watcher, and never call the real wm transient on a background window", "lessons": ["L-62", "L-63"]},
+        {"rule": "Probe the premise of a window or foreground remedy before building it", "lessons": ["L-71"]},
+        {"rule": "Tests never touch the owner's clipboard; they replace the widget's clipboard hook", "lessons": ["L-15"]},
+        {"rule": "Stop only the process tree of a PID you started", "lessons": ["L-44"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "edit-and-prove-a-change",
+      "always": true,
+      "when": "Use when you edit source in semlab/ui, semlab/runtime or tests/ui and then prove it by the check and the walk on sample_data, which is every run of this role.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [
+        {"rule": "Copy every file a scripted edit touches to the run's scratch folder first, even for one line", "lessons": ["L-87", "L-150"]},
+        {"rule": "Take every result that depends on pandas from .venv, the target, not from py -3.12", "lessons": []},
+        {"rule": "Write the expected numbers before the walk, walk the collection too, and read each capture against them", "lessons": ["L-64", "L-89", "L-103"]},
+        {"rule": "Make the walk check itself: assert each step's preconditions, and give each fault it finds a test or state key", "lessons": ["L-142", "L-149"]},
+        {"rule": "Act on every to-check status row as the owner would before reading the model's numbers", "lessons": ["L-112"]},
+        {"rule": "Never clear an evidence folder; write new captures beside the old ones", "lessons": ["L-46"]},
+        {"rule": "When the check or the watcher goes red, find out whose it is before reading your own code", "lessons": ["L-75"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "layout-fits-1280",
+      "when": "Use when you change a tab's layout, a fold, a toolbar, a table's columns, a chart page, a note under a chart, a font or a ttk style, which must fit the short 1280x775 window as well as 2048x1100.",
+      "paths": ["semlab/ui/theme.py", "semlab/ui/widgets/card.py", "semlab/ui/widgets/segmented.py"],
+      "tools": [],
+      "keywords": ["option_add", "font=", "Title.TLabel", "grid_remove", "Too small", "1280x775", "Card", "reflow", "scrollable", "columnconfigure", "rowconfigure", "style.configure", "winfo_height", "theme.px", "wraplength", "fit_columns", "toolbar", "_HEIGHT", "ellipsize_middle", "_fit_line"],
+      "rules": [
+        {"rule": "Read every chart of the tab in every capture at both sizes; Too small at 1280x775 fails the walk", "lessons": ["L-102", "L-110", "L-128"]},
+        {"rule": "Give each chart its own page, keep a note under a chart to one line and fold lists before squeezing a chart", "lessons": ["L-73", "L-132"]},
+        {"rule": "Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %", "lessons": ["L-104", "L-123"]},
+        {"rule": "Set fold thresholds from the tab heights the walk measures, not from window sizes", "lessons": ["L-111"]},
+        {"rule": "Set a label's font as a widget option and check any style change in a capture", "lessons": ["L-74"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "tk-stays-responsive-under-jobs",
+      "when": "Use when you add thread-job work, a per-event redraw (resize, scroll, hover), a debounce or throttle, a job result that lands on a hidden tab, or a timing test, and the Tk thread must stay responsive while jobs run.",
+      "paths": ["semlab/runtime/stall.py", "semlab/ui/widgets/virtualtable.py", "tests/ui/test_stall_monitor.py", "tests/ui/helpers.py", "semlab/ui/tabs/model_jobs.py"],
+      "tools": [],
+      "keywords": ["StallMonitor", "StallWithRealJobsTest", "LatencyTest", "setswitchinterval", "GIL_SWITCH_INTERVAL_S", "sleep(0)", "<Configure>", "redraw", "check_budget", "idle_lateness", "p95", "stall", "debounce", "throttle", "after_cancel", "app.release", "BUSY_JOBS", "on_show", "_draw_page", "_map_waiting"],
+      "rules": [
+        {"rule": "Keep Tk responsive through the App's switch interval, never by yielding the GIL by hand", "lessons": ["L-10", "L-11"]},
+        {"rule": "Count the Tcl calls of any per-event redraw and make it incremental", "lessons": ["L-47"]},
+        {"rule": "Draw only the page shown, only when its content changed, and draw a result that lands on a hidden tab in on_show", "lessons": ["L-72", "L-147"]},
+        {"rule": "Run timers through TabBase.debounce, release one you cancel by hand, and throttle a continuous gesture", "lessons": ["L-129", "L-140"]},
+        {"rule": "Let a job the user did not just ask for wait until the search and its drawing are done", "lessons": ["L-88"]},
+        {"rule": "Claim a timing budget only from a quiet baseline, with check_budget", "lessons": ["L-16"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "process-pool-and-os-calls",
+      "when": "Use when you change JobManager's pool or its worker initializer, write a probe that can start the pool, or call Win32 through ctypes: mistakes there hang or fail with no error.",
+      "paths": ["semlab/runtime/demo.py", "tests/ui/test_runtime_jobs.py", "semlab/runtime/mapcall.py"],
+      "tools": [],
+      "keywords": ["ProcessPoolExecutor", "mp_context", "get_context", "_get_pool", "_init_worker", "BLAS_THREAD_VARS", "ctypes", "kernel32", "win_kernel32", "restype", "argtypes", "SetPriorityClass"],
+      "rules": [
+        {"rule": "Give every script that can start the pool a main guard, BLAS threads at 1 and a timeout", "lessons": ["L-12"]},
+        {"rule": "Declare restype and argtypes for every ctypes handle call and read the side effect back", "lessons": ["L-14"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "widget-subclass-and-close",
+      "when": "Use when you subclass a tk or ttk widget, bind a Tk callback, hide or reuse a canvas image item, build a tab that reads the store, or write the code that closes a window or cancels its timers.",
+      "paths": ["semlab/ui/widgets/*.py", "semlab/ui/dialogs.py", "semlab/ui/tabs/base.py"],
+      "tools": [],
+      "keywords": ["ttk.Frame", "tk.Canvas", "subclass", "_options", "destroy", "close", "WM_DELETE_WINDOW", "_cancel_pending_afters", "page_state", "on_select", "tag_bind", "bind(", "lambda e", "PhotoImage", "itemconfigure", "when_ready"],
+      "rules": [
+        {"rule": "Never name a widget-subclass attribute or test hook after a tkinter internal", "lessons": ["L-9", "L-113"]},
+        {"rule": "Give every bound Tk callback e=None and read the test's stderr for callback errors", "lessons": ["L-148"]},
+        {"rule": "Blank a hidden canvas image item before its photo can be freed, and paint a slot before showing it", "lessons": ["L-139"]},
+        {"rule": "Run a tab's reads of the store at build through app.when_ready", "lessons": ["L-130"]},
+        {"rule": "Set the state a handler compares before calling select from inside it", "lessons": ["L-122"]},
+        {"rule": "Cancel pending afters at the Tcl level and run each close step in its own try", "lessons": ["L-13"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "config-and-columns-sent-to-ml",
+      "when": "Use when the UI builds a run's config for semlab.ml, builder-ml adds a config field or a decision (D-34, D-36), or the UI joins sparse columns such as image features into ml's tables.",
+      "paths": [],
+      "tools": [],
+      "keywords": ["ValidationConfig", "from_dict", "max_missing", "MAX_MISSING", "image_readiness", "join_image_set", "readiness", "nested_rank", "prune", "config field", "back-compat", "rec.config", "image_set"],
+      "rules": [
+        {"rule": "Send every ml config field explicitly and have a test read it back from the stored config", "lessons": ["L-131"]},
+        {"rule": "When the UI joins sparse columns, the readiness line states the missing share and what ml will do", "lessons": ["L-141"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "ui-code-map",
+      "when": "Use when you need to know which module of semlab/ui, semlab/runtime or tests/ui holds a feature, or you add a tab, before you search for it.",
+      "paths": ["semlab/ui/tabs/__init__.py", "semlab/ui/project.py", "tests/ui/fixtures.py"],
+      "tools": ["Glob"],
+      "keywords": ["where is", "which module", "TAB_SPECS", "test_state", "test_action", "make_project", "Discovered", "new tab", "tab_names"],
+      "rules": [
+        {"rule": "Look up the window, its startup, plot and interface size, the Tk keeper and the test hooks here", "lessons": []},
+        {"rule": "Look up the job system here", "lessons": []},
+        {"rule": "Look up Registry, Features and Alignment here", "lessons": []},
+        {"rule": "Look up Model, Experiments, Predict and Models here, with D-34 and D-36 in the window", "lessons": []},
+        {"rule": "Look up the Images tab and image sets here", "lessons": []},
+        {"rule": "Look up the project layer and the shared widgets here", "lessons": []},
+        {"rule": "Look up test helpers and fixtures here", "lessons": []},
+        {"rule": "When you add a tab, grep tests/ui for tab counts before running the check", "lessons": ["L-124"]}
+      ],
+      "lessons": []
+    }
+  ],
+  "retired": {}
+}

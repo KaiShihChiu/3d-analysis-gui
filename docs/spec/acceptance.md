@@ -13,7 +13,12 @@ driven through its widgets and its `after` loop, with no real mouse.
 - A2. `semlab.data`, `semlab.ml` and `semlab.runtime` import in a process where `tkinter` is blocked
   (a test puts `None` in `sys.modules["tkinter"]` first).
 - A3. `python -m semlab --workspace <tmp>` starts, shows its window, and exits cleanly when closed, with
-  no traceback on stderr.
+  no traceback on stderr. (Under test it is started with `SEMLAB_BACKGROUND=1`: the window is mapped
+  off the screen and cannot activate.)
+- A4. **Tests run in the background.** The whole test suite of every role and the acceptance run
+  itself finish with `[background] ... 0 violation(s)` from `checks/_watch.py`: no test window was
+  visible on the screen and none took the foreground. The watcher itself is proved by a 3 by 3 pixel
+  window in a screen corner (reported) and a window far off the screen (not reported).
 
 ## B. Registry
 
@@ -30,6 +35,27 @@ driven through its widgets and its `after` loop, with no real mouse.
 - B7. A TEM dataset typed by hand (a grid of 3 dies by 4 structures set through the editor's model)
   round-trips through the database unchanged.
 - B8. An image folder under `images/<LOT>/<WAFER>/` is attached to that lot and wafer by the guess.
+- B9. **Key columns with other headers.** `renamed/sem_other_names.csv` is listed as "other csv" by a
+  project with no names set. "Treat as SEM csv" with the roles of `truth.json` registers it; with
+  "Remember these names" a second copy of the file in another folder is then recognised by the scan
+  alone.
+- B10. **Features with other names.** With the name map of `truth.json` saved, the renamed csv loads
+  with exactly the feature names of the standard csv; its location groups have the same keys; the
+  project's alignment stored from the standard csv resolves for it with origin `project`; a model
+  trained on the standard csv predicts it and the predictions equal those on the standard file to
+  `1e-9`. Without the map the prediction is refused, naming the missing features and offering the
+  closest names. Two columns that end on one name block Save with both named.
+- B11a. **Image names, the built-in rules.** With no pattern added, each of these is read with the
+  right detector, channel and site: `Internal_Site_12_.tiff`, `LOT01_W03_Internal_Site_012_x2.tif`,
+  `site-12 internal.tiff` (BSE, site 12); `Topography3_Site_12.tiff`,
+  `W03-Site12-Topography3-001.tif`, `topography7_site_5.tif` (SE, channel `topo3`, `topo3`, `topo7`).
+  `Site_12.tiff` and `Internal_12.tiff` match nothing and are listed as unmatched.
+- B11. **Image names.** The files of `renamed/images/` are listed as unmatched (with their count)
+  under the built-in patterns; "Add from an example" on `S012_TOPO2.tif` with site `012` and channel
+  `TOPO2` proposes a template that matches every `S<n>_TOPO<k>` file; with the patterns of
+  `truth.json` every file is matched to the site and channel of the truth, no folder is walked again,
+  and `images_by_folder` takes lot and wafer from its folders. A template without `{site}` is refused
+  with the reason.
 
 ## C. Features
 
@@ -41,9 +67,10 @@ driven through its widgets and its `after` loop, with no real mouse.
 
 ## D. Alignment
 
-- D1. For each TEM file of the fixtures, the pooled search on `GLR_FSW_L0` returns as best the
-  `AlignmentSpec` of `truth.json`: forward, reversed, offset +1 (TEM shorter), offset -1 (TEM longer),
-  one value per die.
+- D1. For each TEM file of the fixtures, `small` and `real`, the pooled search on `GLR_FSW_L0` returns
+  as best the `AlignmentSpec` of `truth.json`: forward, reversed, an offset when TEM is shorter, a
+  negative offset when TEM is longer, a column instead of a row, one value per die. On `real` that
+  means finding 24 structures among 600 positions (20 rows, 30 columns, two directions, every offset).
 - D2. The best candidate's R2 is above 0.8 and the best candidate on row 1 or on any column is below
   0.5.
 - D3. The search on a single die returns the same best for at least 10 of the 12 dies of a wafer, and
@@ -52,13 +79,49 @@ driven through its widgets and its `after` loop, with no real mouse.
 - D5. The Alignment tab shows the position diagram with the aligned points labelled `T1..T6`, the
   candidates table with the best selected, and "R2 =" in the fit annotation; "Use this alignment"
   stores it and it is still stored after the workspace is reopened.
+- D6. **The project's alignment is the default.** After the alignment of `tem/grid_row.csv` on
+  `sem/LOT01_grid.csv` is stored for the project, `sem/LOT02_grid.csv` with `tem/grid_row_lot02.csv`
+  resolves to the same `AlignmentSpec` with origin `project`, with no stored row of its own, and its
+  modelling table has the expected number of rows. The tab shows "(project)" and the R2 the inherited
+  alignment scores on LOT02 (above 0.8).
+- D7. **Aligning a csv again is a choice and stays local.** Storing another candidate for "This csv
+  and TEM dataset only" on LOT02 changes LOT02's resolved alignment (origin `pair`) and leaves
+  LOT01's and the project's untouched; "Back to the project's alignment" restores origin `project`.
+  Both survive reopening the workspace.
+- D8. **Reuse is checked, not assumed.** `sem/LOT03_fewer_rows.csv` inherits row 7; the tab says that
+  a search on this csv prefers row 5, with both R2 values, and changes nothing until the user picks.
+  A csv whose grid lacks the inherited series gets the red message; its modelling table keeps the TEM
+  rows with that group's features empty and one warning naming the group, the series and the series
+  the grid has (accepted as built: no TEM row is ever dropped by the table).
+- D9. `only=("row", 7)` on `grid_row_reversed.csv` returns row 7, reversed, offset +2, and
+  `n_candidates` counts only that row's candidates; a series that does not exist raises
+  `AlignmentError`.
+- D10. **Chance level.** On TEM values with no relation to SEM (a seeded shuffle over dies and
+  structures of `grid_row.csv`), the pooled best is under its `r2_chance` and the message says so; on
+  one die with 6 pairs the best R2 is above 0.9 and still under its `r2_chance`, and that die is
+  `determined = False`. On the true `grid_row.csv` the pooled best is above its `r2_chance`.
+- D11. **A pane never shows another csv's numbers.** On `sample_data`, with a TEM dataset made from
+  `tem/grid_row.csv` (dies of LOT01 only) and Row 7 stored for the project: after the context moves to
+  `LOT02_grid`, the die box, the candidates table and the fit hold no value of LOT01 and say that no
+  die of this csv has TEM in the dataset; the bottom line shows the inherited alignment without an
+  "R2 here". No job fails on the way (`app.errors` is empty).
+- D12. **The walk is looked at.** The acceptance run walks Registry, Features, Alignment, Model,
+  Images and Experiments on `sample_data` with the windows in the background, saves a screenshot of
+  real pixels of every step at 1280 by 775 and at 2048 by 1100, and main reads every one: no text cut
+  while space is free, no control clipped by the window, no chart text in a fallback font.
 
 ## E. Model and experiments
 
 - E1. With group A aligned on `tem_forward.csv`, the modelling table has one row per TEM value that
   has a SEM partner, and `truth.json`'s row count.
-- E2. LOFO, LODO and LOWO each run to the end on `medium`, each with an out-of-fold R2 above 0.8, and
-  `GLR_FSW_L0` and `GLR_BSW_L0` are selected in more than 90 % of the folds under Auto.
+- E2. On `real` with `tem/line_full.csv` (30,000 modelling rows, the owner's scale), LOFO, LODO and
+  LOWO each run to the end, each with an out-of-fold R2 above 0.8, and `GLR_FSW_L0` and `GLR_BSW_L0` are
+  selected in more than 90 % of the folds under Auto. The same holds on `tem/grid_row.csv` (384 rows:
+  24 dies of 16 structures).
+  The run times are printed and hold the budgets of `ui.md` section 9.
+- E2b. On the standard fixtures (one site per die) the Model tab reports that LOFO and LODO coincide and
+  saves one experiment for the two; on `awkward/multi_site.csv` they differ (twice as many LOFO folds
+  as LODO folds) and are saved as two.
 - E3. No leakage: with the target values permuted at random over all rows (fixed seed), the
   out-of-fold R2 under Auto selection stays below 0.2 for each scheme. A selection step that saw the
   held-out group would score well above that on 12 candidate features.
@@ -69,15 +132,155 @@ driven through its widgets and its `after` loop, with no real mouse.
   edited before closing are kept.
 - E6. "Load settings into Model" restores the scheme, the selection method and the feature choice.
 - E7. Cancelling a run in flight leaves no experiment record and no job running.
+- E8. **DIE level.** On `real` with `tem/grid_row_full.csv`, `build_die_table` gives one row per die
+  (50), 24 of them with `TEM` and `N_TEM = 20`; a DIE-level LODO run finishes with 24 folds and its
+  R2 lies in `truth.json`'s `levels.die_die` range. With `tem/per_die.csv` (one value per die) the DIE
+  run works on all 50 dies with no alignment stored, and the STR and Compare choices are refused with
+  the reason.
+- E9. **The four-way comparison.** A Compare run on `tem/grid_row_full.csv` under LODO gives the four
+  cells in their `truth.json` ranges, with `str_str` above `die_str` (structures are predicted better
+  by a model trained on structures) and `die_die` above 0.6. The two experiments are saved, name each
+  other, and the Experiments tab opens the four-way table from either. The batched path and
+  `run_validation` agree on the cross-level predictions to `1e-9`.
+- E10. **No leakage across levels.** With the DIE targets permuted over dies (fixed seed), `die_die`
+  and `die_str` are both below 0.2; with the STR targets permuted, `str_str` and `str_die` are.
+- E11. **The owner's present case.** With `tem/grid_row_2dies.csv` (two dies, one per wafer): the
+  alignment is found and is above its chance level; an STR run finishes, reports that LOFO, LODO and
+  LOWO coincide, saves one experiment and carries the two-dies warning; DIE and Compare are refused
+  with "needs at least 3 dies with TEM (this data has 2)". Nothing raises an unhandled error.
+- E12. **Prediction.** The final model of the E9 STR experiment applied to `sem/LOT02_grid.csv`: per
+  die gives 50 rows, along the series 50 x 20, whole die 50 x 600, each inside the budget; the 24 dies
+  of `tem/grid_row_lot02.csv` are scored on the spot (R2 above 0.8 for the STR model). The DIE model
+  gives 50 die values and, applied to structure rows, 1,000 values with the "die-level model applied
+  to structure rows" note. Export writes the csv with `TEM_PRED`. A csv that lacks a model feature is
+  refused with the feature named.
+- E13. **A fixed number of features.** With a pool of 9 ticked features and `n_features = 3`, every
+  fold and the final model keep exactly 3 under Auto, Forward and Best subset, all from the pool;
+  with a pool of 2 they keep 2 and say so. On the fixtures the two true features are among the 3 in
+  more than 90 % of the folds.
+- E14. **The per-fold csv.** A saved experiment's folder holds `folds.csv` (one row per fold, with the
+  features it chose) and `fold_features.csv` (one row per fold and offered feature: selected, rank,
+  coefficient); their counts match the folds and the pool; the frequencies in the Stability table
+  equal the shares computed from the csv; "Export fold csv" writes the same two files.
+- E15. **Every combination.** With 6 features and sizes 1 to 3, the table has 41 rows; each row's R2
+  and RMSE equal a run of exactly those features with selection None to `1e-8` (checked on 5 rows
+  drawn with a fixed seed, and on the best); the subset of the two true features ranks first among
+  the pairs; "Save csv" writes all rows; the count is shown before the run and a request above the
+  cap is refused with the count. On `real` (`grid_row_full.csv`, 480 rows) 12 features with sizes 1
+  to 4 (793 rows) finish inside the budget with the window responsive.
+- E16. **Baselines and interval.** Every result shows the mean-only and best-single-feature RMSE and
+  the bootstrap interval of R2 and RMSE; with two groups (`grid_row_2dies.csv`) the interval is
+  absent with the reason, and nothing fails.
+- E17. **Permutation test.** On the true data the p-value is at most 0.01 with 200 shuffles; on a
+  target already permuted (fixed seed) it is above 0.05; Cancel stops it and stores nothing.
+
+- E18. **The owner's way of working: one csv per wafer (decision D-25).** A fixture preset
+  `per_wafer`: 8 SEM csv of one wafer each (three lots, two numeric care areas, D-29), TEM for 6
+  wafers with a different number of dies in each (1, 2, 2, 3, 5, 8), given as one TEM csv per wafer
+  (two of them without lot or wafer columns, named after their wafer) and the same as one file; 2
+  wafers with no TEM at all; one wafer whose TEM series is shifted against the others' (it needs its
+  own alignment; as built by qa, W3-qa-fixtures).
+  - Registering the folder gives "All SEM csv (8 wafers)" with nothing else done; its common
+    features are the fixtures' and a csv lacking one is named.
+  - The TEM dataset is built from the six files (appended); the two without a wafer are proposed
+    their wafer from the file name; `tem_coverage` matches 21 of 21 dies; with the proposal
+    declined those dies are listed as "TEM has no lot or wafer" and none is matched by its die
+    index alone.
+  - Alignment status lists the 8 wafers, 6 ready at both levels and 2 "no TEM: prediction only";
+    "Align all" finds `truth.json`'s series from the pooled dies.
+  - The STR training table holds the rows of the 21 dies and nothing of the other dies; LOWO runs
+    with 6 folds; the result shows the RMSE of each held-out wafer, their mean and the worst (the
+    shifted wafer while it is aligned with the project's series, no longer once it has its own
+    alignment); the DIE level does the same on 21 rows.
+  - With one wafer unticked in Training dies, the model is fitted on 5 wafers; Predict on "All SEM
+    csv" lists 5 wafers as trained, 3 as unseen, scores the unticked wafer as "unseen wafers with
+    TEM" inside `truth.json`'s range, scores the two wafers without TEM against `truth.json`'s true
+    values under twice the noise, and the export holds `SOURCE` and `SEEN` for every row.
+  - No leakage: with the TEM permuted over wafers (fixed seed) LOWO's R2 stays under 0.2.
+  - Budgets: the collection of 8 loads from warm caches under 1 s; building the STR training table
+    under 1 s; no gap above 50 ms on the Tk thread while either runs.
+
+- E19. **Model registry, history and formula (decision D-26).**
+  - Registering the E18 run under a new name gives version 1 as candidate; registering a second run
+    (one more wafer, another feature count) under the same name gives version 2; "Put in use" on
+    version 2 after version 1 was in use leaves exactly one in use and version 1 archived.
+  - The formula copied at full precision, in the Text, Python and Excel styles, evaluated on the
+    training table (`evaluate_formula` for the first two; for Excel the same numbers and names
+    parsed back), equals `predict(model, df)` to `1e-9` on the rows without a missing value; the
+    6-digit form differs by less than `1e-4` of the target's range; no term reads `+ -`.
+  - The clipboard holds exactly the text of the box after "Copy formula" (read back in the test),
+    and the tab-separated table after "Copy table" has one line per feature plus the header.
+  - `diff` of version 2 against 1 names the added wafer, the feature that changed and each metric
+    before and after; the Versions page shows the same.
+  - The history lists, in order, both registrations and both stage changes; after the model is
+    deleted its rows are still in "All models"; after the experiment of version 1 is deleted,
+    version 1 still predicts and "Open experiment" is greyed.
+  - After the application is closed and reopened the models, their stages and the history are there.
+  - Predict with the model in use on "All SEM csv" gives the numbers of E18's prediction.
+
+- E20. **Care areas are never mixed (decision D-27).** On a fixture with two care areas whose
+  features sit on different positions (`per_wafer` with `500` and `1000`, written `500`, `500.0`
+  and `0500` across the files and read as one care area; TEM cut on a row that
+  pairs with another series in each):
+  - the Care area box has the two and no "All"; a frame of both given to the search or to a table
+    builder raises `DataError` naming them;
+  - the alignment stored under `500` is not listed, inherited or used under `1000` (the status
+    card there reads "not aligned"), and aligning `1000` finds its own `truth.json` series;
+  - a training table under `500` holds no row and no feature value of `1000`; the run's record,
+    the registered model and the copied formula's notes name care area 500;
+  - Predict with that model on a csv that has only `1000` is refused with both names.
+- E21. **The inference output (decision D-28).** Predict with the E18 model on "All SEM csv", saved
+  one file per csv:
+  - each `<csv name>_pred.csv` has exactly the rows of its csv in the model's care area, in the
+    file's order; every non-feature column of the file is there with the file's header and text
+    (compared cell by cell for three files, a column of role Ignore and a renamed key column among
+    them), and no feature column is;
+  - `TEM_PRED` and `TEM_PRED_DIE` are filled for every die, the 379 dies without TEM included;
+    `TEM` and `TEM_DIE` are filled for the 21 dies with TEM and for no other, and equal the TEM
+    dataset's values; `SEEN`, `SOURCE`, `MODEL` are filled on every row;
+  - the on-screen Output table shows the same rows and columns as the file;
+  - a csv changed on disk after it was loaded is refused with that reason; Cancel between files
+    leaves the files already written and says how many;
+  - budget: 8 csv of 30,000 rows written under 15 s with no gap above 50 ms on the Tk thread.
+- E22. **Feature or column of the file (decisions D-33, D-35).** On `per_wafer_edge` (per_wafer with
+  LAYER_CODE `0500`/`0510`/`0520`, a timestamp STAMP, OPERATOR numeric on its first 600 rows and words
+  after, and five `ERR` cells in GLR_BSW_L0 of one csv, two of them on the TEM row of a TEM die):
+  - loaded without roles, every csv has the ten features and LAYER_CODE as features and RECIPE, NOTE,
+    STAMP, OPERATOR as columns of the file; one warning names OPERATOR ("holds text in n of m filled
+    cells"), one NOTE, none STAMP or LAYER_CODE; the ERR csv has one warning "Feature GLR_BSW_L0: 5
+    cells hold text (data row 4: 'ERR')", the others none;
+  - GLR_BSW_L0 stays in the structure group (D-35: a few empty cells do not move a feature), enters
+    the STR table at the TEM positions with its two ERR cells missing, and LOWO recovers its
+    coefficient within 4 standard errors; the model predicts every cell of the ERR die;
+  - LAYER_CODE set by hand as a column of the file stays so after a reload, a reopen and a rescan, and
+    its `_pred.csv` holds "0500" as written;
+  - every `_pred.csv` holds each non-feature column cell for cell as the file wrote it, and no feature
+    with values.
+- E23. **A stored alignment names the same structures on any SEM data of its care area.** On
+  `per_wafer_edge` (one member with two more grid rows at the low end, one without the TEM row): the
+  alignment found on "All SEM csv" (Row 9) and the one found on a member alone (Row 7) have the same
+  `place_label()`; stored and read back, the collection's builds on the member alone the same STR table
+  as the member's own, value for value; on the member without the TEM row it is refused naming the
+  coordinate and the nearest row, and no value is placed.
+- E24. **ROW and COL of the inference output are each csv's own.** Each member's `_pred.csv` written
+  from "All SEM csv" equals its `_pred.csv` written alone in ROW, COL, ORD and STRUCTURE, the member
+  without the TEM row included.
+- E25. **Auto selection prunes (decision D-34).** On `per_wafer`, LOWO with auto selection, on the six
+  wafers with TEM and without the one-die wafer LOT03-W01: the final model holds exactly
+  GLR_FSW_L0, GLR_BSW_L0 and SITE_AVG_CD, each coefficient within 4 standard errors of `truth.json`,
+  and no fold keeps a feature `truth.json` calls zero.
 
 ## F. Images
 
 - F1. Thumbnails are produced for every image of `small` and cached: a second pass creates no file.
-- F2. Feature extraction over the internal images of `medium` gives one row per image, the statistic
+- F2. Feature extraction over the internal images of `real` gives one row per image, the statistic
   columns of `STAT_NAMES` and `pc1..pc8`, with no `NaN`; `broken.tiff` is reported as failed and does
   not stop the others.
 - F3. The image features join the modelling table by lot, wafer and site, and a model run with them
   included finishes.
+- F4. With the project's own image patterns (B11), the Images tab shows the project's channels,
+  feature extraction names its columns `IMG_<channel>_<feature>` from them, and the join of F3 works
+  on the renamed images.
 
 ## G. Latency (the owner's first requirement)
 
@@ -93,9 +296,20 @@ numbers; a scenario fails when it breaks its budget from `ui.md` section 9.
   is cancelled or restarted by a switch (job ids and states compared before and after).
 - G4. Chart draw time for 5,000 points and for 200,000 points; VirtualTable repaint time at 1,000,000
   rows; filter keystroke lateness over 10,000 rows.
-- G5. Alignment search time for one feature over all dies with TEM of `medium`.
+- G5. Alignment search time on `real` for each TEM file (600 positions per die), including the worst
+  case `line_full` (600 against 600 over 50 dies), and the time to build the 30,000-row modelling table.
+- G7. Scale: the position diagram with 600 points, "Across structures" with 50 dies of 600 positions,
+  and the parity plot with 30,000 points each draw within their budget, with labels that do not overlap
+  (the bench saves a PNG of each for the main session to look at).
 - G6. Supersede: 20 context changes fired 10 ms apart produce exactly one drawn result per view, the
   last one.
+- G8. **Plot size.** A chart of 1,440 by 960 draws its title, tick labels, legend text and markers at
+  least 1.6 times the size they have at 480 by 320 (measured from the items: font size, oval
+  diameter), with "Grow with the window" on, and at the same size with it off. Ctrl+= three times
+  makes every chart of the visible tab larger and the setting is still there after a restart. At user
+  factor 2.0 on the 600-point die map, the 30,000-point parity plot and the 72 by 40 heat map: no two
+  texts overlap, no text leaves the canvas, markers do not merge into a band, and each redraw holds
+  its budget. Changing the size never stalls the Tk thread over 50 ms.
 
 ## H. What version 1 does not do
 

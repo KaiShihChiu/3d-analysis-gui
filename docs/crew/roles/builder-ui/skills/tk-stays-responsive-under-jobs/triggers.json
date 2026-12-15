@@ -1,0 +1,33 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/runtime/stall.py",
+    "semlab/ui/widgets/virtualtable.py",
+    "tests/ui/test_stall_monitor.py",
+    "tests/ui/helpers.py",
+    "semlab/ui/tabs/model_jobs.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "StallMonitor",
+    "StallWithRealJobsTest",
+    "LatencyTest",
+    "setswitchinterval",
+    "GIL_SWITCH_INTERVAL_S",
+    "sleep(0)",
+    "<Configure>",
+    "redraw",
+    "check_budget",
+    "idle_lateness",
+    "p95",
+    "stall",
+    "debounce",
+    "throttle",
+    "after_cancel",
+    "app.release",
+    "BUSY_JOBS",
+    "on_show",
+    "_draw_page",
+    "_map_waiting"
+  ]
+}

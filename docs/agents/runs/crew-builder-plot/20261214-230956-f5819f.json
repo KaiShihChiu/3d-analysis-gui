@@ -1,0 +1,291 @@
+{
+  "schema": 1,
+  "run_id": "20261214-230956-f5819f",
+  "agent_id": "a80a7c9577957e365",
+  "role": "builder-plot",
+  "since": null,
+  "started": "2026-12-14T15:09:56.582000+00:00",
+  "ended": "2026-12-14T15:21:32.285000+00:00",
+  "duration_s": 695,
+  "messages": 80,
+  "tools": {
+    "Read": 56,
+    "Glob": 1,
+    "Grep": 15,
+    "Edit": 37,
+    "Bash": 22,
+    "Write": 12
+  },
+  "skills": {},
+  "tokens": {
+    "input": 160,
+    "output": 59473,
+    "cache_read": 9108609,
+    "cache_create": 205959,
+    "total": 9374201
+  },
+  "peak_context": 214918,
+  "start_context": 16561,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 198357,
+  "model_s": 545.3,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 15.1,
+    "test": 10.3,
+    "build": 0.0,
+    "read": 20.0,
+    "edit": 10.6,
+    "wait": 0.0,
+    "shell": 94.4,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 4,
+    "build": 0,
+    "read": 74,
+    "edit": 49,
+    "wait": 0,
+    "shell": 15,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "test",
+    "count": 2,
+    "seconds": 5.4,
+    "label": "python.exe -B -m unittest"
+  },
+  "growth_by_kind": {
+    "read": 70138,
+    "check": 1765,
+    "tool": 11743,
+    "model": 57446,
+    "prompt": 5756,
+    "unattributed": 51508
+  },
+  "chars_per_token": 2.25,
+  "rereads": {
+    "count": 8,
+    "tokens": 6997
+  },
+  "largest_result": {
+    "tokens": 7677,
+    "chars": 17239,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 782,
+  "tool_calls": {
+    "Read": 56,
+    "Glob": 1,
+    "Grep": 15,
+    "Edit": 37,
+    "Bash": 22,
+    "Write": 12
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-plot/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 21,
+    "model_s": 18.1,
+    "requests": 7,
+    "searches": 4,
+    "reads": 9,
+    "read_files": 8,
+    "tokens_in": {
+      "total": 29408,
+      "read_search": 22742,
+      "reads": 19398,
+      "searches": 3344
+    },
+    "path": "semlab/plot/core.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "checks/_common.py",
+        "first": 1,
+        "last": 133,
+        "delivered": 133,
+        "repeated": 0
+      },
+      {
+        "path": "checks/builder-plot.py",
+        "first": 1,
+        "last": 16,
+        "delivered": 16,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/handoff.md",
+        "first": 1,
+        "last": 135,
+        "delivered": 135,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/playbook.md",
+        "first": 1,
+        "last": 86,
+        "delivered": 86,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/rules.md",
+        "first": 1,
+        "last": 18,
+        "delivered": 18,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/chart-text-and-labels/SKILL.md",
+        "first": 1,
+        "last": 59,
+        "delivered": 59,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/export-and-look/SKILL.md",
+        "first": 1,
+        "last": 67,
+        "delivered": 67,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/timing-a-drawing/SKILL.md",
+        "first": 1,
+        "last": 47,
+        "delivered": 47,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/contracts.md",
+        "first": 1395,
+        "last": 1484,
+        "delivered": 90,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/core.py",
+        "first": 55,
+        "last": 1574,
+        "delivered": 385,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/gallery.py",
+        "first": 100,
+        "last": 312,
+        "delivered": 50,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/line.py",
+        "first": 1,
+        "last": 330,
+        "delivered": 340,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/__init__.py",
+        "first": 1,
+        "last": 6,
+        "delivered": 6,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/background.py",
+        "first": 1,
+        "last": 352,
+        "delivered": 352,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/tabs/features.py",
+        "first": 655,
+        "last": 684,
+        "delivered": 30,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/_support.py",
+        "first": 1,
+        "last": 199,
+        "delivered": 199,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_plotsize.py",
+        "first": 1,
+        "last": 392,
+        "delivered": 392,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_pure.py",
+        "first": 1,
+        "last": 275,
+        "delivered": 30,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_timing.py",
+        "first": 1,
+        "last": 288,
+        "delivered": 288,
+        "repeated": 0
+      }
+    ],
+    "searches": 24,
+    "search_batches": 24,
+    "search_requests": 27,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 49,
+      "succeeded": 49,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797261017.802
+    },
+    "unknown": 56,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 1,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 54,
+    "output_lines": {
+      "examined": 2989,
+      "attributed": 2723
+    },
+    "coverage": "partial",
+    "reasons": [
+      "oversized-transcript-row"
+    ],
+    "snapshot": {
+      "files": 2,
+      "bytes": 12711,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [
+        "oversized-transcript-row"
+      ],
+      "source": "handback-working-tree"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "layout": 2,
+  "paths": [
+    "tools/synth/generate.py",
+    "tools/synth/verify.py",
+    "tools/synth/levels.py",
+    "tools/synth/awkward.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "preset",
+    "truth.json",
+    "profile",
+    "grid_profile",
+    "noiseless_worst",
+    "wrong window",
+    "candidates",
+    "series kind",
+    "die_offset",
+    "recovery",
+    "sample_data"
+  ]
+}

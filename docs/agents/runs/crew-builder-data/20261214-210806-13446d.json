@@ -1,0 +1,208 @@
+{
+  "schema": 1,
+  "run_id": "20261214-210806-13446d",
+  "agent_id": "af5eedf8d5705dedd",
+  "role": "builder-data",
+  "since": "2026-12-14T13:06:42+00:00",
+  "started": "2026-12-14T13:08:24.387000+00:00",
+  "ended": "2026-12-14T13:21:33.030000+00:00",
+  "duration_s": 788,
+  "messages": 34,
+  "tools": {
+    "Read": 9,
+    "Grep": 2,
+    "Bash": 19,
+    "Edit": 8,
+    "Write": 2
+  },
+  "skills": {},
+  "tokens": {
+    "input": 70,
+    "output": 63469,
+    "cache_read": 9603181,
+    "cache_create": 97957,
+    "total": 9764677
+  },
+  "peak_context": 323403,
+  "start_context": 228221,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 95182,
+  "model_s": 559.8,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 85.0,
+    "test": 86.6,
+    "build": 2.9,
+    "read": 7.7,
+    "edit": 4.0,
+    "wait": 0.0,
+    "shell": 42.7,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 2,
+    "test": 7,
+    "build": 1,
+    "read": 11,
+    "edit": 10,
+    "wait": 0,
+    "shell": 9,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 51.3,
+    "label": "python.exe builder-data.py 2>&1"
+  },
+  "growth_by_kind": {
+    "read": 23206,
+    "check": 5654,
+    "tool": 3712,
+    "model": 61801,
+    "prompt": 809,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.24,
+  "rereads": {
+    "count": 1,
+    "tokens": 169
+  },
+  "largest_result": {
+    "tokens": 7712,
+    "chars": 17258,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 589,
+  "tool_calls": {
+    "Read": 9,
+    "Grep": 2,
+    "Bash": 19,
+    "Edit": 8,
+    "Write": 2
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/briefs/w2b-data-scale.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 189,
+    "model_s": 185.9,
+    "requests": 6,
+    "searches": 2,
+    "reads": 5,
+    "read_files": 6,
+    "tokens_in": {
+      "total": 32528,
+      "read_search": 16029,
+      "reads": 15046,
+      "searches": 983
+    },
+    "path": "semlab/data/features.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/briefs/W2b-data-scale.md",
+        "first": 1,
+        "last": 46,
+        "delivered": 46,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/lessons.md",
+        "first": 1,
+        "last": 7,
+        "delivered": 7,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/playbook.md",
+        "first": 14,
+        "last": 49,
+        "delivered": 36,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/contracts.md",
+        "first": 150,
+        "last": 399,
+        "delivered": 250,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/data-formats.md",
+        "first": 80,
+        "last": 194,
+        "delivered": 115,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/align.py",
+        "first": 170,
+        "last": 384,
+        "delivered": 215,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/features.py",
+        "first": 60,
+        "last": 209,
+        "delivered": 150,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/synth.py",
+        "first": 28,
+        "last": 159,
+        "delivered": 40,
+        "repeated": 0
+      }
+    ],
+    "searches": 8,
+    "search_batches": 8,
+    "search_requests": 9,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 10,
+      "succeeded": 10,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797253893.669
+    },
+    "unknown": 8,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 8,
+    "output_lines": {
+      "examined": 972,
+      "attributed": 859
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

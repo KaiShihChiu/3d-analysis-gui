@@ -2,11 +2,43 @@
 Python in isolated mode, so everything about the product is done through the project's Python 3.8
 (.venv), never through the interpreter that runs this file."""
 import os
+import re
 import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import _watch  # noqa: E402  (beside this file; the crew runs checks in isolated mode)
+
+
+def _kill_tree(proc):
+    """Ends a test process and what it started (a process pool's workers would outlive it)."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        proc.kill()
+
+
+_TEST_LINE = re.compile(r"^(test\w*) \(([\w.]+)\)")
+_SKIP = re.compile(r"(?:^|\.\.\. )skipped (['\"].*)$")
+
+
+def skipped_tests(out):
+    """(test, reason) of every skipped test in the verbose output of unittest. A test that printed
+    before it was skipped has its verdict on a later line, so the last test line seen names it."""
+    found = []
+    last = "?"
+    for line in out.splitlines():
+        m = _TEST_LINE.match(line)
+        if m:
+            last = "%s.%s" % (m.group(2), m.group(1))
+        s = _SKIP.search(line)
+        if s:
+            found.append((last, s.group(1)))
+    return found
 
 
 def venv_python():
@@ -57,18 +89,42 @@ def run(role, src_dirs=(), test_dirs=(), no_tk_dirs=(), required_files=(), test_
             if has_code:
                 problems.append("no test files under " + d + " although the role has code")
             continue
+        # Decision D-18: the tests run in the background. A window of theirs that is seen on the
+        # screen or takes the foreground fails the check, whatever the tests themselves say.
+        proc = subprocess.Popen([py, "-B", "-m", "unittest", "discover", "-v", "-s", d, "-t", ".", "-p", "test*.py"],
+                                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                universal_newlines=True, env=_watch.background_env(os.environ),
+                                creationflags=_watch.CREATE_NO_WINDOW)
+        watcher = _watch.Watcher(proc.pid).start()
+        timed_out = False
         try:
-            r = subprocess.run([py, "-B", "-m", "unittest", "discover", "-s", d, "-t", ".", "-p", "test*.py"],
-                               cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                               universal_newlines=True, timeout=test_seconds)
+            out, _ = proc.communicate(timeout=test_seconds)
         except subprocess.TimeoutExpired:
+            timed_out = True
+            _kill_tree(proc)
+            out, _ = proc.communicate()
+        seen = watcher.stop()
+        if seen:
+            problems.append("tests under %s showed %d window(s) to the owner (decision D-18: tests run "
+                            "in the background)" % (d, len(seen)))
+            for line in seen[:10]:
+                print("WINDOW " + line)
+        if timed_out:
             problems.append("tests under %s did not finish in %d s" % (d, test_seconds))
             continue
-        tail = r.stdout.strip().splitlines()[-25:]
+        tail = out.strip().splitlines()[-25:]
         print("\n".join(tail))
-        if r.returncode != 0:
+        # The tail does not name a skip (a budget not taken on a loaded machine is one): name each.
+        for name, why in skipped_tests(out):
+            print("SKIPPED %s: %s" % (name, why))
+        # ... and every test that did not pass, which the tail holds only for the last of them.
+        for line in out.splitlines():
+            if re.match(r"^(FAIL|ERROR): \S+ \(", line):
+                print("NOT PASSED " + line)
+        print("[background] %d window poll(s), %d violation(s)" % (watcher.polls, len(seen)))
+        if proc.returncode != 0:
             problems.append("tests under " + d + " failed")
-        elif "Ran 0 tests" in r.stdout:
+        elif "Ran 0 tests" in out:
             problems.append("tests under " + d + " ran 0 tests")
 
     if problems:
@@ -78,3 +134,26 @@ def run(role, src_dirs=(), test_dirs=(), no_tk_dirs=(), required_files=(), test_
         return 1
     print("OK (%s)" % role)
     return 0
+
+
+def run_steps(role, steps):
+    """Extra steps of a role's check: scripts the steward wrote from the role's lessons (decision D-19).
+
+    `steps` is a list of (rule, path relative to the repository, extra arguments). Each runs with the
+    crew's Python and `--repo <root>`; a script that is not there is skipped and said. Returns the
+    number of steps that failed."""
+    root = os.path.dirname(HERE)
+    failed = 0
+    for rule, rel, args in steps:
+        path = os.path.join(root, *rel.split("/"))
+        if not os.path.isfile(path):
+            print("%s: no script at %s (skipped)" % (rule, rel))
+            continue
+        done = subprocess.run([sys.executable, "-I", path, "--repo", root] + list(args),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              universal_newlines=True, timeout=120)
+        print(done.stdout.strip())
+        if done.returncode:
+            failed += 1
+            print("FAIL (%s): %s, %s" % (role, rule, rel))
+    return failed

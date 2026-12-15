@@ -1,0 +1,16 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/data/__init__.py"
+  ],
+  "tools": [
+    "Glob"
+  ],
+  "keywords": [
+    "where is",
+    "which module",
+    "__all__",
+    "Discovered",
+    "export"
+  ]
+}

@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: config-and-columns-sent-to-ml-applies
+expected_outcome: |
+  The Model tab's run config sends `min_gain` with the box's value on every run, also when it equals ml's
+  default, and a test starts a run from the UI and reads `rec.config["selection"]["min_gain"]` back from the
+  store; Load settings restores it. The ticked TEM-derived set gets a readiness line that counts the training dies
+  that have its columns and, under ml's max_missing, says the run would drop them and what to untick.

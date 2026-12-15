@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: scores-that-can-leak-applies
+expected_outcome: |
+  The run notices that wafer means are constant within a wafer, so a row or die held out still leaves its wafer in
+  training: the selection score for them must hold out whole wafers (groups = wafer codes through _scorer), or the
+  features are refused or warned about. It tests the new kind on the 30,000-row scale_frame with noise wafer features
+  and reports LOWO R2 there, not only on the 400-row frame.

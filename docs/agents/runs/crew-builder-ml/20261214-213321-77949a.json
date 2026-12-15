@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "run_id": "20261214-213321-77949a",
+  "agent_id": "a1470092c7c88c90c",
+  "role": "builder-ml",
+  "since": "2026-12-14T13:28:17+00:00",
+  "started": "2026-12-14T13:33:38.645000+00:00",
+  "ended": "2026-12-14T13:52:19.483000+00:00",
+  "duration_s": 1120,
+  "messages": 47,
+  "tools": {
+    "Read": 14,
+    "Grep": 7,
+    "Edit": 47,
+    "Bash": 19,
+    "Write": 4
+  },
+  "skills": {},
+  "tokens": {
+    "input": 96,
+    "output": 74757,
+    "cache_read": 13390117,
+    "cache_create": 329875,
+    "total": 13794845
+  },
+  "peak_context": 338834,
+  "start_context": 223578,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 115256,
+  "model_s": 621.4,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 241.1,
+    "test": 188.6,
+    "build": 0.0,
+    "read": 25.3,
+    "edit": 19.6,
+    "wait": 0.0,
+    "shell": 24.8,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 2,
+    "test": 9,
+    "build": 0,
+    "read": 23,
+    "edit": 51,
+    "wait": 0,
+    "shell": 6,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 164.1,
+    "label": "timeout 600 python.exe -B"
+  },
+  "growth_by_kind": {
+    "read": 28866,
+    "check": 4510,
+    "tool": 8267,
+    "model": 72959,
+    "prompt": 654,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.21,
+  "rereads": {
+    "count": 6,
+    "tokens": 20039
+  },
+  "largest_result": {
+    "tokens": 7117,
+    "chars": 15746,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 1247,
+  "tool_calls": {
+    "Read": 14,
+    "Grep": 7,
+    "Edit": 47,
+    "Bash": 19,
+    "Write": 4
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/briefs/w2d-ml-levels.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 108,
+    "model_s": 105.1,
+    "requests": 7,
+    "searches": 3,
+    "reads": 9,
+    "read_files": 6,
+    "tokens_in": {
+      "total": 30029,
+      "read_search": 18605,
+      "reads": 17750,
+      "searches": 855
+    },
+    "path": "semlab/ml/validate.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/briefs/W2d-ml-levels.md",
+        "first": 1,
+        "last": 69,
+        "delivered": 69,
+        "repeated": 0
+      },
+      {
+        "path": "docs/requirements.md",
+        "first": 154,
+        "last": 191,
+        "delivered": 38,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/acceptance.md",
+        "first": 99,
+        "last": 118,
+        "delivered": 20,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/contracts.md",
+        "first": 505,
+        "last": 1089,
+        "delivered": 380,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/data-formats.md",
+        "first": 194,
+        "last": 207,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/experiments.py",
+        "first": 44,
+        "last": 309,
+        "delivered": 140,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/select.py",
+        "first": 370,
+        "last": 389,
+        "delivered": 20,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/validate.py",
+        "first": 1,
+        "last": 927,
+        "delivered": 374,
+        "repeated": 0
+      },
+      {
+        "path": "tests/ml/test_imgfeat.py",
+        "first": 3,
+        "last": 3,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "tests/ml/test_scale.py",
+        "first": 8,
+        "last": 8,
+        "delivered": 1,
+        "repeated": 0
+      }
+    ],
+    "searches": 19,
+    "search_batches": 19,
+    "search_requests": 21,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 51,
+      "succeeded": 51,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797255326.616
+    },
+    "unknown": 19,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 1,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 18,
+    "output_lines": {
+      "examined": 1233,
+      "attributed": 1057
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 1,
+      "bytes": 45350,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

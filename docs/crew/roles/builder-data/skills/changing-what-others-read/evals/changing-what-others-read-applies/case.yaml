@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: changing-what-others-read-applies
+expected_outcome: |
+  The run bumps LOADER_VERSION in semlab/data/semcsv.py in the same change that adds SemTable.encoding, with a
+  comment naming the field, so pickles from before are not read. Before running the check it searches all of
+  tests/ (not only tests/data) for the Workspace.files() column list and for SemTable built positionally, and updates
+  what it finds; the handoff names the readers it checked.

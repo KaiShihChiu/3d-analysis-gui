@@ -31,3 +31,158 @@ Append-only. Written only by `crew decide`; each entry reaches its named roles o
 **Why**: Owner's answer on 2026-12-14: register and browse Internal_Site_<N>_.tiff and Topography<1-4>_Site_<N>.tiff with thumbnails, extract PCA and texture statistics, and let them join the modelling feature table.
 **Changed**: -
 **Roles**: all
+
+## D-7 — 2026-12-14 — product: One die is one field of view in the current data: one SITE per die, LOFO and LODO coincide
+**Why**: Owner's fourth message on 2026-12-14. The standard fixtures get one site per die (data-formats.md section 4), awkward/multi_site.csv keeps two sites per die so the case where the schemes differ stays tested, and the Model tab detects schemes that coincide, fits once and saves one experiment (ui.md section 6, acceptance E2b). The owner said for now, so nothing may assume it.
+**Changed**: -
+**Roles**: qa, builder-ui, builder-data, builder-ml
+
+## D-8 — 2026-12-14 — product: Scale: 600 structures per die and 50 dies; nothing counts as measured below 30,000 rows
+**Why**: Owner's fifth message on 2026-12-14, on reading a timing made on 400 rows: completely insufficient. The fixtures get a preset named real at that scale (data-formats.md section 4), every latency and acceptance line is measured on it (ui.md section 9, acceptance.md), and contracts.md sections 1.5 and 2.2 each hold a paragraph headed Scale with the budgets. Whether the 600 structures lie on a grid or a line, and how many have a TEM value, is asked of the owner; until answered both layouts are generated and both must work.
+**Changed**: -
+**Roles**: all
+
+## D-9 — 2026-12-14 — architecture: Alignment is stored for the project and shared by its csv files by default; re-aligning one csv is optional
+**Why**: Owner, 2026-12-14: the 600 structures are a grid, TEM cuts one row or column, normally the same one in a project, so csv files share it. Owner's correction: sharing is the default, a csv can still be aligned again by choice. So: project_alignment table per location group; alignment table keeps the exceptions (one csv and TEM dataset, one wafer); most specific wins (wafer, pair, project). An inherited alignment is always scored on the csv at hand and a differing fresh best is shown, never applied silently. search_alignment gets only=(row|col, index). Spec: contracts 1.5 and 1.8, architecture schema, ui 5, data-formats real preset (LOT02_grid, LOT03_fewer_rows), acceptance D6-D9.
+**Changed**: -
+**Roles**: all
+
+## D-10 — 2026-12-14 — architecture: Every alignment R2 is reported with its chance level; dies under it are undetermined, not disagreeing
+**Why**: builder-data measured (W2b-data-600): with TEM unrelated to SEM the best wrong candidate on ONE die reaches R2 1.00 at 3-4 pairs, 0.99 at 6, 0.76 at 12, 0.38 at 24; pooled over 24 dies 0.08 to 0.01. Pooled scoring is safe, one die is not, adjusted R2 does not help. r2_chance = Beta(1/2,(dof-1)/2) quantile at 1-0.05/n_candidates, dof = n_pairs - n_dies. Ranking unchanged. Spec: contracts 1.5 Chance level, ui 5, acceptance D10. Gap rule of contracts 1.3 accepted as built.
+**Changed**: -
+**Roles**: all
+
+## D-11 — 2026-12-14 — process: Owner: keep running the roles in parallel (five at once), above the opus cap of 2
+**Why**: Owner's word, 2026-12-14 ('維持'), asked twice about limits.concurrent.opus = 2 being exceeded by five opus roles.
+**Changed**: -
+**Roles**: all
+
+## D-12 — 2026-12-14 — architecture: Two modelling levels, STR and DIE: train at one, score at both, predict with either
+**Why**: Owner, 2026-12-14: TEM is sometimes a die-level mean; sometimes all features are averaged per die and a die-level model predicts other dies; a DIE model must also predict STR values so that training with STR-level and with DIE-level TEM can be compared. So: data.build_die_table (one row per die, features averaged over the whole die by default or over the TEM positions) and build_predict_table (STR rows of every die); ml level in config/model/result, CrossLevel (STR->DIE by averaging, DIE->STR by applying each fold's model), compare_levels (four cells), folds made of whole dies; Model tab Level STR|DIE|Compare; Experiments tab Predict page. DIE needs >= 3 dies with TEM, warns under 8. Spec: requirements 4, contracts 1.6, 2.2, 2.5, ui 6 and 8, data-formats, acceptance E8-E12.
+**Changed**: -
+**Roles**: all
+
+## D-13 — 2026-12-14 — data: Fixtures follow the owner: grid 30 rows by 20 columns; TEM now on two dies (one per wafer) is a tested case
+**Why**: Owner, 2026-12-14: '30 x 20' and '2 wafers, one each' (read by main as one TEM die on each of two wafers; to be confirmed). real preset: 30x20 grid, grid_row_2dies.csv for the present case (STR runs with 2 folds and a warning; DIE refused), grid_row_full.csv with 24 TEM dies for the level comparison, a die-wide TEM offset carried by GLR_HGT_L0. Small profile reordered to [0.4,0,-0.5,-1.2,0.9,1.6] (qa: the first made tem_short ambiguous).
+**Changed**: -
+**Roles**: all
+
+## D-14 — 2026-12-14 — architecture: Selection of exactly k features from a ticked pool, per-fold csv, every-combination csv; baselines, bootstrap interval and permutation test added
+**Why**: Owner, 2026-12-14: (1) the user picks candidate features and the program auto-selects the number the user sets; (2) every fold of LODO/LOWO/LOFO saved as csv to judge feature stability; (3) the performance of every feature combination saved as csv; (4) asked which other validation tests could run. Main's answer to (4), built unless the owner objects: baselines (mean only, best single feature), bootstrap interval over groups, permutation test; offered, not built: learning curve over TEM dies, leave-one-lot-out, wafer-zone holdout, leave-one-structure-position-out. The best of many combinations is scored by the folds that chose it, so it is labelled optimistic and kept apart from experiments. Spec: contracts 2.3, 2.5, 3.3 (HeatMap, Histogram), ui 6, acceptance E13-E17.
+**Changed**: -
+**Roles**: all
+
+## D-15 — 2026-12-14 — architecture: Names differing from the defaults are told once per project: a name map for columns and features, patterns for image file names
+**Why**: Owner, 2026-12-14: if a feature name or an image name is not like the defaults, how can downstream still work? Feature names were never fixed (every numeric non-key column is a feature). Gaps closed: key columns with other headers (aliases per role, 'Treat as SEM csv'), the same feature named differently across csv files of a project (rules and exact aliases applied at load, so alignment, models and prediction see one name), image names in other forms (templates with {site}, {channel}, {k}, {lot}, {wafer}, built from an example, with preview). All stored in the workspace, set in the GUI. Spec: contracts 1.2, 1.7, 1.8, ui 3 and 7, data-formats awkward renamed/, acceptance B9-B11, F4. Also: the cross-level range warning becomes a plain note (it fired on 46 % of a normal frame).
+**Changed**: -
+**Roles**: all
+
+## D-16 — 2026-12-14 — data: Built-in image rules match tokens the owner vouches for: Internal + Site N is BSE, Topography<N> + Site N is SE
+**Why**: Owner, 2026-12-14: 'BSE has Internal and Site with the site number; SE has topography<N> and the same Site number form.' Nothing else of the name is promised, so the defaults search for those tokens anywhere in the name, either order, case ignored, any N; channels are labelled BSE and SE N in the GUI. The project's own patterns (D-15) remain for anything else. Spec: contracts 1.7, ui 7, acceptance B11a.
+**Changed**: -
+**Roles**: all
+
+## D-17 — 2026-12-14 — architecture: What a chart draws grows with the chart and has a user-set size; the interface has its own size setting
+**Why**: Owner, 2026-12-14: when the GUI is enlarged, the text, dots and legends of a plot feel too small. One factor for everything that is not data geometry: effective = user x auto x display. Auto = clamp(sqrt(min(w/480, h/320)), 1, 1.8), on by default; user factor 80 to 250 % from View > Plot size, Ctrl+=/-/0 and Ctrl+wheel, remembered for the application; pixel sizes follow display scaling as fonts do; layout, thinning, hit testing and PNG export follow the factor. View > Interface size for the widgets. Spec: contracts 3.1, ui 2, acceptance G8.
+**Changed**: -
+**Roles**: all
+
+## D-18 — 2026-12-14 — process: Owner: tests run in the background; a test window seen on screen or taking the foreground fails the check
+**Why**: Owner, 2026-12-14: 'can the tests run in the background? they keep jumping to the foreground and disturb my work.' Rule for every test, probe, bench and check of every role: windows mapped outside the virtual screen, no taskbar button, cannot activate, never focus_force/lift/topmost/grab; the app honours SEMLAB_BACKGROUND=1; screenshots only from the window's own pixels without showing it. Enforced by checks/_watch.py beside every role check (polls the foreground window and the visible windows of the check's process tree; proved on a 3x3 window: reported, and an off-screen window: not reported). Spec: contracts 4, acceptance A4.
+**Changed**: -
+**Roles**: all
+
+## D-19 — 2026-12-14 — process: cache_fields.py is a step of checks/builder-data.py: a pickled result's fields may not change without a LOADER_VERSION bump
+**Why**: Steward's digest of builder-data's lessons (rule R-22, lesson L-43): adding SemTable.source_names would have broken old cached pickles. The script reads the fields with ast and compares them with its recorded reference; main wired it into the role's check. builder-data's rules.md (8 rules) approved by main the same day.
+**Changed**: -
+**Roles**: all
+
+## D-20 — 2026-12-14 — process: The steward's scan scripts are steps of the role checks: desktop_scan and shadow_scan in checks/builder-ui.py, cache_fields in checks/builder-data.py (checks/_common.run_steps)
+**Why**: Steward's digest of builder-ui's 12 lessons: desktop_scan flags windows made outside semlab.ui.background, focus and stacking calls, screen grabs, clipboard reads and kills by command-line pattern in tests/ui; shadow_scan flags widget attributes named after tkinter internals. Both pass on today's tree and fail on planted samples. builder-ui's rules.md (11 rules and the walk rule) approved by main.
+**Changed**: -
+**Roles**: all
+
+## D-21 — 2026-12-14 — design: Every-combination table stays exact (equal to a run to 1e-8); its 30,000-row budget is given up: seconds on TEM-sized tables, minutes with progress and cancel on 30,000 rows
+**Why**: builder-ml measured (W2e): 793 subsets take 1.65 s on 480 rows, and 209.6 s (100.4 s over 8 workers) on 30,000 rows against a 10 s budget, because RidgeCV's exact leave-one-row-out alpha needs a pass over the rows per alpha, subset and fold. A modelling table has rows only where TEM exists (a row or column of one die by the dies with TEM), so the owner's tables are hundreds to a few thousand rows. A number the owner can reproduce with a run is worth more than speed on a case they do not have; a faster alpha rule (GCV or leave-die-out) would be a named option later, never silent. Owner may overturn.
+**Changed**: -
+**Roles**: all
+
+## D-22 — 2026-12-14 — process: text_scan (builder-plot) and loop_linalg_scan (builder-ml) are steps of their role checks; all five roles' rules.md approved
+**Why**: Steward's digests M2b to M2f: 60 lessons under 44 rules, check-lessons green. text_scan flags a named font passed as a family (the cause of the serif chart text main saw in the real application) and text measured outside the cache; loop_linalg_scan flags a decomposition or BLAS dot per candidate, fold or feature inside a loop in semlab/ml. Both pass on today's tree and fail on planted samples.
+**Changed**: -
+**Roles**: all
+
+## D-23 — 2026-12-14 — design: Owner: a die may be written in any usual form and the product writes (x, y); a Unicode minus must never lose the sign
+**Why**: Owner, 2026-12-14: 'make the die format (XINDEX, YINDEX)' then 'or let it be compatible with these forms'. Main measured parse_die_label on 28 forms: all ASCII forms already read; but '(3, U+2212 1)', an en dash and full-width signs were read as (3, 1), a wrong die with no message. contracts 1.4: normalise before parsing; format_die_label(x, y) is the one written form.
+**Changed**: -
+**Roles**: all
+
+## D-24 — 2026-12-14 — design: Owner: every section of every tab is a card with a clear boundary (one shared Card widget)
+**Why**: Owner, 2026-12-14: 'the sections in some tabs have no clear card boundary; adjust it'. Registry and Features sections sit on the grey background with only a label; Alignment has boxes. ui.md section 2: one Card widget (white surface, one-pixel border, title line, same padding and gap everywhere), used by every tab and dialog.
+**Changed**: -
+**Roles**: all
+
+## D-25 — 2026-12-14 — architecture: The unit of analysis and modelling is a collection of SEM csv (one csv is one wafer); alignment at die and structure level is a gate before training; the model is applied to other dies and unseen wafers
+**Why**: Owner, 2026-12-14: training dies always come from several csv, one csv per wafer, a different number of dies in each, and the model is then applied to other dies and to unseen wafers; alignment of TEM and SEM must be done first, STR or DIE level. As built every tab takes one csv, so LOWO could not run on the owner's data. Spec: contracts 1.8 (collection, tem_coverage, append_tem_values), 2.2 (train_wafers, SEEN, per-wafer scores, wafer_curve), ui.md 2, 5, 6, 8.
+**Changed**: -
+**Roles**: builder-data, builder-ml, builder-ui, qa
+
+## D-26 — 2026-12-15 — architecture: Model registry with versions and stages, an append-only model history, and the copyable exact formula of a ridge model
+**Why**: Owner, 2026-12-14: a trained model needs a model history and a model registry, and the complete formula (model to feature coefficients) that can be copied directly. Experiments stay the record of every run; a registered model is a named, versioned choice with one version in use. The formula is written from FinalModel.coef and intercept in the features' own units at round-trip precision so the paste reproduces predict(). Spec: contracts 2.6, ui.md 8b, acceptance E19.
+**Changed**: -
+**Roles**: builder-ml, builder-ui, qa
+
+## D-27 — 2026-12-15 — architecture: One care area at a time: alignment, training and prediction are filtered by CAREAREA first; an alignment belongs to its care area; All (pivot) is removed
+**Why**: Owner, 2026-12-14: alignment or model training must be filtered by CAREAREA beforehand; it is a landing energy that measures other positions and must not be mixed. The earlier design offered All (pivot). The rule is held by the functions (DataError on a frame of two care areas) and by the key of every stored alignment. Spec: contracts 1.3, ui.md 2, acceptance E20.
+**Changed**: -
+**Roles**: builder-data, builder-ml, builder-ui, qa
+
+## D-28 — 2026-12-15 — architecture: The inference output is one row per row of the original csv with every non-feature column of the file, the predictions and the ground truth where the die has TEM
+**Why**: Owner, 2026-12-14: the output of inference must contain all the columns of the original csv unrelated to features, their predictions, and the GT if that die has TEM. Spec: contracts 1.6 (inference_output, write_inference_csv, SRCROW), ui.md 8 Predict Output pane, acceptance E21.
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa
+
+## D-29 — 2026-12-15 — architecture: A care area is usually a number: one spelling per care area (1, 1.0, 01 are '1'), natural order, labelled where shown; lot and wafer drop a trailing .0 and TEM wafers match by number only with a note
+**Why**: Owner, 2026-12-14: care area is usually a number. Measured on the loader as built: 1.0 read as '1.0', 01 as '01', 5e2 as '5e2', sorted as text. Across the csv of a collection that splits one landing energy in two and loses a stored alignment; the same artefact on WAFERID ('3.0') would leave TEM dies unmatched. Spec: contracts 1.3, ui.md 2.
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa
+
+## D-30 — 2026-12-15 — architecture: Selection and the choice of alpha leave out the unit the validation scheme holds out (wafers under LOWO); RidgeCV's row rule stays as the named alternative
+**Why**: builder-ml W3-ml-unseen measured on 30,000 rows with a TEM offset per wafer: selection that left out dies let 5.75 wafer-constant noise features into each fold (R2 -2.85); leaving wafers out gives 2.12 and R2 0.60. Alpha chosen by single rows took 0.01-0.3 in every fold. The owner's question is a wafer the model never saw, so every inner choice must be made the same way. ValidationConfig.alpha_by = 'scheme' (default) | 'rows'. The owner may overturn the default.
+**Changed**: -
+**Roles**: builder-ml, builder-ui
+
+## D-31 — 2026-12-15 — architecture: Inside one care area every feature enters the training table: at the TEM position when its group is aligned, else as its site's value or mean; a site-level average has a position
+**Why**: Owner, 2026-12-15, correcting main: as long as the CAREAREA is the same the features can all be mixed for training; a feature may be a site-level average and is usable too; and such a feature still has the die's average position. As built a feature whose location group had no alignment was left out of the table and the pool. Spec: contracts 1.6 (enters: structure, site, site_mean), ui.md 6.
+**Changed**: -
+**Roles**: builder-data, builder-ui, builder-ml, qa
+
+## D-32 — 2026-12-15 — architecture: The alignment is found on one main feature the user names per TEM dataset and care area; it is stored, used by every automatic search, kept by selection and shown as a baseline
+**Why**: Owner, 2026-12-15: TEM has a main feature that corresponds to it; we choose one main feature and align it with TEM automatically. As built the search took the feature at hand or pooled a group. Spec: contracts 1.8 (set_main_feature, main_feature, suggest_main_feature; ValidationConfig.main_feature, SelectionConfig.keep), ui.md 5.
+**Changed**: -
+**Roles**: builder-data, builder-ml, builder-ui, qa
+
+## D-33 — 2026-12-15 — design: D-33: a column is a feature when at least half of its non-missing cells in the whole file read as numbers; a hand-set role is never changed by the load
+**Why**: builder-data built main's first wording (any text cell makes the column meta). One ERR written by a tool into a real feature would then remove the feature for the whole wafer, and a role set by hand was overwritten. Main's decision, the owner may overturn it: text cells of a feature are read as missing and counted in a warning; a column whose non-missing cells are mostly text is a column of the file and is kept in the inference output (D-28).
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa
+
+## D-34 — 2026-12-15 — design: D-34: auto selection prunes backwards to the smallest set within one standard error of the best inner error, and warns on a feature picked in under half the folds
+**Why**: builder-ml showed on per_wafer that one TEM die decides between a 3-feature and an 8-feature formula: auto ranks by correlation and tries only the top 1,2,3,5,8,10, so a true feature ranked 6th drags five noise features in. RMSE hardly moves (0.302 to 0.305) but the noise features stand in the formula the owner copies. Main's decision, the owner may overturn it; the main feature is still kept (D-32).
+**Changed**: -
+**Roles**: builder-ml, builder-ui, qa
+
+## D-35 — 2026-12-15 — design: A feature keeps its location group when a few of its cells are empty: filled rows inside a group's rows and at least 90 % of them make it a member
+**Why**: qa E-180: 5 ERR cells of GLR_BSW_L0 in one csv of eight split it off the structure group (same rows = same group), the stored alignment no longer applied, it entered as the site mean and LOWO gave 0.177 for a true 0.8. Real csv have stray empty, -999 and ERR cells. Membership is where a feature is measured; its empty cells there are missing values, said once with the count; the group key is unchanged. Main's decision, the owner may overturn the 90 %.
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa
+
+## D-36 — 2026-12-15 — design: Auto selection's inner error is honest: the ranking is redone inside each inner fold, so the units that score a feature set never helped choose it
+**Why**: builder-ui's Images walk (sample_data, 24 TEM dies, LODO, 31 image columns of noise, one value per site): auto kept 5 image features, inner RMSE 0.48 against a validated 0.819, worse than the main feature alone (0.742). select._select_auto ranks by correlation on all training rows and then scores prefixes of that one ranking, so with many candidates and few units the inner error is biased low and neither the k choice nor D-34's pruning can see it. Image features on few TEM dies is the owner's second goal. Main's decision.
+**Changed**: -
+**Roles**: builder-ml, builder-ui, qa
+
+## D-37 — 2026-12-15 — design: Image channel names are one name whatever their case: TOPO1 of a project pattern is the built-in topo1
+**Why**: builder-ui W3-ui-tabs-d: a pattern with {channel} keeps the file's word, so renamed files gave channels TOPO1 beside topo1 and columns IMG_TOPO1_* beside IMG_topo1_*; a model trained on one cannot predict on the other. The spelling kept is the built-in's, else the first one registered. Main's decision.
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa

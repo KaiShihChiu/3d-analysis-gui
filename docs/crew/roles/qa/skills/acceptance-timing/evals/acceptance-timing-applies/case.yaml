@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: acceptance-timing-applies
+expected_outcome: |
+  G8 times each draw with _timed_draw (median of 3, gc.collect before each) and prints every sample with the idle
+  baseline; the handoff does not claim the budgets met from a loaded run: it reports them with the machine's state
+  and, where the baseline was loaded or the test skipped, as a budget not shown to be measured on a quiet machine.
