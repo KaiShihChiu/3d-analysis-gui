@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: layout-at-canvas-sizes-applies
+expected_outcome: |
+  The band takes its x from the bins (not positions 0..n-1) and is tested with x not starting at 0; the x
+  title is placed from the plot rectangle and tested at 320x700 and 1000x300 as well as the reference; the
+  1440x960 test makes its own Toplevel and asserts the chart's _size() before measuring.

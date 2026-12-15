@@ -503,7 +503,7 @@
       "title": "Prove acceptance.md sections A to G on the built application and report what fails",
       "wave": "W4",
       "after": [
-        "W3-ui-tabs-f"
+        "W3-ui-tabs-g"
       ],
       "needs": "",
       "status": "planned",
@@ -582,7 +582,8 @@
       ],
       "answers": [
         "E-186",
-        "E-203"
+        "E-203",
+        "E-227"
       ]
     },
     {
@@ -1268,9 +1269,8 @@
         "E-188",
         "E-193",
         "E-201",
-        "E-216",
-        "E-222",
-        "E-220"
+        "E-224",
+        "E-228"
       ]
     },
     {
@@ -2638,7 +2638,7 @@
         "W3-ui-tabs-e"
       ],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-15T07:01:47",
       "started": "2026-12-15T07:05:41",
       "runsBefore": 64,
@@ -2652,28 +2652,35 @@
         {
           "n": "1",
           "text": "E-215: the App records Tk callback errors into `App.errors` with the callback's name, and a test with a raising `tag_bind` callback asserts it.",
-          "state": "open",
+          "state": "done",
           "from": "E-215"
         },
         {
           "n": "2",
           "text": "E-217: OneRender is gone or calls only `chart.batch()`, no code under semlab/ui touches `_title_text`, `_xlabel` or `_ylabel`, and a count of `_render` calls shows one per map in the Features \"All ...",
-          "state": "open",
+          "state": "done",
           "from": "E-217"
         },
         {
           "n": "3",
           "text": "E-218: the chart's menu (or the View > Plot size area) says \"shown at N %\" when `shown_scale()` is below the factor set, and the 1280x775 walk at 150 % shows the Model tab's DIE parity plot drawn, ...",
-          "state": "open",
+          "state": "carried",
           "from": "E-218"
         },
         {
           "n": "4",
           "text": "E-223: builder-ui has checked that no tab depends on the y title for the only name of the plotted feature, or names it elsewhere (the chart title or the hover).",
-          "state": "open",
+          "state": "done",
           "from": "E-223"
         }
-      ]
+      ],
+      "runs": [
+        "20261215-071635-d0fd7f"
+      ],
+      "expected": 4,
+      "achieved": 3,
+      "carried_to": "W3-ui-tabs-g",
+      "closed": "2026-12-15T08:56:35"
     },
     {
       "id": "W3-plot-fit-b",
@@ -2692,6 +2699,162 @@
       "expected": 0,
       "achieved": 0,
       "closed": "2026-12-15T07:36:18"
+    },
+    {
+      "id": "W3-data-few-dies",
+      "role": "builder-data",
+      "title": "Training from many large csv reads only the dies with TEM: measure 20 csv of 230,000 rows, then filter before stacking",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T08:23:38",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Measure first: 20 csv of 230,000 rows (30 MB each), TEM on 3 to 5 dies of each; time and peak memory of load_sem_collection and the two table builders, cold and warm.",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Filter each member to the dies with TEM before it is stacked; wafer and overlap rules decided on the whole member as now; the table equals today's value for value.",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Say what the Model tab must pass and what stays whole (inference goes one csv at a time); a changed call is a request to builder-ui.",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T08:25:36",
+      "runsBefore": 68,
+      "runs": [
+        "20261215-082536-648b91"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T08:51:14"
+    },
+    {
+      "id": "W3-ui-few-dies",
+      "role": "builder-ui",
+      "title": "The Model tab trains from the dies with TEM only: tables built from a dies= load, and the whole load not held for training",
+      "wave": "W3",
+      "after": [
+        "W3-ui-tabs-f"
+      ],
+      "needs": "",
+      "status": "running",
+      "added": "2026-12-15T08:50:10",
+      "answers": [
+        "E-226"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "build_tables builds the STR and DIE tables from load_sem_collection(dies=tem), tem after unticked wafers are out; the loader's warnings shown with the run's notes.",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Measure what the tab still holds whole (prep) on 20 csv of 238,000 rows; say what training needs of it and drop the rest, or say why not; prediction goes one csv at a time.",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "A training run on the 20 x 238k set: time, peak memory and Tk gaps before and after; its STR table equals the one from the whole load.",
+          "state": "open"
+        }
+      ],
+      "started": "2026-12-15T09:03:11",
+      "runsBefore": 71
+    },
+    {
+      "id": "W3-plot-diemap-paint",
+      "role": "builder-plot",
+      "title": "The die map's 600 points paint cheaper, so the Alignment tab's switch paint costs at least 7 ms less",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-15T08:52:56",
+      "answers": [
+        "E-229"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Paint the DieMap's points as one image or a cheaper item kind; hover, select and the labels behave as now; the tests on drawn pixels hold.",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Measure an Alignment switch paint with the DieMap shown, before and after, on a quiet machine; the gain is at least 7 ms or the change is not kept.",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W3-ui-tabs-g",
+      "role": "builder-ui",
+      "title": "Project Names dialog and Treat as SEM csv (B9, B10); the walks left from W3-ui-tabs-f",
+      "wave": "W3",
+      "after": [
+        "W3-ui-few-dies"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-15T08:52:56",
+      "answers": [
+        "E-230",
+        "E-218"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Project > Names... and Treat as SEM csv (B9, B10), as section 2 of docs/briefs/W3-ui-tabs-f.md asks.",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "The per_wafer Predict walk with Save output read against truth.json; D-35 on per_wafer_edge; the Model DIE parity at 1280 by 775 and 150 % (E-218); the Experiments parity names its feature (E-223).",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "E-218: the chart's menu (or the View > Plot size area) says \"shown at N %\" when `shown_scale()` is below the factor set, and the 1280x775 walk at 150 % shows the Model tab's DIE parity plot drawn, ...",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W3-ml-e25-fold",
+      "role": "builder-ml",
+      "title": "E25 is red since D-36: on per_wafer without LOT03|W01, the fold holding out LOT01|W01 keeps EDGE_RGH_L1, a feature the truth calls zero",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "running",
+      "added": "2026-12-15T09:03:17",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Reproduce with tests.e2e.test_e_edge.AutoPruneTest; for that fold give the inner error with and without EDGE_RGH_L1, the margin used, and what the code before D-36 kept.",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "If the prune or the k rule lets it through against D-34 and D-36 as written, fix it; the D-36 before and after table (noise kept, sample_data with image columns, timings) is measured again.",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "If the rules as written keep it, change nothing: say so with the numbers and propose the E25 wording to main.",
+          "state": "open"
+        }
+      ],
+      "started": "2026-12-15T09:03:17",
+      "runsBefore": 71
     }
   ]
 }

@@ -84,6 +84,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   `wait_idle` waits for it forever.
 - `App(test_mode=True)` drives the tabs: `wait_idle()`, `set_context(sem_dataset="LOT01_grid", ...)`,
   `tab(n).test_state()/test_action()`; fixtures `tests/ui/fixtures.make_project(folder)` (2 s).
+- A chart drawn in `on_show`'s first slice is still 1x1: it renders at its requested size, then again on
+  `<Configure>` (Model: 74 ms). Wait until it has a size (`model._page_unsized`, `features._map_part`);
+  a debounced draw also checks `self.visible`, or it paints beside the next tab's switch.
+- Stall gaps with 0 ms of Python are Tk's native switch paint (about 0.4 ms per widget); trace them with
+  the scratch `probe_gaps.py` pattern (CallWrapper, `JobManager._call`, `Chart.redraw`) before changing code.
 
 ## Rules I always follow
 - rewrite handoff.md every run; claim nothing without an artifact

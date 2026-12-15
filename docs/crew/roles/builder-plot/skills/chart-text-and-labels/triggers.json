@@ -3,7 +3,9 @@
   "paths": [
     "semlab/plot/core.py",
     "semlab/plot/heatmap.py",
-    "tests/plot/test_plotsize.py"
+    "tests/plot/test_plotsize.py",
+    "tests/plot/test_title_rule.py",
+    "tests/plot/test_ticks_labels.py"
   ],
   "tools": [],
   "keywords": [
@@ -12,11 +14,14 @@
     "text_width",
     "_text_width",
     "truncate_middle",
+    "truncate_words",
+    "truncate_text",
     "nametofont",
     "ui_family",
     "UI_FAMILIES",
-    "family",
-    "label",
+    "ellipsis",
+    "COLORBAR_TITLE_MAX",
     "thin_labels"
-  ]
+  ],
+  "always": true
 }

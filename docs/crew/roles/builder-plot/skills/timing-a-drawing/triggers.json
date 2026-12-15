@@ -12,6 +12,9 @@
     "budget",
     "withdraw",
     "background_root",
-    "ms"
+    "probe",
+    "cold",
+    "profile",
+    "update_idletasks"
   ]
 }

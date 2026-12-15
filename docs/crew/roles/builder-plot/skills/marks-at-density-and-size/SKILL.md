@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-plot-marks-at-density-and-size
-description: Use when you draw many points, rows or rasters, or a mark that grows with the size factor; open it first, as colour, spacing and overview decide what can still be read and faults here showed only in PNGs.
+description: Use when you draw many points, rows or rasters, or a mark whose size grows with the size factor, and colour, spacing or overview decide what can be read.
 ---
 
 # marks-at-density-and-size

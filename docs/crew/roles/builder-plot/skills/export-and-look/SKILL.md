@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-plot-export-and-look
-description: Use when you change anything that draws, which is nearly every run; export the gallery at both pages and sizes and look at the pixels, as most chart faults here passed every test and showed only in a picture.
+description: "Use when you change anything that draws, which is nearly every run: export the gallery at both pages and sizes and look at the pixels before hand-back."
 ---
 
 # export-and-look
@@ -9,17 +9,15 @@ Tests of a chart check numbers: tick lists, item counts, extents. One-tick axes,
 
 ## Do first
 
-- After any drawing change: `.venv/Scripts/python.exe -m semlab.plot --export <scratch>/<run>/png` (withdrawn root, Pillow export; no window shows). Never `python -m semlab.plot` without `--export`: that opens the interactive gallery on the owner's screen (D-18).
-- Export again with `--scale 2.0 --size 1440x960`, and look at the small `basic` page as well as `scale` and `folds`.
-- Read every PNG; write in the handoff what each showed, by file name. Never clear the folder: new runs write beside old ones.
-- A painter path used for the first time (rotation, a new mark): compare the PNG positions with the canvas items' coordinates.
-- Ask the main for a look at the charts inside the real application on `sample_data/` when a change touches fonts, colours or layout.
+- `python -m semlab.plot --export <scratch>/png`, again with `--scale 2.0 --size 1440x960`; never without `--export` (D-18).
+- Read every PNG, small page included; the handoff says what each showed.
+- New painter path: compare PNG and canvas positions; fonts, colours, layout: ask for real-app captures.
 
 ## Rules
 
 ### Export the gallery after any drawing change and look at every PNG
 
-Export all pages and open each PNG with Read before hand-back; a picture you did not open counts as not looked at.
+Export all pages with `.venv/Scripts/python.exe -m semlab.plot --export <scratch>/<run>/png` (withdrawn root, Pillow export; no window shows) and open each PNG with Read before hand-back; a picture you did not open counts as not looked at. Never run `python -m semlab.plot` without `--export`: that opens the interactive gallery on the owner's screen (D-18). Never clear the folder: new runs write beside old ones. Contact sheets of the PNGs are fine, as long as each chart in them is read.
 
 Why: the first gallery showed one-tick axes, a hidden band and overlapping labels while every test passed; later the olive value colours (L-23) and the chained rings (L-54) were also found only in PNGs.
 

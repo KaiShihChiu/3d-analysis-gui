@@ -13,3 +13,31 @@
 - How to apply: tests/plot/test_timing.py runs every case again in `TimingLargeFactorTest` (1600x1000, auto 1.8) and `TimingLargeUserTest` (user 2.0); crowded context lines stay 1 px above `semlab/plot/line.py` `CROWD_VERTICES`
 - Rule: Time every drawing change at the largest size factor as well as at the reference size
 - Source: handoff-rule of run 20261214-220033-127160#00d3f63988
+
+## L-68 — 2026-12-14 — [crew-builder-plot] The die-map hover cost 12 ms because Tk repainted the union
+- What: [crew-builder-plot] The die-map hover cost 12 ms because Tk repainted the union of the old and new tip, a third of the 600-point line; the item count alone did not explain it => rule: profile a hover by phase (hit, items, paint) and by item class hidden, before changing what is drawn.
+- Why: `_hit` took 0.03 ms and `_show_tip` 0.2 ms; the other 10-12 ms was Tk's repaint in `update_idletasks`, one rectangle per idle (the union of the old and the new tip), so a 200-point jump repainted a third of the 680 ovals; a near move cost 5.5 ms. Painting the old tip's area first (`core._far_from`) brought it to 7.4-7.6 ms at 900x600 (budget 30)
+- How to apply: probe the hover in a cloaked root: time hit test, item changes and `update_idletasks` apart, then hide one item class at a time and time again; change the drawing only where the numbers point (`Chart._show_tip`, `_tip_at`, `TipRepaintTest`)
+- Rule: Measure the path a change targets before changing it: report its before number, and profile a slow one by phase and by item class hidden
+- Source: handoff-rule of run 20261214-230956-f5819f#404f71e54c
+
+## L-152 — 2026-12-15 — [crew-builder-plot] E-208 said `set_selected` re-renders the whole map. The prob
+- What: [crew-builder-plot] E-208 said `set_selected` re-renders the whole map. The probe showed it already painted only the overlay, at 0.47 ms for 8 maps, so the request's premise was wrong => rule: measure the named path before changing it, and report the before number even when it already meets the budget.
+- Why: `WaferMap.set_selected` already repainted only the 'overlay' tag: 0.47 ms median, 0.92 ms worst for 8 maps at user 1.0 (budget 5 ms); the Features tab's 65-89 ms was a hidden draw (L-147), so a rewrite of the map would have fixed nothing (run 20261215-070620-3becf0)
+- How to apply: before changing a path a request names, probe it in a cloaked root (a scratch probe: 30 moves, median and worst) and put the before and after numbers in the handoff; when the premise is wrong, say so to the requester with the number
+- Rule: Measure the path a change targets before changing it: report its before number, and profile a slow one by phase and by item class hidden
+- Source: handoff-rule of run 20261215-070620-3becf0#4fdb536825
+
+## L-154 — 2026-12-15 — [crew-builder-plot] A bisection over factors cost 7 layouts and 8-22 ms cold, be
+- What: [crew-builder-plot] A bisection over factors cost 7 layouts and 8-22 ms cold, because each new factor brings new Tk fonts. A linear guess from the two ends cost 3-5 layouts and 1.7-4.3 ms => rule: when every try brings new font sizes, count the tries and time the search with cold caches.
+- Why: each new factor makes new Tk fonts, and a font and its first measures cost far more than a cached width; a bisection took 7 layouts and 8-22 ms, a linear guess from the room at both ends 3-5 layouts; warm, both cost 0.16-0.28 ms, so a warm timing hid the difference (run 20261215-070620-3becf0)
+- How to apply: a test counts the layouts of `_fit_scale` (at most 8, tests/plot/test_fit.py) and a scratch probe in a fresh process times the first draw; quote cold and warm apart
+- Rule: Count the tries of a search, time it in a fresh process, and say next to every cold timing what cold means
+- Source: handoff-rule of run 20261215-070620-3becf0#db0b85412b
+
+## L-157 — 2026-12-15 — [crew-builder-plot] The last run gave the fit search a "cold" cost of 1.7-4.3 ms
+- What: [crew-builder-plot] The last run gave the fit search a "cold" cost of 1.7-4.3 ms, but in a fresh process it is 11-17 ms => rule: say what "cold" means (a fresh process, or fonts already made) next to every cold timing.
+- Why: the 1.7-4.3 ms "cold" cost of the fit search was measured with Tk fonts partly made; in a fresh process the same search took 11.3-16.7 ms, and a bar chart that newly falls back went from 2.4 ms to 16.0 ms on its first draw (run 20261215-072304-5787ee)
+- How to apply: label every timing as "fresh process", "fonts made" or "warm", time the first draw in a new process (a scratch probe), and give the warm figure beside it
+- Rule: Count the tries of a search, time it in a fresh process, and say next to every cold timing what cold means
+- Source: handoff-rule of run 20261215-072304-5787ee#e4c4459af7

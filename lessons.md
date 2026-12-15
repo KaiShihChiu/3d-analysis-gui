@@ -122,12 +122,12 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Instances: 1
 - Archive: L-20
 
-## R-18: Measure text through the chart's cached text_width, never font.measure directly in a draw path
+## R-18: Measure text through the cached text_width of the painter that draws it, never font.measure directly in a draw path
 - Trigger: [crew-builder-plot] 95 Tk font measures took 14 ms of a 26 ms die map build at 6
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-22
+- Instances: 2
+- Archive: L-22, L-153
 
 ## R-19: Never change a colour that encodes a value; shading or blending only for categorical colours
 - Trigger: [crew-builder-plot] Density shading made value-coded wafer points olive instead
@@ -206,7 +206,7 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Instances: 1
 - Archive: L-31
 
-## R-30: Cut long labels in the middle, so the end that tells them apart stays
+## R-30: Cut only a heat map's long column names in the middle, so the end that tells them apart stays
 - Trigger: [crew-builder-plot] End-cut feature names read "IMG_Topography3_glcm..." for bot
 - Tier: 1
 - Enforced-by: (none)
@@ -681,3 +681,52 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Enforced-by: (none)
 - Instances: 1
 - Archive: L-132
+
+## R-98: Check a cut text against the contracts 3.3 sentence for its kind: a title, an axis title or a colour bar title is cut only by core.truncate_words (whole, else after a whole word with "...", else left out)
+- Trigger: [crew-builder-plot] The last run read its own contact sheets and wrote down "Pre
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-155
+
+## R-99: Test a text rule on every widget class and at 240 px wide: each text beside a mark lies whole inside the area that shows it, or is not drawn
+- Trigger: [crew-builder-plot] Bar value labels were placed in the plot and the margin mask
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-116, L-156
+
+## R-100: Place a text from the rectangle it labels and the labels actually drawn there, and test it at a tall and a wide canvas as well as the reference
+- Trigger: [crew-builder-plot] The x axis title was anchored to the canvas bottom (`h - 6k`
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-90, L-117
+
+## R-101: Test a mark drawn by index with series whose x does not start at 0
+- Trigger: [crew-builder-plot] The band took positions 0..n-1 while its series had x = 1..4
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-91
+
+## R-102: Give each sized chart in a test its own fresh Toplevel and assert its _size() before measuring
+- Trigger: [crew-builder-plot] A new cap test packed a 1440x960 chart into the class's with
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-67
+
+## R-103: Measure the path a change targets before changing it: report its before number, and profile a slow one by phase and by item class hidden
+- Trigger: [crew-builder-plot] The die-map hover cost 12 ms because Tk repainted the union
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-68, L-152
+
+## R-104: Count the tries of a search, time it in a fresh process, and say next to every cold timing what cold means
+- Trigger: [crew-builder-plot] A bisection over factors cost 7 layouts and 8-22 ms cold, be
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-154, L-157

@@ -155,7 +155,7 @@ Do not renumber; `L-n` ids are referenced from the index.
 - What: [crew-builder-plot] 95 Tk font measures took 14 ms of a 26 ms die map build at 600 points => rule: measure text through the chart's cached `text_width`, never `font.measure` directly in a draw path.
 - Why: one Tk `font.measure` costs about 0.14 ms (E-29), so 600 labels spend more time measuring than drawing; the same strings are measured on every redraw
 - How to apply: in semlab/plot, call `Chart.text_width` (cache `Chart._tw_cache`); a grep for `font.measure` under semlab/plot should find only that method
-- Rule: Measure text through the chart's cached text_width, never font.measure directly in a draw path
+- Rule: Measure text through the cached text_width of the painter that draws it, never font.measure directly in a draw path
 - Source: handoff-rule of run 20261214-211322-5e3263#7bfdff53df
 
 ## L-23 — 2026-12-14 — [crew-builder-plot] Density shading made value-coded wafer points olive instead
@@ -239,7 +239,7 @@ Do not renumber; `L-n` ids are referenced from the index.
 - What: [crew-builder-plot] End-cut feature names read "IMG_Topography3_glcm..." for both homogeneity and contrast, and only the PNG showed it => rule: cut long feature names in the middle so the end that tells them apart stays.
 - Why: image features share long prefixes (IMG_Topography3_glcm_...); an end cut leaves only the shared part, so two different columns carry the same label and the reader cannot tell them apart
 - How to apply: shorten labels with `semlab/plot/heatmap.py` `truncate_middle(p, s, max_w)` ("IMG_To...m_homogeneity"), measured through the painter's `text_width`; show the full name in the hover tip
-- Rule: Cut long labels in the middle, so the end that tells them apart stays
+- Rule: Cut only a heat map's long column names in the middle, so the end that tells them apart stays
 - Source: handoff-rule of run 20261214-213736-5ee6f8#54f6d4580c
 
 ## L-35 — 2026-12-14 — [crew-builder-plot] A 600-row heat map at readable row height showed 12 of 600 r
@@ -468,16 +468,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-67 — 2026-12-14 — [crew-builder-plot] A new cap test packed a 1440x960 chart into the class's with
 - What: [crew-builder-plot] A new cap test packed a 1440x960 chart into the class's withdrawn root and got k 1.0, because the root had kept the 480x320 size of an earlier test's content => rule: give each sized chart in a test its own fresh withdrawn Toplevel, and assert `_size()` before measuring.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: a withdrawn Tk window keeps the size of its first content, so `winfo_width` of a 1440x960 chart packed later into a root that once held a 480x320 one reported 480x320, and the cap test measured k 1.0 instead of 1.75 (run 20261214-230956-f5819f)
+- How to apply: in tests/plot, build each sized chart in its own new Toplevel (or `tests/plot/_background.py` `background(win, "WxH")`), assert `chart._size()` equals the size asked for, then measure; destroy the Toplevel after the test
+- Rule: Give each sized chart in a test its own fresh Toplevel and assert its _size() before measuring
 - Source: handoff-rule of run 20261214-230956-f5819f#651c570643
 
 ## L-68 — 2026-12-14 — [crew-builder-plot] The die-map hover cost 12 ms because Tk repainted the union
 - What: [crew-builder-plot] The die-map hover cost 12 ms because Tk repainted the union of the old and new tip, a third of the 600-point line; the item count alone did not explain it => rule: profile a hover by phase (hit, items, paint) and by item class hidden, before changing what is drawn.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: `_hit` took 0.03 ms and `_show_tip` 0.2 ms; the other 10-12 ms was Tk's repaint in `update_idletasks`, one rectangle per idle (the union of the old and the new tip), so a 200-point jump repainted a third of the 680 ovals; a near move cost 5.5 ms. Painting the old tip's area first (`core._far_from`) brought it to 7.4-7.6 ms at 900x600 (budget 30)
+- How to apply: probe the hover in a cloaked root: time hit test, item changes and `update_idletasks` apart, then hide one item class at a time and time again; change the drawing only where the numbers point (`Chart._show_tip`, `_tip_at`, `TipRepaintTest`)
+- Rule: Measure the path a change targets before changing it: report its before number, and profile a slow one by phase and by item class hidden
 - Source: handoff-rule of run 20261214-230956-f5819f#404f71e54c
 
 ## L-69 — 2026-12-14 — [crew-builder-data] main's probe showed the fault was not only in parse_die_labe
@@ -629,16 +629,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-90 — 2026-12-15 — [crew-builder-plot] The x axis title was anchored to the canvas bottom (`h - 6k`
 - What: [crew-builder-plot] The x axis title was anchored to the canvas bottom (`h - 6k`) and every test used a chart whose plot filled the canvas, so a square plot left it 250 px under its axis and only the walk's screenshot showed it => rule: place a text relative to the rectangle it labels, and test the placement at a tall and a wide canvas as well as the reference size.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: a square plot leaves free space in a tall canvas; the parity x title stood 248 px under its axis at 640x760 and 404 px at 300x700. The wafer and die map widen their view (`fit_equal_aspect`), so their plot fills the canvas and every test passed there (run 20261215-011141-2c090d)
+- How to apply: place axis titles from the plot rectangle (`semlab/plot/core.py` `square_rect`, `title_shift`, `_draw_axes(..., full=)`), not from `w` or `h`; tests/plot/test_band_titles.py checks the title's distance to its axis at five canvas sizes, tall and wide included
+- Rule: Place a text from the rectangle it labels and the labels actually drawn there, and test it at a tall and a wide canvas as well as the reference
 - Source: handoff-rule of run 20261215-011141-2c090d#4ef85c35e9
 
 ## L-91 — 2026-12-15 — [crew-builder-plot] The band took positions 0..n-1 while its series had x = 1..4
 - What: [crew-builder-plot] The band took positions 0..n-1 while its series had x = 1..4; the gallery only used category positions, where both agree => rule: when a mark is drawn by index, test it with series that carry x not starting at 0.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: the "Wafers needed" band was drawn at positions 0..3 under a line at x 1..4, so the band polygon began at 48 px instead of 159 px; the gallery's category charts have x = 0..n-1, where index and x agree, so nothing showed it (run 20261215-011141-2c090d)
+- How to apply: take a mark's x from its series (`semlab/plot/line.py` `band_points(band, series)`), and give every test of an index-placed mark series with x = 1..n or uneven x, plus a NaN in x (tests/plot/test_band_titles.py)
+- Rule: Test a mark drawn by index with series whose x does not start at 0
 - Source: handoff-rule of run 20261215-011141-2c090d#62aba9b5fe
 
 ## L-92 — 2026-12-15 — [crew-builder-data] The fix named three dataset.py callers of die_aggregate. Str
@@ -811,16 +811,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-116 — 2026-12-15 — [crew-builder-plot] Bar value labels were placed in the plot and the margin mask
 - What: [crew-builder-plot] Bar value labels were placed in the plot and the margin mask cut them, so "-1.24" read ".24"; no test looked at a label's extent against the plot => rule: for every text drawn beside a mark, test that its bbox lies inside the area that shows it, at 240 px wide as well as the reference.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: the value labels "1.86" and "-1.24" were cut at 200, 240 and 250 px wide, so a negative coefficient read as a positive one; tests counted labels and never compared a label's extent with the plot (run 20261215-023534-aa765d)
+- How to apply: a text beside a mark is whole or absent: draw it only when it fits (`semlab/plot/bar.py` `_labels_fit`, `_share_shown`; the hover keeps the value); tests/plot/test_ticks_labels.py and test_fit.py `text_faults` assert each text's bbox inside its area at 240, 320 and 480 px
+- Rule: Test a text rule on every widget class and at 240 px wide: each text beside a mark lies whole inside the area that shows it, or is not drawn
 - Source: handoff-rule of run 20261215-023534-aa765d#863dad2594
 
 ## L-117 — 2026-12-15 — [crew-builder-plot] The y title was placed from the first-guess tick labels, and
 - What: [crew-builder-plot] The y title was placed from the first-guess tick labels, and the square plot then got wider labels ("20.0" against "20") => rule: measure labels on the rectangle they will be drawn beside, and place a title from the labels actually drawn.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: the first layout guessed tick labels on the full rectangle; the square plot then drew other ticks ("20.0" against "20"), and the y title "Predicted" stood 5 px over its labels at 300x700 (run 20261215-023534-aa765d)
+- How to apply: `semlab/plot/core.py` `_layout_rect` measures the y tick labels a second time on the rectangle they stand beside, and `_draw_axes` puts the y title 4 k left of the widest label drawn
+- Rule: Place a text from the rectangle it labels and the labels actually drawn there, and test it at a tall and a wide canvas as well as the reference
 - Source: handoff-rule of run 20261215-023534-aa765d#eb44c3ac7d
 
 ## L-118 — 2026-12-15 — [crew-steward] An inline Bash call with `--set-rule ... "<role> ..."` was refuse
@@ -1063,42 +1063,91 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-152 — 2026-12-15 — [crew-builder-plot] E-208 said `set_selected` re-renders the whole map. The prob
 - What: [crew-builder-plot] E-208 said `set_selected` re-renders the whole map. The probe showed it already painted only the overlay, at 0.47 ms for 8 maps, so the request's premise was wrong => rule: measure the named path before changing it, and report the before number even when it already meets the budget.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: `WaferMap.set_selected` already repainted only the 'overlay' tag: 0.47 ms median, 0.92 ms worst for 8 maps at user 1.0 (budget 5 ms); the Features tab's 65-89 ms was a hidden draw (L-147), so a rewrite of the map would have fixed nothing (run 20261215-070620-3becf0)
+- How to apply: before changing a path a request names, probe it in a cloaked root (a scratch probe: 30 moves, median and worst) and put the before and after numbers in the handoff; when the premise is wrong, say so to the requester with the number
+- Rule: Measure the path a change targets before changing it: report its before number, and profile a slow one by phase and by item class hidden
 - Source: handoff-rule of run 20261215-070620-3becf0#4fdb536825
 
 ## L-153 — 2026-12-15 — [crew-builder-plot] The fit search measured with Tk widths, but the export rende
 - What: [crew-builder-plot] The fit search measured with Tk widths, but the export rendered with Pillow widths. The export of a die map that fitted with 1 px to spare then said "Too small" => rule: a decision taken from text widths is taken with the widths of the painter that draws it.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: Tk and Pillow widths of the same text differ by a pixel or two; the export of the die map at 2.15 fitted by Tk widths with 1 px to spare and said "Too small" when Pillow drew it (run 20261215-070620-3becf0)
+- How to apply: pass the painter whose widths decide: `semlab/plot/core.py` `_fit_scale(w, h, want, painter=None)` takes the canvas painter by default, and `export_png` passes the Pillow one; any fit, cut or thinning decision reads `p.text_width` of the painter `p` that draws
+- Rule: Measure text through the cached text_width of the painter that draws it, never font.measure directly in a draw path
 - Source: handoff-rule of run 20261215-070620-3becf0#be2b9fed1d
 
 ## L-154 — 2026-12-15 — [crew-builder-plot] A bisection over factors cost 7 layouts and 8-22 ms cold, be
 - What: [crew-builder-plot] A bisection over factors cost 7 layouts and 8-22 ms cold, because each new factor brings new Tk fonts. A linear guess from the two ends cost 3-5 layouts and 1.7-4.3 ms => rule: when every try brings new font sizes, count the tries and time the search with cold caches.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: each new factor makes new Tk fonts, and a font and its first measures cost far more than a cached width; a bisection took 7 layouts and 8-22 ms, a linear guess from the room at both ends 3-5 layouts; warm, both cost 0.16-0.28 ms, so a warm timing hid the difference (run 20261215-070620-3becf0)
+- How to apply: a test counts the layouts of `_fit_scale` (at most 8, tests/plot/test_fit.py) and a scratch probe in a fresh process times the first draw; quote cold and warm apart
+- Rule: Count the tries of a search, time it in a fresh process, and say next to every cold timing what cold means
 - Source: handoff-rule of run 20261215-070620-3becf0#db0b85412b
 
 ## L-155 — 2026-12-15 — [crew-builder-plot] The last run read its own contact sheets and wrote down "Pre
 - What: [crew-builder-plot] The last run read its own contact sheets and wrote down "Pre...m)" as following rule R-30, but the contract said titles end at a word; the main caught it => rule: before calling a cut text right, check it against the contract sentence for that kind of text, not against a rule for another kind.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: R-30 (cut in the middle) was written for heat map column names; read as a rule for titles it made the middle cut "Pre...m)" look right, while contracts 3.3 says a title is whole, else cut after a whole word, else left out (run 20261215-072304-5787ee)
+- How to apply: find the contracts 3.3 sentence for the kind of text (title, axis or colour bar title: `core.truncate_words`; legend and category names: `truncate_text`, an end cut; heat map column names only: `heatmap.truncate_middle`) and judge each cut text in a capture against it
+- Rule: Check a cut text against the contracts 3.3 sentence for its kind: a title, an axis title or a colour bar title is cut only by core.truncate_words (whole, else after a whole word with "...", else left out)
 - Source: handoff-rule of run 20261215-072304-5787ee#3418e550bb
 
 ## L-156 — 2026-12-15 — [crew-builder-plot] The new all-widget walk found overlapping colour bar ticks o
 - What: [crew-builder-plot] The new all-widget walk found overlapping colour bar ticks on a 320x260 heat map that no earlier test covered => rule: a text rule gets a walk over every widget class, not only the charts the bug was seen in.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: the fit tests built four charts (parity, die map, bars, line); the heat map's colour bar ticks ("-0.5" over "0.0") at 320x260 lay outside them until `tests/plot/test_title_rule.py` walked all 9 widget classes (run 20261215-072304-5787ee)
+- How to apply: a test of a text rule loops over every widget class (tests/plot/test_title_rule.py `make_more` plus test_fit.py `make_chart`) at 320x260, 480x360 and 640x480, 100/150/250 %, displays 1.0 and 1.25, and asserts `text_faults` and `ellipsis_faults` empty
+- Rule: Test a text rule on every widget class and at 240 px wide: each text beside a mark lies whole inside the area that shows it, or is not drawn
 - Source: handoff-rule of run 20261215-072304-5787ee#dba1d18145
 
 ## L-157 — 2026-12-15 — [crew-builder-plot] The last run gave the fit search a "cold" cost of 1.7-4.3 ms
 - What: [crew-builder-plot] The last run gave the fit search a "cold" cost of 1.7-4.3 ms, but in a fresh process it is 11-17 ms => rule: say what "cold" means (a fresh process, or fonts already made) next to every cold timing.
+- Why: the 1.7-4.3 ms "cold" cost of the fit search was measured with Tk fonts partly made; in a fresh process the same search took 11.3-16.7 ms, and a bar chart that newly falls back went from 2.4 ms to 16.0 ms on its first draw (run 20261215-072304-5787ee)
+- How to apply: label every timing as "fresh process", "fonts made" or "warm", time the first draw in a new process (a scratch probe), and give the warm figure beside it
+- Rule: Count the tries of a search, time it in a fresh process, and say next to every cold timing what cold means
+- Source: handoff-rule of run 20261215-072304-5787ee#e4c4459af7
+
+## L-158 — 2026-12-15 — [crew-builder-data] The row filter passed on the 20 x 238k set and on per_wafer,
+- What: [crew-builder-data] The row filter passed on the 20 x 238k set and on per_wafer, but per_wafer_edge's 4 kept dies per wafer read a 156-row grid in [cut here: 66 of 466 characters] => rule: a change that hands a builder fewer rows than today is compared value for value on every fixture (per_wafer_edge included) before it counts, and any decision read from the points (groups, grid tolerances) is checked on the whole data or guarded
 - Why: - pending
 - How to apply: - pending
 - Rule: unclaimed
-- Source: handoff-rule of run 20261215-072304-5787ee#e4c4459af7
+- Source: handoff-rule of run 20261215-082536-648b91#2d9d040743
+
+## L-159 — 2026-12-15 — [crew-builder-data] The first stack check compared each member's grid size with
+- What: [crew-builder-data] The first stack check compared each member's grid size with the stack's and threw away the filter on real (LOT03 has 28 rows, the stack 30) => rule: a guard against "reads otherwise" is itself run on every fixture, and a guard that turns off the gain on a normal fixture is too strict
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-082536-648b91#6560e5a9c3
+
+## L-160 — 2026-12-15 — [crew-builder-ui] A Model result page was drawn in on_show's first slice while i
+- What: [crew-builder-ui] A Model result page was drawn in on_show's first slice while its charts were 1x1, then drawn again on <Configure> (74 ms wasted) => rule: a draw in on_show waits until the chart has a size, and a debounced redraw checks `visible` before it runs.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-071635-d0fd7f#a640ad1715
+
+## L-161 — 2026-12-15 — [crew-builder-ui] I added a canvas veil without a measure that showed its gain;
+- What: [crew-builder-ui] I added a canvas veil without a measure that showed its gain; lat2-lat4 showed none and it was reverted => rule: a stall fix is kept only when a probe shows its gap shrink, and the numbers go in the handoff either way.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-071635-d0fd7f#08d2483e11
+
+## L-162 — 2026-12-15 — [crew-builder-ui] One quiet run of the three-jobs test had a 226 ms tick that th
+- What: [crew-builder-ui] One quiet run of the three-jobs test had a 226 ms tick that three probe runs did not reproduce => rule: a timing miss with a quiet baseline is counted, probed, and the five in a row starts again from zero.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-071635-d0fd7f#b0946da182
+
+## L-163 — 2026-12-15 — [crew-builder-ui] The guard refused shell writes to "$S/..." because it reads th
+- What: [crew-builder-ui] The guard refused shell writes to "$S/..." because it reads the variable unexpanded => rule: write scratch paths in full in every shell command that writes.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-071635-d0fd7f#6868d1e0d9
+
+## L-164 — 2026-12-15 — [crew-steward] The E-220 scratch scripts (`capture.py`, `probe_cost.py`) were na
+- What: [crew-steward] The E-220 scratch scripts (`capture.py`, `probe_cost.py`) were named as if they lasted, but a role's scratch folder is removed at integration, so a skill citing them would send the role looking for nothing => rule: fold a Discovered line naming a scratch file into a skill only as "write it again", never as a path to open.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-085326-a9cfc3#f8a1943a45

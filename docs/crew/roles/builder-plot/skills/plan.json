@@ -18,14 +18,31 @@
     },
     {
       "topic": "chart-text-and-labels",
-      "when": "Use when you draw, measure, shorten or thin text in a chart: tick labels, feature names, titles, fonts.",
-      "paths": ["semlab/plot/core.py", "semlab/plot/heatmap.py", "tests/plot/test_plotsize.py"],
+      "always": true,
+      "when": "Use when you draw, measure, cut or thin any text in a chart (titles, axis titles, tick and value labels, legends, fonts), which is nearly every run of this role.",
+      "paths": ["semlab/plot/core.py", "semlab/plot/heatmap.py", "tests/plot/test_plotsize.py", "tests/plot/test_title_rule.py", "tests/plot/test_ticks_labels.py"],
       "tools": [],
-      "keywords": ["font", "measure", "text_width", "_text_width", "truncate_middle", "nametofont", "ui_family", "UI_FAMILIES", "family", "label", "thin_labels"],
+      "keywords": ["font", "measure", "text_width", "_text_width", "truncate_middle", "truncate_words", "truncate_text", "nametofont", "ui_family", "UI_FAMILIES", "ellipsis", "COLORBAR_TITLE_MAX", "thin_labels"],
       "rules": [
-        {"rule": "Measure text only through the chart's cached text width", "lessons": ["L-22"]},
+        {"rule": "Measure text through the cached text width of the painter that draws it", "lessons": ["L-22", "L-153"]},
         {"rule": "Resolve font families against tkfont.families() and assert the drawn family in a test", "lessons": ["L-52"]},
-        {"rule": "Cut long labels in the middle so the end that tells them apart stays", "lessons": ["L-34"]}
+        {"rule": "Cut a title, an axis title or a colour bar title only with truncate_words, and judge every cut against the contract sentence for its kind", "lessons": ["L-155"]},
+        {"rule": "Cut only a heat map's column names in the middle", "lessons": ["L-34"]},
+        {"rule": "Test a text rule on every widget class and at 240 px wide: a text beside a mark is whole inside its area or not drawn", "lessons": ["L-116", "L-156"]}
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "layout-at-canvas-sizes",
+      "when": "Use when you change where the plot, an axis title or an index-placed mark sits, how a chart falls back to a smaller factor or says Too small, or write a test that builds a chart at a given size.",
+      "paths": ["tests/plot/test_fit.py", "tests/plot/test_band_titles.py"],
+      "tools": [],
+      "keywords": ["_layout_rect", "_draw_axes", "square_rect", "title_shift", "SQUARE_ALIGN", "_fit_scale", "_min_plot", "_plot_slack", "drawn_scale", "shown_scale", "MIN_BARS", "Too small", "band_points", "Toplevel", "winfo_width"],
+      "rules": [
+        {"rule": "Place a text from the rectangle it labels and the labels drawn there, and test it on a tall and a wide canvas", "lessons": ["L-90", "L-117"]},
+        {"rule": "Test a mark drawn by index with series whose x does not start at 0", "lessons": ["L-91"]},
+        {"rule": "Give each sized chart in a test its own fresh Toplevel and assert its size before measuring", "lessons": ["L-67"]},
+        {"rule": "Let a chart that does not fit draw at a smaller factor, and count a bar chart as drawn only with min(n, 3) bars in view", "lessons": []}
       ],
       "lessons": []
     },
@@ -45,20 +62,22 @@
     },
     {
       "topic": "timing-a-drawing",
-      "when": "Use when you measure or budget how long a chart takes to draw, or add a case to tests/plot/test_timing.py.",
+      "when": "Use when you measure, profile or budget how long a chart takes to draw, hover or fit, or add a case to tests/plot/test_timing.py or a timing probe.",
       "paths": ["tests/plot/test_timing.py"],
       "tools": [],
-      "keywords": ["perf_counter", "TimingTest", "TimingLargeFactorTest", "TimingLargeUserTest", "budget", "withdraw", "background_root", "ms"],
+      "keywords": ["perf_counter", "TimingTest", "TimingLargeFactorTest", "TimingLargeUserTest", "budget", "withdraw", "background_root", "probe", "cold", "profile", "update_idletasks"],
       "rules": [
         {"rule": "Time and capture drawing in a mapped, cloaked background window, never withdrawn or off screen", "lessons": ["L-5"]},
-        {"rule": "Time every drawing change at the largest size factor as well as at the reference", "lessons": ["L-53"]}
+        {"rule": "Time every drawing change at the largest size factor as well as at the reference", "lessons": ["L-53"]},
+        {"rule": "Measure the path a change targets before changing it, and profile a slow one by phase and by item class hidden", "lessons": ["L-68", "L-152"]},
+        {"rule": "Count the tries of a search, time it in a fresh process, and say what cold means beside every cold timing", "lessons": ["L-154", "L-157"]}
       ],
       "lessons": []
     },
     {
       "topic": "plot-code-map",
       "always": true,
-      "when": "Use when you need to know which module of semlab/plot or tests/plot holds a chart, a painter or a constant, before you search for it.",
+      "when": "Use when you need to know which module of semlab/plot or tests/plot holds a chart, a painter, a constant or a test helper, before you search for it.",
       "paths": [],
       "tools": [],
       "keywords": [],

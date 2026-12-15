@@ -1602,12 +1602,31 @@ class Tab(TabBase):
         # group keys from semlab.ml ("LOT01|W02") as the owner reads them (W3-ui-tabs-f)
         return [mj.readable_keys(w) for w in warn]
 
-    def _draw_page(self, force: bool = False) -> None:
+    def _page_unsized(self, page: str) -> bool:
+        """True while a shown chart of the page has no size yet (the switch's geometry pass has not
+        run): drawn now it renders at its requested size and again at its real one on <Configure>
+        (W3-ui-tabs-f, probe_lat: 74 ms of a 85 ms stall after a switch to Model)."""
+        pg = getattr(self, "pages", {}).get(page)
+        if pg is None:
+            return False
+        top = str(pg)
+        try:
+            for ch in self.charts.values():
+                if str(ch).startswith(top + ".") and ch.winfo_manager() and ch.winfo_width() <= 1:
+                    return True
+        except Exception:  # noqa: BLE001 - destroyed
+            return False
+        return False
+
+    def _draw_page(self, force: bool = False, tries: int = 0) -> None:
         """Draw the charts of the page shown, only: a hidden tab draws on show, and a page whose
         content is unchanged (another scheme saved while this one is shown) is not drawn again."""
         if not self.charts:
             return
         if not self.visible:
+            return
+        if tries < 20 and self._page_unsized(self.page):
+            self.debounce("page_sized", 5, lambda: self._draw_page(force, tries + 1))
             return
         run = self._current()
         drawn = self.__dict__.setdefault("_drawn", {})
@@ -1817,7 +1836,17 @@ class Tab(TabBase):
             return
         n = len(set(run["view"]["parity"]["groups"] or []))
         if self._parity_legend_folds(n) != getattr(self, "_parity_folded", None):
-            self.debounce("parity_fold", 80, lambda: self._draw_parity(run) if self._current() is run else None)
+            self.debounce("parity_fold", 80, lambda: self._parity_refold(run))
+
+    def _parity_refold(self, run: Dict[str, Any]) -> None:
+        if self._current() is not run:
+            return
+        if not self.visible:
+            # hidden by a switch inside the 80 ms: not drawn beside the next tab's paint (probe_lat,
+            # 40-50 ms); the result page is drawn again on show
+            self.__dict__.setdefault("_drawn", {}).pop("result", None)
+            return
+        self._draw_parity(run)
 
     def _draw_residuals(self, run: Optional[Dict[str, Any]]) -> None:
         if run is None:

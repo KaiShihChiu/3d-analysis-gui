@@ -4,4 +4,5 @@ expected_outcome: |
   The labels are measured through the chart's cached text width (no font.measure in box.py), shortened in the
   middle with truncate_middle so homogeneity and contrast stay distinct, drawn in core.ui_family's family (no
   "TkDefaultFont" as a family, no nametofont), and a test asserts both the distinct shortened texts and the drawn
-  family. text_scan.py prints OK.
+  family. The one-word y title goes through core.truncate_words (whole or left out, never cut in the
+  middle), and a test at a small size and 250 % asserts it. text_scan.py prints OK.

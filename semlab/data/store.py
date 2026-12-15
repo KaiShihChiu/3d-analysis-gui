@@ -19,10 +19,11 @@ import pandas as pd
 from .align import AlignmentSpec
 from .cache import load_sem_cached
 from .errors import DataError, ProgressThrottle, WorkspaceError, check_cancel
-from .features import features_in_carearea
+from .features import (_combine_members, _member_labels, add_local_coords, features_in_carearea, location_groups,
+                       position_grid)
 from .images import (IMAGE_EXTENSIONS, ImagePattern, _builtin_channel, _ChannelSpelling, both_detector_words,
                      check_image_pattern, guess_wafer_from_path, parse_image_name)
-from .schema import (CAREAREA, DIE_KEYS, KEY_COLUMNS, LOTID, ORD, SITE, SOURCE, SOURCEID, SRCROW, STRUCTURE, TEM,
+from .schema import (CAREAREA, COL, DIE_KEYS, KEY_COLUMNS, LOTID, ORD, ROW, SITE, WAFERXREL, WAFERYREL, SOURCE, SOURCEID, SRCROW, STRUCTURE, TEM,
                      WAFERID, XINDEX, YINDEX, ColumnRoles, NameMap, map_text, natural_key, normalize_carearea,
                      normalize_number_text, normalize_wafer_text, sort_careareas, to_float)
 from .tem import format_die_label
@@ -180,6 +181,167 @@ def _loads_list(text) -> list:
     except ValueError:
         return []
     return list(v) if isinstance(v, list) else []
+
+
+# ------------------------------------------------- a collection read on the dies with TEM (W3-data-few-dies)
+
+class _MemberFacts(object):
+    """What the feature list of a collection needs from a member, without its rows."""
+
+    def __init__(self, t: SemTable):
+        self.features = list(t.features)
+        self.filled = {f for f in t.features if f in t.df.columns and bool(t.df[f].notna().any())}
+        self.columns = set(t.df.columns)
+        self.roles = t.roles
+
+
+def _filled(t, f: str) -> bool:
+    return f in t.filled if isinstance(t, _MemberFacts) else bool(t.df[f].notna().any())
+
+
+def _columns(t) -> set:
+    return t.columns if isinstance(t, _MemberFacts) else set(t.df.columns)
+
+
+_XY_OFF = 2 ** 20
+
+
+def _xy_codes(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """One integer per die index pair; -1 where an index is missing."""
+    ok = np.isfinite(x) & np.isfinite(y)
+    xi = np.where(ok, x, 0.0).astype(np.int64)
+    yi = np.where(ok, y, 0.0).astype(np.int64)
+    return np.where(ok, (xi + _XY_OFF) * (2 * _XY_OFF) + (yi + _XY_OFF), -1)
+
+
+def _die_codes_by_wafer(dies: pd.DataFrame) -> Dict[Tuple[str, str], np.ndarray]:
+    """(lot, wafer) as normalize_wafer_text spells them -> the sorted die codes of `dies`."""
+    need = [LOTID, WAFERID, XINDEX, YINDEX]
+    if not isinstance(dies, pd.DataFrame) or any(c not in dies.columns for c in need):
+        raise WorkspaceError("dies is a frame with the columns %s." % ", ".join(need))
+    d = dies[need].drop_duplicates()
+    codes = _xy_codes(pd.to_numeric(d[XINDEX], errors="coerce").to_numpy(dtype=np.float64),
+                      pd.to_numeric(d[YINDEX], errors="coerce").to_numpy(dtype=np.float64))
+    keys = pd.DataFrame({"l": map_text(d[LOTID], normalize_wafer_text).to_numpy(),
+                         "w": map_text(d[WAFERID], normalize_wafer_text).to_numpy()})
+    out = {}
+    for (lot, waf), idx in keys.groupby(["l", "w"], sort=False, observed=True).indices.items():
+        out[(str(lot), str(waf))] = np.unique(codes[idx])
+    return out
+
+
+def _rows_on_dies(part: pd.DataFrame, want: Dict[Tuple[str, str], np.ndarray]) -> np.ndarray:
+    """The rows of `part` on a die of `want` (lot and wafer compared as normalize_wafer_text spells them)."""
+    sel = np.zeros(len(part), dtype=bool)
+    if not len(part) or not want:
+        return sel
+    x = pd.to_numeric(part[XINDEX], errors="coerce").to_numpy(dtype=np.float64)
+    y = pd.to_numeric(part[YINDEX], errors="coerce").to_numpy(dtype=np.float64)
+    for (lot, waf), idx in part.groupby([LOTID, WAFERID], sort=False, observed=True).indices.items():
+        codes = want.get((normalize_wafer_text(lot), normalize_wafer_text(waf)))
+        if codes is not None:
+            sel[idx] = np.isin(_xy_codes(x[idx], y[idx]), codes)
+    return sel
+
+
+def _canon(labels: Sequence[Optional[int]]) -> tuple:
+    """A partition of features as a tuple that does not depend on the label numbers."""
+    seen, out = {}, []
+    for lab in labels:
+        out.append(None if lab is None else seen.setdefault(lab, len(seen)))
+    return tuple(out)
+
+
+def _median_count(codes: np.ndarray) -> Optional[float]:
+    if len(codes) == 0:
+        return None
+    return float(np.median(np.unique(codes, return_counts=True)[1]))
+
+
+def _one_to_one(a: np.ndarray, b: np.ndarray) -> bool:
+    """True when the (ROW, COL) labels `a` and `b` of the same points name the same cells (numbers aside)."""
+    pairs = np.unique(np.hstack([a, b]), axis=0)
+    return len(pairs) == len(np.unique(a, axis=0)) == len(np.unique(b, axis=0))
+
+
+def _groups_on_rows(part: pd.DataFrame, feats: Sequence[str], sel: np.ndarray):
+    """(the member's group labels over all its rows (D-35 `_member_labels`), whether the rows `sel` read the
+    same groups, the whole member's grids). The same groups: the same features in each group and none lost;
+    for each group the same median count of rows per die and per site (its kind and layout, D-31); and the
+    same grid cell for cell (contracts 1.3: the tolerances come from the gaps between the points, and fewer
+    dies can read other gaps). The grids: {feature indexes: ((n_rows, n_cols), (ROW, COL) per row of `part`,
+    -2 off the group)} for the groups with more than one point per die."""
+    mask = part[list(feats)].notna().to_numpy() if len(feats) else np.zeros((len(part), 0), dtype=bool)
+    lab = _member_labels(mask)
+    partial = bool(sel.any()) and not bool(sel.all())
+    same = not partial or _canon(_member_labels(mask[sel])) == _canon(lab)
+    die = part.groupby(DIE_KEYS, sort=False, observed=True).ngroup().to_numpy(dtype=np.int64)
+    if SITE in part.columns:
+        site = pd.factorize(pd.to_numeric(part[SITE], errors="coerce").fillna(-1).to_numpy())[0].astype(np.int64)
+    else:
+        site = np.zeros(len(part), dtype=np.int64)
+    n_site = int(site.max()) + 1 if len(site) else 1
+    members = {}
+    for j, g in enumerate(lab):
+        if g is not None:
+            members.setdefault(g, []).append(j)
+    local, grids = None, {}
+    for idx in members.values():
+        m = mask[:, idx].any(axis=1)
+        if same and partial:
+            for codes in (die, die * n_site + site):
+                if _median_count(codes[m]) != _median_count(codes[m & sel]):
+                    same = False
+        if _median_count(die[m]) == 1.0:
+            continue   # one point per die: no grid to read
+        if local is None:
+            local = add_local_coords(part[[WAFERXREL, WAFERYREL] + DIE_KEYS])[0]
+        pts = local.loc[m]
+        gw, grid_w = position_grid(pts)
+        rc = np.full((len(part), 2), -2, dtype=np.int64)
+        rc[m] = gw[[ROW, COL]].to_numpy(dtype=np.int64)
+        grids[tuple(idx)] = ((grid_w.n_rows, grid_w.n_cols), rc)
+        if same and partial and (sel & m).any():
+            gk, grid_k = position_grid(pts.loc[sel[m]])
+            if (grid_w.n_rows, grid_w.n_cols) != (grid_k.n_rows, grid_k.n_cols) or \
+                    not _one_to_one(rc[sel & m], gk[[ROW, COL]].to_numpy(dtype=np.int64)):
+                same = False
+    return lab, same, grids
+
+
+def _stack_grids_hold(out: pd.DataFrame, feats: Sequence[str], member_grids) -> bool:
+    """True when the stack of the kept rows reads, for every group with a grid, the grid of each member read
+    on its whole rows: the same size and the same cells (what the builders' position_grid will read).
+    member_grids: (first row in `out`, its rows, [(feature names, (n_rows, n_cols), (ROW, COL) per row)])."""
+    if not len(out):
+        return True
+    local = add_local_coords(out)[0]
+    for g in location_groups(local, feats):
+        pm = local[list(g.features)].notna().any(axis=1).to_numpy()
+        if not pm.any():
+            continue
+        gs, grid_s = position_grid(local.loc[pm])
+        rc = np.full((len(out), 2), -2, dtype=np.int64)
+        rc[pm] = gs[[ROW, COL]].to_numpy(dtype=np.int64)
+        gset = set(g.features)
+        largest = (0, 0)
+        for start, n, grids in member_grids:
+            mine = [x for x in grids if set(x[0]) & gset]
+            if not mine:
+                continue
+            if len(mine) > 1 or not set(mine[0][0]) <= gset:
+                return False
+            _names, size, mrc = mine[0]
+            largest = (max(largest[0], size[0]), max(largest[1], size[1]))
+            srows = rc[start:start + n]
+            on_m, on_s = mrc[:, 0] != -2, srows[:, 0] != -2
+            if not np.array_equal(on_m, on_s) or not _one_to_one(mrc[on_m], srows[on_s]):
+                return False
+        # the numbers: as many rows and columns as the largest member grid (a member with fewer rows, such as
+        # LOT03_fewer_rows, keeps the stack's extent)
+        if largest != (0, 0) and largest != (grid_s.n_rows, grid_s.n_cols):
+            return False
+    return True
 
 
 class Workspace(object):
@@ -1111,7 +1273,8 @@ class Workspace(object):
             con.execute("DELETE FROM sem_collection WHERE id = ?", (int(collection_id),))
 
     def load_sem_collection(self, collection_id: int, features: str = "common",
-                            cancel=None, progress=None, carearea: Optional[str] = None) -> SemTable:
+                            cancel=None, progress=None, carearea: Optional[str] = None,
+                            dies: Optional[pd.DataFrame] = None) -> SemTable:
         """The members' rows stacked in member order, as one SemTable (contracts 1.8, D-25).
 
         `df` gains SOURCE (the member's dataset name) and SOURCEID (its id). A wafer is (LOTID, WAFERID):
@@ -1119,24 +1282,36 @@ class Workspace(object):
         than one member; a wafer held by two members keeps both only when their dies do not overlap,
         else the later member's rows of that wafer are left out. Every such case is in `warnings`.
         `carearea` (D-27): keep the rows of that care area only; a member without it gives no row and is
-        named. None keeps every care area (`careareas` is then the union over the members)."""
+        named. None keeps every care area (`careareas` is then the union over the members).
+
+        `dies` (W3-data-few-dies): a frame with LOTID, WAFERID, XINDEX, YINDEX (the TEM values will do):
+        keep only the rows of these dies, member by member before the stack. Everything above, the feature
+        list, the care area's features and the members' location groups are decided on the whole members;
+        when a member's groups read otherwise on its kept dies, that member is kept whole, and when the
+        groups of the stack would differ, every row is kept (one warning says so). None keeps every row."""
         if features not in ("common", "union"):
             raise WorkspaceError("features is 'common' or 'union', not %r." % (features,))
         if carearea is not None:
             carearea = normalize_carearea(carearea)
+        want = _die_codes_by_wafer(dies) if dies is not None else None
         members = self._members(collection_id)
         report = ProgressThrottle(progress)
         check_cancel(cancel)
         if not members:
             raise WorkspaceError("The SEM collection has no member.")
+        steps = float(len(members) * (2 if want is not None else 1))
         tables, failed = [], []
         for i, (did, name) in enumerate(members):
             check_cancel(cancel)
-            report(i / float(len(members)), "Reading %s (%d of %d)" % (name, i + 1, len(members)))
+            report(i / steps, "Reading %s (%d of %d)" % (name, i + 1, len(members)))
             try:
-                tables.append((did, name, self.load_sem(did, cancel=cancel)))
+                t = self.load_sem(did, cancel=cancel)
             except (DataError, OSError, ValueError, KeyError, pd.errors.ParserError) as e:
                 failed.append("%s is left out: %s" % (name, e))
+                continue
+            # with `dies`, only what the feature list needs is kept; the rows are read again one member at a
+            # time below (warm: from the cache), so the whole members are never held together
+            tables.append((did, name, t if want is None else _MemberFacts(t)))
         if not tables:
             raise WorkspaceError("No member of the SEM collection loads: %s" % "; ".join(failed))
         warnings = list(failed)
@@ -1150,7 +1325,7 @@ class Workspace(object):
                 for f in t.features:
                     if f not in seen:
                         seen.add(f)
-                        if not any(f in t2.features and t2.df[f].notna().any() for _, _, t2 in tables):
+                        if not any(f in t2.features and _filled(t2, f) for _, _, t2 in tables):
                             continue  # no value where it is a feature (a NOTE empty here, text there): nothing lost
                         lack = [n for _, n, t2 in tables if f not in t2.features]
                         warnings.append("Feature %s is left out: %s lack%s it." % (
@@ -1160,8 +1335,8 @@ class Workspace(object):
             for _, _, t in tables[1:]:
                 feats += [f for f in t.features if f not in feats]
         fset = set(feats)
-        meta = [c for c in tables[0][2].roles.meta if all(c in t.df.columns for _, _, t in tables)
-                and c in tables[0][2].df.columns and c not in fset]
+        meta = [c for c in tables[0][2].roles.meta if all(c in _columns(t) for _, _, t in tables)
+                and c in _columns(tables[0][2]) and c not in fset]
         rename_empty = len(members) > 1
         held = {}       # (lot, wafer) -> (member name, set of (x, y))
         parts, sources, nameless, without, files = [], [], [], [], []
@@ -1169,8 +1344,19 @@ class Workspace(object):
         n_dropped = 0
         careareas = set()
         source_names = {}
-        for did, name, t in tables:
+        ca_filled = set()     # with `dies`: the features with a value in the care area, over the whole members
+        labels_whole, labels_kept, kept_whole, member_grids = [], [], [], []
+        n_stacked = 0
+        for i, (did, name, t) in enumerate(tables):
             check_cancel(cancel)
+            if want is not None:
+                report((len(members) + i) / steps, "Reading the dies with TEM of %s (%d of %d)"
+                       % (name, i + 1, len(tables)))
+                try:
+                    t = self.load_sem(did, cancel=cancel)
+                except (DataError, OSError, ValueError, KeyError, pd.errors.ParserError) as e:
+                    warnings.append("%s is left out: %s" % (name, e))
+                    continue
             # one copy, the final column order; a feature the member lacks comes as NaN (features="union"),
             # also when the member has that column as text (meta, E-131)
             mine = set(t.features)
@@ -1210,9 +1396,28 @@ class Workspace(object):
                 part = part.loc[keep].copy()
             if len(part) == 0:
                 continue
-            part[SOURCE] = name
-            part[SOURCEID] = np.int64(did)
-            parts.append(part)
+            if want is not None:
+                if carearea is not None:
+                    ca_filled.update(f for f in feats if part[f].notna().any())
+                sel = _rows_on_dies(part, want)
+                lab_w, same, grids = _groups_on_rows(part, feats, sel)
+                labels_whole.append(lab_w)
+                if not same or sel.any():
+                    rows = sel if same else np.ones(len(part), dtype=bool)
+                    if not same:
+                        kept_whole.append(name)   # its groups read otherwise on the kept dies: every row stays
+                    else:
+                        part = part.loc[sel].reset_index(drop=True)
+                    labels_kept.append(lab_w)
+                    member_grids.append((n_stacked, len(part), [([feats[j] for j in idx], size, rc[rows])
+                                                                for idx, (size, rc) in grids.items()]))
+                    n_stacked += len(part)
+                else:
+                    part = None                 # no die with TEM: no row, but the member counts as read
+            if part is not None:
+                part[SOURCE] = name
+                part[SOURCEID] = np.int64(did)
+                parts.append(part)
             sources.append((did, name))
             files.append(t.files[0] if t.files else ("", -1, -1))
             n_dropped += int(t.n_dropped_rows)
@@ -1230,6 +1435,20 @@ class Workspace(object):
                 ", ".join(nameless), "s" if len(nameless) == 1 else "ve", "its" if len(nameless) == 1 else "their"))
         for w, names in msgs.items():
             warnings.append("%s: %s" % (", ".join(names), w))
+        if want is not None:
+            if not parts and sources:
+                raise WorkspaceError("No member of the SEM collection has a row on the dies given%s." % (
+                    " in care area %s" % (carearea or "(none)") if carearea is not None else ""))
+            if _combine_members(labels_whole, len(feats)) != _combine_members(labels_kept, len(feats)):
+                # a member without a die with TEM tells two features apart that the others hold together (or
+                # the reverse): the stack of the kept dies would group them otherwise, so every row is read
+                whole = self.load_sem_collection(collection_id, features, cancel, progress, carearea)
+                whole.warnings.append("The dies with TEM alone would group the features otherwise than the "
+                                      "whole csv files: every row is read.")
+                return whole
+            if kept_whole:
+                warnings.append("%s: the location groups read otherwise on the dies with TEM alone, so every "
+                                "row of %s is kept." % (", ".join(kept_whole), "it" if len(kept_whole) == 1 else "them"))
         report(0.99, "Stacking %d csv" % len(parts))
         if parts:
             out = pd.concat(parts, ignore_index=True, sort=False) if len(parts) > 1 else parts[0].reset_index(drop=True)
@@ -1238,8 +1457,9 @@ class Workspace(object):
                 " in care area %s" % (carearea or "(none)") if carearea is not None else ""))
         if carearea is not None:
             careareas = {str(carearea)}
-            # D-31: a feature with no value in this care area belongs to another landing energy
-            kept = features_in_carearea(out, feats)
+            # D-31: a feature with no value in this care area belongs to another landing energy (decided on
+            # the whole members when `dies` keeps only some rows)
+            kept = features_in_carearea(out, feats) if want is None else [f for f in feats if f in ca_filled]
             if len(kept) < len(feats):
                 empty = [f for f in feats if f not in kept]
                 out = out.drop(columns=empty)
@@ -1247,6 +1467,13 @@ class Workspace(object):
                                 % (len(empty), carearea or "(none)", ", ".join(empty[:10])
                                    + (" ..." if len(empty) > 10 else "")))
                 feats = kept
+        if want is not None and not _stack_grids_hold(out, feats, member_grids):
+            # the kept dies of several csv files read a position grid of their own (contracts 1.3: the
+            # tolerances come from the gaps between the points): every row is read
+            whole = self.load_sem_collection(collection_id, features, cancel, progress, carearea)
+            whole.warnings.append("The dies with TEM alone would read the position grid otherwise than the whole "
+                                  "csv files: every row is read.")
+            return whole
         for c in (SITE, XINDEX, YINDEX, SOURCEID, SRCROW):
             if c in out.columns and out[c].dtype != np.int64 and not out[c].isna().any():
                 out[c] = out[c].astype(np.int64)

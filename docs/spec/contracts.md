@@ -1161,6 +1161,30 @@ class Workspace:
     out and the warning names both files. Joining the columns of two files of the same wafer
     (different recipes as more features) is not in version 1.
   - Budget: 20 members of 30,000 rows from warm caches under 2 s; never on the Tk thread.
+  - **A few dies of many large csv (the owner, 2026-12-15: training takes a few dies of each csv).**
+    `load_sem_collection(..., dies=None)`: `dies` is a frame with LOTID, WAFERID, XINDEX, YINDEX (the
+    TEM values will do). Only the rows of these dies are kept, member by member before the stack, so
+    the whole members are never held together. Lot and wafer are compared as `normalize_wafer_text`
+    spells them, after an empty lot and wafer has taken the dataset name. A member with no die in
+    `dies` gives no row; no row at all raises `WorkspaceError`. Without `dies` nothing changes.
+    - Decided on the whole members, exactly as without `dies`: the feature list (common or union and
+      its warnings), the wafer rules above and their warnings, the care area's features, `sources`,
+      `careareas`, `files`.
+    - **The filter never changes a table.** A member whose location groups (D-35 membership,
+      positions per die and per site, the position grid cell for cell) read otherwise on its kept dies
+      is kept whole, and a warning names it. When the stack of the kept dies would group the features
+      or read the grid otherwise, every row is read and a warning says so. The reason is measured: on
+      `per_wafer_edge`, care area 500, 4 kept dies per wafer read group A as a grid of 156 rows, not 32
+      (the gap tolerances of 1.3 come from the points), and 251 of 256 STR rows differed.
+    - With `dies` the STR table equals the one built on all rows value for value, and the DIE table's
+      rows are the all-rows table's rows with TEM. The builders' notes count the kept rows only.
+    - The alignment search is not narrowed: its grid and its chance level are read from every die.
+    - Measured (builder-data, 20 csv of 237,780 rows and 33.8 MB each, TEM on 4 dies of each, one
+      care area): all rows: cold load 12.7 s, warm 1.84 s with a traced peak of 2.0 GB, the two
+      builders 7.2 s and 5.2 s. With `dies`: cold 15.9 s, warm 5.5 s with a peak of 162 MB (3.2 s of
+      it the guard, which reads each whole member's groups and grid), the builders 0.15 s and 0.10 s.
+      The cold read is the csv parse and no filter removes it. Not built: the members' grids kept in
+      the cache, which would remove most of the guard's 3.2 s.
 - `collection_alignments` returns what `alignments()` returns, for the whole collection, so
   `resolve_alignments` and the three builders take it unchanged: the first dictionary is empty (the
   project's alignment is the default of every csv), and an alignment a member stored for itself

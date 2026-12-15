@@ -1,145 +1,118 @@
 # builder-ui handoff
 
 ## as of
-- run 20261215-054934-e2478c (written by the hook at the hand-back)
-2026-12-15, W3-ui-tabs-e (inbox E-66, with E-194, E-195, E-196 and E-205 added during the run). Brief: docs/briefs/W3-ui-tabs-e.md.
+2026-12-15, W3-ui-tabs-f (inbox E-215, with E-217, E-218 and E-223 added during the run). Brief: docs/briefs/W3-ui-tabs-f.md. All numbers come from `.venv` (Python 3.8.20, pandas 2.0.3). Scratch S = <scratch>/crew/builder-ui/20261215-071635-d0fd7f
 
 ## did
-- W3-ui-tabs-e. All numbers come from `.venv` (Python 3.8.20, pandas 2.0.3).
-- Small thing 1, the PC plot hint at 1280: done.
-  - The hint is now a caption under the plot: "Hover a point: its image on the right. Click it: open it in the viewer."
-  - The title is "<set>: PC1 against PC2".
-  - The walk shows it whole at 1280 and at 2048. test_images test_4 asserts `pc_hint`.
-- Small thing 2, the dead band of the thumbnail grid: done. The grid is now centred.
-  - Walk margins: (45, 45) px at 1280 and (66, 67) px at 2048.
-  - ThumbGridCentredTest tests widths 1000, 1210 and 777: the two margins are within 2 px, and a click hits cell 0.
-- Small thing 3, the D-35 notes: done.
-  - Features row: "GLR_BSW_L0 (5 empty)", and the hover gives the sentence.
-  - Registry summary: "G1: GLR_BSW_L0 has no value at 5 of 60,000 positions of its group (first: LOT02 W01, die (0,-1), data row 4722); they are read as missing."
-  - The Registry shows at most 3 such notes, then "... and N more notes like these.".
-  - Tested by test_tabs_e test_features_row_and_registry_summary.
-  - Not checked on qa's `per_wafer_edge` (scratch fx/). The test uses its own fixture with 5 cells blanked.
-- Small thing 4, D-36 (E-194): done, because builder-ml's handoff now names W3-ml-nested-rank.
-  - Model tab: when `reference_check.not_better` is set, a red line appears under the baselines with the action, for example: "The selected model does not beat the main feature GLR_FSW_L0 alone: RMSE 0.819 against 0.742 on the same held-out rows."
-  - The action is "Use the main feature alone", or "Use <f> alone" when the reference is best_single. It sets the pool to that one feature with selection None, runs again with the same schemes, and says so.
-  - The run's detail page (Experiments > Summary) shows the same line first, with the action as a link. The link loads the run's settings with that one feature and selection None; Model then runs them and says "Running #N <name> again with <f> alone (selection None)".
-  - Tested by test_tabs_e test_d36_nested_rank_and_reference.
-  - In neither walk did the model fail to beat its main feature, so the line was not seen on screen.
-- E-195, nested_rank: done.
-  - `nested_rank: True` is sent with every run.
-  - The test reads `rec.config["selection"]["nested_rank"] is True` back from the store.
-  - Experiments > Settings shows "Ranking for auto (D-36): redone inside each inner fold", or "once on all training rows (before D-36)" for an old run.
-  - Load settings restores it (an old run gives False). It is not kept across a restart.
-  - Before this change the UI sent no key, so every UI run used the old auto.
-- E-196: done. `images_jobs.set_info` now reads `ExperimentStore.image_feature_set`; the private `_row` is no longer used.
-- E-205 (D-37): done.
-  - The Images tab folds a stored `images.channel` with `fold_channel`: stored "TOPO2" becomes "topo2" and the setting is rewritten.
-  - The Image names preview passes the workspace's channels (`ws.images()["channel"].unique()`).
-  - test_images test_7 now asserts "topo2" and no "TOPO2", both in the store and in the preview's per-channel list. Before, it accepted either spelling (`c.upper() == "TOPO2"`); that is the expected value that changed.
-  - `channel_labels` is kept and its unit test is unchanged: a pure helper; data from semlab.data no longer gives it two spellings.
-  - Walk: the channels are BSE and SE 1 to SE 4 only.
-- Small thing 5, the stall during a model run: done (LatencyTest passes; G2/G3 below is not met).
-  - Cut:
-    - the toast restack (`update_idletasks`, 22 ms)
-    - `_show_results`, sliced; the charts wait for the threads, at most 1.5 s
-    - the parity render: one render through `OneRender`
-    - `fit_columns` reads columns, no longer builds a tuple per cell (75 ms)
-    - the root `<Map>` binding and the Card `<Map>` binding, dropped after the first map (about 300 Python calls per switch)
-    - the Alignment fit drawn in its own slice
-    - a Features map that finishes while its tab is hidden is drawn when the tab is shown (it was 65-89 ms beside the next tab's paint)
-  - LatencyTest now holds the budget through `check_budget`: switch median under 50 and worst under 100 ms; outside the switches p99 under 50 and max under 100 ms.
-  - Last numbers: outside the switches p99 28-31 ms, overall max 61-62 ms, worst switch 43-50 ms.
-- Item 1, Project > Names... and Treat as SEM csv (B9, B10): not started. It is left whole for a run of its own.
-- Item 2, View > Plot size and Interface size: done (W3-ui-tabs-e.1).
-  - Plot size: Smaller Ctrl+-, Larger Ctrl+=, Reset Ctrl+0, Ctrl+wheel, radio steps 80 to 250 %, and "Grow with the window". The app's keys call `set_plot_scale`.
-  - The status says "Plots 150 %" for 2 s. A right click on a chart gives "Plot size for this chart".
-  - The setting is remembered (`plot.scale`, `plot.auto`).
-  - Interface size: radios 90 to 150 % that rescale the named fonts and the table rows (`ui.scale`).
-  - test_tabs_e test_1 to test_3: every shown chart redraws, a hidden one redraws on map, the font is 13 at 1.3 and the row grows, and 1.5 is kept after a restart.
-- Item 3, stall test with three jobs and 30 switches (G2, G3): the test is done; the ui.md 9 budget is not met.
-  - The job: a csv load, a folder scan with 10 thumbnails made again, and a model run of Compare with 3 schemes.
-  - Last run (tabse11): p50 5.9, p95 45.3, p99 81.9, max 101.6 ms; 9 ticks over 50 ms, 1 over 100.
-  - Outside the switches: p99 50, max 56 ms.
-  - Worst switch 55 ms: registry 55, alignment 54, images 50, features 41, experiments 28, model 27, models 22.
-  - Alone: model run 1.34 s, folder scan 0.58 s, csv load 0.18 s. Together: csv load 0.85 s, model run 2.72 s.
-  - The machine: idle p95 6.2 / 6.1 ms, cpu 6 / 16 %.
-  - The line "[G2/G3] ... met: no" is printed. The asserts hold the reached state with a 2x margin.
-- Item 4, the cloaked walk: done, with two faults in the walk script (in `## left`).
-  - Ran on per_wafer and on sample_data, from an empty workspace, at 1280x775 and 2048x1100.
-  - Exit 0 each time, 0 violations, 0 errors. The expected numbers were written into walk1/shots.txt before the walk. All 38 screenshots were read.
-  - Expected numbers that matched:
-    - 8 SEM and 7 TEM csv; 51,200 rows; 4 location groups; no hole notes.
-    - Best alignment "Row 7, forward, offset +2"; LOT01 / W02 is marked "check", and its own best is +4 (R2 0.99).
-    - STR model: R2 0.994, RMSE 0.302, coefficients 2.48 / 0.85 / 1.52.
-    - DIE LOWO: n 21, R2 0.969.
-    - "Plots 150 %".
-    - Images: channels BSE and SE 1 to 4; the grid is centred; the caption is under the PC plot.
-  - Numbers that differ from the expectations are in `## left`.
+- Section 0 and 3, the red role check (StallWithRealJobsTest): done. Five passes in a row on the final code (below, under checks).
+  - Probes (S/probe_gaps.py, probe_lat.py, probe_e.py) time every Tk callback, job callback and chart redraw inside each gap. They found these Python costs beside the switch paint, and each was moved to a slice of its own:
+    - Features, the multi-wafer map: 35-54 ms. It is now one wafer per slice (`_map_part`), after the first part is debounced and once the map has a width.
+    - Registry `_listed`: 24-37 ms. Collections and the TEM combo now come in a second slice (`_listed_rest`).
+    - Card first-map paint: 30 ms. Cards are now painted one per `after(1)` slice (`_PAINT_QUEUE`).
+    - Model `on_show`: the result page was drawn while its charts were still 1x1. The scatter (44 ms) and bars (30 ms) were drawn, then drawn again on `<Configure>`. `_draw_page` now waits until the page's shown charts have a size (`_page_unsized`; up to 20 x 5 ms).
+    - Model `_parity_resized`: the debounced parity redraw (40-50 ms) ran after a switch away from Model. It now checks `visible` (`_parity_refold`), and the page is drawn again on show.
+  - The brief's three tries, each measured:
+    - (1) Count widgets. Alignment has about 70 native widgets; its switch is about 33 ms of native paint when idle and 45-62 ms with jobs, with 0 ms of Python in it (Tk on Windows, about 0.4 ms per widget). A 600-point DieMap canvas paints in about 7 ms.
+    - (2) Raise instead of map. place + tkraise went from 36 to 14 ms in a toy, but Alignment in the app stayed at 33 vs 33 ms. Not kept.
+    - (3) Move on_show work after the first paint. Done for Features, Registry, Card and Model (above); kept.
+    - Also tried: hiding heavy canvases (300 items or more) while their tab is hidden (a veil in tabs/base.py). The Alignment gaps stayed at 51-62 ms (lat2-lat4), so it was reverted.
+- Section 1, the ten unreadable things: done for all ten, as follows.
+  1. "Too small" at 1280x775: no "Too small" at 1280@100, 1280@150 or 2048 in walk2 and walk3.
+     - Features gets a diagram minsize (`DIAGRAM_MIN` 230) and an 8-row list.
+     - Registry Details gets a minsize (`DETAILS_MIN` 92).
+     - At 1280@150, Alignment's DieMap is shown at 1.40 and its scatter at 1.20, through builder-plot's fallback (E-218). The others show at 1.50.
+  2. Cut lines: the cut is now after a whole word, with " … more" (`ellipsize_words`). The baselines line is short: "GLR_FSW_L0 alone: RMSE 0.815; no feature: RMSE 1.85".
+  3. Alignment's words: columns "Match" / "Random" / "Raw", each with a tooltip. The In use line reads "match 0.89 over 24 dies (by chance 0.04), 384 pairs". The grid tolerance went into a tooltip ("Positions of a die: ...").
+  4. Internal keys: `readable_keys` turns "LOT01|W02" into the group label, in Model, Experiments and Predict notes.
+  5. Plurals: `words.count` / `plural` give "1 row" and "1,250 dies", in VirtualTable, Predict, Experiments and summaries.
+  6. Status-bar note: `collection_note_line` shows a short note whole, otherwise "name: N notes, click here to read them".
+  7. "Enters as": the words are "at TEM position", "site average" and "site mean, align it", with tooltips (`ENTERS_TIPS`).
+  8. 31 dropped image columns: one sentence (`dropped_words`): "The 31 columns of image set X have no value for 50 % of the rows: left out (a ... z)".
+  9. Registry Details at 2048: Collections starts at 1 row and grows to at most 5, with a 0.5 split.
+  10. Predict notes: `model_notes` drops a note that names only features the model does not use.
+- E-215: done. `root.report_callback_exception` records "Tk callback <name>: <traceback>" in `App.errors` and sets the status to "Internal error (...)".
+  - test_app `test_an_exception_in_a_tk_callback_is_recorded` raises in a binding and in an `after`, and reads both errors back.
+  - Once (check1), it caught a real "Tk callback ?: TypeError: <lambda>() missing 1 required positional argument: 'e'". Since then, the name gives the wrapped function's file and line. It has not come back in any later run (2 checks, 20 module runs, 10 probes).
+- E-217: done. `onerender.py` uses `chart.batch()`. No code under semlab/ui touches `_title_text`, `_xlabel` or `_ylabel`; `title_of(chart)` reads the public `shown_title`.
+- E-218: label done. Right-clicking a chart gives "Plot size for this chart (shown at N %)" when `drawn_scale() < effective_scale()` (`chart_size_label`). test_tabs_e test_1 asserts it. The Model DIE parity at 1280/150 % was not seen in a screenshot: the walk ran STR (see left).
+- E-223, in the 1280 walk at 100 % and 150 %, by tab:
+  - Features scatter and distribution: the chart titles name the features, so the axis titles are not the only place.
+  - Alignment Fit: it was named only on the axis. The card head now reads "5 Fit: GLR_FSW_L0".
+  - Experiments parity: not checked on screen. The walk made no Experiments charts; the parity there is TEM against predicted, so no feature is named.
+- Section 4, walks (S/walk.py; expected numbers in walk1/shots.txt before the run; every step asserts its preconditions). walk2 (1280) and walk3 (2048 and 1280@150): every step passed, 0 errors, 0 violations, about 33 s each. Results:
+  - sample_data, both folders: 2 x 125 images, 50 BSE. Set "bse-both": 50 images, 31 columns. "24 of 24 training dies have images".
+  - Model STR LOWO auto with the set: RMSE 0.684, against "GLR_FSW_L0 alone: RMSE 0.815". This is not the 0.63 against 0.742 that main named; probably another scheme or target (see left).
+  - D-36 shown: all 43 columns with selection None gave RMSE 0.83. The red line and "Use the main feature alone" are in shot 06, and step 07 ran it alone (RMSE 0.815).
+  - Alignment: "Row 7, forward, offset +2", Match 0.887, Random 0.04.
+  - Screenshots read: walk2 1280 01/02/03b/06; walk3 2048 01, 1280-150 03b/05, 1280 01.
+- Section 2, Names... and Treat as SEM csv (B9, B10): not started. I gave the time to section 0, where the measurements took most of the run.
 
 ## checks
-- `py -3.12 -I checks\builder-ui.py` ends "OK (builder-ui)" after the last code edit (check4.log): 140 tests OK in 251.8 s, the whole check 4 m 14 s, no SKIPPED or NOT PASSED line, 4045 window polls, 0 violations, desktop / shadow / groupby scans OK. The run before it (check3) gave the same, as follows.
-  - 140 tests OK in 251.6 s; the whole check took 4 m 13 s, under the new 360 s limit.
-  - No SKIPPED line and no NOT PASSED line. 4041 window polls, 0 violations.
-  - Desktop, shadow and groupby scans OK.
-- The run before it (check2) failed in test_tabs StallWithRealJobsTest: max over 100 ms on a quiet machine.
-  - Cause: the Features wafer map of 2 wafers was drawn hidden (65-89 ms). Probe probe_real.py and logs real4-real11.
-  - After the fix: max 41 ms when run alone, twice.
-- After check3 I changed the tag lambdas in experiments.py (`e=None`) and made the E-205 edits.
-  - `tests.ui.test_images` and `tests.ui.test_experiments`: 19 OK (img1.log).
-  - The named Tk callback error in img1 led to the `e=None` fix.
-  - check4 then ran the role check after them (above).
-- Slow new test module: tests/ui/test_tabs_e.py, about 27 s (6 tests on one App).
-- D-36 moved no pinned model test: check3 passed after builder-ml's select.py landed, so nothing was rerun.
-- No python process of mine is left: Win32_Process is empty.
+- `py -3.12 -I checks\builder-ui.py` on the final code (check_final3.log): "OK (builder-ui)", 148 tests OK in 289.0 s, the whole check 291 s (limit 360). No SKIPPED or NOT PASSED line. 4632 window polls, 0 violations. Desktop, shadow and groupby scans OK.
+  - The run before it (check_final2, 292 s) was OK but skipped test_predict test_scroll_240000_rows: "other programs held the machine's CPU at 36 %", during builder-data's csv bursts. Not counted; that is why I ran it again.
+  - check_final1 (279 s, all OK) came before the last two model.py edits.
+- Five in a row on the final code. Every one is quiet: idle p95 6.1-6.8 ms.
+  - test_tabs, StallWithRealJobsTest (last_tabs1-5): 5 of 5 OK.
+    - p99: 34.6 / 31.1 / 30.7 / 34.1 / 31.9 ms
+    - max: 64.5 / 39.8 / 48.5 / 53.2 / 66.3 ms
+    - >100 ms: 0 each
+  - test_tabs_e, three jobs and 30 switches (last_e1-5): 4 of 5.
+    - e1-e4 OK: p99 90.3 / 81.7 / 86.6 / 74.9, max 109.6 / 114.1 / 110.6 / 110.1.
+    - e5 failed: outside the switches p99 154, max 226 ms, with a quiet idle p95 6.3 / 6.1 ms (cpu 13 / 14 %).
+    - Three probe runs (pe1-pe3) did not reproduce it. In them the largest Python callback was 45.5 ms (features map_part), and the 100-119 ms gaps were switch paints with under 15 ms of Python. The cause of the 226 ms tick is not found. builder-data's bursts ran at the time, but the baseline does not show load, so the run is counted as a miss.
+  - A fresh five of test_tabs_e (last_e6-10): 5 of 5 OK.
+    - p99: 87.8 / 81.9 / 91.9 / 92.3 / 79.0 ms
+    - max: 108.1 / 111.8 / 119.7 / 111.9 / 106.4 ms
+    - outside the switches, max: 61 / 51 / 55 / 56 / 51 ms
+    - worst switch: 53 / 51 / 56 / 52 / 55 ms
+    - idle p95: 6.4/6.2, 6.2/6.5, 6.2/6.2, 6.5/6.6, 6.2/6.3
+  - The five before the last model.py edits (final_tabs1-5, final_e1-5) were all 10 OK. tabs p99 41.1 / 40.3 / 32.4 / 36.2 / 32.7, max 47.6 / 48.6 / 48.2 / 42.7 / 41.1.
+- test_model LatencyTest, a timing test at its limit:
+  - Before the model.py edits: final_model1-3 gave 2 OK and 1 FAIL. The fail was one tick of 70 ms outside the switches (Model drawing 1x1 charts, then the hidden parity refold).
+  - After: final_model4-6 gave 3 of 3 OK. Outside the switches p99 43 / 33 / 25 ms; worst switch 46 / 42 / 44 ms.
+  - Probes lat12-15 gave 4 of 4 OK, outside p99 36 / 24 / 38 / 21 ms.
+- New tests: tests/ui/test_tabs_f.py (7) and test_app's Tk-callback test. Changed asserts:
+  - test_tabs: the In use wording.
+  - test_model: the baselines and enters wording.
+  - test_tabs_e test_1: `_k_wanted` / `drawn_scale` after E-218. I did not loosen any budget.
+- No python process of mine is left. Win32_Process shows only main's `crew integrate` of builder-data.
 
 ## left
-- Item 1, Names... and Treat as SEM csv (B9, B10): not started; it needs a run of its own. The data layer has `NameMap`, `preview_names` and `Workspace.name_map` / `save_name_map` for it.
-- G2/G3 (ui.md 9) is not met with three jobs. The native switch paint of Registry, Alignment and Images is 45-55 ms of Tcl and Windows work, with no Python in it. With the shown tab's first draw, one gap reaches 100 ms.
-- Walk numbers that differ from shots.txt:
-  - (a) sample_data: the images are now two folders, LOT01 / W01 and LOT01 / W02, with 125 each. The walk script selects only the first, so the result is 25 images (expected 50) and 12 of 24 training dies (expected 24 of 24). The readiness line then says the image columns would be dropped, and they were. So the run (R2 0.954, RMSE 0.394, main feature alone 0.742) is not the D-36 comparison main named (about 0.63).
-  - (b) per_wafer Predict: the script's target label was "All SEM csv"; the app offers "All SEM csv (8 wafers)". The step failed, so Predict ran on all 8 wafers rather than on the 2 unseen ones. The label is fixed in walk_child.py; the 2048 per_wafer run had already started with the old label.
-  - Neither difference is an app fault. A new walk with both folders selected is needed for the D-36 numbers on sample_data.
-- Sentences on screen an owner would not understand (walk 1280 and 2048):
-  - "Too small": the empty Die panel of Features, the Alignment Die / Positions on their first view, and the Model DIE parity at 1280 with plots at 150 %.
-  - "main feature alone (GLR_FSW_L0) ... feature (GLR_FSW_L0) RMSE 1.26": the baselines line cut in the middle at 1280.
-  - "- The chosen alpha is the lowest of ...uares), so it needs no wider grid": the first note cut at 1280.
-  - "R2 pooled", "R2 raw", "Chance", "die means removed: 0.61 (chance 0.05)", "Grid: 30 rows x 20 columns (tolerance 0.00211, 0.00236)" on Alignment.
-  - "(0.3973, LOT01|W02)" in the per-wafer note: an internal key.
-  - "1 rows" in Models.
-  - "All SEM csv: 1 note: LOT01_W01, ... Column NOTE holds text ... it is a colu": cut in the status bar.
-  - "mean over the site (align i": the Enters-as column cut at 1280.
-  - At 2048 the image run lists 31 "IMG_internal_* (missing 50 %)" names in its notes.
-- At 1280 with plots at 150 %, the Model DIE parity shows "Too small". The text grows, but the plot area does not fit.
-- `per_wafer_edge` from qa was not used. The D-35 check ran on the test's own fixture.
-- integration deferred (20261215-054934-e2478c): 139 of 140 pass; StallWithRealJobsTest missed its budget on a quiet machine (the tab-switch paint sits at the 50 ms limit; it passed in the role's own last run). Not a pass: it is section 0 of W3-ui-tabs-f, which starts now
+- Section 2, Project > Names... and Treat as SEM csv (B9, B10): not started; it needs a run of its own.
+- Walks not done:
+  - the per_wafer Predict on LOT02_W02 / LOT03_W02, with Save output read against truth.json
+  - D-35 on qa's per_wafer_edge (GLR_BSW_L0 "(5 empty)" in G1, LOWO about 0.85)
+  - a screenshot of the Model DIE parity at 1280 / 150 % (E-218)
+- sample_data D-36 numbers: the walk gives 0.684 against 0.815 (STR LOWO auto, set bse-both), not about 0.63 against 0.742. Main needs to say which scheme or target gave 0.742.
+- G2/G3 (ui.md 9) is still not met with three jobs: p99 75-92 ms and one tick over 100 ms per run. These are the native switch paints of Registry, Alignment and Images (45-62 ms with no Python) plus the shown tab's first work.
+- test_tabs_e e5: one 226 ms tick outside the switches, cause not found (see checks).
+- The E-215 TypeError lambda (once, in check1): not found. With the new naming, its file and line will show if it comes back.
+- Registry at 1280: the summary's second line is cut, and Details shows 1 role row.
 
 ## Discovered
-- semlab/ui/widgets/onerender.py, `OneRender(chart)`: title, labels and data in one render (it writes Chart's private `_title_text`, `_xlabel` and `_ylabel`).
-- semlab/ui/app.py:
-  - plot size: `PLOT_STEPS`, `next_step`, `plot_scale`, `set_plot_scale`, `step_plot_scale`, `set_plot_auto`, `set_chart_scale`, `chart_size_menu`, `_chart_menu`
-  - interface size: `set_ui_scale`
-  - `_say_size` (a status line that reverts after 2 s)
-  - `_drop_map_binding`
-- semlab/ui/theme.py `UI_STEPS`, `ui_scale()`, `apply(root, ui=)`. semlab/ui/widgets/virtualtable.py `fonts_changed()`, `VirtualTable.font_changed()`, `_measure` cache.
-- semlab/ui/tabs/features.py:
-  - `feature_holes(groups)` and test_state `holes` / `hole_tips`
-  - `on_show` with `_map_waiting` (a map that comes back while the tab is hidden)
-- semlab/ui/tabs/registry.py `_sem_details` gives the group notes under `holes`; test_state `summary_text`.
-- D-36 in the window:
-  - model_jobs.py `reference_words(rc)` and view["reference"]
-  - model.py `ref_row` / `act_use_reference` / `setup["nested_rank"]` / `_finish_load` `run_alone`
-  - experiments.py `act_use_reference` and `_settings_in(s, alone=)`
-  - experiments_jobs.py `_reference` and the "Ranking for auto (D-36)" settings line
-- semlab/runtime/stall.py `timed_samples()`, `report_of(late)`. tests/ui/helpers.py `split_at_switches`.
-- tests/ui/test_tabs_e.py: one App for D-35, D-36, plot / interface size and the three-jobs stall test.
+- semlab/ui/words.py (new): `plural(word, n)`, `count(n, word)`.
+- semlab/ui/widgets/tooltip.py: `ellipsize_words(text, width_px, font, more)`, `MORE`.
+- semlab/ui/widgets/onerender.py: uses `chart.batch()`; `title_of(chart)`, `TITLE_ATTR = "shown_title"`.
+- semlab/ui/widgets/card.py: first-map paint queue (`_PAINT_QUEUE`, `_arm`, `_paint_next`).
+- semlab/ui/widgets/virtualtable.py: `Column(tip=)`, `VirtualTable.head_tip`, `head_tooltip`.
+- semlab/ui/app.py: `_on_tk_error` (E-215), `chart_size_label(chart)` (E-218), `collection_note_line(name, notes)`.
+- semlab/ui/tabs/model_jobs.py: `readable_keys(text)`, `dropped_words(dropped, image_set)`, and the new baselines words in `summary_lines`.
+- semlab/ui/predict_jobs.py: `model_notes(notes, used, offered)`.
+- semlab/ui/project.py: `ENTERS_WORDS`, `ENTERS_TIPS`.
+- semlab/ui/tabs/alignment.py: `CAND_TIPS`, `IN_USE_TIP`, `grid_tip`, the Fit card head naming the feature.
+- semlab/ui/tabs/features.py: `_map_part`, `DIAGRAM_MIN`.
+- semlab/ui/tabs/registry.py: `_listed_rest`, `_start_summary`, `COLLS_MAX_ROWS`, `DETAILS_MIN`.
+- semlab/ui/tabs/model.py: `_page_unsized`, `_draw_page(tries=)`, `_parity_refold`.
+- tests/ui/test_tabs_f.py (words, cuts, baselines).
+- Scratch probes in S: probe_gaps.py (callbacks in each gap), probe_lat.py (LatencyTest), probe_e.py (three-jobs test). Run them with PYTHONPATH=E:/3d-analysis-lab under watched.py.
 
 ## Requests
-- to builder-plot: OneRender sets Chart's private `_title_text` / `_xlabel` / `_ylabel` so that title, labels and data cost one render => done when: Chart has a public call that sets data, title and axis labels with one render, and OneRender uses it.
-- to builder-plot: `HeatmapChart.set_selected` re-renders the whole map, once per wafer on the Features "All wafers" view => done when: moving the selection frame redraws only the frame, measured under 5 ms on 8 maps.
-- to main: Project > Names... and Treat as SEM csv (B9, B10) were not started in W3-ui-tabs-e => done when: a builder-ui run is planned for them alone.
+- to builder-plot: the Alignment DieMap (600 points, about 780 canvas items) adds about 7-15 ms to every switch paint of Alignment, which is at 45-62 ms with jobs => done when: the points are painted as one image or a cheaper item kind, and an Alignment switch measured with the DieMap shown costs at least 7 ms less.
+- to main: section 2 (Names... and Treat as SEM csv, B9/B10) and the per_wafer / per_wafer_edge walks were not done in W3-ui-tabs-f => done when: a builder-ui run is planned for them.
+- to main: the sample_data D-36 numbers (about 0.63 against 0.742) do not match the walk's STR LOWO auto with set bse-both (0.684 against 0.815) => done when: the scheme, target and image set behind 0.742 are named, so the walk can repeat them.
 
 ## Lessons
-- check2 failed StallWithRealJobsTest because a Features wafer-map job finished after the switch and drew while hidden (65-89 ms) => rule: a job's on_done for a hidden tab keeps the result and draws it in on_show, in its own slice.
-- A tag_bind lambda with a required event argument raised TypeError in a Tk callback, which the App's error list did not record => rule: Tk callbacks of tag_bind and widgets take `e=None`, and a test run uses report_callback_exception that names the callback.
-- Two walk steps changed silently (a target label, and a sample_data folder layout) and the numbers missed shots.txt => rule: the walk asserts the step's preconditions (target offered, folders selected) and stops the step's shot when one fails.
-- I edited experiments_jobs.py by script before copying it to scratch => rule: copy every file a scripted edit touches into scratch/bak before the script runs, even for one line.
+- A Model result page was drawn in on_show's first slice while its charts were 1x1, then drawn again on <Configure> (74 ms wasted) => rule: a draw in on_show waits until the chart has a size, and a debounced redraw checks `visible` before it runs.
+- I added a canvas veil without a measure that showed its gain; lat2-lat4 showed none and it was reverted => rule: a stall fix is kept only when a probe shows its gap shrink, and the numbers go in the handoff either way.
+- One quiet run of the three-jobs test had a 226 ms tick that three probe runs did not reproduce => rule: a timing miss with a quiet baseline is counted, probed, and the five in a row starts again from zero.
+- The guard refused shell writes to "$S/..." because it reads the variable unexpanded => rule: write scratch paths in full in every shell command that writes.

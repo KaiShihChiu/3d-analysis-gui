@@ -2,6 +2,8 @@ schema_version: "1.1"
 name: timing-a-drawing-applies
 expected_outcome: |
   The case runs in a mapped root that is neither withdrawn nor off screen (a background root through
-  semlab.ui.background / background_root), pumps idle tasks before reading the clock, runs again at the largest
+  tests/plot/_background.py background), pumps idle tasks before reading the clock, runs again at the largest
   factor through TimingLargeFactorTest / TimingLargeUserTest, and the handoff reports both times against the budget
-  with the margin and whether the machine was quiet.
+  with the margin and whether the machine was quiet. Before changing set_data it measures the path builder-ui
+  named and reports that before number (and says so if the premise was wrong), each timing labelled with its
+  cache state (fresh process, fonts made or warm).

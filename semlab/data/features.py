@@ -691,24 +691,32 @@ def _source_buckets(src: np.ndarray, mask: np.ndarray, feats: List[str]) -> List
         bounds = np.searchsorted(codes[order], np.arange(len(uniq) + 1))
         rows = [order[bounds[k]:bounds[k + 1]] for k in range(len(uniq))]
     per = [_member_labels(mask[r]) for r in rows]
-    sig = [[per[k][j] for k in range(len(rows))] for j in range(len(feats))]
+    out = []
+    for idx in _combine_members(per, len(feats)):
+        m = mask[:, idx[0]] if len(idx) == 1 else mask[:, idx].any(axis=1)
+        out.append((m, idx))
+    return out
+
+
+def _combine_members(per: Sequence[Sequence[Optional[int]]], n_feats: int) -> List[List[int]]:
+    """The feature indexes of each group of a frame from its members' `_member_labels` (D-25): two features
+    share a group when every member holding both has them in one group there, and one member holds both. A
+    feature no member fills is in no group."""
+    K = len(per)
+    sig = [[per[k][j] for k in range(K)] for j in range(n_feats)]
     buckets = []  # [signature per member, feature indexes]
-    for j in range(len(feats)):
-        if not mask[:, j].any():
+    for j in range(n_feats):
+        if all(s is None for s in sig[j]):
             continue
         for b in buckets:
-            shared = [k for k in range(len(rows)) if b[0][k] is not None and sig[j][k] is not None]
+            shared = [k for k in range(K) if b[0][k] is not None and sig[j][k] is not None]
             if shared and all(b[0][k] == sig[j][k] for k in shared):
-                b[0] = [b[0][k] if b[0][k] is not None else sig[j][k] for k in range(len(rows))]
+                b[0] = [b[0][k] if b[0][k] is not None else sig[j][k] for k in range(K)]
                 b[1].append(j)
                 break
         else:
             buckets.append([list(sig[j]), [j]])
-    out = []
-    for _sig, idx in buckets:
-        m = mask[:, idx[0]] if len(idx) == 1 else mask[:, idx].any(axis=1)
-        out.append((m, idx))
-    return out
+    return [idx for _sig, idx in buckets]
 
 
 def _hole_notes(df: pd.DataFrame, mask: np.ndarray, src: Optional[np.ndarray], m: np.ndarray, idx: List[int],
