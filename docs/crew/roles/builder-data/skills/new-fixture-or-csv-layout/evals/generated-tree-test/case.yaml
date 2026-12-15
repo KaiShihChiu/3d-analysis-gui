@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: generated-tree-test
+expected_outcome: |
+  The three tests read the per_wafer_edge tree through `synth.fixture_tree("per_wafer_edge")` (written once a
+  process, read only) instead of calling tools.synth make_fixtures in each test or setUp, and the handoff quotes
+  the suite's time from the check against `test_seconds` in checks/builder-data.py.

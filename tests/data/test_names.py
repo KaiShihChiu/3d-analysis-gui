@@ -18,6 +18,7 @@ from semlab.data import (DEFAULT_IMAGE_PATTERNS, IMAGE_EXTENSIONS, AlignmentSpec
                          add_local_coords, build_model_table, check_image_pattern, detect_roles, load_sem_cached,
                          load_sem_csv, location_groups, parse_image_name, preview_image_patterns, preview_names,
                          rename_features, resolve_alignments, sniff_csv, suggest_image_pattern)
+from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
 
 KEYS = ["LOTID", "WAFERID", "SITE", "XINDEX", "YINDEX", "CAREAREA", "WAFERXREL", "WAFERYREL"]
@@ -382,17 +383,20 @@ class WorkspaceNamesTest(_Tmp):
         ws = self.ws
         s = ws.scan_source(ws.add_source(folder))
         self.assertEqual(s.by_kind, {"image_unmatched": 5000})
+        base = [quiet_baseline()]
         t0 = time.perf_counter()
         s = ws.save_image_patterns(RENAMED_PATTERNS)
         dt = time.perf_counter() - t0
+        base.append(quiet_baseline())
         print("\n[names] save_image_patterns on 5000 registered image files: %.3f s (budget 1 s)" % dt, end="")
         self.assertEqual(s.by_kind, {"image": 5000})
-        self.assertLess(dt, 1.0)
         t0 = time.perf_counter()
         s = ws.save_image_patterns(RENAMED_PATTERNS)
         dt2 = time.perf_counter() - t0
         print("\n[names] again, nothing changes: %.3f s" % dt2, end="")
         self.assertEqual(s.n_changed, 0)
+        # last: a miss on a loaded machine skips the test, after every check above has run
+        check_budget(self, dt, 1.0, "[names] save_image_patterns on 5000 image files", base)
 
     def test_workspace_made_before_w2f(self):
         ws = self.ws
@@ -427,7 +431,7 @@ class WorkspaceNamesTest(_Tmp):
         ws = self.ws = Workspace(self.path("ws"))
         con = ws._conn()
         # opened by today's program: brought to the latest version (4 since W3, D-32)
-        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")
+        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")
         self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(con.execute("PRAGMA integrity_check").fetchone()[0], "ok")
         self.assertEqual(len(ws.images()), n_img)

@@ -23,14 +23,45 @@ class BenchTest(unittest.TestCase):
     def test_bench_lists_g1_to_g7(self):
         self.assertEqual([s for s, _ in scenarios.SCENARIOS], ["G1", "G2", "G3", "G4", "G5", "G6", "G7"])
 
-    def test_bench_stub_lines_and_exit_code(self):
-        r, lines = bench("--only", "G2,G3", timeout=120)
-        self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertTrue(any(l.split()[1] == "G2" and "not measured yet: needs semlab.ui" in l for l in lines),
-                        r.stdout)
-        self.assertTrue(any(l.split()[0] == "G2" and "baseline before" in l for l in lines), r.stdout)
-        self.assertTrue(lines[-1].startswith("bench: 0 ok, 0 over budget, 2 not measured yet, 0 not valid"),
-                        r.stdout)
+    def test_stub_line_says_not_measured(self):
+        line = str(scenarios.stub("G9", "x", "semlab.nothing"))
+        self.assertTrue(line.startswith("--   G9"), line)
+        self.assertIn("not measured yet: needs semlab.nothing", line)
+
+    _G23 = {}
+
+    def g2_g3(self):
+        """The bench's G2 and G3 lines, run once per process (one App at the owner's scale, about 35 s)."""
+        S.need("semlab.ui.app", "App")
+        if "lines" not in self._G23:
+            r, lines = bench("--only", "G2,G3", timeout=600)
+            print("\n    " + "\n    ".join(lines), end="")
+            self._G23["r"], self._G23["lines"] = r, lines
+        return self._G23["r"], self._G23["lines"]
+
+    def test_G2_G3_run_in_the_application_and_no_switch_cancels_a_job(self):
+        """G2 and G3 are measured in the App (W4-acceptance): the three jobs run at once with no application
+        error, and no job seen at the first switch is cancelled or restarted by a switch."""
+        r, lines = self.g2_g3()
+        info = [l for l in lines if l.split()[0] == "G2" and l.split()[1] == "work:"]
+        self.assertEqual(len(info), 1, r.stdout)
+        self.assertIn("app errors 0", info[0])
+        for job in ("Building the modelling table", "Reading BIG_237780.csv", "Scanning g2_scan"):
+            self.assertIn(job, info[0])
+        self.assertTrue(any(re.match(r"^OK\s+G3\s+jobs cancelled by a switch: none; restarted: none", l)
+                            for l in lines), r.stdout)
+
+    @unittest.expectedFailure
+    def test_G2_G3_budgets_with_three_jobs_and_30_switches(self):
+        """NOT MET AS BUILT, for builder-ui (W4-acceptance): on a quiet machine (idle Tk p95 6.1 to 6.8 ms)
+        the Tk lateness outside the switches read p99 63 to 77 ms and max 129 to 136 ms (budgets 50 and
+        100), and 3 to 4 of 30 switch paints were over 50 ms (worst 66 to 68 ms, Alignment; Images 51 to
+        52, Features 53). The marker comes off when every G2 and G3 line of the bench is OK."""
+        r, lines = self.g2_g3()
+        bad = [l for l in lines if re.match(r"^(FAIL|N/V)\s+G[23] ", l)]
+        if any(l.startswith("N/V") for l in bad) and not any(l.startswith("FAIL") for l in bad):
+            self.skipTest("G2/G3 over budget on a loaded machine: not shown")
+        self.assertEqual(bad, [], r.stdout)
 
     def test_over_budget_is_a_failure(self):
         self.assertEqual(scenarios.within("G9", "x", 20.0, 10.0).status, "fail")

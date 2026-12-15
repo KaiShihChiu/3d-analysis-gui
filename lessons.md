@@ -201,10 +201,10 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 
 ## R-29: Write a cross-role rule text once in a script variable and set every lesson of that rule from it
 - Trigger: [crew-steward] The --set-rule grouping is by exact rule text, so one cross-role
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-31
+- Instances: 2
+- Archive: L-31, L-118
 
 ## R-30: Cut only a heat map's long column names in the middle, so the end that tells them apart stays
 - Trigger: [crew-builder-plot] End-cut feature names read "IMG_Topography3_glcm..." for bot
@@ -381,12 +381,12 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Instances: 1
 - Archive: L-61
 
-## R-55: Give a role at most two always topics of about three short do-first lines, and after the apply read crew skills ROLE until each says it is in the brief of every run
+## R-55: Choose up to three always topics by what a missed rule costs the owner, each do-first about three short lines, let the code map give way first, and after the apply read crew skills ROLE until each says it is in the brief of every run
 - Trigger: [crew-steward] Three always topics of 7 do-first lines each got 5 of 23 lines in
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-94
+- Instances: 2
+- Archive: L-94, L-138
 
 ## R-56: Set rule texts and run --index for the role lessons before --plan --apply, or apply again after them
 - Trigger: [crew-steward] I set rule texts with `--set-rule` after the apply, and the skill
@@ -654,7 +654,7 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Instances: 1
 - Archive: L-139
 
-## R-94: Give every Tk callback of tag_bind and widget bindings a default event argument (e=None), and read a test run stderr for Tk callback errors, which App.errors does not record
+## R-94: Give every Tk callback of tag_bind and widget bindings a default event argument (e=None), and check a test run for Tk callback errors: App.errors on an App, stderr on a bare root
 - Trigger: [crew-builder-ui] A tag_bind lambda with a required event argument raised TypeEr
 - Tier: 1
 - Enforced-by: (none)
@@ -730,3 +730,465 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Enforced-by: (none)
 - Instances: 2
 - Archive: L-154, L-157
+
+## R-105: A draw in on_show waits until the page charts have a size, and a debounced redraw checks visible before it runs
+- Trigger: [crew-builder-ui] A Model result page was drawn in on_show's first slice while i
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-160
+
+## R-106: Keep a stall or load fix only when a probe shows the gap shrink, timed from App(...) with the context printed at open; the numbers go in the handoff either way
+- Trigger: [crew-builder-ui] I added a canvas veil without a measure that showed its gain;
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-161, L-167
+
+## R-107: Count a timing miss with a quiet baseline as a miss: probe it, and start the five in a row again from zero
+- Trigger: [crew-builder-ui] One quiet run of the three-jobs test had a 226 ms tick that th
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-162
+
+## R-108: Every shell command that writes names the scratch path in full, with no cd and no variable
+- Trigger: [crew-builder-ui] The guard refused shell writes to "$S/..." because it reads th
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-163, L-168
+
+## R-109: When a job function returns notes, grep for the reader that shows them before adding more
+- Trigger: [crew-builder-ui] The table's `notes` from `build_tables` had never been shown (
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-169
+
+## R-110: Prove a per-member change equal to the code before it on isolated before and after trees: every single-csv target equal, and the 20 set note list against the stack
+- Trigger: [crew-builder-ui] builder-data edited semlab/data/store.py while I compared, and
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 3
+- Archive: L-176, L-177, L-178
+
+## R-111: A temp prefix the product cleans up is unique to the product; grep the tests for it first
+- Trigger: [crew-builder-ui] The page's keep folders shared the prefix "semlab-predict-" wi
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-179
+
+## R-112: A test asserts a background window by its state (is_background, mode_of), reported by the child itself, never by its coordinates
+- Trigger: [crew-qa] A3 asserted the -32000 position of D-18's first build and went red whe
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-66
+
+## R-113: Judge a window-free timing baseline by machine CPU % and by sleep lateness above two timer ticks (32 ms), never by one tick
+- Trigger: [crew-qa] The first window-free baseline flagged every quiet sample as loaded: 1
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-96
+
+## R-114: Give a fixture the awkward column a sampled or first-rows guess would misread (text empty in its first rows), so the product is tested beyond its sample
+- Trigger: [crew-qa] A sparse text column in the fixture (NOTE, empty in its first 50 rows)
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-97
+
+## R-115: An acceptance line the product cannot meet yet gets a test of its own marked expectedFailure with a docstring naming the role, and is reported as not met
+- Trigger: [crew-qa] An acceptance line the product cannot meet would have left the role ch
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-98
+
+## R-116: An acceptance test for a data fault asserts how the feature enters the table and that its true coefficient is recovered, not only that a model runs
+- Trigger: [crew-qa] The dispatch wanted a feature with ERR to "still train and predict". I
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-133
+
+## R-117: Name every skip from the SKIPPED lines that checks/qa.py prints, and never run the whole e2e suite outside checks/qa.py
+- Trigger: [crew-qa] `qa.py` prints only the tail of unittest's output, so a skip there can
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-134
+
+## R-118: Quote the headroom of a budget from a run of the suite itself with no other role at work, and measure it again before filing or repeating a request
+- Trigger: [crew-qa] The STR table took 0.83 s in a fresh process and 0.96 s inside the sui
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-135
+
+## R-119: A new helper or child under tests/e2e imports only what the A1 scan allows on Windows and passes a small smoke run before any slow case
+- Trigger: [crew-qa] My first SLOW run of E26 failed only after the 60 s generation, becaus
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-170, L-172
+
+## R-120: To show a test can fail, run each named faulty behaviour through it with the switch of the role that owns it and report the ones it does not catch
+- Trigger: [crew-qa] The E25 fixture gives the same folds with the single prune pass as wit
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-171
+
+## R-121: Compare a change to groups, a load or a speed path with the old code on every fixture (synth, project_csvs, sample_data, every tools.synth preset, one csv and All), value for value, and name each difference before it counts as done
+- Trigger: [crew-builder-data] The literal 90 % rule merged the structure group into a code
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-136, L-137
+
+## R-122: A change that hands a builder fewer rows takes what it reads from the points (groups, gap tolerances, die pitch) from the whole data or guards it, and runs the guard on every fixture, per_wafer_edge included, so it neither lets a difference through nor turns the gain off
+- Trigger: [crew-builder-data] The row filter passed on the 20 x 238k set and on per_wafer,
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 3
+- Archive: L-158, L-159, L-193
+
+## R-123: A same-tables test uses specs as the product stores them (anchored on the whole grid) and has a case whose kept dies lie on one die row away from index 0
+- Trigger: [crew-builder-data] Last run's `dies=` tests used unanchored specs (`AlignmentSp
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-181
+
+## R-124: Choose a test die selection for what the test is about and assert it (distinct YINDEX and XINDEX, dies per member)
+- Trigger: [crew-builder-data] `few_tem` took each wafer's first dies, which happened to sh
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-182
+
+## R-125: A function that needs only distinct keys reduces each member to them before the stack
+- Trigger: [crew-builder-data] `tem_coverage` held 1.15 GB on the 20 set while every other
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-183
+
+## R-126: A cached structure layout change bumps its own version in the same edit, and the first warm load over old files is part of the proof
+- Trigger: [crew-builder-data] I changed the facts tuple from 4 to 5 fields while files of
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-173
+
+## R-127: When a rule changes values rather than columns, grep all of tests/ for the old literal values as well as the names
+- Trigger: [crew-builder-data] The new rule changed two old asserts (detector `''` and `TOP
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-146
+
+## R-128: After a speed restructure, profile again before claiming the gain, and remove the whole-row reads, not only the copies
+- Trigger: [crew-builder-data] Moving the reindex after the row selection gained 0.07 s, no
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-174
+
+## R-129: Remeasure a reported slow budget alone on a quiet machine, with its split by step, before changing code for it
+- Trigger: [crew-builder-data] E-244 reported the E18 table at 0.96 s, half of it location_
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-175
+
+## R-130: Change a description only through the topic when in plan.json, and after --plan --apply Read again whole every SKILL.md you will write
+- Trigger: [crew-steward] I edited a skill's description in SKILL.md and the next `--plan -
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 3
+- Archive: L-119, L-125, L-185
+
+## R-131: Check every code name a skill states against the code, names said to exist and names said to be absent, before the skill states it
+- Trigger: [crew-steward] My names check of the inbox and the lessons found `report_callbac
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-151, L-180
+
+## R-132: Before folding a product behaviour from an inbox note into a skill, read the function's current code and the decisions that name it
+- Trigger: [crew-steward] Three product facts in qa's morning inbox notes (E-130, E-179) we
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-184
+
+## R-133: Fold a note naming a scratch file into a skill only as write it again, never as a path to open
+- Trigger: [crew-steward] The E-220 scratch scripts (`capture.py`, `probe_cost.py`) were na
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-164
+
+## R-134: A version-field check records the new reference itself when the version moved, and fails only on a field change under an unchanged version
+- Trigger: [crew-steward] The script's reference still said LOADER_VERSION "4" with the cod
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-196
+
+## R-135: Before an item that is not a role digest edits that role skill files, ask main for crew skills --mend ROLE, and build and test in scratch meanwhile
+- Trigger: [crew-steward] My Write to another role's skills/scripts was refused because no
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-197
+
+## R-136: When a number moves into a frame (a decision, df.attrs), trace every value derived from it downstream, and keep a test on the real builder path that fails without it
+- Trigger: [crew-builder-data] Main's decision said "take XLOCAL/YLOCAL from the facts". A
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-190, L-191
+
+## R-137: Before a speed change, split the slow path by timing each call itself (labelled by its caller), list what each step computes, and say what the change removes in time and in peak
+- Trigger: [crew-builder-data] Part 4 was planned from last run's "about 5 s second read".
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 3
+- Archive: L-192, L-194, L-195
+
+## R-138: Before building a selection change, time the few-rows x many-features case (the 50-die DIE run by 40 features) as well as one 30,000-row fold
+- Trigger: [crew-builder-ml] I timed one 30k fold before building but found the DIE-level c
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-143
+
+## R-139: A step that chooses features or k with the inner error it reports accepts or refuses one change at a time in a fixed order against the current choice, never the best of many candidates or the grid's minimum
+- Trigger: [crew-builder-ml] A greedy best-of-candidates prune on the honest nested score s
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-144, L-145
+
+## R-140: After a selection change, run the tests/e2e files that cover it and make the tests/ml test assert what the acceptance line asserts, not a weaker form
+- Trigger: [crew-builder-ml] My D-36 handoff showed per_wafer fold sizes [4,3,3,3,3] withou
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-165
+
+## R-141: Before calling a fixture's result chance, redraw its noise over 20 to 40 seeds and compare the old and new code on the rate
+- Trigger: [crew-builder-ml] The failing fold was chance, but 40 redraws of the fixture's n
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-166
+
+## R-142: Compute a dialog's size before its Toplevel exists; never run update or update_idletasks between tk.Toplevel() and app.place_window
+- Trigger: [crew-builder-ui] The dialogs computed their size with `update_idletasks` after
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-186
+
+## R-143: Make the words about files a thread writes from a ledger the thread checks under a lock before it puts each file in place
+- Trigger: [crew-builder-ui] The cancel words were made in on_cancel, which the job manager
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-187
+
+## R-144: Keep one 1 px slave in a grid container whose children can all fold, so it gives its height back
+- Trigger: [crew-builder-ui] Hiding every slave of a grid master (the run list and its filt
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-188
+
+## R-145: Before scoring saved files against a fixture's formula, check the formula against the fixture's own TEM rows
+- Trigger: [crew-builder-ui] The walk's truth check used a formula I had not checked agains
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-189
+
+## R-146: Put a note that names every csv in the page notes once, never in each file's note
+- Trigger: [crew-builder-ui] Plan warnings copied into each prediction's notes filled every
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-198
+
+## R-147: Check a minimum height that grows with a scale on the 1280x775 walk before it stays
+- Trigger: [crew-builder-ui] Raising the Model body minimum by the full plot factor pushed
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-199
+
+## R-148: Launch every probe, walk and before tree with the current background.py (background mode, foreground lock), and count launches and foreground takes in the handoff
+- Trigger: [crew-builder-ui] A before tree without the new background.py took the foregroun
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-217
+
+## R-149: Never edit a shell script while it runs; write a new one
+- Trigger: [crew-builder-ui] Editing walks.sh while it ran broke its tail => rule: never ed
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-218
+
+## R-150: Keep a row in view with VirtualTable.see, never with select, which runs the click again
+- Trigger: [crew-builder-ui] Two after-idle `select()` calls that kept a row in view re-ran
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-219
+
+## R-151: Give a test that changes project-wide state its own ProjectApp subclass
+- Trigger: [crew-builder-ui] A test that put an alignment in use for the project leaked int
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-220
+
+## R-152: Run a new scan on every role's real files and on a plant in scratch on another drive, not only on the planted case of your own role
+- Trigger: [crew-steward] skill_names.py's first STALE check took every name on an absence
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-200, L-206
+
+## R-153: Before cutting always topics, rules or the handoff for a cut brief, measure each piece with the brief's own build, with and without the digest piece
+- Trigger: [crew-steward] `crew skills steward` says my two always lists (6 short lines) re
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-201, L-202
+
+## R-154: Edit a plan.json with the Edit tool, and keep scripts for the CLI and the archive
+- Trigger: [crew-steward] I wrote builder-data's plan.json with an inline python heredoc; i
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-203
+
+## R-155: Compare every number a skill takes from checks/ or a contract with the current file before the skill states it
+- Trigger: [crew-steward] numeric-cost-at-scale's `when`, do-first and grader said the chec
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-204
+
+## R-156: After an apply that adds lessons to a kept topic, rewrite its rule headings to the plan's rule texts and cite each new lesson under one
+- Trigger: [crew-steward] The apply kept scores-that-can-leak and numeric-cost-at-scale (le
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-205
+
+## R-157: Run test runs that log to scratch from a script file in scratch, with the paths spelled out inside it
+- Trigger: [crew-steward] A shell redirect to "$S/logs/x.log" was refused by the guard, whi
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-214
+
+## R-158: Describe a removed name without naming it, and take example names from code that exists
+- Trigger: [crew-steward] skill_names.py flagged a name I wrote only to say it was gone (`P
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-223
+
+## R-159: When a call keeps a small distinct subset of a cached table, store that subset beside the table cache with its own version and read only it
+- Trigger: [crew-builder-data] `tem_coverage` read 20 tables of 237,780 rows to keep 360 ro
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-211
+
+## R-160: Before adding a file beside a cache, grep tests/ for listings and counts of that folder and update them in the same change
+- Trigger: [crew-builder-data] A new file kind in `tables/facts` would have broken `test_fe
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-212
+
+## R-161: Make a budget check a test's last statement, with the baselines taken around the timed call
+- Trigger: [crew-builder-data] Moving budgets to `check_budget` could skip a test halfway,
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-213
+
+## R-162: To shorten a pandas C call's GIL hold, cut the columns or rows it turns into Python objects first, and chunk only if a hold over budget remains
+- Trigger: [crew-builder-data] The text read held the GIL 88 ms with all 22 columns and 21
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-228
+
+## R-163: Before speeding up a step, list what the next call on the same frame recomputes and hand it on through an optional argument checked by identity, proved byte-equal
+- Trigger: [crew-builder-data] inference_output and build_predict_table each ran add_local_
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-229
+
+## R-164: A test whose expected value depends on pandas' text of a missing value compares with the old formula on the same pandas, never a literal
+- Trigger: [crew-builder-data] My test hardcoded pandas 2's "nan" text for a missing lot an
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-230
+
+## R-165: When a default changes keys, route test inputs through the product's matcher and pin the old mode only in tests of the old rules
+- Trigger: [crew-builder-data] The new default renamed collection wafers, so every test fee
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-239
+
+## R-166: Before a change that renames keys, grep every consumer that joins on them outside semlab/data and list them under Requests before building
+- Trigger: [crew-builder-data] The UI's TEM joins live in UI code, so no data-side rule cou
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-240
+
+## R-167: Share read-only generated fixtures once a process and time the suite before adding a heavy test
+- Trigger: [crew-builder-data] The data suite reached 233 s of the check's 240 s because 6
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-241
+
+## R-168: A read-side rename maps only keys that name a wafer the data holds and keeps every other key as stored
+- Trigger: [crew-builder-data] My first `alignments()` renamed every stored override, so a
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-242
+
+## R-169: Tally a deliberate case apart in a comparison, with and without it, so the remaining equality is counted
+- Trigger: [crew-builder-data] The before/after dump flagged the alignments as differing on
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-243
+
+## R-170: Before a second plan item in one run, list its open design questions, and hand back after the first if any is open
+- Trigger: [crew-builder-data] Part 2 (meta filter) had two open design questions (facts wi
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-244

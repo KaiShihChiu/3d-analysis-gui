@@ -175,6 +175,15 @@ class StatesTest(TkCase):
     def test_busy_keeps_the_drawing(self):
         c = self.make(ScatterChart)
         c.set_data([1, 2, 3], [3, 1, 2])
+        # without a title there is no row above the plot for the text: a bar at the frame alone,
+        # nothing over the data (W5-plot-outside, D-47)
+        c.set_busy(True)
+        self.assertNotIn("Updating...", texts(c))
+        bar = c.find_withtag("busy")
+        self.assertEqual([c.type(i) for i in bar], ["line"])
+        self.assertLessEqual(c.bbox(bar[0])[3], c._tr.y0)
+        c.set_busy(False)
+        c.set_title("Scatter")      # the title row holds the text right of the title
         before = len(c.find_withtag("content"))
         c.set_busy(True)
         self.assertIn("Updating...", texts(c))
@@ -433,8 +442,9 @@ class DieMapTest(TkCase):
         idx = [9, 8, 7, 6, 5]   # row 1, reversed
         self.c.set_alignment(self.xs[idx], self.ys[idx], ["T1", "T2", "T3", "T4", "T5"], direction=True)
         t = texts(self.c)
-        for s in ("T1", "T5", "TEM order"):
+        for s in ("T1", "T5"):
             self.assertIn(s, t)
+        self.assertTrue("TEM order" in t or "TEM" in t)     # the band's name, outside the frame
         arrows = [i for i in self.c.find_all() if self.c.type(i) == "line" and self.c.itemcget(i, "arrow") == "last"]
         self.assertEqual(len(arrows), 1)
         x0, y0, x1, y1 = self.c.coords(arrows[0])

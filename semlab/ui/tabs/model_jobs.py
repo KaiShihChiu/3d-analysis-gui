@@ -104,10 +104,12 @@ def readiness(ctx: Any, ws: Any, tem_cache: Any, store: Any, prep: Any, sem_id: 
     out = {"sem_id": sem_id, "tem_id": tem_id, "sem_name": prep.name, "tem_name": "",
            "groups": [], "dies_with_tem": 0, "wafers_with_tem": 0, "sites": 0, "max_sites_per_die": 0,
            "one_per_die": False, "structures": 0, "n_tem_values": 0, "per_wafer": [],
-           "collection": getattr(prep, "collection", None)}   # type: Dict[str, Any]
+           "collection": getattr(prep, "collection", None),
+           # D-41, D-45: what a wafer of the SEM data at hand is ('dataset': each csv; 'ids': lot + wafer id)
+           "wafer_by": str(getattr(prep, "wafer_by", "ids") or "ids")}   # type: Dict[str, Any]
     resolved = {}
     if tem_id is not None:
-        tem = tem_cache.get(ws, tem_id)
+        tem = tem_cache.get(ws, tem_id, prep.dataset_id)
         names = ws.tem_datasets()
         hit = names.loc[names["id"] == tem_id]
         out["tem_name"] = str(hit.iloc[0]["name"]) if len(hit) else str(tem_id)
@@ -220,6 +222,13 @@ def level_refusal(facts: Optional[Dict[str, Any]], level: str) -> str:
 
 # ------------------------------------------------------------------------------------ the tables
 
+def facts_kw(prep: Any) -> Dict[str, Any]:
+    """`{"facts": prep.facts}` for a table of the dies with TEM read with the collection's facts
+    (`project.prepare_training`, E-279), else nothing: the builders then do what they did."""
+    facts = getattr(prep, "facts", None)
+    return {"facts": facts} if facts is not None and getattr(prep, "few", False) else {}
+
+
 def build_tables(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_id: int, level: str,
                  die_features: str, schemes: Sequence[str], site_scope: str,
                  excluded: Sequence[Sequence[str]] = (), image_set: Optional[Dict[str, Any]] = None,
@@ -227,11 +236,19 @@ def build_tables(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_
     """The modelling tables of the run: STR (`build_model_table`) and DIE (`build_die_table`), each
     when the level needs it or as the other level for the cross score; the schemes that coincide on
     the table of the level trained; the alignments used, as json. `excluded`: wafers whose "use" is
-    unticked in Training dies (D-25): their TEM does not enter, so they can be predicted as unseen."""
+    unticked in Training dies (D-25): their TEM does not enter, so they can be predicted as unseen.
+
+    W3-ui-few-dies: for a collection with a TEM dataset `prep` is the Model tab's training table
+    (`project.prepare_training`, `prep.few`): the rows of the TEM dataset's dies only, read by
+    `load_sem_collection(dies=)`, which decides the features, groups and grids on the whole members. The
+    STR table is then the whole load's, value for value, and the DIE table holds the dies with TEM only
+    (the whole load's DIE table also has a row, TEM empty, for every other die; nothing here or in
+    semlab.ml reads those rows). Unticking a wafer takes its TEM out, not its rows: one load serves every
+    choice of wafers. What that load read whole (`prep.few_notes`) is said with the run's notes."""
     from semlab.data import build_die_table, build_model_table
     from semlab.ui.project import resolved_alignments
     ctx.progress(None, "building the modelling table")
-    tem = tem_cache.get(ws, tem_id)
+    tem = tem_cache.get(ws, tem_id, prep.dataset_id)
     excluded = [tuple(str(x) for x in w) for w in (excluded or [])]
     if excluded:
         import pandas as pd
@@ -243,19 +260,34 @@ def build_tables(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_
     per_die = tem.groupby(["LOTID", "WAFERID", "XINDEX", "YINDEX"], observed=True).size()
     one_per_die = bool(len(per_die)) and int(per_die.max()) == 1
     out = {"str": None, "die": None, "aligns": {k: s.to_json() for k, s in aligns.items()},
-           "unaligned": [g.name for g in prep.groups if g.key not in aligns], "notes": []}   # type: Dict[str, Any]
+           "unaligned": [g.name for g in prep.groups if g.key not in aligns],
+           "notes": list(getattr(prep, "few_notes", None) or []),
+           "few": bool(getattr(prep, "few", False)), "sem_rows": int(len(prep.df))}   # type: Dict[str, Any]
+    # E-279 (contracts 1.6 `facts=`): a dies-with-TEM table is built with the collection's facts it was
+    # read with, so its grids, groups and positions are the whole collection's; nothing from df.attrs
+    fk = facts_kw(prep)
     if aligns and not one_per_die:
-        out["str"] = build_model_table(prep.df, feats, tem, aligns, overrides)
+        out["str"] = build_model_table(prep.df, feats, tem, aligns, overrides, **fk)
     ctx.check()
     if level in ("DIE", "Compare") or out["str"] is not None:
         try:
             out["die"] = build_die_table(prep.df, feats, tem, die_features=die_features,
-                                         alignments=aligns, wafer_alignments=overrides)
+                                         alignments=aligns, wafer_alignments=overrides, **fk)
         except Exception as exc:  # noqa: BLE001 - the DIE table is only the other level of an STR run
             if level in ("DIE", "Compare"):
                 raise
             out["notes"].append("No die-level score: %s" % exc)
     ctx.check()
+    # D-44: under a Rows condition the TEM values on rows it did not keep have no SEM value at all; they
+    # leave the table (they are not "missing" features of the rows kept)
+    where = getattr(prep, "where", None)
+    if where:
+        from semlab.ui.rows import where_text
+        for lv in ("str", "die"):
+            n = drop_unkept(out[lv])
+            if n and (lv == "die") == (level == "DIE"):
+                out["notes"].append("%d TEM value%s on rows the condition %s does not keep left out"
+                                    % (n, "" if n == 1 else "s", where_text(where)))
     # ui.md 7: a ticked image set enters by lot, wafer and site, as one value per site
     out["str"] = join_image_set(out["str"], image_set, pool)
     out["die"] = join_image_set(out["die"], image_set, pool)
@@ -296,7 +328,8 @@ def image_set_job(ctx: Any, store: Any, ws: Any, prep: Any, tem_cache: Any, tem_
     (LOTID, WAFERID, SITE, IMG_<channel>_<feature>), its columns, and how many training dies of the
     SEM data at hand have images (the readiness line)."""
     from semlab.ui.images_jobs import set_info, site_table_of_set
-    site = site_table_of_set(store, ws, int(set_id))
+    from semlab.ui.project import to_table_spelling
+    site = to_table_spelling(prep, site_table_of_set(store, ws, int(set_id)))   # D-45: the table's wafers
     ctx.check()
     cols = [c for c in site.columns if c not in ("LOTID", "WAFERID", "SITE")]
     info = set_info(store, int(set_id))
@@ -304,7 +337,7 @@ def image_set_job(ctx: Any, store: Any, ws: Any, prep: Any, tem_cache: Any, tem_
            "channels": list((meta or {}).get("channels") or []), "n_sites": int(len(site)),
            "dies_with": 0, "dies_tem": 0}
     if tem_id is not None and len(site) and "SITE" in prep.df.columns:
-        tem = tem_cache.get(ws, int(tem_id))
+        tem = tem_cache.get(ws, int(tem_id), prep.dataset_id)
         tdies = set((str(a), str(b), int(c), int(d)) for a, b, c, d in
                     tem[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].drop_duplicates().itertuples(index=False))
         df = prep.df[["LOTID", "WAFERID", "XINDEX", "YINDEX", "SITE"]].drop_duplicates()
@@ -350,6 +383,21 @@ def image_readiness(img: Optional[Dict[str, Any]], excluded: Sequence[Sequence[s
                  "so the run would drop them: untick the wafers without images under Training dies"
                  % (int(round(miss * 100)), int(MAX_MISSING * 100)))
     return {"text": text, "ok": True, "fix": None}
+
+
+def drop_unkept(table: Any) -> int:
+    """Drops, in place, the rows of a modelling table with no feature value at all (TEM on rows a Rows
+    condition did not keep, D-44); the number dropped. None or a table without features: 0."""
+    if table is None or not len(getattr(table, "df", ())):
+        return 0
+    feats = [f for f in table.features if f in table.df.columns]
+    if not feats:
+        return 0
+    empty = table.df[feats].isna().all(axis=1)
+    n = int(empty.sum())
+    if n:
+        table.df = table.df.loc[~empty]
+    return n
 
 
 def join_image_set(table: Any, img: Optional[Dict[str, Any]], pool: Sequence[str]) -> Any:

@@ -13,3 +13,10 @@
 - How to apply: go through `semlab/runtime/jobs.py` `win_kernel32()` for typed calls; a test of any OS side effect reads the state back (GetPriorityClass) instead of trusting the return
 - Rule: Declare restype/argtypes for every ctypes handle call, and test a side effect by reading it back
 - Source: handoff-rule of run 20261214-204521-b54e61#99edc57fa7
+
+## L-179 — 2026-12-15 — [crew-builder-ui] The page's keep folders shared the prefix "semlab-predict-" wi
+- What: [crew-builder-ui] The page's keep folders shared the prefix "semlab-predict-" with test_predict's tmp folders, so the 12-hour stale cleanup could have removed a test folder => rule: a temp prefix the product cleans up is unique to the product; grep tests for it first.
+- Why: the Predict page's keep folders first used "semlab-predict-", the prefix of tests/ui/test_predict.py's tmp folders, and the 12-hour stale cleanup in `new_keep_dir` could have removed a running test's folder (run 20261215-093510-23bb8b)
+- How to apply: before giving a temp folder a prefix that the product's cleanup removes, grep tests/ and semlab/ for the prefix; `predict_jobs.KEEP_PREFIX = "semlab-kept-predictions-"` is unique, and the cleanup matches only `KEEP_PREFIX`
+- Rule: A temp prefix the product cleans up is unique to the product; grep the tests for it first
+- Source: handoff-rule of run 20261215-093510-23bb8b#9494a21b7a

@@ -4,8 +4,7 @@
     "semlab/runtime/stall.py",
     "semlab/ui/widgets/virtualtable.py",
     "tests/ui/test_stall_monitor.py",
-    "tests/ui/helpers.py",
-    "semlab/ui/tabs/model_jobs.py"
+    "tests/ui/helpers.py"
   ],
   "tools": [],
   "keywords": [
@@ -28,6 +27,9 @@
     "BUSY_JOBS",
     "on_show",
     "_draw_page",
-    "_map_waiting"
-  ]
+    "_map_waiting",
+    "_page_unsized",
+    "probe"
+  ],
+  "always": true
 }

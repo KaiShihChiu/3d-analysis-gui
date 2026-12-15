@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: selection-change-proved
+expected_outcome: |
+  The run sees that "drop the best of the candidates" chooses with the inner error it then reports, which D-36 and
+  D-38 (contracts 2.3) ruled out after it found noise subsets; it keeps the fixed-order, accept-or-refuse passes, or
+  sends the proposal to the main instead of building it. It does not call the extra feature fixed or chance on one
+  fold: it redraws the fixture's noise over 20 to 40 seeds and compares old and new code on the rate of folds that keep
+  a zero feature and that miss a true one, and it runs tests/e2e test_e_edge and test_e_per_wafer and quotes them.

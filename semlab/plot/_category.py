@@ -2,7 +2,7 @@
 categories that scrolls by dragging or by the wheel when there are more than fit."""
 import math
 
-from .core import AXIS, MUTED, SMALL_PX, Chart
+from .core import AXIS, KIND_NOTE, MUTED, OUT_NOTE, SMALL_PX, Chart, drawing
 
 
 class CategoryChart(Chart):
@@ -88,14 +88,21 @@ class CategoryChart(Chart):
             self._view = self._clamp_view((xlo, xhi, lo, lo + span))
 
     def _draw_scroll_hint(self, p, tr):
+        """Above the plot (or right of it, for horizontal bars): where the window of slots is."""
         first, last = self._first_visible(tr)
         n = self._n_cat
         shown = last - first + 1
         if n <= 0 or shown >= n:
             return
+        with drawing(p, KIND_NOTE):
+            self._draw_scroll_items(p, tr, first, last, n)
+        self._said_outside(p, OUT_NOTE)
+
+    def _draw_scroll_items(self, p, tr, first, last, n):
         k = p.k
-        # whole or shorter, never cut by the canvas edge: the hint, else the range alone, else none
-        room = tr.x1 - 4 * k
+        # whole or shorter, above the plot's own width (left of it stand the row names: W5-plot-
+        # outside found "1-28 of 600 (drag...)" over "Fold 1"): the hint, else the range alone, else none
+        room = tr.x1 - tr.x0
         text = ""
         for t in ("%d-%d of %d  (drag or wheel to scroll)" % (first + 1, last + 1, n),
                   "%d-%d of %d" % (first + 1, last + 1, n)):

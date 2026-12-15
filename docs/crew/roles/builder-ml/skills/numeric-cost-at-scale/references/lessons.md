@@ -34,3 +34,10 @@
 - How to apply: score all drop-one candidates from one inverse, dropping j as beta - Minv[:, j] beta_j / Minv[j, j] (`drop_one_units` on both scorers, tested equal to `score_many_units` to 1e-9); before hand-back time each tests/ml module and quote the check's total against 240 s; a new slow test goes behind SEMLAB_SLOW
 - Rule: A backward step scores all drop-one candidates from one inverse (downdate), and each test module of the suite is timed against the check limit before hand-back
 - Source: handoff-rule of run 20261215-032233-ba2680#9a00f98ca2
+
+## L-143 — 2026-12-15 — [crew-builder-ml] I timed one 30k fold before building but found the DIE-level c
+- What: [crew-builder-ml] I timed one 30k fold before building but found the DIE-level cost (50 dies x 40: 0.47 s -> 6.95 s at first) only through the test => rule: time the few-rows x many-features case as well as 30k before building a selection change.
+- Why: in W3-ml-nested-rank (D-36) the one-fold probe at 30,000 rows x 12 / x 40 said 0.48 / 0.66 s, well inside budget, but the nested ranking pays per-unit factors, and on the DIE run of 50 dies x 40 features (49 training rows, 13 alphas, a factor per row) auto went from 0.47 s to 6.95 s in the first build; only `test_levels.DieSelectionTest` showed it. After `_chol_rows` and the prefix factor it was 1.17 s, still over the 1 s budget, and contracts 2.2 moved to 2 s.
+- How to apply: before building a selection or scoring change, time in a scratch probe (BLAS threads 1, `timeout`) both one 30,000-row fold of `scale_frame` and the few-rows x many-features case, the 50-die DIE run by 40 features of `test_levels.DieSelectionTest` (budget 2 s for the three schemes, contracts 2.2); quote both against their budgets in the handoff before writing the rest.
+- Rule: Before building a selection change, time the few-rows x many-features case (the 50-die DIE run by 40 features) as well as one 30,000-row fold
+- Source: handoff-rule of run 20261215-054924-6ae27a#ac42fb4bdd

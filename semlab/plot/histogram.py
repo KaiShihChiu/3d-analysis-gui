@@ -1,13 +1,14 @@
 """`Histogram`: counts of values in equal bins and one vertical marker line with its label (the
 observed R2 against the shuffled ones of a permutation test, decision D-14). The x range takes in the
-marker, so the line and its label stay inside the plot wherever the marker lies: inside the bins, at
-an edge, or far outside them."""
+marker, so the line stays inside the plot wherever the marker lies: inside the bins, at an edge, or
+far outside them; its label stands above the frame at the marker's place (D-47)."""
 import math
 from typing import Optional
 
 import numpy as np
 
-from .core import ACCENT, BG, HILITE, SMALL_PX, Chart, fmt_value, pad_range
+from .core import (ACCENT, HILITE, KIND_AXIS, KIND_LABEL, KIND_RESULT, OUT_MARKER, SMALL_PX, Chart, drawing,
+                   fmt_value, pad_range)
 from .wafermap import int_ticks
 
 MARKER_COLOR = "#D55E00"
@@ -88,11 +89,31 @@ class Histogram(Chart):
         return lo, hi, 0.0, top
 
     def _fit_view(self, view, rect):
-        # headroom over the tallest bar for the marker label
+        # a little headroom over the tallest bar (the marker's label stands above the frame)
         xlo, xhi, ylo, yhi = view
         h = max(20.0, rect[3] - rect[1])
-        room = (26.0 if self._marker is not None else 8.0) * self._k
+        room = 8.0 * self._k
         return xlo, xhi, 0.0, yhi * h / max(h * 0.5, h - room)
+
+    def _give_way_own(self):
+        return (OUT_MARKER,) if self._marker_text() else ()
+
+    def _marker_lines(self, p, w):
+        """The marker's label as drawn above the frame: whole on one line when it fits the canvas,
+        else one part per line (split where it leaves wide spaces), a part wider than the canvas
+        left out; [] when OUT_MARKER gave way."""
+        text = self._marker_text()
+        if not text or self._gave(OUT_MARKER):
+            return []
+        room = w - 20 * p.k
+        if p.text_width(text, SMALL_PX, True) <= room:
+            return [text]
+        parts = [s.strip() for s in text.split("   ") if s.strip()] or [text]
+        return [s for s in parts if p.text_width(s, SMALL_PX, True) <= room]
+
+    def _margins_extra(self, p, w, h):
+        lines = self._marker_lines(p, w)
+        return 0, (p.text_height(SMALL_PX) * len(lines) + 6 * p.k) if lines else 0, 0, 0
 
     def _grid_x(self):
         return False
@@ -115,7 +136,8 @@ class Histogram(Chart):
             a, b, c, d = self._bar_box(tr, i)
             boxes.append((a + g / 2, b, c - g / 2, d))
         p.rects(boxes, [BAR_COLOR] * len(boxes))
-        p.line([tr.x0, tr.py(0.0), tr.x1, tr.py(0.0)], "#4d4d4d", 1.0, capstyle="butt")
+        with drawing(p, KIND_AXIS):
+            p.line([tr.x0, tr.py(0.0), tr.x1, tr.py(0.0)], "#4d4d4d", 1.0, capstyle="butt")
 
     def _marker_text(self):
         if self._marker is None:
@@ -129,28 +151,21 @@ class Histogram(Chart):
         k = p.k
         X = tr.px(self._marker)
         X = min(max(X, tr.x0 + 1.5 * k), tr.x1 - 1.5 * k)
-        p.line([X, tr.y0 + 2 * k, X, tr.y1], MARKER_COLOR, 2.0, capstyle="butt")
-        text = self._marker_text()
-        tw = p.text_width(text, SMALL_PX, True)
-        th = p.text_height(SMALL_PX)
-        room = tr.x1 - tr.x0 - 6 * k
-        if tw > room:
-            # wider than the plot (a small chart at a large factor): one part per line, split where
-            # the label leaves wide spaces; a part wider than the plot is left out, as a text beside
-            # a mark is whole or absent ("40.1..." would read as another number; the tip has it)
-            parts = [s.strip() for s in text.split("   ") if s.strip()] or [text]
-            parts = [s for s in parts if p.text_width(s, SMALL_PX, True) <= room]
-            if not parts:
-                return
-            text = "\n".join(parts)
-            tw = max(p.text_width(s, SMALL_PX, True) for s in parts)
-            th = th * len(parts)
-        side = marker_label_side(X, tr.x0, tr.x1, tw, 6.0 * k)
-        lx = X + 6 * k if side == "w" else X - 6 * k - tw
-        lx = min(max(lx, tr.x0 + 3 * k), tr.x1 - 3 * k - tw)
-        y = tr.y0 + 4 * k
-        p.rect(lx - 3 * k, y - k, lx + tw + 3 * k, y + th + k, fill=BG)
-        p.text(lx, y, text, anchor="nw", color=MARKER_COLOR, size=SMALL_PX, bold=True)
+        # the label above the frame, at the marker's place (D-47: no text over the bars): the line
+        # reaches 3 k past the frame to it; whole or one part per line, never cut ("40.1..." would
+        # read as another number; the tip has it)
+        lines = self._marker_lines(p, w)
+        with drawing(p, KIND_RESULT):
+            p.line([X, tr.y0 - (3 * k if lines else 0), X, tr.y1], MARKER_COLOR, 2.0, capstyle="butt")
+        if not lines:
+            return
+        tw = max(p.text_width(s, SMALL_PX, True) for s in lines)
+        th = p.text_height(SMALL_PX) * len(lines)
+        lx = min(max(X - tw / 2, 10 * k), w - 10 * k - tw)
+        with drawing(p, KIND_LABEL):
+            p.text(lx, tr.y0 - 4 * k - th, "\n".join(lines), anchor="nw", color=MARKER_COLOR, size=SMALL_PX,
+                   bold=True, justify="center")
+        self._said_outside(p, OUT_MARKER)
 
     def _draw_overlay(self, p, tr):
         i = self._selected

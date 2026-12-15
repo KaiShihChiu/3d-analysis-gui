@@ -1,0 +1,52 @@
+# Code-map lines waiting for a mend (run 20261215-171827-3b413a)
+
+Written by the steward in its own digest run, which may not write other roles' skills. Every backticked name below was checked against the tree on 2026-12-15 with skill_names.py (this file as `--skills`). A run under `crew skills --mend <role>` (or that role's digest) copies the lines, runs skill_names.py over the role's skills again, and deletes the section it copied. "HOLD" sections wait for the named wave to be integrated: the code they describe is in the tree but its run was deferred.
+
+## builder-plot: docs/crew/roles/builder-plot/skills/plot-code-map/SKILL.md (E-302, E-312, E-330)
+
+1. Rule 1, bullet "- Painters: ...": append at its end:
+   `_ShiftedPainter` draws a painter's coordinates shifted into an image. On Windows (`TK_LOOK`, True on win32) a point image is drawn by `semlab/plot/_tklook.py` `TkLookPainter(w, h, ox, oy, k, bg)`: `line`, `oval`, `ovals`, `rect` with Tk's own GDI calls into a DIB, then `image()`; `tk_round` and Tk's two dash styles live there; every create and draw call checks its result and raises OSError, and `_free` is safe in any state.
+2. Rule 1, new bullet after "- Points: ...":
+   - What a render showed (E-317): `Shown` (what, text, title, size, k, pending), the `SHOWN_*` and `TITLE_*` constants and `TOO_SMALL_TEXT` (module level); `Chart.shown` (read-only property beside `shown_scale`; the render stores `Chart._shown`, `pending` is True while a render is asked for and not run), `Chart._said_too_small`; a chart overrides `Chart._title_full()` for its whole title, and `_title_display` cuts it.
+3. Rule 2, bullet "- `histogram.py`: ...": replace "`imageview.py`: `ImageView._title_display` through `truncate_words`." with:
+   `imageview.py`: `ImageView._title_full` (the title and the zoom, "W01   150%"), cut by the base `_title_display`.
+4. Rule 3, bullet "- `DieMap._draw_plot`: ...": append:
+   The guides go to `PointLayer.draw` as `underlay`, with `underlay_box` from the points to the right and top edges (the leaders), and `image_max=DieMap.POINTS_IMAGE_MAX` (= `POINTS_VECTOR_MAX`).
+5. Rule 3, replace the bullet "- `PointLayer.draw` up to `POINTS_VECTOR_MAX` visible points: ..." with:
+   - `PointLayer.draw(..., underlay=, image_max=, underlay_box=)`: on the canvas, up to `min(image_max, POINTS_VECTOR_MAX)` visible points go into one opaque image by `_draw_point_image(p, tr, xs, ys, r, fills, outline, underlay, box)` (the grid, the underlay, then the ovals, one pixel per canvas pixel; `imaged` records it). It returns False when GDI fails (OSError, MemoryError): the failure is said once on stderr (`_say_gdi_failure`, `_GDI_FAILURE_SAID`) and the points and underlay are drawn as canvas items instead. Without an image: `_CanvasPainter.ovals` up to `POINTS_VECTOR_MAX` (white outline only up to `OUTLINE_MAX = 300`), above it one raster from `rasterize_points` (supersampled below `SUPERSAMPLE_BELOW`, disc area capped by `STAMP_BUDGET`) through `_CanvasPainter.raster`; `rastered` records which. `hit` searches the drawn pixel positions either way; an export draws ovals.
+6. Rule 3, replace its "Example:" line with:
+   Example: E-229 measured the Alignment DieMap (600 points, about 780 items) at 7 to 15 ms of each switch, with no render on it. Since W3-plot-diemap-paint the points and guides are one image (`image_max`): at 900 by 600, 600 ovals took about 25 ms of paint, their image 11.5 ms; `tests/plot/test_timing.py` `test_diemap_tab_switch` holds the median of 20 switches to `BUDGET_SWITCH = 25.0` ms.
+7. Rule 4, bullet "- tests/plot: ...": append:
+   `test_point_image.py`; `test_image_fallback.py` (`GdiStub(fail, after)` with `forced()` and `leaked()`, `gui_objects()` by GetGuiResources, `failing(case)`, `CASES`); `test_shown.py` (`agree(test, c, where)` checks `shown` against the canvas; `ShownTest.settle(c)` runs Tk until `not c.shown.pending`); `test_timing.py` `test_diemap_tab_switch`. `tests/plot/paint_probe.py` is a probe, not a test: `background_root(size, log)` (cloak, foreground lock, give back), `capture(widget, hwnd)` (PrintWindow), and a switch-paint command line (`--size --scale --display --dpi --layout --points --zoom --switches --rounds --modes --hide --capture --log`).
+
+## DONE builder-data: copied into changing-what-others-read and data-code-map in its digest (run 20261215-182347-40c927), with E-350 and E-359
+
+## builder-ml: docs/crew/roles/builder-ml/skills/ml-code-map/SKILL.md (E-318)
+
+1. Rule "Look up the formula, the registry, ...", bullet "- tests/ml: ...": append:
+   `_budgets.py` (`check_budgets(testcase, items, baselines)`: several budgets of one test against one baseline pair; it re-exports `check_budget` and `quiet_baseline` from `tests/_timing.py`; used by `test_levels.py` and `test_scale.py`).
+2. Same rule, bullet "- Facts: ...": append:
+   `tests/_timing.py` `is_loaded` calls a machine loaded above `CPU_LOADED_PCT` = min(30, 8 + 200 / logical CPUs), 20.5 % on this 16-CPU machine (one single-thread suite beside a run adds about 6 %), or a p95 sleep lateness over `SLEEP_LATE_LOADED_MS` (32 ms).
+   Left out of E-318: "the 30 % threshold reads that machine as quiet": the code changed it since (the docstring of `_cpu_loaded_pct` names the same miss).
+
+## HOLD builder-ui: docs/crew/roles/builder-ui/skills/ui-code-map/SKILL.md (E-336; after W5-ui-registry is integrated)
+
+1. Rule "Look up Registry, the Names dialogs, ...", bullet "- `semlab/ui/tabs/registry.py`: ...": append:
+   Roles (D-44): job functions `MemberRoles`, `_member_roles`, `_collection_roles`, `collection_lines`, `member_change`, `_apply_collection_roles`; tab `_role_pane`, `_roles_changed`, `_show_collection`, `_fit_path_column`, `_files_tip`, `path_cells()` (kept out of test_state: it raised the three-jobs stall, L-231); actions `act_set_roles`, `act_revert_roles`, `act_open_role_picker`, `act_select_role_lines`, `act_select_collection`, `act_group_collection(name, ids)`, `act_set_collection_members(name, ids)`; with `semlab/ui/widgets/rolelist.py` (`RoleList`, `count_words`, `ROLE_NAMES`, `KEY_NAMES`, `MIXED`, `CHANGED_FG`; page_state keys lines, changed, counts, missing, selected, picker, shown) and `semlab/ui/widgets/groupdialog.py` (`GroupDialog`, create and edit members: `act_choose(names)`, `act_ok`, `page_state`).
+2. Rule "Look up the project layer and the shared widgets here", `virtualtable.py` part: after "`see(row)` (scrolls only)," insert " `Column(cut="middle")` (a path cut in the middle), `cell_text`, `cell_at`, `cell_box`, `refresh`, the `on_cell_click` hook, `fit_columns(fill=key)` with `fill_need` and `fill_width`,".
+3. Rule "Look up Model, ...", `model.py` bullet: append "; a `datasets` event with `kind="roles"` marks every step stale".
+4. Where the map lists E-313's scratch tools as "write it again": add the E-336 ones by what they did, no path: a gap-to-callback timeline of Tk and job callbacks with per-method stats, a test_state cost probe, an A/B of the three-jobs stall against a before tree (with the tree maker), csv mixes for the walk, the walk itself, and a foreground watcher.
+
+## qa: docs/crew/roles/qa/skills/qa-code-map/SKILL.md (E-326 now; E-341 HOLD)
+
+1. Rule 1, bullet "- `tools/synth/renamed.py`: ...": replace with:
+   - `tools/synth/renamed.py`: `write_renamed(out, wafer_df, features, record)` and `write_renamed_images(out, image_truth, record)` (`renamed_image_name`, `IMAGE_PATTERN`, `IMAGE_EXAMPLE`), both called from generate.py `make_fixtures`; truth key `renamed` (B9, B10), with `renamed.images` (`folder`, `standard_folder`, `files[*].channel/builtin_channel/site_text/channel_text`, `patterns`, `example`, `refused_template`).
+2. Rule 2, bullet "- `tools/bench/scenarios.py`: ...": append:
+   `g2_stall_during_work` runs G2 and G3 in one App (the G3 lines kept in `ctx.g3`), `g3_tab_switching`; `_scan_folder(out, n)`, `_outside(timed, windows)`, `_jobs_of(app)`, `_g4_table()`; the G2 csv is `many_large.make(n_csv=1)`'s LOT01 renamed BIG_237780.csv.
+3. Rule 3, bullet "- `tests/e2e/_support.py`: ...": replace "timing `quiet_baseline`, `timed`, `check_budget`, ..." with "timing `quiet_baseline`, `timed`, `check_budget`, `CPU_LOADED_PCT`, `SLEEP_LATE_LOADED_MS` (from `tests._timing`, kept here as names)".
+4. Rule 3, bullet "- Areas: ...": replace "`test_f_images.py`, `test_bench.py`," with "`test_f_images.py`, `test_f_image_names.py` (`ImageNamesTest` B11a, B11, F4/D-37; `scanned(data, root, name, patterns)`, `renamed_images(truth)`), `test_bench.py` (`g2_g3()`, one bench run per process; `test_G2_G3_run_in_the_application_and_no_switch_cancels_a_job`, the expected failure `test_G2_G3_budgets_with_three_jobs_and_30_switches`, `test_stub_line_says_not_measured`), `test_w_app_flow.py` (`PerWaferWindowTest`: one App per class through the per_wafer flow; `recompute(root, truth, saved)` checks the saved `_pred.csv` by the generator's formula, `rmse_r`; `SEMLAB_E2E_CAPTURES=<folder>` saves each step's pixels),".
+5. Rule 3, bullet "- `tests/e2e/test_e_edge.py` ...": replace "(predicts on the stacked frame, see D-39)" with "(goes through `collection_plan` / `load_sem_member`, one csv at a time, D-39)".
+6. Rule 4, after the bullet "- Prediction on a collection goes one csv at a time ...": new bullet:
+   - `Workspace.images()` has empty LOTID/WAFERID until the SEM datasets are summarised and the folder is scanned again (as B8 does).
+7. HOLD (W5-qa-by-dataset, E-341): Rule 1 new bullet "- `tools/synth/by_dataset.py`: `make(out, seed)`, `relation(name)`, `_model_check(pairs)`; `NAMES`, `TEM_DIES`, `DIFFERENT_CSV`, `UNKNOWN_CSV`, `SPELLING`, `DUP`; truth keys `csv_names`, `tem_files`, `checks`, `model_check`, `shared_sites`, `tem_sites`, `lofo`, `collection.ids`, `n_rows_by_recipe_carearea`, `n_tem_values_by_recipe`."; Rule 3 new bullet "- `tests/e2e/test_e_by_dataset.py`: `Project(data, preset)` (`frame`, `values`, `tem`, `struct_group`), `project()`, `per_wafer_project()`, `coverage_by_csv(cov)`; `_support.py` `need_call(owner, name, *params)`."; the product facts (`tem_coverage` SOURCE and WAFERID per matched csv, `tem_for(...).attrs["unmatched"]`, the "one per csv" warning) only after reading `semlab/data` once W5-data-wafer-by is integrated.
+8. Re-check after W5 (D-45, one csv is one wafer by default): Rule 4's "Seen 2026-12-15: on `real`, "All SEM csv" leaves LOT01_line's rows of LOT01 out by the wafer-overlap rule" may no longer hold.

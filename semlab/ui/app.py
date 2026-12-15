@@ -238,20 +238,27 @@ class App(object):
         self.state = AppState(self.bus)
         self.bus.subscribe("status", lambda text, kind="info": self.set_status(text, kind))
         self.bus.subscribe("context", self._on_context)
-        self.bus.subscribe("datasets", lambda **kw: self.refresh_context())
+        self.bus.subscribe("datasets", self._on_datasets)
         self.settings.on_change = lambda key: self._schedule_settings_save()
         self.app_settings.on_change = lambda key: self._schedule_settings_save()
 
         self._build_menu()
         root.columnconfigure(0, weight=1)
-        root.rowconfigure(1, weight=1)
+        root.rowconfigure(2, weight=1)
         self.context_bar = ContextBar(root, self.state)
         self.context_bar.grid(row=0, column=0, sticky="ew")
+        # W5-ui-wafer-by: what of the TEM at hand found no SEM wafer, and what to do; gridded only when it says so
+        from semlab.ui.widgets.temline import TemLine
+        self.tem_line = TemLine(root, on_assign=self.open_tem_assign, on_wafer_by=self.open_wafer_by_choice)
+        self.tem_line.grid(row=1, column=0, sticky="ew")
+        self.tem_line.grid_remove()
+        self.tem_words = None         # type: Optional[Dict[str, Any]]
         self.notebook = ttk.Notebook(root, takefocus=0)
-        self.notebook.grid(row=1, column=0, sticky="nsew", padx=theme.px(8), pady=(theme.px(8), 0))
+        self.notebook.grid(row=2, column=0, sticky="nsew", padx=theme.px(8), pady=(theme.px(8), 0))
         self.status_bar = StatusBar(root, self.jobs, on_jobs=self.toggle_jobs, on_details=self.show_notes)
-        self.status_bar.grid(row=2, column=0, sticky="ew", pady=(theme.px(8), 0))
-        self.toasts = Toasts(root, bottom_offset=lambda: self.status_bar.winfo_height())
+        self.status_bar.grid(row=3, column=0, sticky="ew", pady=(theme.px(8), 0))
+        # W5-ui-meta-filter (D-47): notes stand in the status bar (one line, one at a time), never over a control
+        self.toasts = Toasts(root, bottom_offset=lambda: self.status_bar.winfo_height(), host=self.status_bar.notes)
         self.popover = JobPopover(root, self.jobs, bottom_offset=lambda: self.status_bar.winfo_height())
 
         self.tab_frames = []          # type: List[ttk.Frame]
@@ -310,6 +317,11 @@ class App(object):
         filem.add_separator()
         filem.add_command(label="Exit", command=self.close)
         menu.add_cascade(label="File", menu=filem)
+        # ui.md 3 (D-15): the project's names, told once and applied to every csv
+        proj = tk.Menu(menu, tearoff=0)
+        proj.add_command(label="Names...", command=lambda: self.open_names())
+        proj.add_command(label="Image names...", command=lambda: self.open_image_names())
+        menu.add_cascade(label="Project", menu=proj)
         view = tk.Menu(menu, tearoff=0)
         for i, spec in enumerate(TAB_SPECS):
             view.add_command(label=spec.title, accelerator="Ctrl+%d" % (i + 1),
@@ -448,6 +460,27 @@ class App(object):
         if first:
             self.root.after(IDLE_BUILD_DELAY_MS, self._idle_build)
 
+    def open_names(self, csv: Optional[str] = None) -> Any:
+        """Project > Names... (semlab.ui.widgets.names); `csv` is the file its preview shows."""
+        from semlab.ui.widgets.names import open_names
+        return open_names(self, csv=csv)
+
+    def open_image_names(self) -> Any:
+        from semlab.ui.widgets.imagenames import open_image_names
+        return open_image_names(self)
+
+    def names_saved(self, text: str = "") -> None:
+        """The project's name map changed (Names... saved, or Treat as SEM csv remembered headers): no
+        table read under the old names is served again (the workspace's own cache key holds the map's
+        hash; the prepared tables here are dropped), the Registry summarises the csv it changed, and
+        every tab reads its table again (contracts 1.2, 1.8; D-39: training, Predict one csv at a time
+        and the members' facts all read through the workspace)."""
+        self.tables.clear()
+        if text:
+            self.set_status(text, "ok")
+        self.bus.publish("datasets", kind="sem")
+        self.bus.publish("names")
+
     def when_ready(self, fn: Any) -> None:
         """Call `fn` on the Tk thread once the libraries are loaded and the project is open."""
         if self.ready:
@@ -498,6 +531,14 @@ class App(object):
         if changes:
             st.set(**changes)
 
+    def _on_datasets(self, kind: str = "", **kw: Any) -> None:
+        """A dataset changed: TEM matched to SEM data is matched again (W5-ui-wafer-by: a csv added, a
+        collection's members or its wafer rule changed, a TEM dataset assigned), then the choices reload."""
+        if kind != "roles":
+            self.tem_cache.drop_sides()
+            self.check_tem_match()
+        self.refresh_context()
+
     def _on_context(self, changed: Any, state: Any) -> None:
         if state.carearea is not None:
             self._last_carearea = state.carearea
@@ -505,19 +546,84 @@ class App(object):
                 self.settings.set("context.carearea", state.carearea)    # remembered per project
         if "sem_dataset" in changed:
             self.refresh_context()
+        if "sem_dataset" in changed or "tem_dataset" in changed:
+            self.check_tem_match()
+
+    # ------------------------------------------------------------------ TEM that finds no SEM wafer
+
+    def check_tem_match(self) -> None:
+        """Read how the TEM at hand matches the SEM data at hand (`Workspace.tem_for`, through the shared
+        TemCache) and say what it left out in the line under the context bar (W5-ui-wafer-by)."""
+        st = self.state
+        if self.ws is None or self.closed or st.sem_dataset is None or st.tem_dataset is None:
+            self.tem_words = None
+            self.tem_line.clear()
+            return
+        from semlab.ui.project import tem_match_job
+        self.jobs.submit(tem_match_job, self.ws, self.tem_cache, st.sem_dataset, st.tem_dataset,
+                         name="Matching TEM to the SEM data", key="app.tem_match", on_done=self._tem_matched,
+                         on_error=lambda exc, t: self.tem_line.clear())
+
+    def _tem_matched(self, r: Dict[str, Any]) -> None:
+        st = self.state
+        if self.closed or r["sem_key"] != st.sem_dataset or r["tem_id"] != st.tem_dataset:
+            return
+        from semlab.ui.widgets.temline import unmatched_words
+        self.tem_words = unmatched_words(r["tem_name"], r["unmatched"], r["n_matched"], r["collection"])
+        self.tem_line.show(self.tem_words, r["collection"])
+
+    def open_tem_assign(self) -> Any:
+        """The line's Assign to csv...: the Registry's assignment of the TEM dataset at hand (ui.md 3)."""
+        if self.state.tem_dataset is None:
+            return None
+        self.select_tab("registry")
+        reg = self.tab("registry")
+        return reg.act_assign_tem(tem_id=self.state.tem_dataset) if reg is not None else None
+
+    def open_wafer_by_choice(self) -> Any:
+        """The line's Lot + Wafer id...: the Registry's Collections card on the collection at hand, its "A wafer
+        is" choice in view (the user picks; nothing is changed here)."""
+        from semlab.ui.project import collection_id
+        cid = collection_id(self.state.sem_dataset)
+        if cid is None:
+            return None
+        self.select_tab("registry")
+        reg = self.tab("registry")
+        return reg.act_show_wafer_by(cid) if reg is not None else None
 
     def prepared(self, on_done: Any, key: str, name: str = "Loading the SEM table",
-                 on_error: Any = None) -> Any:
+                 on_error: Any = None, training: bool = False, alignment: bool = False,
+                 tolerance: bool = False, where: Any = None) -> Any:
         """Submit a job for the prepared table of the context's SEM dataset and care area; `on_done`
-        gets a semlab.ui.project.Prepared. Answers at once (in the next poll) when it is cached."""
+        gets a semlab.ui.project.Prepared. Answers at once (in the next poll) when it is cached.
+        `training` (the Model tab, W3-ui-few-dies): for a collection with a TEM dataset, the rows of the
+        dies with TEM only (`project.prepare_training`). `alignment` (the Alignment tab, W3-ui-align-large):
+        for a collection, a `project.FactsPrepared` (the collection's facts and the dies with TEM), or the
+        whole table when `tolerance` (a typed tolerance) is set. `where` (with `training`; the Model tab's Rows
+        line, D-44): only the rows the conditions keep (`project.prepare_training(..., where=)`)."""
         if self.ws is None or self.state.sem_dataset is None:
             return None
 
         def done(prep: Any) -> None:
             self._say_collection_notes(prep)
             on_done(prep)
-        if is_collection(self.state.sem_dataset) and name == "Loading the SEM table":
+        collection = is_collection(self.state.sem_dataset)
+        if collection and name == "Loading the SEM table":
             name = "Loading the SEM collection"
+        if alignment and collection and not tolerance:
+            from semlab.ui.project import prepare_alignment
+            return self.jobs.submit(prepare_alignment, self.ws, self.tables, self.tem_cache, self.state.sem_dataset,
+                                    self.state.carearea, self.state.tem_dataset,
+                                    name="Reading the facts of the SEM collection", key=key, on_done=done,
+                                    on_error=on_error)
+        if training and ((collection and self.state.tem_dataset is not None) or where):
+            from semlab.ui.project import prepare_training
+            more = {"where": where} if where else {}
+            return self.jobs.submit(prepare_training, self.ws, self.tables, self.tem_cache, self.state.sem_dataset,
+                                    self.state.carearea, self.state.tem_dataset,
+                                    name="Reading the dies with TEM of the SEM collection" if collection and
+                                    self.state.tem_dataset is not None else name,
+                                    key=key, on_done=done, on_error=on_error, **more)
         return self.jobs.submit(prepare_table, self.ws, self.tables, self.state.sem_dataset,
                                 self.state.carearea, name=name, key=key, on_done=done, on_error=on_error)
 
@@ -700,6 +806,9 @@ class App(object):
         if "semlab.plot" in sys.modules or self.ready:
             import semlab.plot as sp
             sp.set_plot_scale(f)
+        for tab in self.tabs:
+            if tab is not None and hasattr(tab, "on_plot_scale"):
+                tab.on_plot_scale()
         if say:
             self._say_size("Plots %d %%" % int(round(f * 100)))
         return f
@@ -877,6 +986,13 @@ class App(object):
         if self.test_mode or self.offscreen:
             return answer
         return filedialog.askdirectory(parent=self.root, title=title, mustexist=True) or None
+
+    def ask_open_file(self, title: str = "Open a file", answer: Optional[str] = None) -> Optional[str]:
+        """One csv file (Add file... of a TEM dataset); in test mode `answer`."""
+        if self.test_mode or self.offscreen:
+            return answer
+        return filedialog.askopenfilename(parent=self.root, title=title,
+                                          filetypes=[("csv files", "*.csv"), ("All files", "*.*")]) or None
 
     def ask_files(self, title: str = "Add files", answer: Optional[List[str]] = None) -> List[str]:
         if self.test_mode or self.offscreen:

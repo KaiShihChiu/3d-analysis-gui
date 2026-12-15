@@ -3,22 +3,28 @@
   "paths": [
     "tools/bench/scenarios.py",
     "tools/bench/__main__.py",
-    "tests/e2e/test_bench.py"
+    "tests/e2e/test_bench.py",
+    "tests/e2e/_few_dies_child.py"
   ],
   "tools": [],
   "keywords": [
     "timeout",
     "budget",
+    "headroom",
     "median",
     "_timed_draw",
     "idle_baseline",
+    "quiet_baseline",
+    "check_budget",
+    "budget not shown",
+    "SEMLAB_SLOW",
+    "peak_mb",
     "judge",
     "gc.collect",
     "G1",
     "G4",
     "G5",
     "G6",
-    "G7",
-    "ms"
+    "G7"
   ]
 }

@@ -59,6 +59,26 @@ def need(module, *names):
     return mod
 
 
+def need_call(owner, name, *params):
+    """`owner.name` (a module, a class or an object), skipping the calling test when it is not there or does
+    not take `params` yet (a call a role is building). Only the call's absence skips: once it exists, what
+    it returns or raises is the test's to judge, never a reason to skip."""
+    import inspect
+    what = getattr(owner, "__name__", type(owner).__name__)
+    fn = getattr(owner, name, None)
+    if fn is None:
+        _skip("needs %s.%s: not there yet" % (what, name))
+    if params:
+        try:
+            have = inspect.signature(fn).parameters
+        except (TypeError, ValueError):
+            return fn
+        lacking = [p for p in params if p not in have]
+        if lacking:
+            _skip("needs %s.%s(%s): not taken yet" % (what, name, ", ".join("%s=" % p for p in lacking)))
+    return fn
+
+
 def _skip(reason):
     if STRICT:
         raise AssertionError("SEMLAB_E2E_STRICT: " + reason)
@@ -112,74 +132,11 @@ def tk_root(size="900x640"):
 
 
 # ---- timing budgets (inbox E-38; rule R-1: a miss counts only on a quiet machine) ------------------
+# One rule for every package (plan item W4-acceptance part 15): the functions are main's
+# tests/_timing.py; the names stay here so the e2e tests keep calling S.timed / S.check_budget.
 
-CPU_LOADED_PCT = 30.0       # the whole machine's CPU over this while nothing of ours runs: not quiet
-# p95 lateness of 1 ms sleeps over this: the scheduler is held by other work. Windows' default timer
-# tick is 15.6 ms, so a quiet machine reads about 15 ms (measured: 15.0 to 15.4 at 1 to 9 % CPU); more
-# than two ticks late is load.
-SLEEP_LATE_LOADED_MS = 32.0
-
-
-def _system_times():
-    """(idle, total) CPU time of the machine (Windows GetSystemTimes); None elsewhere."""
-    if sys.platform != "win32":
-        return None
-    import ctypes
-    from ctypes import wintypes
-    i, k, u = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
-    if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(i), ctypes.byref(k), ctypes.byref(u)):
-        return None
-    v = lambda f: (f.dwHighDateTime << 32) | f.dwLowDateTime  # noqa: E731
-    return v(i), v(k) + v(u)
-
-
-def quiet_baseline(seconds=0.5):
-    """How loaded the machine is right now, with no window (a package timing needs none): the whole
-    machine's CPU use (`cpu_pct`, NaN off Windows) and the p95 lateness of 1 ms sleeps (`late_p95_ms`)
-    while this process only sleeps."""
-    import time
-    t0 = _system_times()
-    late = []
-    end = time.perf_counter() + seconds
-    while time.perf_counter() < end:
-        a = time.perf_counter()
-        time.sleep(0.001)
-        late.append((time.perf_counter() - a) * 1000.0 - 1.0)
-    t1 = _system_times()
-    cpu = float("nan")
-    if t0 and t1 and t1[1] > t0[1]:
-        cpu = 100.0 * (1.0 - (t1[0] - t0[0]) / float(t1[1] - t0[1]))
-    late.sort()
-    p95 = late[int(0.95 * (len(late) - 1))] if late else float("nan")
-    return {"cpu_pct": cpu, "late_p95_ms": p95}
-
-
-def check_budget(testcase, seconds, budget_s, what, baselines):
-    """The shared budget rule of the e2e tests (inbox E-38): within the budget passes; a miss fails only
-    when every baseline taken around the measurement was quiet; a miss on a loaded machine is a budget
-    not shown: skipped with the load named (a failure under SEMLAB_E2E_STRICT, where nothing may skip).
-    Prints the measurement and the baselines either way."""
-    text = "%s: %.2f s (budget %.2f s); baseline CPU %s %%, sleep lateness p95 %s ms" % (
-        what, seconds, budget_s, "/".join("%.0f" % b["cpu_pct"] for b in baselines),
-        "/".join("%.1f" % b["late_p95_ms"] for b in baselines))
-    print("\n  " + text, end="")
-    if seconds <= budget_s:
-        return
-    loaded = [b for b in baselines if not (b["cpu_pct"] <= CPU_LOADED_PCT)
-              or b["late_p95_ms"] > SLEEP_LATE_LOADED_MS]
-    if loaded:
-        _skip("budget not shown: %s missed on a loaded machine (%s)" % (what, text))
-    testcase.fail("%s missed on a quiet machine" % text)
-
-
-def timed(fn, *args, **kw):
-    """(result, seconds, [baseline before, baseline after])."""
-    import time
-    before = quiet_baseline()
-    t0 = time.perf_counter()
-    out = fn(*args, **kw)
-    dt = time.perf_counter() - t0
-    return out, dt, [before, quiet_baseline()]
+from tests._timing import (CPU_LOADED_PCT, SLEEP_LATE_LOADED_MS, check_budget, is_loaded,  # noqa: E402,F401
+                           quiet_baseline, timed)
 
 
 # ---- contracts.md calls shared by several lines -------------------------------------------------

@@ -4,7 +4,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .core import (AXIS, BG, MUTED, TICK_PX, Chart, Transform, fmt_value, pad_range)
+from .core import (AXIS, BG, KIND_AXIS, MUTED, TICK_PX, Chart, Transform, drawing, fmt_value, pad_range)
 from .palette import blend, categorical
 from .ticks import all_whole
 
@@ -228,14 +228,22 @@ class LineChart(Chart):
         return int(max([p.text_width(t) for _, t in labels] or [0]) + 12 * p.k)
 
     def _legend_shown(self, p, w):
-        return bool(self._legend_entries()) and w >= 360 * p.k
+        """The legend stands right of the plot (else under it, or given way: `_legend_plan`)."""
+        plan = self._legend_plan(p, w)
+        return plan is not None and plan["place"] == "right"
+
+    # the legend is drawn by the base outside the plot: right of the right axis, or under the plot
+    # on a narrow canvas (W5-plot-outside, D-47)
+    _legend_kind = "line"
+
+    def _legend_all(self):
+        return self._legend_entries()
+
+    def _legend_x0(self, p, tr):
+        return tr.x1 + self._right_axis_width(p) + 12 * p.k
 
     def _margins_extra(self, p, w, h):
-        right = self._right_axis_width(p)
-        if self._legend_shown(p, w):
-            right += self._legend_width(p, self._legend_pick(self.MAX_LEGEND),
-                                        max_w=min(200, w * 0.3 / p.k)) + 12 * p.k
-        return 0, 0, right, 0
+        return 0, 0, self._right_axis_width(p), 0
 
     def _ticks_x(self, p, tr):
         if self._categories is not None:
@@ -329,24 +337,17 @@ class LineChart(Chart):
                     p.line(np.column_stack([X[s:e], Y[s:e]]).ravel().tolist(), BAND_EDGE, 1.3, dash=True)
 
     def _draw_decor(self, p, tr, w, h):
-        x = tr.x1
         tr2 = self._right_tr(tr)
         if tr2 is not None:
             labels = self._numeric_ticks(p, tr2.ylo, tr2.yhi, tr.y1 - tr.y0, horizontal=False)
             rcol = next((s["draw_color"] for s in self._series if s["axis"] == "right" and s["emphasis"]),
                         MUTED)
-            p.line([tr.x1, tr.y0, tr.x1, tr.y1], AXIS, 1)
-            for v, t in labels:
-                Y = tr2.py(v)
-                p.line([tr.x1, Y, tr.x1 + 4 * p.k, Y], AXIS, 1)
-                p.text(tr.x1 + 6 * p.k, Y, t, anchor="w", color=rcol, size=TICK_PX)
-            x += self._right_axis_width(p)
-        entries = self._legend_entries()
-        if self._legend_shown(p, w):
-            width = self._legend_width(p, self._legend_pick(self.MAX_LEGEND), max_w=min(200, w * 0.3 / p.k))
-            fit = self._legend_fit(p, h - tr.y0 - 6 * p.k, len(entries), self.MAX_LEGEND)
-            self._draw_legend(p, x + 12 * p.k, tr.y0, self._legend_pick(fit), width, fit, kind="line",
-                              extra=len(entries) - fit)
+            with drawing(p, KIND_AXIS):
+                p.line([tr.x1, tr.y0, tr.x1, tr.y1], AXIS, 1)
+                for v, t in labels:
+                    Y = tr2.py(v)
+                    p.line([tr.x1, Y, tr.x1 + 4 * p.k, Y], AXIS, 1)
+                    p.text(tr.x1 + 6 * p.k, Y, t, anchor="w", color=rcol, size=TICK_PX)
 
     def _hit(self, x, y):
         if not len(self._hit_px):

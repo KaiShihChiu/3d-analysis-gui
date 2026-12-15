@@ -4,7 +4,7 @@ import math
 import numpy as np
 from PIL import Image
 
-from .core import AXIS, BG, TITLE_PX, Chart, fmt_value, truncate_words
+from .core import AXIS, BG, KIND_NOTE, MUTED, OUT_NOTE, SMALL_PX, Chart, drawing, fmt_value
 
 VIEW_BG = "#eef0f2"
 MAX_ZOOM = 32.0
@@ -88,18 +88,33 @@ class ImageView(Chart):
         pw = tr.x1 - tr.x0
         return pw / max(1e-9, view[1] - view[0]) <= MAX_ZOOM
 
-    def _title_display(self, p, w):
+    def _title_full(self):
+        """The title and the zoom ("W01   150%") while an image is drawn; cut by `_title_display`."""
         if self._img is None or self._tr is None or self._state != "data":
-            return truncate_words(p, self._title_text, w - 20 * p.k, TITLE_PX, True)
+            return self._title_text
         z = "%d%%" % int(round(self._tr.sx * 100)) if self._tr.sx >= 0.01 else "%.2g%%" % (self._tr.sx * 100)
-        return truncate_words(p, "%s   %s" % (self._title_text, z), w - 20 * p.k, TITLE_PX, True)
+        return "%s   %s" % (self._title_text, z)
+
+    # Without a title the zoom stands in a row of its own above the image (D-47: never over it);
+    # that row gives way first when the image would not fit.
+    def _give_way_own(self):
+        return () if self._title_text else (OUT_NOTE,)
+
+    def _zoom_row(self, p):
+        return 0 if self._title_text or self._gave(OUT_NOTE) else p.text_height(SMALL_PX) + 4 * p.k
+
+    def _margins_extra(self, p, w, h):
+        return 0, self._zoom_row(p), 0, 0
 
     def _render(self, p, w, h):
         tr = Chart._render(self, p, w, h)
-        if not self._title_text and tr is not None:
-            from .core import MUTED, SMALL_PX
-            p.text(w - 10 * p.k, 8 * p.k, "%d%%" % int(round(tr.sx * 100)), anchor="ne", color=MUTED,
-                   size=SMALL_PX)
+        if tr is not None and self._zoom_row(p):
+            with drawing(p, KIND_NOTE):
+                p.text(w - 10 * p.k, 8 * p.k, "%d%%" % int(round(tr.sx * 100)), anchor="ne", color=MUTED,
+                       size=SMALL_PX)
+            if p.is_canvas:      # `_render` set `shown` before this note: add it
+                self._out_now.append(OUT_NOTE)
+                self._shown = self._shown._replace(outside=self._shown.outside + (OUT_NOTE,))
         return tr
 
     def _draw_plot(self, p, tr):

@@ -62,3 +62,17 @@
 - How to apply: on a short tab a note under a chart is one line cut in the middle (`tooltip.ellipsize_middle`, whole text in a tooltip; model.py `_fit_prune_note`, `_set_line` / `_fit_line`); a chart that is hidden gets `rowconfigure(row, weight=0)` so the shown one takes the height
 - Rule: On a short tab keep a line under a chart to one line and give a hidden chart's row weight 0
 - Source: handoff-rule of run 20261215-034331-9bc012#e554d04d7e
+
+## L-188 — 2026-12-15 — [crew-builder-ui] Hiding every slave of a grid master (the run list and its filt
+- What: [crew-builder-ui] Hiding every slave of a grid master (the run list and its filter) left the Card at its old 250 px height => rule: a container whose children all fold keeps one 1 px slave.
+- Why: a grid master with no slaves left keeps the size it last had; when the Experiments run list and its filter row both folded, the Card stayed 250 px high and empty in walk7 (run 20261215-105254-03ec36)
+- How to apply: in a container whose children can all `grid_remove`, grid one `ttk.Frame(parent, height=1)` that never folds, as `semlab/ui/tabs/experiments.py` does under the run list ("one 1 px slave always stays"), and read the fold in a 1280x775 capture
+- Rule: Keep one 1 px slave in a grid container whose children can all fold, so it gives its height back
+- Source: handoff-rule of run 20261215-105254-03ec36#35c734638f
+
+## L-199 — 2026-12-15 — [crew-builder-ui] Raising the Model body minimum by the full plot factor pushed
+- What: [crew-builder-ui] Raising the Model body minimum by the full plot factor pushed the notes line out of a 1280x775 tab => rule: a minimum height that grows with a scale is checked on the walk at 1280x775 before it stays.
+- Why: at plot 150 % on 1280x775 the Model body's minimum raised by the full plot factor pushed the notes line out of the tab (walk4); 0.3x the factor took the DIE canvas from 533x215 to 533x290 and kept the notes line (run 20261215-121615-31e804)
+- How to apply: a minimum size that follows the plot or interface scale (`semlab/ui/tabs/model.py` `_body_min`, called from `on_plot_scale`) grows by a share of the factor; walk 1280x775 at the larger scale and read every line and chart of the tab before the number stays
+- Rule: Check a minimum height that grows with a scale on the 1280x775 walk before it stays
+- Source: handoff-rule of run 20261215-121615-31e804#721ed33e1c

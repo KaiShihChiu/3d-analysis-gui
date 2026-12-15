@@ -1,31 +1,122 @@
 {
-  "LOADER_VERSION": "4",
-  "fields": {
-    "SemTable": [
-      "path",
-      "df",
-      "roles",
-      "features",
-      "careareas",
-      "n_dropped_rows",
-      "warnings",
-      "source_names",
-      "sources",
-      "files"
-    ],
-    "ColumnRoles": [
-      "x",
-      "y",
-      "xindex",
-      "yindex",
-      "lot",
-      "wafer",
-      "site",
-      "radius",
-      "relativeid",
-      "carearea",
-      "features",
-      "meta"
-    ]
+  "LOADER_VERSION": {
+    "version": "6",
+    "fields": {
+      "SemTable": [
+        "path",
+        "df",
+        "roles",
+        "features",
+        "careareas",
+        "n_dropped_rows",
+        "warnings",
+        "source_names",
+        "sources",
+        "files"
+      ],
+      "ColumnRoles": [
+        "x",
+        "y",
+        "xindex",
+        "yindex",
+        "lot",
+        "wafer",
+        "site",
+        "radius",
+        "relativeid",
+        "carearea",
+        "features",
+        "meta"
+      ]
+    }
+  },
+  "FACTS_VERSION": {
+    "version": "2",
+    "fields": {
+      "_MemberFacts": [
+        "columns",
+        "features",
+        "filled",
+        "roles",
+        "version"
+      ],
+      "_WholeFacts": [
+        "filled",
+        "groups",
+        "labels",
+        "n_rows",
+        "pitch",
+        "shift",
+        "version"
+      ]
+    }
+  },
+  "COLLECTION_FACTS_VERSION": {
+    "version": "3",
+    "fields": {
+      "CollectionFacts": [
+        "_feature_grids",
+        "_group_grids",
+        "_site_grids",
+        "carearea",
+        "careareas",
+        "dies",
+        "drop_wafers",
+        "features",
+        "files",
+        "filled",
+        "groups",
+        "int_columns",
+        "key",
+        "meta",
+        "n_dropped",
+        "n_members",
+        "n_rows",
+        "n_site_rows",
+        "pitch",
+        "roles",
+        "shift",
+        "source_names",
+        "sources",
+        "union",
+        "version",
+        "wafer_by",
+        "warnings"
+      ],
+      "DiePitch": [
+        "pitch_x",
+        "pitch_y",
+        "die_relative"
+      ],
+      "PositionGrid": [
+        "row_centers",
+        "col_centers",
+        "tol_x",
+        "tol_y",
+        "cells",
+        "origin_x",
+        "origin_y"
+      ],
+      "LocationGroup": [
+        "key",
+        "name",
+        "features",
+        "n_rows",
+        "positions_per_die",
+        "kind",
+        "layout",
+        "label",
+        "notes"
+      ]
+    }
+  },
+  "KEYS_VERSION": {
+    "version": "1",
+    "fields": {
+      "_MemberKeys": [
+        "table",
+        "version"
+      ]
+    }
   }
 }

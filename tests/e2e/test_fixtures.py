@@ -438,6 +438,132 @@ class PerWaferEdgeFixtureTest(unittest.TestCase):
                                              e["missing_row_wafer"]), end="")
 
 
+class ByDatasetFixtureTest(unittest.TestCase):
+    """The `by_dataset` preset (decisions D-41 to D-46, E-332) by plain pandas and numpy (rules R-3, R-114):
+    every csv says the same lot and wafer, the three TEM files hold the same values, the counts of truth.json
+    are the files', every csv and the pooled set identify the planted alignment, and the relation is
+    recovered one csv out."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root, cls.truth = S.fixture("by_dataset")
+
+    def read_tem(self, rel, **kw):
+        return pd.read_csv(os.path.join(self.root, rel), dtype=str, keep_default_na=False, **kw)
+
+    def test_files_size_and_the_cells_that_do_not_tell_the_csv_apart(self):
+        t = self.truth
+        on_disk = set(tree_digest(self.root)) - {"truth.json"}
+        self.assertEqual(on_disk, set(t["files"]))
+        size = sum(os.path.getsize(os.path.join(self.root, r)) for r in on_disk)
+        self.assertLess(size, 15e6)
+        self.assertEqual(len(t["sem_files"]), t["n_csv"])
+        names = []
+        for rel, e in sorted(t["sem_files"].items()):
+            raw = pd.read_csv(os.path.join(self.root, rel), dtype=str, keep_default_na=False)
+            names.append(os.path.basename(rel)[:-4])
+            with self.subTest(csv=rel):
+                self.assertEqual(len(raw), e["n_rows"])
+                self.assertEqual(set(zip(raw["LOTID"], raw["WAFERID"])), {(t["lot"], t["wafer"])})
+                self.assertEqual(len(raw[["XINDEX", "YINDEX"]].drop_duplicates()), e["n_dies"])
+                self.assertEqual(e["n_dies"], t["geometry"]["n_dies_per_wafer"])
+                self.assertEqual(set(raw["TOOL"]), {e["tool"]})
+                for r, by in e["n_rows_by_recipe_carearea"].items():
+                    for ca, n in by.items():
+                        self.assertEqual(int(((raw["RECIPE"] == r) & (raw["CAREAREA"] == ca)).sum()), n, (r, ca))
+                self.assertEqual(list(raw.columns[-len(t["features"]):]), t["features"])
+        self.assertEqual(names, t["csv_names"])
+        self.assertEqual(len({e["tool"] for e in t["sem_files"].values()}), t["n_csv"])
+        for rel, e in sorted(t["dup"].items()):
+            raw = pd.read_csv(os.path.join(self.root, rel), dtype=str, keep_default_na=False)
+            self.assertEqual(os.path.basename(rel), "SAME.csv")
+            self.assertEqual(len(raw), e["n_rows"])
+        self.assertEqual(len({os.path.dirname(r) for r in t["dup"]}), 2)
+        print("\n  by_dataset: %d csv all %s/%s, %.1f MB in all; rows by RECIPE and care area %s" % (
+            t["n_csv"], t["lot"], t["wafer"], size / 1e6, t["n_rows_by_recipe_carearea"]), end="")
+
+    def test_the_three_tem_files_hold_the_same_values(self):
+        t = self.truth
+        tf = t["tem_files"]
+        structs = tf["with_dataset"]["structures"]
+        wd = self.read_tem(tf["with_dataset"]["path"])
+        self.assertEqual(list(wd.columns[:4]), ["Dataset", "LOTID", "WAFERID", "die"])
+        spell = tf["with_dataset"]["spelling"]
+        back = {v: k for k, v in spell.items()}
+        lw = self.read_tem(tf["lot_wafer"]["path"])
+        self.assertEqual(list(lw.columns[:3]), ["LOTID", "WAFERID", "die"])
+        self.assertEqual(len(lw), tf["lot_wafer"]["n_rows_in_file"])
+        self.assertEqual(lw["die"].nunique(), tf["lot_wafer"]["n_distinct_dies"])
+        self.assertEqual(int((lw["die"].value_counts() > 1).sum()), tf["lot_wafer"]["n_dies_listed_twice_or_more"])
+        unknown = wd[wd["Dataset"] == tf["with_dataset"]["unknown_csv"]]
+        self.assertEqual(sorted(verify.die_from_label(d) for d in unknown["die"]),
+                         sorted(tuple(d) for d in tf["with_dataset"]["unknown_dies"]))
+        self.assertEqual(len(unknown) * len(structs), tf["with_dataset"]["unknown_values"])
+        known = wd[wd["Dataset"] != tf["with_dataset"]["unknown_csv"]].reset_index(drop=True)
+        self.assertEqual(len(known), len(lw))
+        self.assertTrue((known[structs].to_numpy() == lw[structs].to_numpy()).all())
+        n = 0
+        for name in t["csv_names"]:
+            e = tf["per_csv/%s_tem" % name]
+            pc = self.read_tem(e["path"])
+            with self.subTest(csv=name):
+                self.assertEqual(list(pc.columns), ["die"] + structs)
+                mine = known[known["Dataset"].map(lambda s: back.get(s, s)) == name].reset_index(drop=True)
+                self.assertEqual(len(pc), tf["with_dataset"]["matched_dies_by_csv"][name])
+                self.assertEqual(len(pc) * len(structs), e["n_values"])
+                self.assertEqual([verify.die_from_label(d) for d in pc["die"]],
+                                 [verify.die_from_label(d) for d in mine["die"]])
+                self.assertEqual([list(d) for d in map(verify.die_from_label, pc["die"])], e["dies"])
+                self.assertTrue((pc[structs].to_numpy() == mine[structs].to_numpy()).all())
+                n += len(pc)
+        self.assertEqual(n * len(structs), t["n_tem_values"])
+        print("\n  TEM: %d dies over %d csv, written with a Dataset column (+%d dies naming %s), per csv, and by "
+              "lot and wafer (%d distinct dies, %d listed by several csv)" % (
+                  n, t["n_csv"], len(unknown), tf["with_dataset"]["unknown_csv"], tf["lot_wafer"]["n_distinct_dies"],
+                  tf["lot_wafer"]["n_dies_listed_twice_or_more"]), end="")
+
+    def test_every_csv_and_the_pooled_set_identify_the_planted_alignment(self):
+        t = self.truth
+        for name, c in sorted(t["checks"].items()):
+            with self.subTest(check=name):
+                self.assertTrue(c["best_is_expected"], "%s: best %s" % (name, c["best_spec"]))
+                self.assertEqual(c["best_spec"], t["alignment"][name.split("@")[1]])
+                self.assertGreater(c["margin"], 0.3)
+                self.assertGreater(c["best_r2"], 0.9)
+                self.assertEqual(c["per_die_agree"], c["per_die_n"])
+                if name.startswith("pooled"):
+                    self.assertEqual(c["per_die_n"], t["n_tem_dies"])
+                    self.assertEqual(c["rows_only_best_spec"], c["best_spec"])
+                    self.assertEqual(c["rows_only_best_r2"], c["best_r2"])
+                    self.assertLess(c["cols_only_best_r2"], 0.5)
+        worst = t["geometry"]["profile_check"]["worst_wrong_noiseless"]
+        for name, (first, r2) in worst.items():
+            self.assertTrue(first, name)
+            self.assertLess(r2, 0.6, name)
+        print("\n  by_dataset: pooled true R2 500 %.3f (best wrong series %.3f), 1000 %.3f (%.3f); per csv "
+              "%.3f..%.3f; worst wrong window (noiseless) %s" % (
+                  t["checks"]["pooled@500"]["best_r2"], t["checks"]["pooled@500"]["best_wrong_series_r2"],
+                  t["checks"]["pooled@1000"]["best_r2"], t["checks"]["pooled@1000"]["best_wrong_series_r2"],
+                  min(c["best_r2"] for k, c in t["checks"].items() if not k.startswith("pooled")),
+                  max(c["best_r2"] for k, c in t["checks"].items() if not k.startswith("pooled")), worst), end="")
+
+    def test_relation_recovered_one_csv_out_and_lofo_sites_shared(self):
+        t = self.truth
+        mc = t["model_check"]
+        self.assertGreater(mc["r2"], 0.95)
+        self.assertEqual(mc["n_rows"], t["n_tem_values"])
+        self.assertEqual(max(mc["rmse_by_csv"], key=mc["rmse_by_csv"].get), t["model"]["different_csv"])
+        self.assertTrue(t["shared_sites"], "no site number has TEM in two csv: LOFO per csv would not bite")
+        self.assertEqual(t["lofo"]["groups_per_csv"], t["n_tem_dies"])
+        self.assertLess(t["lofo"]["groups_by_site_number"], t["n_tem_dies"])
+        for name in t["csv_names"]:
+            e = t["sem_files"]["sem/%s.csv" % name]
+            self.assertEqual(set(e["tem_recipes"]), {"A", "B"}, name)
+        print("\n  one csv out (OLS, 3 true features): R2 %.4f, RMSE %.3f (noise %.2f), worst csv %s; sites with TEM "
+              "in several csv %s" % (mc["r2"], mc["rmse"], t["model"]["noise"], t["model"]["different_csv"],
+                                     t["shared_sites"]), end="")
+
+
 class CommandLineTest(unittest.TestCase):
 
     def test_large_preset_under_60_s(self):

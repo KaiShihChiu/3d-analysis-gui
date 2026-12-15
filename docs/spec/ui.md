@@ -79,6 +79,13 @@ behind them; `architecture.md` section 2 the job rules every line here relies on
   - A collection is made in Registry: select SEM csv rows, **Group as collection...** (a name);
     a card **Collections** lists them (name, members, wafers, dies) with Rename, Edit members,
     Delete. "All SEM csv" is built in and cannot be deleted.
+  - **What a wafer is, per collection (decision D-41; the owner, 2026-12-15).** The Group dialog
+    and the Collections card carry one choice, "A wafer is": `Each csv` | `Lot + Wafer id`.
+    `Each csv` is the default everywhere (decision D-45; the owner: one csv is always one wafer):
+    the Wafer lists, the per-wafer alignment, LOWO, LODO and LOFO name the csv. The choice is a
+    small one, on the second line of the dialog, since the owner never changes it; a csv that
+    holds several wafer ids shows as "name:id" wafers and the collection's note says so. Changing
+    it on a collection reloads it, as a job. "All SEM csv" has the choice too.
   - Every tab works on the collection as on one csv: Wafer lists its wafers (with the file each
     comes from in the tooltip), Features draws any of them and the distribution by wafer over all,
     Alignment and Model below. Loading it is a job; the status says "Loading 6 csv...".
@@ -117,8 +124,10 @@ behind them; `architecture.md` section 2 the job rules every line here relies on
   the **job popover**: one line per job with its name, progress bar, message and a cancel button;
   finished and failed jobs stay listed for 30 seconds, a failed one with "Details" (the traceback in a
   copyable text box).
-- **Toasts**: a small note at the bottom right for things that finished elsewhere ("Experiment #12
-  saved", with a "Show" link), gone after 5 seconds, never taking focus.
+- **Toasts**: a small note for things that finished elsewhere ("Experiment #12 saved", with a
+  "Show" link), never taking focus. As built (W5-ui-meta-filter, decision D-47): the note sits
+  **in the status bar**, left of the jobs area, one at a time, for 6 seconds (12 with an action),
+  cut with a tooltip when long; it lies over no control and no plot.
 - **Theme**: ttk `clam` restyled: one sans font (Segoe UI on Windows, the Tk default elsewhere) at 10
   points, 8 pixel spacing unit, a light neutral background, one accent colour for the primary button
   and selection. Scaling follows the system DPI (`tk scaling`). Minimum window 1100 by 700.
@@ -163,9 +172,33 @@ Purpose: say where the data is, see what was found, fix what was guessed.
   folder added twice is one source. Several sources scan at the same time.
 - **Rescan** (F5) rescans the selected source, or all with nothing selected. Files that vanished are
   shown as `missing` in a muted colour, not removed.
-- **Details, SEM csv**: a two-column list "column -> role" (X position, Y position, Die X, Die Y, Lot,
+- **The Files table has a Path column (decision D-44; the owner, 2026-12-15: "some datasets have
+  the same name and a different path, and the user cannot tell them apart").** After Folder: the
+  full path of the file's folder, cut in the middle when the column is narrow (the drive and the
+  last folders stay), whole in the tooltip and in the details title. It sorts and filters as the
+  other columns do. The members list of the Group dialog and of Edit members shows the same path
+  beside each name.
+- **Details, SEM csv**: a list "column -> role" (X position, Y position, Die X, Die Y, Lot,
   Wafer, Site, Radius, Relative id, Care area, Feature, Metadata, Ignore) with the detected role
-  selected; changing one and pressing **Apply roles** stores it and reloads the dataset. The summary
+  selected. **Every line has its role in a drop-down of its own (D-44)**: a click on the role (or
+  F2, or a letter key on the selected line: F feature, M metadata, I ignore) opens the list in
+  place; with several lines selected the role picked goes to all of them. A role that only one
+  column may hold (the keys) moves: the column that held it becomes Metadata, and the line says
+  so until Apply. Changed lines are marked; **Apply roles** stores them and reloads the dataset,
+  **Revert** drops them; Apply is disabled, with the missing ones named, until the four required
+  roles are set. A filter box over the list and a count per role ("42 features, 5 metadata, 2
+  ignored") stand above it. The list is a virtual one: a csv of 400 columns scrolls as 20 do.
+- **Layout by width (as built, W5-ui-meta-filter).** From 1,500 px at 100 % the tab is Sources |
+  Files | Details side by side with Collections and TEM datasets below (at 2048 by 1152 at 125 %:
+  Files 19 rows, role list 15 to 17 lines); under that width Details stands under Files (at 1280
+  by 775: Files 5 rows and 6 role lines with a file selected, 10 rows with nothing selected). The
+  sash refits after a resize unless the user placed it; places are remembered per layout.
+- **Details, collection (D-44)**: selecting a collection in the Collections card shows the same
+  list for all its members together: one line per column name (after the name map), with the
+  number of members that have it ("18 of 20") and its role, or `mixed` where the members differ
+  (the tooltip says which). A role picked there goes to every member that has the column, in one
+  job, with one line of progress; a member where the change cannot hold (it would leave a
+  required role empty) is left as it was and named. The summary
   (rows, wafers, dies, sites, features, care areas, location groups with their feature counts) fills in
   when the background summary job finishes.
 - **Names that differ from the defaults** (decision D-15). Three places, one idea: tell the program
@@ -197,7 +230,15 @@ Purpose: say where the data is, see what was found, fix what was guessed.
     walked again.
 - **Create TEM dataset from file**: a dialog with the file preview on top and the mapping below: Layout
   (Wide / Long), Die column or Die X and Die Y columns, Lot column or a fixed lot, Wafer column or a
-  fixed wafer, the structure columns in order (checkboxes, reorder with Alt+Up/Down). Everything is
+  fixed wafer, **Csv: a Dataset column of the file, or one csv picked from the list of the
+  registered SEM csv with its path beside the name, or none (decisions D-42 and D-46: the SEM csv
+  each row belongs to; the owner: a TEM file that holds only the die and the T columns is assigned
+  to a csv directly; the live count then also says "names 6 csv, 5 of them registered" and lists
+  the names no csv has)**. When the context bar is on one csv, that csv is proposed. The TEM
+  datasets card shows what each dataset is assigned to ("tem_w07 -> W07_LE500.csv", or "4 csv",
+  or "not assigned") and has **Assign to csv...**: the dataset's rows grouped by what they say
+  now (a csv name, a lot and wafer, or nothing), each group with a drop-down of the csv; **Add
+  file...** appends another TEM file with its own csv. The structure columns in order (checkboxes, reorder with Alt+Up/Down). Everything is
   filled from the guess. Under it a live count: "72 values, 12 dies, 6 structures" or, in red, what is
   wrong. **Create** is enabled only when the mapping loads.
 - **New by hand / Edit**: the TEM editor, a grid with one row per die and one column per structure.
@@ -334,8 +375,13 @@ its own: that is an ordinary action of this tab, never forced and never blocked.
   place when the csv has its own, and deletes the csv's own alignment.
 - **Origin** is always shown beside a stored alignment: `project`, `project (similar features)`,
   `this csv`, `this wafer`, and `auto` or `user`.
-- **Series**: `Auto` | `Row r` | `Col c` (`only=`): the user who knows that TEM is row 7 fixes it and
-  the search settles only the direction and the offset. `Auto` is the default.
+- **Series**: `Auto` | `Rows only` | `Columns only` | `Row r` | `Col c` (`only=`): the user who knows
+  that TEM is row 7 fixes it and the search settles only the direction and the offset; the user who
+  knows only that TEM runs along a row picks `Rows only` (decision D-43; the owner, 2026-12-15).
+  `Auto` is the default. The choice is stored with the TEM dataset and the care area, as the main
+  feature is, and every automatic search obeys it: the suggestion of a main feature, the search
+  after one is picked, the check per wafer. Where it is not `Auto` the status line says so
+  ("rows only"), so that a missing candidate is never a puzzle.
 
 - **Die**: the small wafer map marks the dies that have TEM; only those can be picked. **Scope** is
   "This die" (the search uses the one die, as the owner described it) or "All dies with TEM" (pooled:
@@ -459,7 +505,23 @@ Purpose: fit TEM from SEM features under the three validation schemes and keep t
 - **Features**: every feature of the aligned groups, or the ones checked in the Features tab. The count
   and the names dropped for missing values are shown after the table is built.
 - **Validation**: any of the three schemes; each ticked scheme is one experiment. Under LOFO a small
-  choice "Site is unique: per wafer / by number" (`site_scope`).
+  choice "Site is unique: per wafer / by number" (`site_scope`). A wafer is a csv by default
+  (D-45), so "per wafer" holds out a site of one csv, never the same site number of another csv
+  with it.
+- **Rows (decision D-44; the owner, 2026-12-15: roles set in the Registry "so that filtering at
+  training is easier").** A line "Rows: all" opens a small list of conditions on the metadata
+  columns of the SEM data: a column, and the values kept (a checked list of the column's values,
+  with their row counts, from the facts: nothing is loaded to show it). The conditions are applied
+  to the SEM rows before the table is built, as the care area is; the line then reads "Rows:
+  RECIPE = A, B; TOOL = 3 (61,200 of 81,625 rows)". They are recorded with the experiment and
+  shown in its details; Predict with a stored model does not apply them and says so.
+  As built (W5-ui-meta-filter, on qa's `by_dataset` preset): the list shows RECIPE B 43,692 and
+  A 19,860 in 0.126 s with no load; applied, "Rows: RECIPE = A (19,860 of 63,552 rows)" and a LOWO
+  run of 9 dies, 144 rows (R2 0.988); with no condition the metrics are those of before to the
+  last digit. TEM values on rows the condition does not keep leave the table and a note counts
+  them ("256 TEM values on rows the condition RECIPE = A does not keep left out"). A condition
+  that keeps no row, no die with TEM, or names a column a csv lacks is a readiness line with
+  "Change rows..."; Run stays off. The record holds `data["where"]` and `where_rows`.
 - **Schemes that coincide.** In the owner's current data one die is one field of view, so LOFO and
   LODO hold out exactly the same rows. Once the modelling table is built, the tab compares the
   groupings of the ticked schemes (two schemes coincide when their labels split the rows into the same

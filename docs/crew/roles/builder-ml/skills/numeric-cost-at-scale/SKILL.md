@@ -1,29 +1,29 @@
 ---
 name: lessons-builder-ml-numeric-cost-at-scale
-description: Use when you write a numeric loop, pick a linear-algebra call, add a test or plan against a time budget at the owner's scale (30,000 rows, the 240 s check), which is every run.
+description: Use when you write a numeric loop, pick a linear-algebra call, add a test or plan against a time budget at the owner's scale (30,000 rows, the 50-die DIE run, the 300 s check), which is every run.
 ---
 
 # numeric-cost-at-scale
 
-On this 16-thread Windows machine a small linear-algebra call costs more in setup than in work: OpenBLAS wakes its thread team for every tiny solve or dot, and LAPACK pays a fixed cost per decomposition. Exact methods can also need a pass over all rows per alpha or per candidate. Both show only at full scale, and the builder-ml check already spends about 180 s of its 240 s limit.
+On this 16-thread Windows machine a small linear-algebra call costs more in setup than in work: OpenBLAS wakes its thread team for every tiny solve or dot, and LAPACK pays a fixed cost per decomposition. Exact methods can also need a pass over all rows per alpha or per candidate. Both show only at full scale, or at few rows by many features where a per-row or per-unit factor multiplies, and the builder-ml check already spends about 214 s of its 300 s limit.
 
 ## Do first
 
-- Time one fold at 30,000 rows before building; time each tests/ml module against the 240 s check before hand-back.
+- Before building, time one 30,000-row fold and the 50-die DIE run by 40 features; after, each tests/ml module against the 300 s check.
 - No solve, decomposition or dot per candidate, fold or feature in a loop: batch, rank-one update or downdate.
 - Probes: BLAS threads 1 before numpy loads, a main guard, `timeout`.
 
 ## Rules
 
-### Time one fold at full scale before building against a budget, and each test module against the 240 s check before hand-back
+### Time one fold at 30,000 rows and the few-rows by many-features case before building, and each test module against the check limit before hand-back
 
-Measure one fold of the exact computation on `scale_frame` (30,000 rows) in a scratch probe, multiply out to the full job, and send the gap with the options to the main before writing the feature. Before handing back, time each tests/ml module the change touched and quote the check's total against its 240 s limit; a new slow test goes behind SEMLAB_SLOW. A faster approximate rule is a named option, never a silent change of an exact result (D-21).
+Measure one fold of the exact computation on `scale_frame` (30,000 rows) in a scratch probe, multiply out to the full job, and send the gap with the options to the main before writing the feature. For a selection or scoring change time the other end too: the 50-die DIE run by 40 features of `tests/ml/test_levels.py` `DieSelectionTest` (budget 2 s for the three schemes, contracts 2.2), where per-row or per-unit factors dominate. Before handing back, time each tests/ml module the change touched and quote the check's total against its limit (`test_seconds=300` in `checks/builder-ml.py`); a new slow test goes behind SEMLAB_SLOW. A faster approximate rule is a named option, never a silent change of an exact result (D-21).
 
-Why: the every-combination table was budgeted as if RidgeCV's alpha came from Gram statistics; its exact leave-one-row-out error needs a pass over the 29,400 training rows per alpha, subset and fold, and 793 subsets took 209.6 s against 10 s, found only after it was built. Pruning's first version took the check from 160 s past its 240 s limit (one test_scale test 286 s), found only by the check.
+Why: the every-combination table was budgeted as if RidgeCV's alpha came from Gram statistics; 793 subsets took 209.6 s against 10 s, found only after it was built. Pruning's first version took the check past its then 240 s limit (one test_scale test 286 s). In D-36 the 30,000-row fold probe said 0.48 / 0.66 s, inside budget, while the DIE run's auto went 0.47 s -> 6.95 s in the first build, found only by `DieSelectionTest`; it ended at 1.17 s and the budget moved from 1 s to 2 s.
 
-Example: a scratch probe runs one LODO fold of `semlab/ml/combos.py` `run_combination_batch` on `tests/ml/frames.py` `scale_frame` under `timeout 300` and the handoff quotes "793 subsets x 24 folds = N s against 10 s"; the D-34 handoff quotes "180 tests, 179.0 s of the 240 s test limit (160.2 s before)" and test_scale alone at 84.6 s.
+Example: a scratch probe runs one LODO fold of `semlab/ml/combos.py` `run_combination_batch` on `tests/ml/frames.py` `scale_frame` under `timeout 300` and quotes "793 subsets x 24 folds = N s against 10 s"; the D-36 handoff's table quotes "one LODO fold, 30k x 12 / x 40" and "DIE, 50 dies x 40, three schemes (budget 1 s): auto 0.47 / 1.17 s"; W3-ml-e25-fold quotes "193 tests in 214.0 s (limit 300)".
 
-Lessons: L-57, L-127
+Lessons: L-57, L-127, L-143
 
 ### Never pay a decomposition or BLAS call per candidate, fold or feature in a loop: batch, carry updates or downdate
 
@@ -48,7 +48,7 @@ Lessons: L-25
 ## Before hand-back
 
 - `python -I docs/crew/roles/builder-ml/skills/numeric-cost-at-scale/scripts/loop_linalg_scan.py --repo .` prints OK (a loop that must stay carries `# linalg-ok: <reason>`); the check runs it as a step.
-- The handoff quotes every budgeted time at 30,000 rows next to its budget, with the one-fold probe that came first, and the check's seconds against 240 s.
+- The handoff quotes every budgeted time at 30,000 rows and on the 50-die DIE run next to its budget, with the probe that came first, and the check's seconds against 300 s.
 
 ## References
 

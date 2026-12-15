@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-data-grid-numbers-and-anchors
-description: Use when code stores, compares, groups or writes a row or column number, an AlignmentSpec or its anchor, or the ROW and COL of the predict table or the inference output.
+description: Use when code stores, compares, groups or writes a row or column number, an AlignmentSpec or its anchor, ROW and COL of an output, or the die pitch, origin or local frame a few-row frame carries.
 ---
 
 # grid-numbers-and-anchors
@@ -13,6 +13,7 @@ ROW and COL are ordinals inside one frame's extent: the same structure is Row 7 
 - A file's output describes that file: inference ROW/COL are the member csv's own grid (`inference._own_cells`).
 - Group or key specs by `spec.to_json()`, never by the spec object.
 - Bench a search change against the old path (grid origin NaN).
+- A number moved into a frame (pitch, shift, grid): Grep for everything derived from it (`die_origin`, `_axis_origin`), and test it on one die row.
 
 ## Rules
 
@@ -23,6 +24,16 @@ A stored alignment carries a `SeriesAnchor` (line, start, step, tolerances in WA
 Why: a project alignment found on the collection (Row 8) read as Row 8 on LOT01_grid alone, where the structure is Row 7 (E-140), and the collection's output wrote Row 8 / Col 3 into LOT01_grid's file where the csv alone says (7, 2) (E-155). Main asked for this rule to be stressed.
 
 Example: `build_model_table`, `build_die_table`, `build_predict_table`, `alignment_pairs` and `inference._row_predictions` resolve first (`dataset._on_grid`); a spec made before anchors reads "Row 7, forward, offset +2 (made before anchors: check)". tests/data/test_anchor.py `ExtentsTest` and test_output_rowcol.py `TwoExtentsTest` hold both halves.
+
+### When a number moves into a frame, trace every value derived from it downstream, and test a value carried in attrs on the real builder path
+
+A decision that gives a frame another number (the collection's pitch and shift, XLOCAL/YLOCAL, a grid) changes everything computed from it, not only the columns it names. Grep semlab/data for each function that derives from it (`add_local_coords`, `die_origin`, `_axis_origin`, `position_grid`) and probe each on the case the decision is for (one distinct XINDEX or YINDEX) before building. A value carried in `df.attrs` (`features.LOCAL_FRAME`, read by `known_local_frame`) gets a test on the real builder path that fails without it; a reader that must use its own numbers pops it; where an explicit argument exists, prefer it (the builders' `facts=` read nothing from attrs).
+
+Why: main's answer to E-260 said to take XLOCAL/YLOCAL from the facts, but `die_origin` took the pitch across rows as 0 on one distinct YINDEX, so anchors still missed by a die until the pitch reached `_axis_origin(..., pitch=)` too (real LE500, first 3 dies a wafer: 240 of 240 STR rows with a value, 0 of 240 shipped). pandas keeps attrs through copy, loc, astype and concat but drops them on merge (2.0.3 and 3.0.1): with the attrs cleared and the frame merged, 276 of 720 STR cells were wrong without facts.
+
+Example: `inference._own_cells` pops `LOCAL_FRAME`, so a member's output cells stay its own csv's (E-155); tests/data/test_few_dies.py `test_dies_on_one_die_row` and test_facts_grid.py `test_dies_on_one_die_row_without_attrs` (clears the attrs, then merges) hold both halves.
+
+Lessons: L-190, L-191
 
 ### Group by to_json() when a dataclass field is kept out of equality, never by the object
 
@@ -49,6 +60,7 @@ Lessons: L-108
 - A spec stored from one frame, through its JSON, resolves on a frame of another extent to that frame's own numbers (a test like `ExtentsTest`); a missing line is refused with the reason.
 - A member's output file equals the csv-alone output in ROW, COL, ORD and STRUCTURE.
 - The search bench quotes anchored vs old path.
+- A number moved into a frame: the handoff names each derived value changed or checked unchanged, and a carried attrs value has a test that fails without it.
 
 ## References
 

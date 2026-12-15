@@ -4,7 +4,10 @@
     "tools/synth/generate.py",
     "tools/synth/verify.py",
     "tools/synth/levels.py",
-    "tools/synth/awkward.py"
+    "tools/synth/awkward.py",
+    "tools/synth/per_wafer.py",
+    "tools/synth/many_large.py",
+    "tools/synth/renamed.py"
   ],
   "tools": [],
   "keywords": [
@@ -18,6 +21,9 @@
     "series kind",
     "die_offset",
     "recovery",
-    "sample_data"
+    "sample_data",
+    "per_wafer_edge",
+    "text column",
+    "make_fixtures"
   ]
 }

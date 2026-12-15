@@ -578,12 +578,28 @@
           "n": "14",
           "text": "B11 renamed images; remove expectedFailure from test_E21_a_text_column_empty_at_first_is_kept once W3-data-text-columns landed; E18-E21 parts in the application window",
           "state": "open"
+        },
+        {
+          "n": "15",
+          "text": "tests/e2e/_support.py imports quiet_baseline, check_budget and timed from tests/_timing.py (main's copy of the same functions), one rule for every package",
+          "state": "open"
         }
       ],
       "answers": [
         "E-186",
         "E-203",
-        "E-227"
+        "E-248",
+        "E-262"
+      ],
+      "runsBefore": 96,
+      "blocked": "main reran the check after W3-data-predict-time: 112 OK, 1 skip, 1 expected failure (G2/G3); parts left wait for W5 (D-45 renames wafers)",
+      "back": [
+        {
+          "at": "2026-12-15T15:38:39",
+          "started": "2026-12-15T15:08:42",
+          "runs": [],
+          "note": "run 20261215-150911-5f2353: parts 1,2,3,6,9,10,15 done; 4,5,12,13,14 partly; 7,8,11 not; G2 G3 fail"
+        }
       ]
     },
     {
@@ -1246,32 +1262,97 @@
       ],
       "answers": [
         "E-82",
-        "E-85",
-        "E-87",
         "E-91",
         "E-95",
         "E-100",
         "E-105",
         "E-118",
-        "E-121",
-        "E-125",
-        "E-130",
         "E-135",
         "E-139",
         "E-141",
         "E-148",
         "E-154",
         "E-156",
-        "E-159",
         "E-171",
-        "E-179",
-        "E-184",
-        "E-188",
-        "E-193",
-        "E-201",
-        "E-224",
-        "E-228"
-      ]
+        "E-302",
+        "E-312",
+        "E-318",
+        "E-330",
+        "E-326",
+        "E-336",
+        "E-341",
+        "E-344",
+        "E-346",
+        "E-369",
+        "E-371",
+        "E-372",
+        "E-373",
+        "E-378",
+        "E-380"
+      ],
+      "back": [
+        {
+          "at": "2026-12-15T10:53:07",
+          "started": "2026-12-15T10:40:56",
+          "runs": [
+            "20261215-104131-fe0633"
+          ],
+          "note": "builder-plot and builder-ui digested and integrated (24 and 59 lessons in skills); left: qa (next), builder-data, builder-ml, steward"
+        },
+        {
+          "at": "2026-12-15T11:23:25",
+          "started": "2026-12-15T11:13:08",
+          "runs": [
+            "20261215-111324-aa617e"
+          ],
+          "note": "builder-plot, builder-ui and qa digested and integrated; left: builder-data, builder-ml, the steward's own"
+        },
+        {
+          "at": "2026-12-15T11:33:25",
+          "started": "2026-12-15T11:23:35",
+          "runs": [
+            "20261215-112353-a2971f"
+          ],
+          "note": "builder-plot, builder-ui, qa and builder-data digested and integrated; left: builder-ml, the steward's own"
+        },
+        {
+          "at": "2026-12-15T13:31:02",
+          "started": "2026-12-15T13:00:54",
+          "runs": [
+            "20261215-130105-f4c738",
+            "20261215-131148-fe4bc2",
+            "20261215-132141-800d8d",
+            "20261215-132738-98b56e"
+          ],
+          "note": ""
+        },
+        {
+          "at": "2026-12-15T15:23:16",
+          "started": "2026-12-15T15:11:47",
+          "runs": [
+            "20261215-151202-8481dd"
+          ],
+          "note": ""
+        },
+        {
+          "at": "2026-12-15T17:27:58",
+          "started": "2026-12-15T17:18:16",
+          "runs": [
+            "20261215-171827-3b413a"
+          ],
+          "note": ""
+        },
+        {
+          "at": "2026-12-15T18:33:26",
+          "started": "2026-12-15T18:23:54",
+          "runs": [
+            "20261215-182347-40c927"
+          ],
+          "note": ""
+        }
+      ],
+      "runsBefore": 108,
+      "blocked": "steward and builder-data digested; fold-queue.md holds builder-plot, builder-ml, qa and builder-ui sections for their own digests; parts 2 to 4 left"
     },
     {
       "id": "W2f-data-names",
@@ -2744,7 +2825,7 @@
         "W3-ui-tabs-f"
       ],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-15T08:50:10",
       "answers": [
         "E-226"
@@ -2753,21 +2834,27 @@
         {
           "n": "1",
           "text": "build_tables builds the STR and DIE tables from load_sem_collection(dies=tem), tem after unticked wafers are out; the loader's warnings shown with the run's notes.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "Measure what the tab still holds whole (prep) on 20 csv of 238,000 rows; say what training needs of it and drop the rest, or say why not; prediction goes one csv at a time.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "A training run on the 20 x 238k set: time, peak memory and Tk gaps before and after; its STR table equals the one from the whole load.",
-          "state": "open"
+          "state": "done"
         }
       ],
       "started": "2026-12-15T09:03:11",
-      "runsBefore": 71
+      "runsBefore": 71,
+      "runs": [
+        "20261215-090353-0f41d7"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T09:34:36"
     },
     {
       "id": "W3-plot-diemap-paint",
@@ -2776,7 +2863,7 @@
       "wave": "W3",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-15T08:52:56",
       "answers": [
         "E-229"
@@ -2785,14 +2872,27 @@
         {
           "n": "1",
           "text": "Paint the DieMap's points as one image or a cheaper item kind; hover, select and the labels behave as now; the tests on drawn pixels hold.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "Measure an Alignment switch paint with the DieMap shown, before and after, on a quiet machine; the gain is at least 7 ms or the change is not kept.",
-          "state": "open"
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "tests/plot/test_timing.py takes its budgets through tests/_timing.py (check_budget, timed): pass within budget, fail when quiet, skip when loaded",
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-15T13:31:03",
+      "runsBefore": 91,
+      "runs": [
+        "20261215-133117-9af770"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T14:07:58"
     },
     {
       "id": "W3-ui-tabs-g",
@@ -2800,10 +2900,10 @@
       "title": "Project Names dialog and Treat as SEM csv (B9, B10); the walks left from W3-ui-tabs-f",
       "wave": "W3",
       "after": [
-        "W3-ui-few-dies"
+        "W3-ui-predict-per-csv"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-15T08:52:56",
       "answers": [
         "E-230",
@@ -2813,19 +2913,33 @@
         {
           "n": "1",
           "text": "Project > Names... and Treat as SEM csv (B9, B10), as section 2 of docs/briefs/W3-ui-tabs-f.md asks.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "The per_wafer Predict walk with Save output read against truth.json; D-35 on per_wafer_edge; the Model DIE parity at 1280 by 775 and 150 % (E-218); the Experiments parity names its feature (E-223).",
-          "state": "open"
+          "state": "carried"
         },
         {
           "n": "3",
           "text": "E-218: the chart's menu (or the View > Plot size area) says \"shown at N %\" when `shown_scale()` is below the factor set, and the 1280x775 walk at 150 % shows the Model tab's DIE parity plot drawn, ...",
-          "state": "open"
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "The new Predict pages (Wafers, Files, Output and the csv list) walked with screenshots at 1280 by 775, at 150 % and at 2048; main reads them.",
+          "state": "carried"
         }
-      ]
+      ],
+      "started": "2026-12-15T10:52:34",
+      "runsBefore": 78,
+      "runs": [
+        "20261215-105254-03ec36"
+      ],
+      "expected": 4,
+      "achieved": 2,
+      "carried_to": "W3-ui-align-large",
+      "closed": "2026-12-15T12:12:28"
     },
     {
       "id": "W3-ml-e25-fold",
@@ -2834,27 +2948,1129 @@
       "wave": "W3",
       "after": [],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-15T09:03:17",
       "parts": [
         {
           "n": "1",
           "text": "Reproduce with tests.e2e.test_e_edge.AutoPruneTest; for that fold give the inner error with and without EDGE_RGH_L1, the margin used, and what the code before D-36 kept.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "If the prune or the k rule lets it through against D-34 and D-36 as written, fix it; the D-36 before and after table (noise kept, sample_data with image columns, timings) is measured again.",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "If the rules as written keep it, change nothing: say so with the numbers and propose the E25 wording to main.",
-          "state": "open"
+          "state": "done"
         }
       ],
       "started": "2026-12-15T09:03:17",
-      "runsBefore": 71
+      "runsBefore": 71,
+      "runs": [
+        "20261215-090338-d60b3e"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T09:27:46"
+    },
+    {
+      "id": "W3-qa-e25-e26",
+      "role": "qa",
+      "title": "E25 as reworded by D-38 and the new E26 (a few dies of many large csv) are tested end to end; the qa check is green again",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T09:24:46",
+      "answers": [
+        "E-227"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "tests/e2e AutoPruneTest follows acceptance E25 as it now reads: final model the true three, no fold misses one, six wafers no zero feature, five wafers at most one in a fold.",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "E26: the equality on per_wafer and real in the check; the 20-file case as a SEMLAB_SLOW=1 test that writes and removes its set; its numbers quoted.",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "py -3.12 -I checks/qa.py ends OK on a quiet machine; say what else went red since the last green run, if anything.",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T09:24:53",
+      "runsBefore": 73,
+      "runs": [
+        "20261215-092513-dd585a"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T09:47:07"
+    },
+    {
+      "id": "W3-ui-predict-per-csv",
+      "role": "builder-ui",
+      "title": "Predict on a collection goes one csv at a time: no stack of every member, progress per file, the window never frozen",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T09:29:57",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Predict on All SEM csv (and any collection) reads, predicts and writes one member at a time; the output equals today's per member, value for value, on per_wafer and per_wafer_edge.",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "On the 20-file set (238,000 rows each): time, process peak memory and Tk gaps before and after; today 55.9 s, 5,269 MB, a gap of 871 ms.",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "The Predict page shows the files done and can be cancelled between files; what it shows on screen for a large result is bounded.",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-241"
+      ],
+      "started": "2026-12-15T09:34:44",
+      "runsBefore": 74,
+      "runs": [
+        "20261215-093510-23bb8b"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T10:40:45"
+    },
+    {
+      "id": "W3-data-member-facts",
+      "role": "builder-data",
+      "title": "The warm dies= load and the Alignment tab on many large csv: keep each member's groups and grid in the cache; measure what alignment needs",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T09:30:02",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Each member's location groups and position grid are kept with its cache, so the dies= guard does not read the whole member again; warm load of the 20-file set under 3 s, tables unchanged.",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Alignment on the 20-file collection takes 23.2 s and peaks at 3.9 GB: measure what the search needs of every die; propose a way with the same result and build it only if it is the same.",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "E-244: the per_wafer STR training table in the qa suite (test_E18_budgets_collection_and_training_table) at a median under 0.7 s; it is at 0.96 s of 1 s, half of it location_groups.",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-242",
+        "E-244"
+      ],
+      "started": "2026-12-15T09:47:09",
+      "runsBefore": 75,
+      "runs": [
+        "20261215-094742-ad9051"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T10:29:18"
+    },
+    {
+      "id": "W3-data-align-facts",
+      "role": "builder-data",
+      "title": "Alignment on many large csv from facts of the whole collection and a dies= load: the same alignment without every row held",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T10:27:52",
+      "parts": [
+        {
+          "n": "1",
+          "text": "A Workspace call that gives and caches the collection's facts (stack pitch and shift; each feature's and group's grid with its cluster bounds); it makes the stack check of 1.8 exact.",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "suggest_main_feature and the search take those facts and a dies= load through one optional keyword; same place_label, match, chance level and stored spec on per_wafer, per_wafer_edge, real.",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "On the 20-file set: time and peak of the alignment path before and after (19.8 s and 2.4 GB today); what the Alignment tab must call is a request to builder-ui.",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T10:30:53",
+      "runsBefore": 76,
+      "runs": [
+        "20261215-103116-bc5bf2"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T11:15:41"
+    },
+    {
+      "id": "W3-ui-align-large",
+      "role": "builder-ui",
+      "title": "The Alignment tab on a large collection uses the collection's facts and a dies= load; a die's points are read when that die is shown",
+      "wave": "W3",
+      "after": [
+        "W3-data-align-facts",
+        "W3-ui-tabs-g"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T10:27:52",
+      "parts": [
+        {
+          "n": "1",
+          "text": "The tab's search and suggestions go through builder-data's new call; results equal today's on the fixtures.",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Drawing a die reads that die's rows on demand, not from a whole stack; on the 20-file set the tab shows in a time and peak that are measured before and after (23.2 s, 3.9 GB today).",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Look faults main read in the W3-ui-tabs-g screenshots: the folded Experiments card at interface 150 %, the 60 px parity plot, Files notes cut, Dies 0, the wafer without prediction missing.",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "The per_wafer Predict walk with Save output read against truth.json; D-35 on per_wafer_edge; the Model DIE parity at 1280 by 775 and 150 % (E-218); the Experiments parity names its feature (E-223).",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "The new Predict pages (Wafers, Files, Output and the csv list) walked with screenshots at 1280 by 775, at 150 % and at 2048; main reads them.",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "members.py uses collection_plan and load_sem_member (E-276 text); no private name of semlab.data; warm plan under 2 s on the 20 set; same _pred.csv on per_wafer and sample_data; quote new timings",
+          "state": "done"
+        },
+        {
+          "n": "7",
+          "text": "prepare_training passes the collection's facts to the dies= load and to the builders (E-279): sample_data with grid_row TEM reads 15,864 of 82,645 rows, tables equal the whole table's",
+          "state": "left"
+        }
+      ],
+      "answers": [
+        "E-261",
+        "E-271",
+        "E-273",
+        "E-276"
+      ],
+      "started": "2026-12-15T12:16:06",
+      "runsBefore": 82,
+      "runs": [
+        "20261215-121615-31e804"
+      ],
+      "expected": 7,
+      "achieved": 6,
+      "closed": "2026-12-15T13:12:09",
+      "note": "Part 7 (E-279) is W3-ui-train-facts; main found the Fit chart Too small at 1280x775 before an alignment is in use"
+    },
+    {
+      "id": "W3-data-collection-plan",
+      "role": "builder-data",
+      "title": "Public calls for a collection's plan and a per-csv table, built from the cached facts so prediction does not read each csv twice",
+      "wave": "W3",
+      "after": [
+        "W3-data-align-facts"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T10:35:57",
+      "parts": [
+        {
+          "n": "1",
+          "text": "The plan of a collection and one member's table as public calls with builder-ui's signatures; semlab/ui/members.py no longer imports _member_labels or _combine_members (request to builder-ui).",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "The plan comes from the members' cached facts, not a parse of every csv; outputs equal value for value; on the 20-file set prediction's reading time before and after.",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "A dies= load takes its local coordinates from the collection's facts, so TEM dies on one die row are not read whole; tables equal on every fixture; what the UI reads of it is named.",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "The facts pass and each member's own facts in one read (about 5 s of the cold load on the 20-file set).",
+          "state": "carried"
+        }
+      ],
+      "answers": [
+        "E-251",
+        "E-252"
+      ],
+      "back": [
+        {
+          "at": "2026-12-15T11:23:34",
+          "started": "2026-12-15T11:23:26",
+          "runs": [],
+          "note": "not begun"
+        }
+      ],
+      "started": "2026-12-15T11:33:26",
+      "runsBefore": 81,
+      "runs": [
+        "20261215-113353-426529"
+      ],
+      "expected": 4,
+      "achieved": 3,
+      "carried_to": "W3-data-facts-grid",
+      "closed": "2026-12-15T12:15:11"
+    },
+    {
+      "id": "W3-data-facts-grid",
+      "role": "builder-data",
+      "title": "The builders read the grid from the collection's facts; the cold facts build gets cheaper",
+      "wave": "W3",
+      "after": [
+        "W3-data-collection-plan"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T12:15:03",
+      "answers": [
+        "E-275"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "training_table and die_table take the grid from the facts: a dies= load is few rows also where members without TEM widen the pooled grid (sample_data); same tables as every row",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "The value carried in df.attrs is no longer needed on the builder path, or its limit (merge drops it) has a test on every path that merges",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "The cold facts build split by step and made cheaper where a step repeats work: time and peak before and after on 20 x 238k (20.4 s, 0.92 GB today)",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "The facts pass and each member's own facts in one read (about 5 s of the cold load on the 20-file set).",
+          "state": "left"
+        }
+      ],
+      "started": "2026-12-15T12:16:06",
+      "runsBefore": 82,
+      "runs": [
+        "20261215-121626-6da6b8"
+      ],
+      "expected": 4,
+      "achieved": 3,
+      "closed": "2026-12-15T12:55:51",
+      "note": "Part 4 dropped on measurement: one read would save 0.5 s of about 16 s and not lower the peak"
+    },
+    {
+      "id": "M3-steward-facts-check",
+      "role": "steward",
+      "title": "The cache-fields check also covers the member facts and the collection facts, each with its own version",
+      "wave": "M3",
+      "after": [
+        "W3-data-facts-grid"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T12:16:37",
+      "answers": [
+        "E-269"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "cache_fields.py records the fields of _MemberFacts, _WholeFacts (store.FACTS_VERSION) and CollectionFacts (collfacts.COLLECTION_FACTS_VERSION); fails on a change with no bump; tested per R-37",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T12:56:16",
+      "runsBefore": 84,
+      "runs": [
+        "20261215-125628-4faab7"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T13:00:29",
+      "note": "Script and reference placed by main after the guard refused the steward's write; R-126 enforced-by approved"
+    },
+    {
+      "id": "W4-budgets-data-ml",
+      "role": "builder-ml",
+      "title": "Every budget assertion in tests/ml goes through tests/_timing.py",
+      "wave": "W4",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T12:17:35",
+      "answers": [
+        "E-132"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "tests/ml test_combos, test_fixed_k, test_levels, test_permute, test_scale, test_unseen, test_validate: budgets through check_budget; the suite passes alone and beside another role's suite",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T14:50:10",
+      "runsBefore": 95,
+      "runs": [
+        "20261215-145022-851e12"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T15:15:42"
+    },
+    {
+      "id": "W4-budgets-data",
+      "role": "builder-data",
+      "title": "Every budget assertion in tests/data goes through tests/_timing.py",
+      "wave": "W4",
+      "after": [
+        "W3-data-facts-grid"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T12:17:35",
+      "parts": [
+        {
+          "n": "1",
+          "text": "tests/data test_cache, test_collections, test_inference, test_levels, test_main_feature, test_names, test_project, test_scale: budgets through check_budget; passes alone and beside another suite",
+          "state": "done"
+        }
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T14:35:50",
+      "note": "Done inside W3-data-status-time's run (20261215-140813-cedab0); test_project left: it compares two of its own timings"
+    },
+    {
+      "id": "W3-ui-train-facts",
+      "role": "builder-ui",
+      "title": "Training passes the collection's facts; the Fit chart regression at 1280 by 775; probes that took the foreground; Tk gaps; where Predict's 50 s go",
+      "wave": "W3",
+      "after": [
+        "W3-ui-align-large"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T13:07:20",
+      "answers": [
+        "E-279",
+        "E-303",
+        "E-305"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "At 1280 by 775 no chart of the Alignment tab says Too small, with no alignment in use and with one in use; a test holds it",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "prepare_training passes the facts to the dies= load and the builders (E-279): sample_data reads 15,864 of 82,645 rows, tables and metrics equal",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Why four probes took the foreground is found as far as it can be proven, and the take itself is stopped",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "The Tk gaps of the die without TEM (96-98 ms) and of Predict (97-112 ms) are traced and fixed or named",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "One csv's 2.5 s of Predict split by step with time and peak; what is the UI's is made cheaper, same files byte for byte",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "One hint in the notes status line; the selected row's whole note readable in place on Files and Wafers",
+          "state": "done"
+        },
+        {
+          "n": "7",
+          "text": "A die pick renders the DieMap once: set_points and set_alignment inside one diagram.batch() (E-303), if it fits with its proof",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T13:12:12",
+      "runsBefore": 88,
+      "runs": [
+        "20261215-131225-ee8ef1"
+      ],
+      "expected": 7,
+      "achieved": 7,
+      "closed": "2026-12-15T15:08:30",
+      "note": "Part 4: the die gap is fixed (25 ms); the Predict gaps are named and are W3-data-predict-time and W3-ml-predict-report. Part 5: split done, no UI cut made"
+    },
+    {
+      "id": "W3-data-status-time",
+      "role": "builder-data",
+      "title": "The Alignment status job's data call on 20 large csv: under 0.5 s, or where the time goes",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T13:07:34",
+      "answers": [
+        "E-286"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "tem_coverage and the status call on the 20 x 238k set split by step (1.7 s of the 2.1 s choose job today); under 0.5 s warm, same values, or the step that cannot be cut is named",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T14:07:59",
+      "runsBefore": 92,
+      "runs": [
+        "20261215-140813-cedab0"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T14:35:50"
+    },
+    {
+      "id": "W3-plot-image-fallback",
+      "role": "builder-plot",
+      "title": "A point image that cannot be drawn with the Windows calls falls back, and the chart still draws",
+      "wave": "W3",
+      "after": [
+        "W3-plot-diemap-paint"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T14:06:23",
+      "parts": [
+        {
+          "n": "1",
+          "text": "TkLookPainter failing (OSError, no device context or bitmap) falls back to the Pillow image or the ovals; a test forces the failure and the chart draws; nothing leaks",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T14:39:59",
+      "runsBefore": 94,
+      "runs": [
+        "20261215-144012-f7f0a1"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T14:50:09"
+    },
+    {
+      "id": "M3-steward-keys-check",
+      "role": "steward",
+      "title": "The cache-fields check also covers the member keys file against KEYS_VERSION",
+      "wave": "M3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T14:32:42",
+      "answers": [
+        "E-306"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "cache_fields.py records _MemberKeys against store.KEYS_VERSION; fails on a field change with no bump; tested per R-37; needs crew skills --mend builder-data",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T14:35:58",
+      "runsBefore": 93,
+      "runs": [
+        "20261215-143609-26a5cb"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T14:39:49"
+    },
+    {
+      "id": "W3-data-predict-time",
+      "role": "builder-data",
+      "title": "Predict on many large csv: the inference output and the predict table of one csv at half their time",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T15:02:55",
+      "answers": [
+        "E-315"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "inference_output (1.08 s a csv of 238k rows) split by step and halved, same files byte for byte; no single call holds the GIL over 50 ms, or the call is named",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "build_predict_table (0.45 s a csv) and the member's own groups (0.107 s) cheaper or from the collection's facts, same tables; time and peak before and after on 20 x 238k",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T15:23:16",
+      "runsBefore": 98,
+      "runs": [
+        "20261215-152332-f661dc"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-15T16:18:57",
+      "note": "inference_output 1.15 to 0.38-0.41 s with predict_table (0.61 without); build_predict_table 0.49 to 0.36-0.39 s, not half; own groups unchanged"
+    },
+    {
+      "id": "W3-ml-predict-report",
+      "role": "builder-ml",
+      "title": "predict_report on a large csv: no call holds the GIL over 50 ms",
+      "wave": "W3",
+      "after": [
+        "W4-budgets-data-ml"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T15:02:55",
+      "answers": [
+        "E-316"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "_label_strings (validate.py, 90-97 ms on 119k rows) and predict_report (0.12-0.18 s a csv) cheaper with the same report values; no single call over 50 ms",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T17:28:06",
+      "runsBefore": 104,
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T17:51:01",
+      "note": "predict_report 164 to 24 ms on 119k rows, largest single call 12 ms; check deferred on 2 per_wafer tests (data half-changed)"
+    },
+    {
+      "id": "W3-plot-drew",
+      "role": "builder-plot",
+      "title": "A chart can be asked whether it drew or said Too small",
+      "wave": "W3",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T15:02:56",
+      "answers": [
+        "E-317"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Chart has a public query for its drawn state (drawn, Too small, empty, error); tests/plot hold it; builder-ui's AlignmentRoomTest can use it (request with the line)",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T15:38:46",
+      "runsBefore": 99,
+      "runs": [
+        "20261215-153858-af9018"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T15:48:56"
+    },
+    {
+      "id": "W4-ui-budgets",
+      "role": "builder-ui",
+      "title": "tests/ui takes the quiet-machine rule from tests/_timing.py",
+      "wave": "W4",
+      "after": [],
+      "needs": "",
+      "status": "running",
+      "added": "2026-12-15T15:11:52",
+      "parts": [
+        {
+          "n": "1",
+          "text": "tests/ui/helpers.py reads CPU_LOADED_PCT (scaled to the core count: 20.5 on 16 CPUs) and the baseline from tests/_timing.py; the Tk-loop baseline stays; stall tests pass or say budget not shown",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "predict_jobs._member passes groups= and predict_table= (E-334): inference_output under 0.58 s and build_predict_table under 0.45 s a csv, kept output files unchanged",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "3: Model tab: wafer name shown whole in Training dies; feature table at least 4 rows at 1280x775; Treat as SEM csv uses RoleList if it fits",
+          "state": "open"
+        }
+      ],
+      "answers": [
+        "E-334",
+        "E-347"
+      ],
+      "started": "2026-12-15T20:30:27",
+      "runsBefore": 113
+    },
+    {
+      "id": "W4-ui-stall",
+      "role": "builder-ui",
+      "title": "G2 and G3 on a quiet machine: the Tk thread with four jobs at once, and the tab switches that paint over 50 ms",
+      "wave": "W4",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-15T15:35:32",
+      "answers": [
+        "E-327"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "G2: with Compare, a 5,000-file scan, a 237,780-row load and thumbnails at once, Tk p99 under 50 ms and max under 100 ms (63-77 and 129-136 today); each long hold traced to its call",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "G3: no tab switch paints over 50 ms (Alignment 53-73, Images 51-53, Features 53 today); python -m tools.bench --only G2,G3 shows it on a quiet machine",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "The walk of W3-ui-align-large trained a 2-feature STR model (training RMSE 2.22) where qa's same flow gives 3 features and 0.30: say which settings gave it and whether Auto can miss a true feature",
+          "state": "open"
+        }
+      ],
+      "blocked": "owner 2026-12-15: G2/G3 still miss after the DieMap change (p99 63-77 ms, 3-4 of 30 switches over 50 ms): paused; the owner's new items go first"
+    },
+    {
+      "id": "W5-ui-registry",
+      "role": "builder-ui",
+      "title": "Registry: a Path column, and the role of every column picked in place for a csv or a collection (D-44)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T15:55:59",
+      "answers": [
+        "E-331"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Files table: a Path column that sorts and filters; the Group and Edit members lists show the path",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "SEM csv details: every line's role in a drop-down of its own, several lines at once, marked until Apply, Revert, filter and counts, virtual list",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Collection details: the members' columns together with their role or mixed; one pick goes to every member, in one job; list under 0.5 s warm on 20 x 238k",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "AlignmentRoomTest reads chart.shown (E-331); say which settings gave the 2-feature STR model of the W3-ui-align-large walk",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T15:56:06",
+      "runsBefore": 100,
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-15T17:00:04",
+      "note": "check deferred: 12 tests fail on builder-data's unfinished edits; collection role list first show 0.73-0.85 s (warm 19-20 ms), E-337"
+    },
+    {
+      "id": "W5-data-wafer-by",
+      "role": "builder-data",
+      "title": "A collection's wafers by csv dataset, the TEM DATASET column with tem_for, and a search kept to rows or columns (D-41, D-42, D-43)",
+      "wave": "",
+      "after": [
+        "W3-data-predict-time"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T15:56:50",
+      "parts": [
+        {
+          "n": "1",
+          "text": "wafer_by on a collection: ids as today to the last cell, dataset = one wafer per csv through plan, facts, keys, dies= and load_sem_member",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "TemMapping.dataset, DATASET in the long form, Workspace.tem_for with unmatched rows said, tem_coverage notes a csv name no member has",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "search_alignment only=(axis, None); set_alignment_series and alignment_series; every automatic search in semlab.data passes it",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T16:22:56",
+      "runsBefore": 101,
+      "runs": [
+        "20261215-162307-34b8cc"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T17:58:52",
+      "note": "310 tests OK; ids equal before/after on 7 fixtures; the window still joins tem_values (W5-ui-wafer-by); single csv naming is W5-data-single-csv"
+    },
+    {
+      "id": "W5-ui-wafer-by",
+      "role": "builder-ui",
+      "title": "The window offers wafers by csv, the TEM Dataset column and Rows only / Columns only (D-41, D-42, D-43)",
+      "wave": "",
+      "after": [
+        "W5-data-wafer-by",
+        "W5-ui-registry"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T15:56:50",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Group dialog and Collections card: A wafer is Lot + Wafer id or Each csv, proposed with its reason; every Wafer list names the csv",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "TEM dialog and editor: the Dataset column; every TEM reader for matching uses tem_for and says what was not matched",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Series: Rows only and Columns only, stored, obeyed by Suggest, the main-feature search and the per-wafer check; status line says so",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "Model tab: per csv wording under Each csv; the experiment details say what a wafer was; walk on the 4 csv set and sample_data",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "Role list at least 8 lines at 1280x775 and 14 at 2048x1152 with a csv or collection selected; the could-not-be-read note covers no control or number",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "A single csv is read through load_sem_dataset when builder-data has built it (W5-data-single-csv); until then say where one wafer shows two names",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-339",
+        "E-338",
+        "E-351",
+        "E-352",
+        "E-353",
+        "E-358",
+        "E-361",
+        "E-362",
+        "E-363"
+      ],
+      "started": "2026-12-15T17:58:59",
+      "runsBefore": 105,
+      "runs": [
+        "20261215-175933-1bd614"
+      ],
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-15T19:02:59",
+      "note": "192 tests OK, 0 violations; walk on by_dataset read by main; left: Files table one row at both sizes, toast over buttons, Alignment assigns lot/wafer: W5-ui-meta-filter"
+    },
+    {
+      "id": "W5-data-meta-filter",
+      "role": "builder-data",
+      "title": "Training rows kept by metadata: filter_rows, where= on the loads, meta_values from the facts (D-44)",
+      "wave": "",
+      "after": [
+        "W5-data-single-csv"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T15:56:50",
+      "parts": [
+        {
+          "n": "1",
+          "text": "filter_rows and where= on load_sem_collection and load_sem_member, applied where the care area is; few-row load stays a few-row load",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "meta_values from the facts with row counts, no rows loaded; a column of more than 200 values is said, not listed",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Workspace.sem_roles(dataset_ids): each member's header columns and stored roles with no row read; the collection role list first shows under 0.5 s on 20 x 238k (E-337)",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-337",
+        "E-370"
+      ],
+      "started": "2026-12-15T18:33:27",
+      "runsBefore": 108,
+      "runs": [
+        "20261215-183340-1191ad"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T19:10:30",
+      "note": "321 tests OK; where= and meta_values and sem_roles built; 455,060,197 cells 0 different without where; cache_fields META group waits for a steward mend"
+    },
+    {
+      "id": "W5-ui-meta-filter",
+      "role": "builder-ui",
+      "title": "Model tab: the Rows line keeps training rows by metadata values, recorded with the experiment (D-44)",
+      "wave": "",
+      "after": [
+        "W5-data-meta-filter",
+        "W5-ui-wafer-by"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T15:56:51",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Rows line and its list of conditions with row counts from meta_values; applied before the table is built; the line says rows kept",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "The conditions are in the experiment's record and details; Predict says it does not apply them",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Registry at both sizes: Files at least 6 rows and role list 12 lines at 2048x1152, 3 and 6 at 1280x775; details beside Files on a wide window",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "Notes cover no control; the Alignment tab assigns a csv; Assign to csv matches a group by what it says; sem_roles for the collection role list",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T19:10:38",
+      "runsBefore": 110,
+      "answers": [
+        "E-374",
+        "E-375",
+        "E-376"
+      ],
+      "runs": [
+        "20261215-191058-7f5647"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-15T20:30:14",
+      "note": "check rerun at integration: 204 tests in 492.8 s OK, 2 skipped as machine not quiet (qa running), 0 window violations; captures at both sizes read by main"
+    },
+    {
+      "id": "W5-qa-by-dataset",
+      "role": "qa",
+      "title": "Fixture by_dataset (csv that share lot and wafer, TEM with a Dataset column, a planted metadata column) and acceptance lines B13, B14, D13, D14, E27, E28",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T15:57:15",
+      "answers": [
+        "E-332"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Preset by_dataset in tools.synth with truth.json: N csv saying the same lot and wafer, a TEM file naming each csv, one name no csv has, a metadata column of two values",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Package-level tests of D13, D14, E27 as soon as builder-data's part is integrated; they find a chart through chart.shown (E-332)",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Window tests of B13, B14, E27, E28 after the builder-ui parts",
+          "state": "carried"
+        }
+      ],
+      "started": "2026-12-15T17:00:57",
+      "runsBefore": 102,
+      "expected": 3,
+      "achieved": 2,
+      "carried_to": "W5-qa-d45",
+      "closed": "2026-12-15T17:17:56",
+      "note": "preset by_dataset (13.0 MB, 3.1 s) and 11 package tests OK on the live tree; window tests carried"
+    },
+    {
+      "id": "W5-qa-d45",
+      "role": "qa",
+      "title": "what W5-qa-by-dataset left",
+      "wave": "",
+      "after": [
+        "W5-data-wafer-by"
+      ],
+      "needs": "",
+      "status": "running",
+      "added": "2026-12-15T17:17:56",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Window tests of B13, B14, E27, E28 after the builder-ui parts",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Move the older per_wafer tests (E18 to E26, PerWaferWindowTest) to tem_for and the csv-named wafers; sample_data tests of the old shape say wafer_by ids; the check is green",
+          "state": "open"
+        }
+      ],
+      "answers": [
+        "E-343",
+        "E-354",
+        "E-364",
+        "E-377",
+        "E-379"
+      ],
+      "started": "2026-12-15T20:09:36",
+      "runsBefore": 112
+    },
+    {
+      "id": "W5-data-single-csv",
+      "role": "builder-data",
+      "title": "One csv picked alone names its wafer as the collections do: load_sem_dataset, tem_for and coverage by dataset id, alignments through the rename",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T17:56:15",
+      "parts": [
+        {
+          "n": "1",
+          "text": "load_sem_dataset as a collection of one under ALL_SEM's rule; tem_for and tem_coverage(dataset_id=) and one csv's alignments in that spelling; load_sem and the cache unchanged",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Training wafers, a member alone and the member in ALL_SEM carry one name; ids before against after 0 cells different; the per_wafer_edge group difference explained",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T17:58:59",
+      "runsBefore": 105,
+      "runs": [
+        "20261215-175909-7013bb"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-15T18:23:31",
+      "note": "314 tests OK; one_csv_collection and load_sem_dataset; ids equal on 8 fixtures; the edge group difference is a wafer name in a note"
+    },
+    {
+      "id": "W5-ml-tests",
+      "role": "builder-ml",
+      "title": "tests/ml on per_wafer follow D-45: TEM through tem_for, wafers named by the csv; the check is green again",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T18:03:52",
+      "parts": [
+        {
+          "n": "1",
+          "text": "test_nested PerWaferTest and RepeatPassTest (LOWO finds 0 groups: tem_values joined to csv-named wafers, and the LOT03|W01 label) pass; checks/builder-ml.py OK",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T19:44:38",
+      "runsBefore": 111,
+      "runs": [
+        "20261215-194449-cc8c80"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-15T20:13:40",
+      "note": "196 tests OK; the two per_wafer tests read through tem_for under the default; metrics unchanged (336 rows, max difference 0.0)"
+    },
+    {
+      "id": "W5-plot-outside",
+      "role": "builder-plot",
+      "title": "The plot area holds the data only: legends, statistics, labels and notes outside it on every chart (D-47)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-15T19:01:48",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Audit with captures: every item each widget draws inside its plot rectangle that is not data, grid, axis, result line or selection",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Move them out (right margin, under the plot, a caption, at the frame); what does not fit is cut or left out; set_busy without text over data; export too",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "chart.shown says what is outside and what was left out; one test over the gallery at four sizes and three factors; paint budgets hold",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-15T19:01:49",
+      "runsBefore": 109,
+      "runs": [
+        "20261215-190159-18a0ca"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-15T19:46:31",
+      "note": "235 tests OK; captures before/after read by main; one pixel test flaked once; Too small at 125 % display 315x184 predates it (E-374)"
     }
   ]
 }

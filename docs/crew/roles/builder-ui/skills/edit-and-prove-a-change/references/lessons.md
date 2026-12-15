@@ -69,3 +69,31 @@
 - How to apply: the first line of any script that edits source copies each file it touches to `<scratch>/bak/`; one-line changes included. A rule that recurs after it was taught is a candidate for a guard
 - Rule: Copy a file to the run's scratch folder before any scripted or multi-place edit; otherwise edit with the Edit tool one place at a time, never by shell string replacement
 - Source: handoff-rule of run 20261215-054934-e2478c#c978600331
+
+## L-163 — 2026-12-15 — [crew-builder-ui] The guard refused shell writes to "$S/..." because it reads th
+- What: [crew-builder-ui] The guard refused shell writes to "$S/..." because it reads the variable unexpanded => rule: write scratch paths in full in every shell command that writes.
+- Why: in W3-ui-tabs-f the owned-path guard refused shell commands that wrote to "$S/...": it reads the variable unexpanded, so it cannot see that the path is in the run's scratch folder (run 20261215-071635-d0fd7f)
+- How to apply: write the scratch path literally in each shell command that writes (`C:/Users/.../scratchpad/crew/builder-ui/<run>/file`); a variable is fine only in commands that only read
+- Rule: Every shell command that writes names the scratch path in full, with no cd and no variable
+- Source: handoff-rule of run 20261215-071635-d0fd7f#6868d1e0d9
+
+## L-168 — 2026-12-15 — [crew-builder-ui] The guard refused shell writes again: a `cd` to the scratch fo
+- What: [crew-builder-ui] The guard refused shell writes again: a `cd` to the scratch folder followed by relative names, and `$S/...` names (L-163) => rule: every shell command that writes names the scratch path in full, with no `cd` and no variable.
+- Why: in W3-ui-few-dies the guard refused shell writes again after L-163 was written: a `cd` into the scratch folder followed by relative names, and `$S/...` names; the guard reads only the literal path of each write (run 20261215-090353-0f41d7)
+- How to apply: every shell command that writes (a redirect, cp, mv, rm, a script's output argument) names the full scratch path literally, with no `cd` before it and no shell variable; repeat the path rather than shorten it
+- Rule: Every shell command that writes names the scratch path in full, with no cd and no variable
+- Source: handoff-rule of run 20261215-090353-0f41d7#7f4eb30cd1
+
+## L-189 — 2026-12-15 — [crew-builder-ui] The walk's truth check used a formula I had not checked agains
+- What: [crew-builder-ui] The walk's truth check used a formula I had not checked against the fixture's own TEM => rule: before scoring saved files against a formula, check the formula against the fixture's TEM rows first.
+- Why: the walk scored saved predictions against truth.json's formula as read and got RMSE 2.09 on LOT01_W01, while the fixture's own TEM was 1.87 from that reading, so the reading of the formula was wrong, not the model; the next run read tools/synth/per_wafer.py and matched the generator to 2.8e-14 (runs 20261215-105254-03ec36, 20261215-121615-31e804)
+- How to apply: before a walk scores files against a fixture's formula, compute the formula from the csv values for the dies with TEM and compare it with the fixture's TEM rows (read the generator under tools/synth/ for the formula); only when they agree score the predictions, and otherwise score against TEM
+- Rule: Before scoring saved files against a fixture's formula, check the formula against the fixture's own TEM rows
+- Source: handoff-rule of run 20261215-105254-03ec36#3931f6e161
+
+## L-218 — 2026-12-15 — [crew-builder-ui] Editing walks.sh while it ran broke its tail => rule: never ed
+- What: [crew-builder-ui] Editing walks.sh while it ran broke its tail => rule: never edit a running shell script; write a new one.
+- Why: bash reads a script as it runs, so walks.sh edited during its run executed the changed bytes from its old offset and its tail broke (run 20261215-131225-ee8ef1)
+- How to apply: while a scratch shell script runs, write the next steps to a new file (`walks_after.sh`) and start it after the first ends; edit a script only when nothing runs it
+- Rule: Never edit a shell script while it runs; write a new one
+- Source: handoff-rule of run 20261215-131225-ee8ef1#8a0eddd999

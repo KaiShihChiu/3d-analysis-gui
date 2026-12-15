@@ -9,9 +9,10 @@ There is no git history in this repository: a file a script damages is rebuilt b
 
 ## Do first
 
-- A script edits a file: copy it to `<scratch>/bak/` first, even for one line.
+- A script edits a file: copy it to `<scratch>/bak/` first; shell writes name the full scratch path.
 - Pandas results from `.venv` (2.0.3); groupby with `observed=True`.
 - shots.txt first; walk asserts each step's input; read every capture at both sizes.
+- "Too small" at 1280x775 fails the walk in every state of the tab (in use or not, folded or open), not only the state you reached; the test covers each state.
 - Red mid-run: check the other roles' changes before your own code.
 
 ## Rules
@@ -26,6 +27,26 @@ Example: `cp semlab/ui/tabs/alignment.py <scratch>/bak/alignment.py` before rena
 
 Lessons: L-87, L-150
 
+### Never edit a shell script while it runs; write a new one
+
+A scratch shell script that drives walks or probes is read by bash while it runs, from the byte offset it has reached. Changing the file under it makes bash execute whatever now stands at that offset. Write the next steps into a new file and start it when the first one ends.
+
+Why: in W3-ui-train-facts `walks.sh` was edited while it ran and its tail broke; the follow-up steps went into `walks_after.sh`.
+
+Example: while `bash <scratch>/walks.sh` runs, the after-tree walks go into `<scratch>/walks_after.sh`, started after walks.sh exits, never appended to walks.sh.
+
+Lessons: L-218
+
+### Name the scratch path in full in every shell command that writes, with no cd and no variable
+
+Every shell command that writes (a redirect, `cp`, `mv`, `rm`, a script's output argument) names the run's scratch path literally. Do not `cd` into the scratch folder and write relative names, and do not write through `$S/...`. Repeat the path rather than shorten it. A variable is fine in a command that only reads.
+
+Why: the owned-path guard reads only the literal path of each write, so it cannot see that `$S/...` or a name after `cd` is in scratch, and it refuses the command. That cost W3-ui-tabs-f its shell writes. After the lesson was written, W3-ui-few-dies was refused again in both ways.
+
+Example: `cp semlab/ui/project.py <scratch>/crew/builder-ui/<run>/bak/project.py`, not `S=...; cp semlab/ui/project.py $S/bak/` and not `cd $S && cp ... bak/`.
+
+Lessons: L-163, L-168
+
 ### Take every result that depends on pandas from .venv, the target, not from py -3.12
 
 Run the walk, and any test or probe whose result passes through pandas, with `.venv\Scripts\python.exe`. A `py -3.12` run may be added; it never replaces the target's run as evidence. Give every groupby whose keys may be categorical (LOTID, WAFERID, CAREAREA of a collection frame) an explicit `observed=True`.
@@ -34,15 +55,23 @@ Why: `.venv` has pandas 2.0.3, `py -3.12` has pandas 3.0.1. A groupby on categor
 
 Example: `semlab/ui/tabs/features.py` `_die_means` and `registry.py` group with `observed=True`; `python docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/scripts/groupby_scan.py --repo .` prints `OK groupby scan: N file(s), 0 finding(s)` for semlab/ui and semlab/runtime. A line that must stay carries `# observed-ok: <reason>`.
 
-### Write the expected numbers before the walk, walk the collection too, and read each capture against them
+### Write the expected numbers before the walk, check a fixture's formula against its TEM, walk the collection too, and read each capture against them
 
-After a change to a tab, a dialog, the window or the shape of the data a tab reads, write to `shots.txt` the numbers each step should show (features in the pool, wafers, dies, n, R2, the alignment row), taken from the brief, before the first capture. Then drive an in-process cloaked `App(test_mode=True)` on `sample_data/` under `.venv` with the watcher, on the collection ("All SEM csv") as well as a single csv, capture with `background.capture` at 1280x775 and 2048x1100, Read every PNG and write beside each expected line what was seen.
+After a change to a tab, a dialog, the window or the shape of the data a tab reads, write to `shots.txt` the numbers each step should show (features in the pool, wafers, dies, n, R2, the alignment row), taken from the brief, before the first capture. Then drive an in-process cloaked `App(test_mode=True)` on `sample_data/` under `.venv` with the watcher, on the collection ("All SEM csv") as well as a single csv, capture with `background.capture` at 1280x775 and 2048x1100, Read every PNG and write beside each expected line what was seen. When the walk scores saved predictions against a fixture's formula (truth.json), first compute that formula from the csv values of the dies with TEM and compare it with the fixture's own TEM rows; score against the formula only when the two agree, else against TEM.
 
-Why: tests assert state on one csv, not pixels on the owner's data. Numbers written first found three real faults that every test passed: the All SEM csv pool listed 3 of 12 features (now `features="union"`); on per_wafer a wafer needed its own alignment (RMSE 1.71 against truth until it had it); and the collection found the TEM at Row 8 where the single csv says Row 7, which went to builder-data as a Request (E-140) and was followed by the anchors the Alignment tab now resolves (`resolve_spec`). Written after the walk, each would have read as "as expected".
+Why: tests assert state on one csv, not pixels on the owner's data. Numbers written first found three real faults that every test passed: the All SEM csv pool listed 3 of 12 features (now `features="union"`); on per_wafer a wafer needed its own alignment (RMSE 1.71 against truth until it had it); and the collection found the TEM at Row 8 where the single csv says Row 7, which went to builder-data as a Request (E-140) and was followed by the anchors the Alignment tab now resolves (`resolve_spec`). Written after the walk, each would have read as "as expected". In W3-ui-tabs-g the formula as read gave RMSE 2.09 on LOT01_W01 and TEM itself was 1.87 from it, so the reading was wrong, not the model.
 
-Example: `<scratch>/walk1/shots.txt` "08 model setup. Expected 12 features in the pool", then `walk1/{1280x775,2048x1100}/08-model.png`, seen "12 of 12 candidates"; the final walk is `walk10/` with walk1..walk9 kept beside it. A walk is `.venv` python under `checks/_watch.Watcher`, started by `py -3.12 <scratch>/watched.py`.
+Example: `<scratch>/walk1/shots.txt` "08 model setup. Expected 12 features in the pool", then `walk1/{1280x775,2048x1100}/08-model.png`, seen "12 of 12 candidates"; the final walk is `walk10/` with walk1..walk9 kept beside it. A walk is `.venv` python under `checks/_watch.Watcher`, started by `py -3.12 <scratch>/watched.py`. For per_wafer, read `tools/synth/per_wafer.py` first (TEM = INTERCEPT + 2.5 FSW + 0.8 BSW + 1.5 SITE_AVG_CD; the site row is RELATIVEID 661): the formula from the csv values matched the generator to 2.8e-14 before LOT02_W02's RMSE 0.677 was quoted.
 
-Lessons: L-64, L-89, L-103
+Lessons: L-64, L-89, L-103, L-189
+
+### Walk and test every state of each tab you touched at 1280x775: Too small in any state fails
+
+A tab has states a walk does not pass through by itself: an alignment in use or none, options open or folded, a status table shown or hidden, a note line or none. List them for each tab the change touches, walk each at 1280x775 (and 2048x1100), and read every chart in each: "Too small" in any of them fails the walk. The test that holds the fix loops over the same states. At interface 150 % on 1280x775, D-40 allows a chart to say Too small; at 100 % it does not.
+
+Why: the main's finding of 2026-12-15: a regression passed the suite because its test covered one state. In W3-ui-train-facts the old alignment.py drew the fit "Too small" at 1280x775 only with no alignment in use (the Die card was tall enough for the titles, the fit got 140 px), while the state the walks had reached was "in use".
+
+Example: tests/ui/test_tabs.py `AlignmentRoomTest.test_no_chart_says_too_small_at_1280x775_with_or_without_an_alignment_in_use` loops `for state in ("none in use", "in use")` and asserts no canvas of wmap, diagram and fit holds "Too small"; on the old alignment.py it fails with "fit: (315, 143, True, 2)". Walk5 of that run covered 4 scenarios x 2 states at c1 and c3.
 
 ### Make the walk check itself: assert each step's preconditions, and give each fault it finds a test or state key
 
@@ -88,7 +117,9 @@ Lessons: L-75
 
 - `python docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/scripts/groupby_scan.py --repo .` prints OK, or every finding is fixed or marked `# observed-ok: <reason>`.
 - The handoff names the interpreter of each result (`.venv` or `py -3.12`), the walk folder at both sizes and, per step, expected against seen from shots.txt.
+- The handoff lists the states walked per touched tab at 1280x775, with no "Too small" in any (D-40 excepted at interface 150 %).
 - Every file you edited by script has its copy under `<scratch>/bak/`, one-line edits included.
+- The role's check (`checks/builder-ui.py`, `test_seconds=420`) passed; a long case is a `SEMLAB_SLOW=1` test or a scratch script, not a new default test.
 - The walk's log has no step written as failed, or the handoff names each failed step and does not quote its numbers as results.
 
 ## References

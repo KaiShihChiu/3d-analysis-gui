@@ -68,13 +68,34 @@ class PerWafer(object):
                 self.tem_id = ws.create_tem_dataset("per_wafer TEM", values, info["structures"], origin="file")
             else:
                 ws.append_tem_values(self.tem_id, values)
-        self.tem = ws.tem_values(self.tem_id)
+        # D-45: the stored rows say W01 (the file's own cells); the collection names a wafer by its csv
+        # (LOT01_W01), so TEM is read the product's way, through tem_for on "All SEM csv".
+        self.stored = ws.tem_values(self.tem_id)
+        self.tem = ws.tem_for(self.tem_id, collection_id=data.ALL_SEM)
+        self.unmatched = list(self.tem.attrs.get("unmatched") or [])
         self.tables, self.frames = {}, {}
         for ca in (CA, CA2):
             tbl = ws.load_sem_collection(data.ALL_SEM, carearea=ca)
             df, _ = data.add_local_coords(tbl.df)
             self.tables[ca] = tbl
             self.frames[ca] = (df, data.features_in_carearea(df, list(tbl.features)))
+        # truth.json's "LOT|W0n" -> the wafer as the collection names it, read off the frame by the csv
+        df = self.frames[CA][0]
+        by_src = {}
+        for lot, waf, src in df[["LOTID", "WAFERID", "SOURCE"]].astype(str).drop_duplicates().itertuples(
+                index=False, name=None):
+            by_src.setdefault(src, set()).add((lot, waf))
+        self.wafer_of_source = {s: sorted(w)[0] for s, w in by_src.items()}
+        self.n_wafers_by_source = {s: len(w) for s, w in by_src.items()}
+        self.ckeys = {k: "%s|%s" % self.wafer_of_source[os.path.splitext(os.path.basename(e["sem"]))[0]]
+                      for k, e in t["wafers"].items()}
+
+    def ckey(self, key):
+        """truth.json's wafer key ("LOT01|W03") as the collection names it ("LOT01|LOT01_W03", D-45)."""
+        return self.ckeys[key]
+
+    def cwafer(self, key):
+        return tuple(self.ckeys[key].split("|"))
 
     def spec(self, d):
         return S.spec_of(self.data, d)
@@ -92,8 +113,7 @@ class PerWafer(object):
         al = {g.key: self.spec(normal)}
         wal = {}
         if per_wafer:
-            lot, wafer = t["shifted_wafer"].split("|")
-            wal[(lot, wafer)] = {g.key: self.spec(t["wafers"][t["shifted_wafer"]]["series"][ca])}
+            wal[self.cwafer(t["shifted_wafer"])] = {g.key: self.spec(t["wafers"][t["shifted_wafer"]]["series"][ca])}
         return al, wal
 
     def table(self, per_wafer=True):
@@ -226,7 +246,13 @@ class PerWaferTest(unittest.TestCase):
         self.assertEqual(int(first["n_wafers"]), 8)
         df, features = p.frames[CA]
         wafers = sorted(set(zip(df["LOTID"].astype(str), df["WAFERID"].astype(str))))
-        self.assertEqual(["%s|%s" % w for w in wafers], sorted(p.truth["wafer_order"]))
+        # D-45: the 8 wafers of truth.json, each named by its csv; the file's own wafer cell is WAFERID_CSV
+        self.assertEqual(["%s|%s" % w for w in wafers], sorted(p.ckey(k) for k in p.truth["wafer_order"]))
+        self.assertEqual(set(p.n_wafers_by_source.values()), {1})
+        if "WAFERID_CSV" in df.columns:
+            own = sorted(set(zip(df["LOTID"].astype(str), df["WAFERID_CSV"].astype(str))))
+            self.assertEqual(["%s|%s" % w for w in own], sorted(p.truth["wafer_order"]))
+        self.assertEqual(p.unmatched, [], "TEM dies tem_for matched to no wafer")
         self.assertEqual(sorted(features), sorted(p.truth["features"]))
         self.assertEqual(sorted(set(df["SOURCE"].astype(str))),
                          sorted(os.path.basename(r)[:-4] for r in p.truth["sem_files"]))
@@ -291,7 +317,7 @@ class PerWaferTest(unittest.TestCase):
             for key, e in sorted(p.truth["wafers"].items()):
                 if not e["tem_file"]:
                     continue
-                lot, wafer = key.split("|")
+                lot, wafer = p.cwafer(key)
                 tw = p.tem[(p.tem["LOTID"].astype(str) == lot) & (p.tem["WAFERID"].astype(str) == wafer)]
                 res = data.search_alignment(points, tw, grid, feature="GLR_FSW_L0")
                 with self.subTest(carearea=ca, wafer=key):
@@ -309,8 +335,7 @@ class PerWaferTest(unittest.TestCase):
         t = p.truth
         mt = p.table()
         dies = set(zip(mt.df["LOTID"].astype(str), mt.df["WAFERID"].astype(str), mt.df["XINDEX"], mt.df["YINDEX"]))
-        want = {(k.split("|")[0], k.split("|")[1], d[0], d[1])
-                for k, e in t["wafers"].items() for d in e.get("tem_dies", [])}
+        want = {p.cwafer(k) + (d[0], d[1]) for k, e in t["wafers"].items() for d in e.get("tem_dies", [])}
         self.assertEqual(dies, want)
         self.assertEqual(len(mt.df), t["n_tem_dies"] * 16)
         self.assertEqual(sorted(mt.features), sorted(t["features"]))
@@ -348,7 +373,7 @@ class PerWaferTest(unittest.TestCase):
         folds = res.folds.set_index("group")["rmse"].to_dict()
         print("\n  project alignment only: per-wafer RMSE %s; worst %s" % (
             ", ".join("%s %.2f" % kv for kv in sorted(folds.items())), getattr(res, "worst_group", None)), end="")
-        self.assertEqual(getattr(res, "worst_group", None), p.truth["shifted_wafer"])
+        self.assertEqual(getattr(res, "worst_group", None), p.ckey(p.truth["shifted_wafer"]))
 
     def test_E18_die_level_has_the_21_dies(self):
         p = project()
@@ -387,11 +412,12 @@ class PerWaferTest(unittest.TestCase):
         out, rep = self._predict(p, ml, res.final_model)
         where = rep["where"]
         kinds = {_wkey(r.LOTID, r.WAFERID): r.kind for r in where.itertuples()}
-        self.assertEqual(sorted(k for k, v in kinds.items() if v == "unseen"), sorted(t["unseen_wafers"]))
+        self.assertEqual(sorted(k for k, v in kinds.items() if v == "unseen"),
+                         sorted(p.ckey(k) for k in t["unseen_wafers"]))
         self.assertEqual(sum(v == "trained" for v in kinds.values()), 6)
         wk = (out["LOTID"].astype(str) + "|" + out["WAFERID"].astype(str)).to_numpy()
         for key in t["unseen_wafers"]:
-            mine = out[wk == key]
+            mine = out[wk == p.ckey(key)]
             self.assertEqual(set(mine["SEEN"]), {"new"})
             e = t["wafers"][key]
             first = e["series"][CA]["offset"]
@@ -402,7 +428,8 @@ class PerWaferTest(unittest.TestCase):
                     err.append(r.TEM_PRED - e["truth_by_col"]["%d,%d" % (r.XINDEX, r.YINDEX)][col])
             err = np.asarray(err)
             rmse = float(np.sqrt(np.mean(err ** 2)))
-            outside = float(where[(where.LOTID.astype(str) + "|" + where.WAFERID.astype(str)) == key]["outside"].iloc[0])
+            outside = float(where[(where.LOTID.astype(str) + "|" + where.WAFERID.astype(str)) == p.ckey(key)]
+                            ["outside"].iloc[0])
             print("\n  unseen %s (feature shift %s): %d cells scored, RMSE %.3f against the noiseless truth, "
                   "outside the training range %.1f %%" % (key, e["feature_shift"] or "none", len(err), rmse,
                                                           100 * outside), end="")
@@ -411,7 +438,7 @@ class PerWaferTest(unittest.TestCase):
         # the batch-shifted wafer is the one flagged outside the training range
         share = {k: float(o) for k, o in zip(where.LOTID.astype(str) + "|" + where.WAFERID.astype(str), where["outside"])}
         shifted = [k for k in t["unseen_wafers"] if t["wafers"][k]["feature_shift"]][0]
-        self.assertEqual(max(share, key=share.get), shifted)
+        self.assertEqual(max(share, key=share.get), p.ckey(shifted))
         seen = set(out.loc[out["TEM"].notna(), "SEEN"])
         self.assertEqual(seen, {"train"})
 
@@ -420,7 +447,8 @@ class PerWaferTest(unittest.TestCase):
         ml = S.need(ML, *ML_NAMES)
         t = p.truth
         mt = p.table()
-        left = "LOT01|W03"
+        left_t = "LOT01|W03"
+        left = p.ckey(left_t)
         wk = (mt.df["LOTID"].astype(str) + "|" + mt.df["WAFERID"].astype(str)).to_numpy()
         sub = mt.df[wk != left].reset_index(drop=True)
         res = ml.run_validation(sub, mt.features, config(ml))
@@ -428,14 +456,15 @@ class PerWaferTest(unittest.TestCase):
         out, rep = self._predict(p, ml, res.final_model)
         kinds = {_wkey(r.LOTID, r.WAFERID): r.kind for r in rep["where"].itertuples()}
         self.assertEqual(sum(v == "trained" for v in kinds.values()), 5)
-        self.assertEqual(sorted(k for k, v in kinds.items() if v == "unseen"), sorted(t["unseen_wafers"] + [left]))
+        self.assertEqual(sorted(k for k, v in kinds.items() if v == "unseen"),
+                         sorted([p.ckey(k) for k in t["unseen_wafers"]] + [left]))
         okw = (out["LOTID"].astype(str) + "|" + out["WAFERID"].astype(str)).to_numpy() == left
         scored = out[okw & out["TEM"].notna().to_numpy()]
         self.assertEqual(set(scored["SEEN"]), {"new"})
         rmse = float(np.sqrt(np.mean((scored["TEM_PRED"] - scored["TEM"]) ** 2)))
         print("\n  %s left out: %d TEM values scored as unseen, RMSE %.3f (noise %.2f)" % (
             left, len(scored), rmse, t["model"]["noise"]), end="")
-        self.assertEqual(len(scored), 16 * t["wafers"][left]["n_tem_dies"])
+        self.assertEqual(len(scored), 16 * t["wafers"][left_t]["n_tem_dies"])
         self.assertLess(rmse, 2 * t["model"]["noise"])
 
     def test_E18_budgets_collection_and_training_table(self):
@@ -530,8 +559,14 @@ class InferenceOutputTest(unittest.TestCase):
         p = project()
         t = p.truth
         frame, _, _, _, _ = self.output()
-        die = (frame["LOTID"].astype(str) + "|" + frame["WAFERID"].astype(str) + "|"
-               + frame["XINDEX"].astype(str) + "|" + frame["YINDEX"].astype(str)).to_numpy()
+        # the output keeps the file's own LOTID and WAFERID (contracts 1.8, "A _pred.csv keeps the csv's own
+        # cells"); the TEM keys name the wafer as the collection does: one csv is one wafer, so by SOURCE
+        src = frame["SOURCE"].astype(str)
+        wafer = src.map(lambda s: "%s|%s" % p.wafer_of_source[s])
+        die = (wafer + "|" + frame["XINDEX"].astype(str) + "|" + frame["YINDEX"].astype(str)).to_numpy()
+        own = (frame["LOTID"].astype(str) + "|" + frame["WAFERID"].astype(str)).to_numpy()
+        truth_of = {os.path.splitext(os.path.basename(e["sem"]))[0]: k for k, e in t["wafers"].items()}
+        self.assertTrue((own == src.map(truth_of).to_numpy()).all(), "a _pred row's LOTID|WAFERID is not its file's")
         self.assertEqual(len(set(die)), 8 * 50)
         self.assertTrue(frame["TEM_PRED_DIE"].notna().all(), "TEM_PRED_DIE empty on some rows")
         with_pred = set(die[frame["TEM_PRED"].notna().to_numpy()])
@@ -602,7 +637,7 @@ class RegistryTest(unittest.TestCase):
             exp1 = store.save("per_wafer, 6 wafers", res1, data={"carearea": CA, "tem_dataset_id": p.tem_id})
             v1 = reg.register(exp1, "per_wafer model")
             self.assertEqual((v1.version, v1.stage), (1, "candidate"))
-            left = "LOT01|W03"
+            left = p.ckey("LOT01|W03")
             wk = (mt.df["LOTID"].astype(str) + "|" + mt.df["WAFERID"].astype(str)).to_numpy()
             sub = mt.df[wk != left].reset_index(drop=True)
             feats2 = [f for f in mt.features if f not in ("OVL_X", "OVL_Y")]

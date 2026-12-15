@@ -55,3 +55,17 @@
 - How to apply: make every `tk.Tk` through `App` or `background.make_background`, which call `tkthread.keep(root)` right after creation; `tkthread.release()` runs on the root's own thread after destroy (last close step of `App.close`); job functions get plain data, never a widget, Variable, PhotoImage or a tab's bound method; `tests/ui/test_tkthread.py` with `_tk_cycle_child.py` holds it
 - Rule: Keep every Tk root in semlab.ui.tkthread from creation and release it on its own thread; no Tk object in a job's arguments or result
 - Source: handoff-rule of run 20261215-012318-52892a#1cb8a38116
+
+## L-186 — 2026-12-15 — [crew-builder-ui] The dialogs computed their size with `update_idletasks` after
+- What: [crew-builder-ui] The dialogs computed their size with `update_idletasks` after the Toplevel was made and before `place_window`, so "Names" showed on the owner's screen (watcher, walk2) => rule: never run update/update_idletasks between `tk.Toplevel()` and `app.place_window`; compute sizes first.
+- Why: in W3-ui-tabs-g the Names and Treat dialogs called `update_idletasks` (inside `window_size`) after `tk.Toplevel` was made and before `place_window` cloaked it, so the Toplevel was mapped uncloaked: the watcher saw "Names" visible at (77,77) on the owner's screen in walk2 c1 and c2 (D-18); with the size computed first, walk3 had 0 violations (run 20261215-105254-03ec36)
+- How to apply: compute a dialog's size from the root's `winfo_width` / `winfo_height` before the Toplevel exists (`semlab/ui/widgets/names.py` `window_size`), then `tk.Toplevel(...)` and `app.place_window(top, size)` with no `update` or `update_idletasks` between them
+- Rule: Compute a dialog's size before its Toplevel exists; never run update or update_idletasks between tk.Toplevel() and app.place_window
+- Source: handoff-rule of run 20261215-105254-03ec36#66637346e3
+
+## L-217 — 2026-12-15 — [crew-builder-ui] A before tree without the new background.py took the foregroun
+- What: [crew-builder-ui] A before tree without the new background.py took the foreground from the owner's window (walk2 13:28:13) => rule: every before-tree copy gets the current background.py before its first launch.
+- Why: the foreground lock was new in semlab/ui/background.py; a before tree copied at the run's start lacked it, and its walk took the foreground from the owner's window at 13:28:13, the one take of 52 logged launches; the after tree 19 s later locked and took nothing (run 20261215-131225-ee8ef1)
+- How to apply: copy the current `semlab/ui/background.py` into every before tree before its first launch, launch every probe and walk in the background mode (`App(test_mode=True)` or `SEMLAB_BACKGROUND=1`), and count in the handoff the launches, the "[background] ... locked it meanwhile" lines and the "took the foreground" lines
+- Rule: Launch every probe, walk and before tree with the current background.py (background mode, foreground lock), and count launches and foreground takes in the handoff
+- Source: handoff-rule of run 20261215-131225-ee8ef1#a3e5d657eb

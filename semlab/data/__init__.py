@@ -15,11 +15,13 @@ from .align import (AlignmentResult, AlignmentSpec, Candidate, ResolvedAlignment
 from .dataset import (LEVELS, ModelTable, build_die_table, build_model_table, build_predict_table,
                       join_site_features)
 from .inference import inference_output, write_inference_csv
+from .rows import filter_rows
 from .images import (DEFAULT_IMAGE_PATTERNS, IMAGE_EXTENSIONS, ImageName, ImagePattern, check_image_pattern,
                      fold_channel, guess_wafer_from_path, load_image_array, make_thumbnail, parse_image_name,
                      preview_image_patterns, suggest_image_pattern, to_display_image)
 from .cache import clear_table_cache, load_sem_cached
 from .store import ALL_SEM, ScanSummary, Workspace
+from .collfacts import CollectionFacts, CollectionPlan
 
 __all__ = [
     "DataError", "SemCsvError", "TemCsvError", "WorkspaceError", "AlignmentError", "Cancelled",
@@ -34,9 +36,10 @@ __all__ = [
     "ResolvedAlignment", "resolve_alignments", "chance_r2", "suggest_main_feature",
     "SeriesAnchor", "anchor_spec", "resolve_spec",
     "ModelTable", "build_model_table", "join_site_features", "LEVELS", "build_die_table", "build_predict_table",
+    "filter_rows",
     "ImageName", "parse_image_name", "guess_wafer_from_path", "load_image_array", "to_display_image",
     "make_thumbnail", "ImagePattern", "DEFAULT_IMAGE_PATTERNS", "IMAGE_EXTENSIONS", "check_image_pattern",
     "suggest_image_pattern", "preview_image_patterns", "fold_channel",
-    "ScanSummary", "Workspace", "ALL_SEM", "normalize_carearea",
+    "ScanSummary", "Workspace", "ALL_SEM", "normalize_carearea", "CollectionFacts", "CollectionPlan",
     "load_sem_cached", "clear_table_cache",
 ]

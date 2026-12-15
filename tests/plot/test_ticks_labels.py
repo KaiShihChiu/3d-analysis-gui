@@ -219,10 +219,14 @@ class TitleAnnotationTest(TkCase):
                 if t.endswith("..."):
                     self.assertTrue("Predicted against TEM (STR, LOWO)".startswith(t[:-3]))
                     self.assertIn(t[:-3].split(" ")[-1], ("Predicted", "against", "TEM"))
+                # the annotation is a caption under the plot (W5-plot-outside): on the canvas, below
+                # the plot, whole fields only
                 ann = [(t, b) for t, b in shown if t.startswith("R2")]
                 for t, b in ann:
-                    self.assertLessEqual(b[2], c._tr.x1, "annotation past the plot at %d" % w)
+                    self.assertLessEqual(b[2], w, "caption past the canvas at %d" % w)
+                    self.assertGreaterEqual(b[1], c._tr.y1, "caption over the plot at %d" % w)
                     self.assertTrue("R2 = 0.90 (chance 0.05)   RMSE 1.35   n = 1056".startswith(t))
+                self.assertEqual(bool(ann), "caption" in c.shown.outside)
 
 
 class YTitleClearanceTest(TkCase):

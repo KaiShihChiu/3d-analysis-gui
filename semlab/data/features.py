@@ -185,9 +185,10 @@ def cluster_1d(values: np.ndarray, tol: float) -> Tuple[np.ndarray, np.ndarray]:
 
 
 def _axis_labels(values: np.ndarray, other_span: float,
-                 dies: Optional[Tuple[np.ndarray, int]]) -> Tuple[np.ndarray, np.ndarray, float]:
+                 dies: Optional[Tuple[np.ndarray, int]], lows: bool = False):
     """(labels, centres, tolerance): gap_tolerance then cluster_1d on one axis, with one sort shared by the
-    two (E-181); the same numbers as calling them in turn."""
+    two (E-181); the same numbers as calling them in turn. `lows`: also the lowest value of each cluster
+    (W3-data-facts-grid: the collection's facts keep them; read off the same sort)."""
     v = np.asarray(values, dtype=np.float64)
     labels = np.full(len(v), -1, dtype=np.int64)
     ok = np.isfinite(v)
@@ -195,7 +196,8 @@ def _axis_labels(values: np.ndarray, other_span: float,
     if len(fv) < 2:
         tol = 1e-9
         if len(fv) == 0:
-            return labels, np.zeros(0, dtype=np.float64), tol
+            empty = np.zeros(0, dtype=np.float64)
+            return (labels, empty, tol, empty.copy()) if lows else (labels, empty, tol)
     order = np.argsort(fv, kind="mergesort")
     sv = fv[order]
     if len(fv) >= 2:
@@ -206,6 +208,9 @@ def _axis_labels(values: np.ndarray, other_span: float,
     lab[order] = lab_sorted
     labels[ok] = lab
     centres = np.bincount(lab_sorted, weights=sv) / np.bincount(lab_sorted)
+    if lows:
+        first = np.concatenate([[True], lab_sorted[1:] != lab_sorted[:-1]])
+        return labels, centres, tol, sv[first]
     return labels, centres, tol
 
 
@@ -242,7 +247,9 @@ def _fit_axis(pos: np.ndarray, idx: np.ndarray, other_span: float, dies: Optiona
     slope = _slope(idx, pos)
     for _ in range(2):
         local = pos - slope * idx
-        lab, cen = cluster_1d(local, gap_tolerance(local, other_span, d))
+        # gap_tolerance then cluster_1d, with one sort shared by the two (W3-data-facts-grid: the same numbers;
+        # the fit sorted 2.4 million values five times per axis on 20 csv of 238,000 rows)
+        lab, cen, _tol = _axis_labels(local, other_span, d)
         slope = _slope(idx, pos - cen[lab])
     local = pos - slope * idx
     if abs(slope) * float(idx.max() - idx.min()) < gap_tolerance(local, other_span, d):
@@ -250,12 +257,47 @@ def _fit_axis(pos: np.ndarray, idx: np.ndarray, other_span: float, dies: Optiona
     return slope
 
 
+# W3-data-collection-plan (contracts 1.3, 1.8): rows of a larger frame whose local coordinates are known (a
+# `load_sem_collection(dies=)` frame: the collection's facts) carry them in `df.attrs[LOCAL_FRAME]` as (pitch_x,
+# pitch_y, shift_x, shift_y), shift None for an axis without a finite value. add_local_coords then gives these rows
+# the whole frame's XLOCAL / YLOCAL (the same operations, so the same numbers), and position_grid's origin uses the
+# pitch, which a few dies on one die row cannot measure. pandas carries attrs through copy, loc, astype, concat,
+# column assignment; not through merge.
+LOCAL_FRAME = "semlab_local_frame"
+
+
+def known_local_frame(df: pd.DataFrame) -> Optional[Tuple[float, float, Optional[float], Optional[float]]]:
+    """(pitch_x, pitch_y, shift_x, shift_y) a frame carries in its attrs (LOCAL_FRAME), else None."""
+    v = getattr(df, "attrs", {}).get(LOCAL_FRAME)
+    if not isinstance(v, (tuple, list)) or len(v) != 4:
+        return None
+    px, py, sx, sy = v
+    return float(px), float(py), (None if sx is None else float(sx)), (None if sy is None else float(sy))
+
+
 def add_local_coords(df: pd.DataFrame, pitch: Optional[DiePitch] = None) -> Tuple[pd.DataFrame, DiePitch]:
-    out = df.copy()
+    known = known_local_frame(df) if pitch is None else None
     if len(df) == 0:
+        out = df.copy()
+        if known is not None:
+            pitch = DiePitch(known[0], known[1], bool(known[0] == 0.0 and known[1] == 0.0))
         out[XLOCAL] = pd.Series([], dtype=np.float64)
         out[YLOCAL] = pd.Series([], dtype=np.float64)
         return out, pitch if pitch is not None else DiePitch(0.0, 0.0, True)
+    xl, yl, pitch, _shift = _local_numbers(df, pitch, known)
+    out = df.copy()
+    out[XLOCAL] = xl
+    out[YLOCAL] = yl
+    return out, pitch
+
+
+def _local_numbers(df: pd.DataFrame, pitch: Optional[DiePitch], known
+                   ) -> Tuple[np.ndarray, np.ndarray, DiePitch, Tuple[Optional[float], Optional[float]]]:
+    """add_local_coords' numbers without a copy of the frame (W3-data-facts-grid: the collection's facts read
+    them on 2.4 million rows): (XLOCAL, YLOCAL, the pitch, the minimum taken off each axis, None where an axis
+    has no finite value or the shift is the carried frame's). `df` is not empty."""
+    if known is not None:
+        pitch = DiePitch(known[0], known[1], bool(known[0] == 0.0 and known[1] == 0.0))
     for c in (WAFERXREL, WAFERYREL, XINDEX, YINDEX):
         if c not in df.columns:
             raise DataError("add_local_coords needs the column %s." % c)
@@ -273,13 +315,21 @@ def add_local_coords(df: pd.DataFrame, pitch: Optional[DiePitch] = None) -> Tupl
         pitch = DiePitch(float(px), float(py), bool(px == 0.0 and py == 0.0))
     xl = x - pitch.pitch_x * xi
     yl = y - pitch.pitch_y * yi
-    if np.isfinite(xl).any():
-        xl = xl - np.nanmin(xl)
-    if np.isfinite(yl).any():
-        yl = yl - np.nanmin(yl)
-    out[XLOCAL] = xl
-    out[YLOCAL] = yl
-    return out, pitch
+    sx = sy = None
+    if known is not None:
+        # the whole frame's shift (collfacts.CollectionFacts.local: the same operations)
+        if known[2] is not None:
+            xl = xl - known[2]
+        if known[3] is not None:
+            yl = yl - known[3]
+    else:
+        if np.isfinite(xl).any():
+            sx = float(np.nanmin(xl))
+            xl = xl - sx
+        if np.isfinite(yl).any():
+            sy = float(np.nanmin(yl))
+            yl = yl - sy
+    return xl, yl, pitch, (sx, sy)
 
 
 # ---------------------------------------------------------------------------------------------- the grid
@@ -385,6 +435,12 @@ def position_grid(points: pd.DataFrame, tol_x: Optional[float] = None,
     out = points.copy()
     out[ROW] = row_lab
     out[COL] = col_lab
+    return out, _grid_of_labels(row_lab, col_lab, row_c, col_c, tx, ty, die_origin(points))
+
+
+def _grid_of_labels(row_lab: np.ndarray, col_lab: np.ndarray, row_c: np.ndarray, col_c: np.ndarray, tx: float,
+                    ty: float, origin: Tuple[float, float]) -> "PositionGrid":
+    """position_grid's PositionGrid from the points' labels and the clusters' centres and tolerances."""
     ok = (row_lab >= 0) & (col_lab >= 0)
     if ok.any():
         r, c = row_lab[ok], col_lab[ok]
@@ -397,9 +453,8 @@ def position_grid(points: pd.DataFrame, tol_x: Optional[float] = None,
         cells = cells.sort_values([ROW, COL]).reset_index(drop=True)
     else:
         cells = empty_cells()
-    ox, oy = die_origin(points)
-    return out, PositionGrid(row_centers=row_c, col_centers=col_c, tol_x=tx, tol_y=ty, cells=cells,
-                             origin_x=ox, origin_y=oy)
+    return PositionGrid(row_centers=row_c, col_centers=col_c, tol_x=tx, tol_y=ty, cells=cells,
+                        origin_x=origin[0], origin_y=origin[1])
 
 
 def _distinct(codes: np.ndarray) -> np.ndarray:
@@ -433,15 +488,18 @@ def _grid_labels(xl: np.ndarray, yl: np.ndarray, dies: Tuple[np.ndarray, int]) -
     return row_lab, col_lab
 
 
-def _axis_origin(wafer: np.ndarray, index: np.ndarray, local: np.ndarray) -> float:
+def _axis_origin(wafer: np.ndarray, index: np.ndarray, local: np.ndarray, pitch: Optional[float] = None) -> float:
     """The die-relative coordinate of local 0 on one axis. add_local_coords made local = wafer - p * index - c,
     so wafer - local = p * index + c exactly: a least-squares line gives c (with one distinct index, p is
-    not known and is taken as 0, which is what add_local_coords did there)."""
+    not known and is taken as 0, which is what add_local_coords did there). `pitch`: p is known (the frame's
+    LOCAL_FRAME), so c is read directly, also on one distinct index."""
     ok = np.isfinite(wafer) & np.isfinite(index) & np.isfinite(local)
     if not ok.any():
         return float("nan")
     r = wafer[ok] - local[ok]
     i = index[ok]
+    if pitch is not None:
+        return float((r - pitch * i).mean())
     if len(np.unique(i)) < 2:
         return float(r.mean())
     im = i.mean()
@@ -461,8 +519,9 @@ def die_origin(points: pd.DataFrame) -> Tuple[float, float]:
     def num(c):
         return pd.to_numeric(points[c], errors="coerce").to_numpy(dtype=np.float64)
 
-    return (_axis_origin(num(WAFERXREL), num(XINDEX), num(XLOCAL)),
-            _axis_origin(num(WAFERYREL), num(YINDEX), num(YLOCAL)))
+    known = known_local_frame(points)
+    return (_axis_origin(num(WAFERXREL), num(XINDEX), num(XLOCAL), None if known is None else known[0]),
+            _axis_origin(num(WAFERYREL), num(YINDEX), num(YLOCAL), None if known is None else known[1]))
 
 
 # ----------------------------------------------------------------------------------------- per feature
@@ -752,6 +811,13 @@ def location_groups(df: pd.DataFrame, features: Sequence[str]) -> List[LocationG
     """The location groups of `df` (contracts 1.3, D-25, D-35): features measured at the same positions.
     A feature filled on at least GROUP_SHARE of a group's rows, inside them, is a member; its empty cells
     there are missing values, said once per feature and csv in the group's `notes`."""
+    return _location_groups(df, features)
+
+
+def _location_groups(df: pd.DataFrame, features: Sequence[str], grids: Optional[dict] = None) -> List[LocationGroup]:
+    """location_groups; `grids` (a dict, W3-data-facts-grid): filled with group key -> (PositionGrid, lowest XLOCAL
+    of each column, lowest YLOCAL of each row) of the group's points, what position_grid with automatic tolerances
+    gives them, read off the labels made here (the collection's facts made them again)."""
     feats = [f for f in features if f in df.columns]
     if len(df) == 0 or not feats:
         return []
@@ -784,10 +850,32 @@ def location_groups(df: pd.DataFrame, features: Sequence[str]) -> List[LocationG
                 if SITE in df.columns else np.full(len(df), -1.0))
     site_code = pd.factorize(site_all)[0].astype(np.int64)
     n_site = int(site_code.max()) + 1 if len(site_code) else 1
+    origin_cols = None
+    if grids is not None and all(c in df.columns for c in (WAFERXREL, WAFERYREL, XINDEX, YINDEX)):
+        known = known_local_frame(df)
+        origin_cols = [(pd.to_numeric(df[w], errors="coerce").to_numpy(dtype=np.float64),
+                        pd.to_numeric(df[i], errors="coerce").to_numpy(dtype=np.float64), loc,
+                        None if known is None else known[k])
+                       for k, (w, i, loc) in enumerate(((WAFERXREL, XINDEX, xl_all), (WAFERYREL, YINDEX, yl_all)))]
     for m, members, notes in found:
         d_only = die_only[m]
         # the points carry no care area here, so a die is its own (as die_codes reads them)
-        row_lab, col_lab = _grid_labels(xl_all[m], yl_all[m], (d_only, int(len(np.unique(d_only)))))
+        dies = (d_only, int(len(np.unique(d_only))))
+        if grids is None:
+            row_lab, col_lab = _grid_labels(xl_all[m], yl_all[m], dies)
+        else:
+            # _grid_labels' two calls, keeping what position_grid builds the grid from (die_origin as on the
+            # group's rows: the same arrays, the same operations)
+            xm, ym = xl_all[m], yl_all[m]
+            sx, sy = _span(xm), _span(ym)
+            col_lab, col_c, tx, col_lo = _axis_labels(xm, sy, dies, lows=True)
+            row_lab, row_c, ty, row_lo = _axis_labels(ym, sx, dies, lows=True)
+            if origin_cols is None or not m.any():
+                origin = (float("nan"), float("nan"))
+            else:
+                origin = tuple(_axis_origin(w[m], i[m], loc[m], p) for w, i, loc, p in origin_cols)
+            grids[group_key(members)] = (_grid_of_labels(row_lab, col_lab, row_c, col_c, tx, ty, origin),
+                                         col_lo, row_lo)
         nr, nc = int(row_lab.max()) + 2, int(col_lab.max()) + 2   # labels from -1 (NaN coordinate)
         cell = (row_lab + 1) * nc + (col_lab + 1)
         # positions per die: distinct (ROW, COL) cells of each die, median over the dies

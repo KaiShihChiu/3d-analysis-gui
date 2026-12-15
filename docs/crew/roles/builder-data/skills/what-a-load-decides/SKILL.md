@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-data-what-a-load-decides
-description: Use when a load or sniff reads text cells as numbers, decides a column's role, keeps roles set by hand or resolves a default from stored state.
+description: "Use when you change how a load reads text as numbers, decides or keeps a column's role, or resolves a default from stored state; open it before the edit: it names the one reader to route through and the test each case needs."
 ---
 
 # what-a-load-decides

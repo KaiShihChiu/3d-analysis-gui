@@ -1,6 +1,6 @@
 """Command line of the fixture generator.
 
-    python -m tools.synth.make_fixtures --out <folder> --preset small|medium|real|large [--seed 7]
+    python -m tools.synth.make_fixtures --out <folder> --preset small|medium|real|large|per_wafer|per_wafer_edge|by_dataset [--seed 7]
     python tools/synth/make_fixtures.py --out <folder> ...      (also works)
 """
 import argparse
@@ -19,7 +19,7 @@ def main(argv=None):
                                 description="Write the synthetic SEM/TEM fixtures and their truth.json.")
     p.add_argument("--out", required=True, help="folder to write (created; existing files are overwritten)")
     p.add_argument("--preset", default="small", choices=["small", "medium", "real", "large", "per_wafer",
-                                                         "per_wafer_edge"])
+                                                         "per_wafer_edge", "by_dataset"])
     p.add_argument("--seed", type=int, default=7)
     a = p.parse_args(argv)
     t0 = time.perf_counter()

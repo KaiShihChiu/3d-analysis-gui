@@ -1,6 +1,7 @@
 """Decision D-36: auto selection's inner error is honest. The |r| ranking is redone for every held-out
 unit of the inner score, so the units that score a size k never helped choose those k; pruning tests
-each feature once against that error; the result says when the model is not better than one feature
+the features in a fixed order against that error, the pass repeated until it drops nothing
+(W3-ml-e25-fold, RepeatPassTest); the result says when the model is not better than one feature
 alone (ValidationResult.reference_check); the store reads one image feature set (E-192, test_experiments)."""
 import json
 import os
@@ -19,6 +20,84 @@ from tests.ml.frames import image_noise_frame
 ALPHAS = tuple(float(a) for a in np.logspace(-3, 3, 13))
 NOISE_SEEDS = 20
 NOISE_MAX = 3          # of NOISE_SEEDS: seeds whose final model may hold a noise column (2 seen; 9 before D-36)
+E25_SEEDS = 10         # per_wafer noise redraws for the repeated prune pass (20 seeds: 25 -> 11 folds)
+ONE_DIE_CSV = "LOT03_W01"   # qa's per_wafer csv of the one-die wafer (truth.json: LOT03|W01)
+_PW = {}
+
+
+class _PerWafer(object):
+    """qa's per_wafer table (structure level, care area 500) the product's way under D-45 (W5-ml-tests): the
+    workspace's default wafer rule (a wafer is its csv: WAFERID is the dataset's name), the TEM files stored as
+    one TEM dataset and matched through `Workspace.tem_for` on ALL_SEM, the shifted wafer's own alignment keyed
+    by the wafer as the collection names it. Built once a process; `truth`, `table` (a ModelTable), `wafer_of`
+    (csv name -> (LOTID, WAFERID) of the collection), `unmatched` (TEM dies tem_for matched to no wafer)."""
+
+    def __init__(self):
+        import atexit
+        import shutil
+        import pandas as pd
+        from semlab.data import (ALL_SEM, AlignmentSpec, Workspace, add_local_coords, build_model_table,
+                                 features_in_carearea, load_tem_csv, location_groups, sniff_tem_csv)
+        from tests.data.synth import fixture_tree, on_collection
+        root, t = fixture_tree("per_wafer")              # shared, read only
+        tmp = tempfile.mkdtemp(prefix="semlab-ml-pw-")
+        ws = Workspace(os.path.join(tmp, "ws"))
+        atexit.register(shutil.rmtree, tmp, True)
+        atexit.register(ws.close)
+        ws.scan_source(ws.add_source(os.path.join(root, "sem")))
+        parts = []
+        for key in t["wafer_order"]:
+            e = t["wafers"][key]
+            if not e["tem_file"]:
+                continue
+            path = os.path.join(root, e["tem_file"])
+            m = sniff_tem_csv(path).mapping
+            m.default_lot, m.default_wafer = key.split("|")   # the files without lot and wafer columns
+            parts.append(load_tem_csv(path, m))
+        tem = on_collection(ws, pd.concat(parts, ignore_index=True))
+        self.unmatched = list(tem.attrs.get("unmatched") or [])
+        tbl = ws.load_sem_collection(ALL_SEM, carearea="500")
+        df, _ = add_local_coords(tbl.df)
+        feats = features_in_carearea(df, list(tbl.features))
+        group = [g for g in location_groups(df, feats) if "GLR_FSW_L0" in g.features][0]
+        self.wafer_of = {}
+        for lot, waf, src in df[["LOTID", "WAFERID", "SOURCE"]].astype(str).drop_duplicates().itertuples(
+                index=False, name=None):
+            self.wafer_of.setdefault(src, set()).add((lot, waf))
+
+        def spec(d):
+            return AlignmentSpec(kind=d["kind"], axis=d["axis"], index=d["index"], reverse=d["reverse"],
+                                 offset=d["offset"])
+
+        normal = [e for e in t["wafers"].values() if not e["shifted"]][0]["series"]["500"]
+        shifted = t["wafers"][t["shifted_wafer"]]
+        own = {}
+        for w in self.wafer_of[os.path.splitext(os.path.basename(shifted["sem"]))[0]]:
+            own[w] = {group.key: spec(shifted["series"]["500"])}
+        self.truth = t
+        self.table = build_model_table(df, feats, tem, {group.key: spec(normal)}, own)
+
+
+def per_wafer(test):
+    """The shared `_PerWafer`, or skip `test` when semlab.data or qa's fixture generator is not importable."""
+    if "pw" not in _PW:
+        try:
+            _PW["pw"] = _PerWafer()
+        except ImportError as e:
+            test.skipTest("the per_wafer fixture is not available: %s" % e)
+    return _PW["pw"]
+
+
+def wafer_keys(df):
+    return (df["LOTID"].astype(str) + "|" + df["WAFERID"].astype(str)).to_numpy()
+
+
+def one_die_wafer(test, p):
+    """'LOT|WAFERID' of the one-die wafer as the collection names it (D-45: the csv's name, LOT03|LOT03_W01)."""
+    names = sorted(p.wafer_of[ONE_DIE_CSV])
+    test.assertEqual(names, [("LOT03", ONE_DIE_CSV)])   # one csv is one wafer, named by the csv
+    test.assertEqual(p.unmatched, [])                    # every TEM die found its wafer through tem_for
+    return "%s|%s" % names[0]
 
 
 def _frame(n_groups=8, per_group=10, seed=0):
@@ -228,21 +307,102 @@ class RecordTest(unittest.TestCase):
         self.assertIsNone(ReferenceCheck.from_dict(None))
 
 
+class _FakeEngine(object):
+    """An inner score by the set of features any unit still holds (4 equal units: the floor alone)."""
+
+    def __init__(self, table):
+        self.table = table
+        self.w = np.full(4, 0.25)
+        self.calls = 0
+
+    def errors(self, sets):
+        self.calls += 1
+        e = self.table[frozenset(int(c) for c in np.unique(sets) if c >= 0)]
+        return e, np.full(4, e)
+
+
+class RepeatPassTest(unittest.TestCase):
+    """W3-ml-e25-fold: the fixed-order prune pass repeats until a pass drops nothing (D-34's 'while')."""
+
+    def test_a_feature_refused_beside_noise_is_dropped_once_the_noise_is_gone(self):
+        # order of tests: 2, then 1, then 0. Without 2 beside 1 the error rises 10 % (refused); without 1
+        # it does not move (dropped); then without 2 it rises 1 %, within the 2 % floor: dropped on pass 2.
+        table = {frozenset({0, 1, 2}): 1.0, frozenset({0, 1}): 1.10, frozenset({0, 2}): 1.0,
+                 frozenset({0}): 1.01, frozenset({2}): 5.0}
+        sets = np.tile(np.array([0, 1, 2]), (4, 1))
+        out = {}
+        for rep in (False, True):
+            old = sel._PRUNE_REPEAT
+            sel._PRUNE_REPEAT = rep
+            try:
+                info = {}
+                eng = _FakeEngine(table)
+                out[rep] = (sel._prune_ranked(eng, sets.copy(), [0, 1, 2], (), 1.0, np.full(4, 1.0), 1.0, 0.02,
+                                              info), info["pruned"], info["passes"], eng.calls)
+            finally:
+                sel._PRUNE_REPEAT = old
+        print("\n[e25 repeat] one pass: kept %s, dropped %s; repeated: kept %s, dropped %s, %d passes, %d tests"
+              % (out[False][0], out[False][1], out[True][0], out[True][1], out[True][2], out[True][3]))
+        self.assertEqual(out[False][0], [0, 2])          # the single pass leaves 2
+        self.assertEqual(out[True][0], [0])
+        self.assertEqual(out[True][1], [1, 2])
+        # pass 1 tests 2, 1, 0; pass 2 retests 2 (refused before the drop of 1) and stops: one feature stays
+        self.assertEqual(out[True][3], 4)
+
+    def test_per_wafer_seeds_keep_fewer_zero_features(self):
+        """The per_wafer table with the TEM noise drawn again from truth.json's formula, five wafers (no
+        LOT03-W01), LOWO auto: folds that keep a feature the truth calls zero, one pass against the repeat."""
+        p = per_wafer(self)
+        t = p.truth["model"]
+        mt = p.table
+        df = mt.df.copy()
+        zero, true = set(t["zero"]), set(t["coefficients"])
+        lin = t["intercept"] + sum(c * df[f].to_numpy(dtype=float) for f, c in t["coefficients"].items())
+        left = one_die_wafer(self, p)
+        keep = wafer_keys(df) != left
+        self.assertGreater(int((~keep).sum()), 0)        # the wafer left out is in the table
+        cfg = ValidationConfig(scheme="LOWO", level="STR", selection=SelectionConfig("auto", prune=True))
+        count = {}
+        for rep in (False, True):
+            old = sel._PRUNE_REPEAT
+            sel._PRUNE_REPEAT = rep
+            try:
+                bad = miss = finals = 0
+                for seed in range(E25_SEEDS):
+                    d = df.copy()
+                    d["TEM"] = lin + np.random.RandomState(seed).normal(0.0, t["noise"], len(d))
+                    r = run_validation(d[keep].reset_index(drop=True), mt.features, cfg)
+                    for s in r.folds["selected"]:
+                        f = set(s.split(";"))
+                        bad += int(bool(f & zero))
+                        miss += int(not true <= f)
+                    finals += int(set(r.final_model.features) != true)
+            finally:
+                sel._PRUNE_REPEAT = old
+            count[rep] = (bad, miss, finals)
+        print("\n[e25 seeds] per_wafer without %s, %d seeds x 5 folds: folds keeping a zero feature "
+              "one pass %d, repeated %d; folds missing a true feature %d / %d; finals not the true three %d / %d"
+              % (left, E25_SEEDS, count[False][0], count[True][0], count[False][1], count[True][1], count[False][2],
+                 count[True][2]))
+        self.assertLess(count[True][0], count[False][0])
+        self.assertEqual(count[True][1], 0)
+        self.assertLessEqual(count[True][2], count[False][2])
+
+
 class PerWaferTest(unittest.TestCase):
-    """qa's per_wafer table (E25): LOWO auto keeps the true three with and without LOT03-W01."""
+    """qa's per_wafer table (E25): LOWO auto keeps the true three with and without LOT03-W01 (under D-45 the
+    collection names that wafer LOT03|LOT03_W01, its csv)."""
 
     def test_true_three_with_and_without_the_one_die_wafer(self):
-        try:
-            from tests.e2e.test_e_per_wafer import project
-            p = project()
-        except (ImportError, unittest.SkipTest) as e:
-            self.skipTest("the per_wafer fixture is not available: %s" % e)
-        mt = p.table()
+        p = per_wafer(self)
+        mt = p.table
         df = mt.df
-        lw = (df["LOTID"].astype(str) + "|" + df["WAFERID"].astype(str)).to_numpy()
+        left = one_die_wafer(self, p)
+        lw = wafer_keys(df)
+        self.assertEqual(len(set(lw)), 6)
         true3 = {"GLR_FSW_L0", "GLR_BSW_L0", "SITE_AVG_CD"}
         lines = []
-        for label, d in (("6 wafers", df), ("without LOT03-W01", df[lw != "LOT03|W01"])):
+        for label, d in (("6 wafers", df), ("without " + left, df[lw != left])):
             r = run_validation(d, mt.features, ValidationConfig(scheme="LOWO", selection=SelectionConfig("auto")))
             fm = r.final_model
             lines.append("%s: final %s, R2 %.4f, RMSE %.4f, kept per fold %s"

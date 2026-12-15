@@ -1,12 +1,14 @@
 """`DieMap`, the position diagram: a feature's points inside one die at equal scales, the rows and
-columns they fall into (faint guides labelled in the margins), and the aligned TEM series: its points
-ringed and named in TEM order, with an arrow from the first to the last."""
+columns they fall into (faint guides named outside the frame), and the aligned TEM series: its points
+ringed, with an arrow from the first to the last, and named in a band outside the frame at their
+place (D-47: the plot holds the data only)."""
 import math
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .core import BG, HILITE, POINTS_VECTOR_MAX, SMALL_PX, Chart, PointLayer, fmt_value, one_value
+from .core import (AXIS, BG, HILITE, KIND_AXIS, KIND_GRID, KIND_LABEL, OUT_LABELS, POINTS_VECTOR_MAX, SMALL_PX,
+                   TICK_PX, Chart, PointLayer, drawing, fmt_value, one_value, truncate_text)
 from .palette import blend, hex_to_rgb, rgb_rows_to_hex, sequential_rgb
 
 POINT = "#3c4b5c"
@@ -108,6 +110,11 @@ def label_sides(dx: float, dy: float) -> Tuple[Tuple[float, float], Tuple[float,
 
 class DieMap(Chart):
     _equal_aspect = True
+    # Up to this many visible points (every count the vector path draws) the points and the guides
+    # under them are one image on the canvas (`PointLayer.draw(image_max=)`), not one oval each: a
+    # tab switch then paints one image instead of 600 ovals (W3-plot-diemap-paint, E-229). 0 draws
+    # canvas ovals, as before.
+    POINTS_IMAGE_MAX = POINTS_VECTOR_MAX
 
     def __init__(self, master, width: int = 480, height: int = 320, **kw) -> None:
         self._pts = PointLayer()
@@ -254,11 +261,48 @@ class DieMap(Chart):
         pad = 0.12 * span
         return xlo - pad, xhi + pad, ylo - pad, yhi + pad
 
+    # The names of the aligned (TEM) structures stand outside the frame (D-47), in a band of their
+    # own at the tick of each named point: above the plot for a series that runs across (a row),
+    # right of it for one that runs up (a column). The band gives way when the plot would not fit.
+    BAND_NAME_MAX = 120     # reference pixels a structure name may take in the right band
+
+    def _give_way_own(self):
+        return (OUT_LABELS,) if self._al is not None and len(self._al["x"]) else ()
+
+    def _al_across(self) -> bool:
+        """True: the aligned series runs across (its names go above the plot), else up (right)."""
+        ax, ay = self._al["x"], self._al["y"]
+        if len(ax) < 2:
+            return True
+        return abs(float(ax[-1] - ax[0])) >= abs(float(ay[-1] - ay[0]))
+
+    def _band(self, p):
+        """("top" | "right", pixels) of the structure names' band, or None (none, or given way)."""
+        al = self._al
+        if al is None or not len(al["x"]) or self._gave(OUT_LABELS):
+            return None
+        k = p.k
+        if self._al_across():
+            return "top", p.text_height(SMALL_PX) + 6 * k
+        cap = self.BAND_NAME_MAX * k
+        widest = max(min(p.text_width(t, SMALL_PX, True), cap) for t in al["labels"])
+        return "right", widest + 10 * k
+
+    def _band_sizes(self, p):
+        band = self._band(p)
+        if band is None:
+            return 0.0, 0.0
+        return (band[1], 0.0) if band[0] == "right" else (0.0, band[1])
+
     def _margins_extra(self, p, w, h):
         lo, hi = self._lim
-        right = self._row_label_w(p) + (self._colorbar_width(p, lo, hi, self._unit) + 8 * p.k
-                                        if lo is not None else 0)
-        return 0, self._col_label_h(p), right, 0
+        bw, bh = self._band_sizes(p)
+        right = bw + self._row_label_w(p) + (self._colorbar_width(p, lo, hi, self._unit) + 8 * p.k
+                                             if lo is not None else 0)
+        top = self._col_label_h(p) + bh
+        if bw and not self._cols:     # a row above the plot for the right band's name
+            top += p.text_height(SMALL_PX - 1) + 4 * p.k
+        return 0, top, right, 0
 
     def _gap_px(self, tr):
         """The typical distance between neighbouring points on screen, or None."""
@@ -293,6 +337,10 @@ class DieMap(Chart):
         return [rows[i] for i in rk], [cols[i] for i in ck]
 
     def _draw_guides(self, p, tr, rows_lab, cols_lab):
+        with drawing(p, KIND_GRID):     # the rows and columns are the die's grid
+            self._draw_guide_lines(p, tr, rows_lab, cols_lab)
+
+    def _draw_guide_lines(self, p, tr, rows_lab, cols_lab):
         X = tr.px(self._x)
         Y = tr.py(self._y)
         rows_lab, cols_lab = set(rows_lab), set(cols_lab)
@@ -317,14 +365,22 @@ class DieMap(Chart):
         k = p.k
         vis, _, _ = self._pts.visible(tr, 6 * k)
         guides_on_top = len(vis) > POINTS_VECTOR_MAX   # an opaque raster would hide them
-        self._lab = self._labelled_guides(p, tr)
-        if not guides_on_top:
-            self._draw_guides(p, tr, *self._lab)
+        lab = self._lab = self._labelled_guides(p, tr)
         r = self._point_r(tr)
         gap = self._gap_px(tr)
+        # the guides lie under the points: drawn into the points' image when there is one; they join
+        # points (any, in view or not) and run to the right and top edges (the leaders)
+        under, ubox = None, None
+        if not guides_on_top and (self._rows or self._cols):
+            under = (lambda q: self._draw_guides(q, tr, *lab))
+            ok = np.isfinite(self._x) & np.isfinite(self._y)
+            X, Y = tr.px(self._x[ok]), tr.py(self._y[ok])
+            m = 3.0 * k + 2.0                      # half the widest guide pen and its round cap
+            ubox = (float(X.min()) - m, tr.y0, tr.x1, float(Y.max()) + m)
         # the layer multiplies by k again: hand it the reference radius of the pixel one
         self._pts.draw(p, tr, r=r / k, outline=BG, raster_r=min(2.0, r / k),
-                       r_max=None if gap is None else max(1.0, 0.5 * gap))
+                       r_max=None if gap is None else max(1.0, 0.5 * gap), underlay=under,
+                       image_max=self.POINTS_IMAGE_MAX, underlay_box=ubox)
         if guides_on_top:
             self._draw_guides(p, tr, *self._lab)
         al = self._al
@@ -362,83 +418,106 @@ class DieMap(Chart):
             p.oval(float(PX[j]), float(PY[j]), r, fill=fill)
 
     def _draw_decor(self, p, tr, w, h):
+        """Outside the frame only (D-47): the frame's top and right edges (so what stands beyond
+        them reads as outside), the structure names' band, the row names right of it, the column
+        names above it, the colour bar."""
         k = p.k
         X = tr.px(self._x)
         Y = tr.py(self._y)
+        bw, bh = self._band_sizes(p)
+        with drawing(p, KIND_AXIS):
+            p.line([tr.x0, tr.y0, tr.x1, tr.y0, tr.x1, tr.y1], AXIS, 1, capstyle="projecting")
         rows_lab, cols_lab = getattr(self, "_lab", None) or self._labelled_guides(p, tr)
-        # row labels in the right margin, at the height of each row's last point
-        for r in rows_lab:
-            yy = float(Y[self._rows[r][-1]])
-            if tr.y0 - 2 * k <= yy <= tr.y1 + 2 * k:
-                p.text(tr.x1 + 6 * k, yy, "Row %d" % r, anchor="w", color=ROW_TEXT, size=SMALL_PX)
-        # column labels in the top margin, above each column's top point
-        for c in cols_lab:
-            xx = float(X[self._cols[c][-1]])
-            if tr.x0 - 2 * k <= xx <= tr.x1 + 2 * k:
-                p.text(xx, tr.y0 - 3 * k, "Col %d" % c, anchor="s", color=COL_TEXT, size=SMALL_PX)
+        boxes = []
+        th = p.text_height(SMALL_PX)
+        with drawing(p, KIND_LABEL):
+            # row names right of the frame (beyond the band), at the height of each row's last point
+            for r in rows_lab:
+                yy = float(Y[self._rows[r][-1]])
+                if tr.y0 - 2 * k <= yy <= tr.y1 + 2 * k:
+                    t = "Row %d" % r
+                    x = tr.x1 + bw + 6 * k
+                    p.text(x, yy, t, anchor="w", color=ROW_TEXT, size=SMALL_PX)
+                    boxes.append((x, yy - th / 2, x + p.text_width(t, SMALL_PX), yy + th / 2))
+            # column names above the frame (above the band), over each column's top point
+            for c in cols_lab:
+                xx = float(X[self._cols[c][-1]])
+                if tr.x0 - 2 * k <= xx <= tr.x1 + 2 * k:
+                    t = "Col %d" % c
+                    y = tr.y0 - bh - 3 * k
+                    tw = p.text_width(t, SMALL_PX)
+                    # never left of the frame, where the top y tick label stands
+                    xx = max(xx, tr.x0 + tw / 2 - 2 * k)
+                    p.text(xx, y, t, anchor="s", color=COL_TEXT, size=SMALL_PX)
+                    boxes.append((xx - tw / 2, y - th, xx + tw / 2, y))
+        if rows_lab or cols_lab:
+            self._said_outside(p, OUT_LABELS)
         lo, hi = self._lim
         if lo is not None:
-            self._draw_colorbar(p, tr.x1 + self._row_label_w(p) + 10 * k, tr.y0, tr.y1, lo, hi, False,
+            self._draw_colorbar(p, tr.x1 + bw + self._row_label_w(p) + 10 * k, tr.y0, tr.y1, lo, hi, False,
                                 self._unit, right=w)
-        self._draw_alignment_labels(p, tr)
+        self._draw_alignment_labels(p, tr, w, boxes)
 
-    def _draw_alignment_labels(self, p, tr):
-        al = self._al
-        if al is None or not len(al["x"]):
+    def _draw_alignment_labels(self, p, tr, w, boxes=None):
+        """The aligned structures' names in their band outside the frame, each at its point's
+        place with a short tick on the frame: first, last and every k-th (`thin_labels`), so none
+        overlaps; the hover names every point. "TEM order" names the band where it has room."""
+        band = self._band(p)
+        if band is None:
             return
+        al = self._al
         k = p.k
+        boxes = [] if boxes is None else boxes      # the texts already drawn outside, and these
         PX, PY = tr.px(al["x"]), tr.py(al["y"])
-        if al["direction"] and len(PX) >= 2:
-            nl, na = label_sides(PX[-1] - PX[0], PY[-1] - PY[0])
-            if math.hypot(PX[-1] - PX[0], PY[-1] - PY[0]) > 12 * k:
-                tw2 = p.text_width("TEM order", SMALL_PX - 1) / 2 + 3 * k
-                th2 = p.text_height(SMALL_PX - 1) / 2
-                # beyond the arrow (17k off the line, head 6k wide) by the caption's own extent along
-                # the normal: a column-like series puts the caption beside the arrow, not on it
-                off = 17 * k + 6 * k + 3 * k + abs(na[0]) * tw2 + abs(na[1]) * th2
-                mx, my = (PX[0] + PX[-1]) / 2 + na[0] * off, (PY[0] + PY[-1]) / 2 + na[1] * off
-                if tr.inside(mx, my):
-                    p.rect(mx - tw2, my - th2, mx + tw2, my + th2, fill=BG)
-                    p.text(mx, my, "TEM order", anchor="center", color=ALIGN_TEXT, size=SMALL_PX - 1)
-        elif len(PX) >= 2:
-            nl, _ = label_sides(PX[-1] - PX[0], PY[-1] - PY[0])
-        else:
-            nl = (0.0, -1.0)
+        top = band[0] == "top"
+        idx = [j for j in range(len(PX)) if tr.x0 - 1 <= PX[j] <= tr.x1 + 1 and tr.y0 - 1 <= PY[j] <= tr.y1 + 1]
+        if not idx:
+            return
         th = p.text_height(SMALL_PX)
-        boxes = []
-        r = self._point_r(tr) + 5 * k
-        # which labels: first, last and every k-th along the series, so none overlaps
-        row_like = abs(nl[1]) >= abs(nl[0])
-        widths = [p.text_width(t, SMALL_PX, True) for t in al["labels"]]
-        if len(PX) >= 2:
-            ux, uy = PX[-1] - PX[0], PY[-1] - PY[0]
-            ln = math.hypot(ux, uy) or 1.0
-            along = (PX * ux + PY * uy) / ln
-        else:
-            along = PX
-        shown = thin_labels(along, widths if row_like else th, gap=5.0 * k)
-        for j in shown:
-            x, y = float(PX[j]), float(PY[j])
-            if not tr.inside(x, y):
-                continue
-            text = al["labels"][j]
-            tw = widths[j]
-            box = None
-            for level in range(4):
-                d = r + level * (th + k)
-                cx, cy = x + nl[0] * d, y + nl[1] * d
-                if abs(nl[1]) >= abs(nl[0]):
-                    bx0 = cx - tw / 2
-                    by0 = cy - th if nl[1] < 0 else cy
+        cap = self.BAND_NAME_MAX * k
+        names = [truncate_text(p, al["labels"][j], cap, SMALL_PX, True) for j in idx]
+        widths = [p.text_width(t, SMALL_PX, True) for t in names]
+        along = [float(PX[j] if top else PY[j]) for j in idx]
+        shown = thin_labels(along, widths if top else th, gap=5.0 * k)
+        tick = 3 * k
+        with drawing(p, KIND_LABEL):
+            for i in shown:
+                j, t, tw = idx[i], names[i], widths[i]
+                if not t:
+                    continue
+                # a tick on the frame (an axis tick, outside it) and the name beyond it
+                if top:
+                    X = float(PX[j])
+                    with drawing(p, KIND_AXIS):
+                        p.line([X, tr.y0 - tick, X, tr.y0], ALIGN, 1.5, capstyle="butt")
+                    cx = min(max(X, tr.x0 + tw / 2 - 2 * k), w - tw / 2 - 2 * k)
+                    p.text(cx, tr.y0 - tick - k, t, anchor="s", color=ALIGN_TEXT, size=SMALL_PX, bold=True)
+                    boxes.append((cx - tw / 2, tr.y0 - tick - k - th, cx + tw / 2, tr.y0 - tick - k))
                 else:
-                    bx0 = cx if nl[0] > 0 else cx - tw
-                    by0 = cy - th / 2
-                box = (bx0, by0, bx0 + tw, by0 + th)
-                if not any(boxes_overlap(box, b, 2.0 * k) for b in boxes):
+                    Y = float(PY[j])
+                    with drawing(p, KIND_AXIS):
+                        p.line([tr.x1, Y, tr.x1 + tick, Y], ALIGN, 1.5, capstyle="butt")
+                    p.text(tr.x1 + tick + 2 * k, Y, t, anchor="w", color=ALIGN_TEXT, size=SMALL_PX, bold=True)
+                    boxes.append((tr.x1 + tick + 2 * k, Y - th / 2, tr.x1 + tick + 2 * k + tw, Y + th / 2))
+            # the band's name where nothing else stands: a top band's left or right end, above or
+            # under a right band; else none (the arrow and the colour still tell the series)
+            h = self._size()[1]
+            for t in ("TEM order", "TEM"):
+                tw = p.text_width(t, SMALL_PX - 1)
+                if top:
+                    y1 = tr.y0 - tick - k
+                    places = [(tr.x0 - 6 * k - tw, y1 - th), (tr.x1 + 4 * k, y1 - th)]
+                else:
+                    x = tr.x1 + tick + 2 * k
+                    # above it, or under the row of x tick labels (the last may reach past the frame)
+                    places = [(x, tr.y0 - 3 * k - th), (x, tr.y1 + 8 * k + p.text_height(TICK_PX))]
+                fit = [(x, y) for x, y in places
+                       if x >= 4 * k and x + tw <= w - 4 * k and y >= 0 and y + th <= h
+                       and not any(boxes_overlap((x, y, x + tw, y + th), b, 2.0 * k) for b in boxes)]
+                if fit:
+                    p.text(fit[0][0], fit[0][1], t, anchor="nw", color=ALIGN_TEXT, size=SMALL_PX - 1)
                     break
-            boxes.append(box)
-            p.rect(box[0] - 2 * k, box[1], box[2] + 2 * k, box[3], fill=BG)
-            p.text(box[0], box[1], text, anchor="nw", color=ALIGN_TEXT, size=SMALL_PX, bold=True)
+        self._said_outside(p, OUT_LABELS)
 
     def _draw_overlay(self, p, tr):
         if self._picked is None:

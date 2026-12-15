@@ -6,7 +6,8 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 from PIL import ImageDraw
 
-from .core import AXIS, BG, HILITE, RASTER_ABOVE, TICK_PX, Chart, PointLayer, fmt_value, one_value, pad_range
+from .core import (AXIS, BG, HILITE, KIND_VALUE, RASTER_ABOVE, TICK_PX, Chart, PointLayer, drawing, fmt_value,
+                   one_value, pad_range)
 from .palette import (MISSING_COLOR, diverging_rgb, hex_to_rgb, luminance, rgb_rows_to_hex,
                       sequential_rgb)
 
@@ -242,13 +243,14 @@ class WaferMap(Chart):
                     p.polygon([X1[k] - t, Y0[k], X1[k], Y0[k], X1[k], Y0[k] + t], fill=MARK)
         if cell >= 38 * f and len(vis) <= 600:
             size = TICK_PX - 1 if cell < 52 * f else TICK_PX
-            for k in vis.tolist():
-                v = self._vals[k]
-                if not math.isfinite(v):
-                    continue
-                col = "#ffffff" if luminance(self._fills[k]) < 0.5 else "#1a1a1a"
-                p.text((X0[k] + X1[k]) / 2, (Y0[k] + Y1[k]) / 2, fmt_value(v, 3), anchor="center",
-                       color=col, size=size)
+            with drawing(p, KIND_VALUE):    # each die's own value on it: part of its mark (D-47)
+                for k in vis.tolist():
+                    v = self._vals[k]
+                    if not math.isfinite(v):
+                        continue
+                    col = "#ffffff" if luminance(self._fills[k]) < 0.5 else "#1a1a1a"
+                    p.text((X0[k] + X1[k]) / 2, (Y0[k] + Y1[k]) / 2, fmt_value(v, 3), anchor="center",
+                           color=col, size=size)
 
     def _draw_decor(self, p, tr, w, h):
         lo, hi = self._lim

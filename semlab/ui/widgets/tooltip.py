@@ -64,8 +64,9 @@ class Tooltip(object):
         self.text = None            # type: Optional[str]
         self._after = None          # type: Any
         widget.bind("<Motion>", self._motion, add="+")
-        widget.bind("<Leave>", lambda e: self.hide(), add="+")
-        widget.bind("<ButtonPress>", lambda e: self.hide(), add="+")
+        # R-94: a bound callback takes e=None (W3-ui-train-facts walk3 c3: one was called without its event)
+        widget.bind("<Leave>", lambda e=None: self.hide(), add="+")
+        widget.bind("<ButtonPress>", lambda e=None: self.hide(), add="+")
 
     def _motion(self, e: Any) -> None:
         text = self.text_of(e)

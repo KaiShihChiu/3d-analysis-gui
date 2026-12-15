@@ -4,8 +4,10 @@ import os
 import unittest
 
 import numpy as np
+import pandas as pd
 
 from tests.e2e import _support as S
+from tools.synth import verify
 
 DATA = "semlab.data"
 NAMES = ("load_sem_csv", "expand_careareas", "add_local_coords", "feature_points", "position_grid",
@@ -287,6 +289,69 @@ class ProjectReuseTest(unittest.TestCase):
         self.assertGreater(res1.best.r2, 0.9)
         self.assertLess(res1.best.r2, res1.best.r2_chance)
         self.assertFalse(bool(res1.by_die["determined"].iloc[0]))
+
+    def test_D13_rows_only_columns_only(self):
+        """D13 at the level of the contract calls (contracts 1.5 point 10, D-43): `only=("row", None)` finds
+        Auto's row with the same score and lists rows only; `("col", None)` lists no row; the choice is
+        stored per TEM dataset and care area and survives reopening; the main-feature suggestion keeps to it.
+        The Series box of the tab waits for the window test (W5-qa-by-dataset part 3). Expected from qa's
+        numpy (truth.json grid_row): the best is row 7; on columns alone every candidate is far below it."""
+        data = S.need(DATA, *(NAMES + ("Workspace", "suggest_main_feature")))
+        S.need_call(data.Workspace, "set_alignment_series")
+        S.need_call(data.Workspace, "alignment_series")
+        df, features = S.sem_frame(data, self.root, self.truth, files=["sem/LOT01_grid.csv"])
+        tem = S.tem_values(data, self.root, self.truth, "grid_row")
+        expected = self.truth["tem_files"]["grid_row"]["expected"]
+        auto = S.search(data, df, tem)
+        rows = S.search(data, df, tem, only=("row", None))
+        cols = S.search(data, df, tem, only=("col", None))
+        self.assertTrue(S.same_spec(auto.best.spec, expected))
+        self.assertEqual(rows.best.spec, auto.best.spec)
+        self.assertAlmostEqual(rows.best.r2, auto.best.r2, delta=1e-12)
+        self.assertTrue(all(c.spec.axis == "row" for c in rows.candidates))
+        self.assertEqual(rows.n_candidates, sum(1 for c in auto.candidates if c.spec.axis == "row"))
+        self.assertTrue(cols.candidates, cols.messages)
+        self.assertFalse([c for c in cols.candidates if c.spec.axis == "row"])
+        self.assertEqual(cols.n_candidates, sum(1 for c in auto.candidates if c.spec.axis == "col"))
+        self.assertLess(cols.best.r2, 0.5)
+        # qa's numpy over columns alone gives the same best column
+        layout = self.truth["sem_files"]["sem/LOT01_grid.csv"]["layout"]
+        raw = pd.read_csv(os.path.join(self.root, "sem/LOT01_grid.csv"))
+        cells = verify.group_a_cells(raw, "GLR_FSW_L0", CA, layout)
+        info = self.truth["tem_files"]["grid_row"]
+        vt = verify.read_tem(os.path.join(self.root, info["path"]), info, info["default_lot"], info["default_wafer"])
+        vcol = [c for c in verify.candidates(cells, vt) if c["spec"]["axis"] == "col"][0]
+        self.assertAlmostEqual(cols.best.r2, vcol["r2"], delta=0.02)
+        print("\n  grid_row: Auto %s R2 %.4f (%d candidates); rows only %s R2 %.4f (%d); columns only %s R2 %.3f "
+              "(%d; numpy %.3f)" % (auto.best.spec.label(), auto.best.r2, auto.n_candidates, rows.best.spec.label(),
+                                    rows.best.r2, rows.n_candidates, cols.best.spec.label(), cols.best.r2,
+                                    cols.n_candidates, vcol["r2"]), end="")
+        # the choice is stored with the TEM dataset and the care area, and survives reopening
+        path = os.path.join(S.tmpdir(), "ws")
+        ws = data.Workspace(path)
+        try:
+            ws.scan_source(ws.add_source(os.path.join(self.root, "sem")))
+            tid = ws.create_tem_dataset("grid_row", tem, info["structures"], origin="file")
+            self.assertIsNone(ws.alignment_series(tid, carearea=CA))
+            ws.set_alignment_series(tid, CA, ("col", None))
+        finally:
+            ws.close()
+        ws = data.Workspace(path)
+        try:
+            self.assertEqual(ws.alignment_series(tid, carearea=CA), ("col", None))
+            self.assertIsNone(ws.alignment_series(tid, carearea="LE1000"))
+            stored = ws.alignment_series(tid, carearea=CA)
+        finally:
+            ws.close()
+        # the suggestion of a main feature passes it: no row series among the specs it lists
+        sug = data.suggest_main_feature(df, features, tem, top=None, only=stored)
+        specs = [s for s in sug["spec"] if s is not None]
+        self.assertTrue(specs)
+        self.assertFalse([s for s in specs if getattr(s, "kind", "") == "series" and s.axis == "row"],
+                         sug[["feature", "spec"]].to_string())
+        sug_rows = data.suggest_main_feature(df, features, tem, top=None, only=("row", None))
+        self.assertEqual(str(sug_rows["feature"].iloc[0]), "GLR_FSW_L0")
+        self.assertEqual(sug_rows["spec"].iloc[0], auto.best.spec)
 
 
 if __name__ == "__main__":

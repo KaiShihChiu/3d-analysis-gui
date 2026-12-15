@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: per-member-change-proved-equal
+expected_outcome: |
+  The change stays in the per-member path (`semlab/ui/members.py`, `predict_jobs.predict_job` / `_Acc`) and adds
+  no stack of the collection. The run compares the output before and after on copies of the tree taken at its
+  start (before_src, and an after_src of its own ui over the other packages as they were then). Every single-csv
+  target stays byte-equal, the 20 x 238k set's note list is compared with the old one in code, and the handoff
+  quotes those numbers and names each output that differs, for main.

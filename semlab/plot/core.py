@@ -5,8 +5,10 @@ Every widget draws through a *painter*: `_CanvasPainter` makes canvas items, `_P
 same marks with Pillow at `scale` times the size, so `export_png` shows exactly what the screen shows
 without a screenshot. Coordinates given to a painter are always canvas pixels.
 """
+import collections
 import contextlib
 import math
+import sys
 import tkinter as tk
 import tkinter.font as tkfont
 from typing import Any, Callable, List, Optional, Sequence, Tuple
@@ -14,6 +16,7 @@ from typing import Any, Callable, List, Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageTk
 
+from ._tklook import TkLookPainter
 from .palette import rgb_rows_to_hex, scale_stops
 from .ticks import format_tick, nice_ticks, tick_step, whole_ticks
 
@@ -30,8 +33,86 @@ TITLE_PX = 14
 LABEL_PX = 12
 TICK_PX = 11
 MIN_PLOT = 40     # reference pixels: a plot narrower or lower than this says "Too small"
+TOO_SMALL_TEXT = "Too small"
 COLORBAR_TITLE_MAX = 120    # reference pixels the colour bar's title may take of the layout
 SMALL_PX = 11
+
+# What a chart's last render showed on its canvas (`Chart.shown`, E-317): one of these in `what`.
+SHOWN_NONE = "none"            # nothing rendered yet (before the first render)
+SHOWN_DATA = "data"            # the plot with its marks
+SHOWN_TOO_SMALL = "too small"  # "Too small" in place of the plot
+SHOWN_EMPTY = "empty"          # the empty text (`set_empty_message`, "No data"; may be "")
+SHOWN_MESSAGE = "message"      # `show_message(text, "info")`
+SHOWN_ERROR = "error"          # `show_message(text, "error")`
+# ... and one of these in `title`
+TITLE_NONE = ""                # no title set
+TITLE_WHOLE = "whole"          # drawn whole
+TITLE_CUT = "cut"              # drawn, cut at a word with "..." (`truncate_words`)
+TITLE_LEFT_OUT = "left out"    # set, but not drawn: no room for its first word
+
+# What a chart draws outside its plot rectangle (`Shown.outside`) or leaves out for lack of room
+# (`Shown.left_out`), W5-plot-outside (D-47): the plot area holds the data only.
+OUT_LEGEND = "legend"              # the legend (right of the plot, or under it on a narrow canvas)
+OUT_LEGEND_ENTRIES = "legend entries"   # left out: some entries ("+N more") or the names cut short
+OUT_CAPTION = "caption"            # a statistics line under the plot (the annotation of a scatter)
+OUT_COLORBAR = "colour bar"
+OUT_LABELS = "labels"              # names that point at places: rows, columns, structures (TEM)
+OUT_MARKER = "marker label"        # the text of a histogram's marker line, above the frame
+OUT_NOTE = "note"                  # a note: the image view's zoom, the "1-12 of 30" scroll hint
+
+Shown = collections.namedtuple("Shown", "what text title size k pending outside left_out")
+Shown.__doc__ = """What a chart's last render showed (`Chart.shown`).
+what: SHOWN_DATA, SHOWN_TOO_SMALL, SHOWN_EMPTY, SHOWN_MESSAGE, SHOWN_ERROR or SHOWN_NONE.
+text: the centre text drawn ("Too small", the empty text, the message); "" with data.
+title: TITLE_WHOLE, TITLE_CUT, TITLE_LEFT_OUT, or TITLE_NONE when no title is set.
+size: (w, h) of the canvas it rendered at; k: the factor it drew at (`drawn_scale()`).
+pending: a render is asked for and has not run yet (inside `batch()`, the resize debounce, the
+first idle draw, a factor change waiting for the chart to be shown): the rest is the last render's.
+outside: what was drawn outside the plot rectangle, a tuple of OUT_* names in drawing order
+(OUT_LEGEND, OUT_CAPTION, OUT_COLORBAR, OUT_LABELS, OUT_MARKER, OUT_NOTE); () without a plot.
+left_out: what was not drawn for lack of room, a tuple of OUT_* names: OUT_LEGEND_ENTRIES (some
+entries as "+N more", or the legend made narrower or one row), OUT_LEGEND, OUT_CAPTION,
+OUT_LABELS (the structure names of an aligned series), OUT_MARKER, OUT_NOTE. With "Too small" it
+names everything that gave way before the chart said so."""
+
+# The kind of every canvas item, as a tag "kind:<name>" (W5-plot-outside): a test asks the tags
+# which items lie inside the plot rectangle. Inside it only `PLOT_KINDS` may lie.
+KIND_DATA = "data"          # the marks of the data (points, bars, lines, cells, an image)
+KIND_GRID = "grid"          # grid lines, and the die map's row and column guides with their leaders
+KIND_AXIS = "axis"          # axis lines, ticks, tick labels, axis titles, a zero line
+KIND_RESULT = "result"      # a line that is itself a result: a fit, the identity line, a marker
+KIND_SELECT = "select"      # the mark of the current selection (tag 'overlay')
+KIND_VALUE = "value"        # a mark's own value written on it or at its end (a bar, a cell, a die)
+KIND_MASK = "mask"          # the background rectangles that hide what marks drew past the plot
+KIND_TITLE = "title"
+KIND_LEGEND = "legend"
+KIND_CAPTION = "caption"
+KIND_COLORBAR = "colorbar"
+KIND_LABEL = "label"        # names at the frame: rows, columns, structures; a marker's text
+KIND_NOTE = "note"          # scroll hints, the zoom of the image view, the share column
+KIND_MESSAGE = "message"    # the centre text: "Too small", the empty text, a message
+KIND_BUSY = "busy"
+KIND_TIP = "tip"
+KIND_DECOR = "decor"        # anything else a widget draws in `_draw_decor` (outside the plot)
+PLOT_KINDS = (KIND_DATA, KIND_GRID, KIND_AXIS, KIND_RESULT, KIND_SELECT, KIND_VALUE)
+"""The kinds an item inside the plot rectangle may have (contracts 3.1, D-47); the hover tip and a
+drag band are drawn over the plot while the user points or drags, and are not part of a render."""
+
+
+@contextlib.contextmanager
+def drawing(p, kind: str):
+    """A block in which painter `p` gives its canvas items the kind `kind` (a painter without kinds,
+    such as the point image's, draws as it is)."""
+    set_kind = getattr(p, "set_kind", None)
+    if set_kind is None:
+        yield p
+        return
+    old = p.kind
+    set_kind(kind)
+    try:
+        yield p
+    finally:
+        set_kind(old)
 
 RASTER_ABOVE = 4000
 """A widget that would create more marks than this draws them into one Pillow image."""
@@ -52,6 +133,27 @@ SUPERSAMPLE_BELOW = 30000
 STAMP_BUDGET = 3000000
 """Points x disc area (pixels stamped) a raster may cost; caps the disc radius of very many points at
 large factors (200,000 points: 2.2 px). The reference size and the 900 by 600 timing size stay below."""
+
+TK_LOOK = sys.platform == "win32"
+"""A canvas image that stands for canvas items draws them as Tk draws them on Windows (`_tklook`):
+Tk there turns a dash list into one of two GDI styles, which `_PilPainter` (the PNG's drawing)
+does not imitate. Elsewhere Tk draws dashes as asked, and `_PilPainter` draws the image."""
+
+_GDI_FAILURE_SAID = False
+"""A point image that GDI could not draw is said once per process on stderr (`_say_gdi_failure`)."""
+
+
+def _say_gdi_failure(err) -> None:
+    global _GDI_FAILURE_SAID
+    if _GDI_FAILURE_SAID:
+        return
+    _GDI_FAILURE_SAID = True
+    try:
+        sys.stderr.write("semlab.plot: the points' image could not be drawn with GDI (%s); the points are "
+                         "drawn as canvas ovals instead (same look, slower tab switch). Each render tries "
+                         "GDI again; this is said once.\n" % (err,))
+    except Exception:  # noqa: BLE001  no stderr (pythonw): the chart still draws
+        pass
 
 HIT_PX = 8.0
 MIN_SIZE = 40
@@ -308,7 +410,12 @@ class _Painter:
     is_canvas = False
     scale = 1
     k = 1.0
+    kind = KIND_DATA
     grid_px = ((), ())  # pixel columns and rows of the grid, for opaque rasters to paint in
+
+    def set_kind(self, kind: str) -> None:
+        """The kind of what is drawn next (`drawing`); the canvas painter tags its items with it."""
+        self.kind = kind
 
     def fs(self, size) -> int:
         """The font pixel size of a reference size."""
@@ -325,12 +432,19 @@ class _CanvasPainter(_Painter):
     """Draws onto a `Chart` as canvas items, all carrying `tag` when given."""
     is_canvas = True
 
-    def __init__(self, canvas: "Chart", tag: str = "content"):
+    def __init__(self, canvas: "Chart", tag: str = "content", kind: str = KIND_DATA):
         self.c = canvas
-        self.tag = tag
         self.k = canvas._k
         self._call = canvas.tk.call
         self._path = canvas._w
+        self._base = tag
+        self.set_kind(kind)
+
+    def set_kind(self, kind):
+        # every item carries the painter's tag ('content', 'overlay', 'tip', 'busy') and its kind
+        self.kind = kind
+        self.tag = (self._base, "kind:" + kind)
+        self._tagstr = self._base + " kind:" + kind
 
     def text_width(self, s, size=TICK_PX, bold=False):
         return self.c._text_width(s, self.fs(size), bold)
@@ -359,14 +473,14 @@ class _CanvasPainter(_Painter):
                            width=width * self.k if outline else 0, tags=self.tag)
 
     def ovals(self, xs, ys, r, fills: Sequence[str], outline="", width=1.0):
-        call, path, tag = self._call, self._path, self.tag
+        call, path, tag = self._call, self._path, self._tagstr
         w = width * self.k if outline else 0
         for x, y, f in zip(xs, ys, fills):
             call(path, "create", "oval", x - r, y - r, x + r, y + r, "-fill", f, "-outline", outline,
                  "-width", w, "-tags", tag)
 
     def rects(self, boxes, fills: Sequence[str], outline="", width=1.0):
-        call, path, tag = self._call, self._path, self.tag
+        call, path, tag = self._call, self._path, self._tagstr
         w = width * self.k if outline else 0
         for (x0, y0, x1, y1), f in zip(boxes, fills):
             call(path, "create", "rectangle", x0, y0, x1, y1, "-fill", f, "-outline", outline,
@@ -538,6 +652,34 @@ class _PilPainter(_Painter):
             self.img.paste(img, pos, img)
         else:
             self.img.paste(img.convert("RGB"), pos)
+
+
+class _ShiftedPainter(_Painter):
+    """Draws lines, ovals and rectangles through another painter with every coordinate moved by
+    (-ox, -oy): canvas coordinates into an image that starts at (ox, oy) of the canvas."""
+
+    def __init__(self, inner: _Painter, ox: float, oy: float):
+        self.inner = inner
+        self.ox, self.oy = ox, oy
+        self.k = inner.k
+        self.scale = inner.scale
+
+    def text_width(self, s, size=TICK_PX, bold=False):
+        return self.inner.text_width(s, size, bold)
+
+    def line(self, coords, color, width=1.0, dash=False, arrow=False, capstyle="round"):
+        ox, oy = self.ox, self.oy
+        self.inner.line([v - (oy if i % 2 else ox) for i, v in enumerate(coords)], color, width, dash, arrow,
+                        capstyle)
+
+    def oval(self, cx, cy, r, fill="", outline="", width=1.0):
+        self.inner.oval(cx - self.ox, cy - self.oy, r, fill, outline, width)
+
+    def ovals(self, xs, ys, r, fills, outline="", width=1.0):
+        self.inner.ovals([x - self.ox for x in xs], [y - self.oy for y in ys], r, fills, outline, width)
+
+    def rect(self, x0, y0, x1, y1, fill="", outline="", width=1.0):
+        self.inner.rect(x0 - self.ox, y0 - self.oy, x1 - self.ox, y1 - self.oy, fill, outline, width)
 
 
 def _anchor_offset(anchor: str, w: float, h: float) -> Tuple[float, float]:
@@ -772,6 +914,7 @@ class PointLayer:
         self._k = 1.0
         self._r = 3.5
         self.rastered = False
+        self.imaged = False
 
     def __len__(self):
         return len(self.x)
@@ -788,12 +931,23 @@ class PointLayer:
         return vis, px[vis], py[vis]
 
     def draw(self, p: _Painter, tr: Transform, r: float = 3.5, outline: str = BG, raster_r: float = 2.0,
-             subset=None, shade: bool = False, r_max: Optional[float] = None):
+             subset=None, shade: bool = False, r_max: Optional[float] = None,
+             underlay: Optional[Callable[[_Painter], None]] = None, image_max: int = 0,
+             underlay_box: Optional[Tuple[float, float, float, float]] = None):
         """`r` and `raster_r` are reference sizes, drawn times the painter's factor `p.k` (a rastered
         point covers round(k) pixels squared or more); `r_max` caps the drawn radius in pixels (half
         the distance between neighbours). `shade`: a raster shades by density (`density_shade`). Only
         for colours that name a group; never for colours that encode a value against a colour bar,
-        which shading would falsify."""
+        which shading would falsify.
+
+        `underlay(painter)` draws what lies under the points (lines only: `line`, `oval`, `rect`),
+        before them; `underlay_box` (canvas x0, y0, x1, y1) holds all it draws, None: anywhere in
+        the plot. `image_max`: on the canvas, up to this many visible points (and at most
+        `POINTS_VECTOR_MAX`) are drawn as they are as ovals, but into one opaque image over the part
+        of the plot they and the underlay take (`_draw_point_image`: the grid, the underlay and the
+        ovals, at one pixel per canvas pixel) instead of one canvas item each: Tk then paints one
+        image when the canvas is exposed (a tab switch) instead of every oval. The export draws
+        them as ovals."""
         k = p.k
         r = r * k
         raster_r = max(raster_r * k, 0.5 * round(k))
@@ -809,6 +963,24 @@ class PointLayer:
             vis, px, py = vis[keep], px[keep], py[keep]
         if p.is_canvas:
             self._vis, self._px, self._py = vis, px, py
+            self.imaged = False
+        if p.is_canvas and 0 < len(vis) <= min(image_max, POINTS_VECTOR_MAX):
+            self.rastered = False
+            self.imaged = True
+            fills = rgb_rows_to_hex(self.rgb[vis])
+            m = r + 2.0 * k + 2.0         # the oval, its outline and a pixel of rounding
+            box = (float(px.min()) - m, float(py.min()) - m, float(px.max()) + m, float(py.max()) + m)
+            if underlay is not None:
+                u = underlay_box or tr.rect
+                box = (min(box[0], u[0]), min(box[1], u[1]), max(box[2], u[2]), max(box[3], u[3]))
+            if self._draw_point_image(p, tr, px.tolist(), py.tolist(), r, fills,
+                                      outline if len(vis) <= OUTLINE_MAX else "", underlay, box):
+                return
+            # GDI failed (said once on stderr): the same points as canvas ovals, below, as with
+            # image_max=0; the same pixels on the screen, only the tab switch paints more items
+            self.imaged = False
+        if underlay is not None:
+            underlay(p)
         if len(vis) > POINTS_VECTOR_MAX:
             if p.is_canvas:
                 self.rastered = True
@@ -845,6 +1017,62 @@ class PointLayer:
             fills = rgb_rows_to_hex(self.rgb[vis])
             # an outline doubles Tk's paint of an oval: only small sets get one
             p.ovals(px.tolist(), py.tolist(), r, fills, outline if len(vis) <= OUTLINE_MAX else "", 1.0)
+
+    @staticmethod
+    def _draw_point_image(p, tr, xs, ys, r, fills, outline, underlay, box=None):
+        """One opaque RGB image over `box` within the plot rectangle (whole pixels around it; the
+        margin masks drawn after it cut it to the plot as they cut ovals): the background, the grid
+        lines the canvas has under it (`p.grid_px`), `underlay`, then the points as ovals, at the
+        canvas' pixel size, so it is as sharp as the canvas at any display or plot factor. On
+        Windows drawn with Tk's own GDI calls (`TK_LOOK`, `_tklook`): the same pixels as the canvas
+        items. Made once per render; a tab switch only paints it.
+
+        Returns False, having drawn nothing, when the GDI calls fail (OSError: no device context or
+        bitmap, a pen, brush, Pie, Arc or Polyline that fails; MemoryError): the caller then draws
+        the underlay and the points as canvas items, which Tk draws with the same calls, so the
+        screen keeps its look (the Pillow image would not: its dashes differ). The painter's GDI
+        objects are freed either way. Said once on stderr; the next render tries GDI again (a
+        shortage of handles passes, a size that failed may not come back; a failure in `__init__`
+        costs well under a millisecond)."""
+        bx0, by0, bx1, by1 = box or tr.rect
+        x0, y0 = int(math.floor(max(tr.x0, bx0))), int(math.floor(max(tr.y0, by0)))
+        w, h = int(math.ceil(min(tr.x1, bx1))) - x0, int(math.ceil(min(tr.y1, by1))) - y0
+        if w <= 0 or h <= 0:
+            return True
+        gx, gy = p.grid_px
+        k = p.k
+        failed = []
+
+        def paint(s):
+            for g in gx:
+                s.line([tr.x0 + g, tr.y0, tr.x0 + g, tr.y1], GRID, 1)
+            for g in gy:
+                s.line([tr.x0, tr.y0 + g, tr.x1, tr.y0 + g], GRID, 1)
+            if underlay is not None:
+                underlay(s)
+            s.ovals(xs, ys, r, fills, outline, 1.0)
+
+        def fn(scale):
+            if TK_LOOK:     # Tk's own look of lines and ovals on Windows (`_tklook`)
+                q = None
+                try:
+                    q = TkLookPainter(w, h, x0, y0, k, BG)
+                    paint(q)
+                    return q.image()
+                except (OSError, MemoryError) as e:
+                    failed.append(e)
+                    return None         # `raster` draws nothing
+                finally:
+                    if q is not None:
+                        q._free()       # a no-op after image()
+            q = _PilPainter(w, h, scale=scale, k=k)
+            paint(_ShiftedPainter(q, x0, y0))
+            return q.img
+        p.raster(x0, y0, w, h, fn)
+        if failed:
+            _say_gdi_failure(failed[0])
+            return False
+        return True
 
     def hit(self, x: float, y: float, maxd: Optional[float] = None) -> Optional[int]:
         """The original index of the point drawn nearest to (x, y) within `maxd` pixels (default:
@@ -911,6 +1139,13 @@ class Chart(tk.Canvas):
         self._state = "empty"          # 'empty' | 'data' | 'message'
         self._message = ("", "info")
         self._busy_text = None
+        # what the last render on the canvas showed (`shown`); set by `_render` alone
+        self._shown = Shown(SHOWN_NONE, "", TITLE_NONE, (0, 0), 1.0, False, (), ())
+        self._said_too_small = False   # `_render_data` said "Too small" in this render
+        self._room = 0                 # how many of `_give_way()` gave way in the drawing (`_fit_scale`)
+        self._out_now = []             # OUT_* drawn outside the plot in this canvas render
+        self._left_now = []            # OUT_* left out while drawing (legend entries cut)
+        self._title_w = 0.0            # the width of the title as last drawn on the canvas
         self._view = None              # None: the home view
         self._tr = None
         self._select_cb = None
@@ -1000,16 +1235,18 @@ class Chart(tk.Canvas):
         """The chart as the screen shows it (its effective size factor), at `scale` times the pixels."""
         w, h = self._size()
         w, h = max(w, MIN_SIZE), max(h, MIN_SIZE)
-        k_screen = self._k
+        k_screen, room_screen = self._k, self._room
+        # its own fit with Pillow's widths: the factor, and what gives way, as the screen decides it
         self._k = self._fit_scale(w, h, self.effective_scale(),
                                   lambda k: _PilPainter(1, 1, scale, k=k))
         try:
             p = _PilPainter(w, h, scale, k=self._k)
             tr = self._render(p, w, h)
             if tr is not None:
-                self._draw_overlay(p, tr)
+                with drawing(p, KIND_SELECT):
+                    self._draw_overlay(p, tr)
         finally:
-            self._k = k_screen
+            self._k, self._room = k_screen, room_screen
         p.img.save(path, "PNG")
 
     def set_scale(self, factor: Optional[float]) -> None:
@@ -1048,6 +1285,23 @@ class Chart(tk.Canvas):
         if self._k >= self._k_wanted - 1e-9 or self._k_wanted <= 0:
             return user
         return round_factor(user * self._k / self._k_wanted)
+
+    @property
+    def shown(self) -> Shown:
+        """What the last render on the canvas showed, read-only (E-317): a `Shown` named tuple
+        (what, text, title, size, k, pending). `what` is SHOWN_DATA ("data"), SHOWN_TOO_SMALL
+        ("too small"), SHOWN_EMPTY ("empty"), SHOWN_MESSAGE ("message"), SHOWN_ERROR ("error"), or
+        SHOWN_NONE ("none") before the first render; `title` is "whole", "cut", "left out", or ""
+        when no title is set; `outside` names what was drawn outside the plot rectangle and
+        `left_out` what gave way for lack of room (OUT_* names, W5-plot-outside). Set by the
+        render that drew it (a resize, `set_scale`, a setter, the
+        end of a batch), never recomputed: while `pending` is True a render is asked for and not
+        yet run, and the rest still says what the canvas shows. An export does not change it; a
+        canvas under MIN_SIZE (40 px) on a side is not rendered and keeps the last drawing, so
+        `shown` keeps the last render too (its `size` says which)."""
+        pending = bool(self._held or self._redraw_job is not None or self._resize_job is not None
+                       or self._scale_pending)
+        return self._shown._replace(pending=pending)
 
     def redraw(self) -> None:
         if self._hold:
@@ -1091,10 +1345,32 @@ class Chart(tk.Canvas):
         step is guessed from the two ends and then walked to: 3 to 5 layouts in all. Each new
         factor is new font sizes (a Tk font and its measures), so fewer tries is the cost.
         `painter(k)`: the painter whose text widths decide (default the canvas'; an export
-        measures with Pillow, whose widths differ by a pixel or two)."""
+        measures with Pillow, whose widths differ by a pixel or two).
+
+        Also sets `_room`: what is drawn outside the plot (legend, caption, labels) takes room the
+        plot had; when the plot does not fit even at the display's factor with all of it, the
+        first of `_give_way()` gives way, then the next (W5-plot-outside): no chart says "Too
+        small" because its legend moved out. With all given way and still no fit, all stay given
+        way and the chart says "Too small" (`shown.left_out` names them)."""
+        self._room = 0
         floor = min(want, round_factor(self._display))
-        if (not self._fit_search or want <= floor or self._state != "data" or not self._has_data()):
+        if self._state != "data" or not self._has_data():
             return want
+        if not self._fit_search:
+            floor = want        # no smaller factor (ImageView); what is outside may still give way
+        levels = self._room_levels()
+        if want <= floor and levels == 1:
+            return want     # nothing to search and nothing that could give way: no layout here
+        for room in range(levels):
+            self._room = room
+            k, ok = self._fit_at(w, h, want, floor, painter, first=room == 0)
+            if ok:
+                return k
+        return want
+
+    def _fit_at(self, w, h, want, floor, painter, first=True):
+        """(factor, fits) at the current `_room`: the search of `_fit_scale`. After the first room
+        level the floor is tried first, so a level that does not fit costs one layout."""
         keep = self._k
         tried = {}
 
@@ -1106,12 +1382,16 @@ class Chart(tk.Canvas):
             return tried[i]
         try:
             steps = int(round((want - floor) * 20))
+            if steps <= 0:
+                return want, slack(0) >= 0
+            if not first and slack(0) < 0:
+                return want, False
             sw = slack(steps)
             if sw >= 0:
-                return want
+                return want, True
             sf = slack(0)
             if sf < 0:
-                return want
+                return want, False
             i = min(max(int(steps * sf / (sf - sw)), 0), steps - 1)
             if slack(i) >= 0:
                 while i + 1 < steps and slack(i + 1) >= 0:
@@ -1119,16 +1399,47 @@ class Chart(tk.Canvas):
             else:
                 while i > 0 and slack(i) < 0:
                     i -= 1
-            return round_factor(floor + i * 0.05)
+            return round_factor(floor + i * 0.05), True
         finally:
             self._k = keep
+
+    # ------------------------------------------------------------ what gives way (W5-plot-outside)
+
+    def _give_way(self) -> Tuple[str, ...]:
+        """What gives way, in order, when the plot would not fit with all that is drawn outside it:
+        OUT_LEGEND_ENTRIES (the legend narrower, or one row under the plot), then OUT_LEGEND, then
+        OUT_CAPTION, then what the widget adds (`_give_way_own`)."""
+        out = []
+        if self._legend_all():
+            out += [OUT_LEGEND_ENTRIES, OUT_LEGEND]
+        if self._caption_text():
+            out.append(OUT_CAPTION)
+        return tuple(out) + tuple(self._give_way_own())
+
+    def _give_way_own(self):
+        return ()
+
+    def _room_levels(self) -> int:
+        return 1 + len(self._give_way())
+
+    def _gave(self, what: str) -> bool:
+        """True when `what` (an OUT_* name) has given way in the drawing being made."""
+        return self._room > 0 and what in self._give_way()[:self._room]
+
+    def _said_outside(self, p, what: str) -> None:
+        if p.is_canvas and what not in self._out_now:
+            self._out_now.append(what)
+
+    def _said_left_out(self, p, what: str) -> None:
+        if p.is_canvas and what not in self._left_now:
+            self._left_now.append(what)
 
     def _plot_view_rect(self, p, w, h):
         """(home or current view, the layout's plot rectangle, the plot drawn in it): the layout of
         `_render_data`, measured once per factor (`_layout_memo` keeps the last for the render)."""
         view0 = self._clamp_view(self._view if self._view is not None else self._home_view())
         memo, self._layout_memo = self._layout_memo, None
-        if (p.is_canvas and memo is not None and memo[0] == p.k and memo[1] == (w, h)
+        if (p.is_canvas and memo is not None and memo[0] == (p.k, self._room) and memo[1] == (w, h)
                 and memo[2] == tuple(view0)):
             full = memo[3]
         else:
@@ -1141,7 +1452,7 @@ class Chart(tk.Canvas):
         (negative: too small)."""
         view0, full, rect = self._plot_view_rect(p, w, h)
         if p.is_canvas:
-            self._layout_memo = (p.k, (w, h), tuple(view0), full)
+            self._layout_memo = ((p.k, self._room), (w, h), tuple(view0), full)
         mw, mh = self._min_plot(p)
         return min(rect[2] - rect[0] - mw, rect[3] - rect[1] - mh)
 
@@ -1209,7 +1520,28 @@ class Chart(tk.Canvas):
         """The marks, inside the plot rectangle (anything outside is masked afterwards)."""
 
     def _draw_decor(self, p, tr, w, h):
-        """Legend, colour bar, annotation: drawn after the mask, outside or on the plot."""
+        """Colour bar, labels at the frame, notes: drawn after the mask, outside the plot (D-47:
+        the plot rectangle holds the data only). The legend and the caption are the base's
+        (`_legend_all`, `_caption_text`)."""
+
+    def _legend_all(self):
+        """Every legend entry, (name, colour) or (name, colour, dashed); [] for no legend."""
+        return []
+
+    _legend_kind = "dot"     # the swatch: "dot" or "line"
+    MAX_LEGEND = 12
+
+    def _legend_pick(self, fit):
+        """The `fit` entries listed when not all fit (default: the first ones)."""
+        return self._legend_all()[:fit]
+
+    def _legend_x0(self, p, tr):
+        """Where a legend right of the plot starts."""
+        return tr.x1 + 14 * p.k
+
+    def _caption_text(self) -> str:
+        """A statistics line drawn under the plot (fields apart by 3 spaces), or ""."""
+        return ""
 
     def _draw_overlay(self, p, tr):
         """Selection marks; redrawn alone by `_paint_overlay`."""
@@ -1279,33 +1611,65 @@ class Chart(tk.Canvas):
         tr = None
         if p.is_canvas:
             self._tr = None
+            self._out_now, self._left_now = [], []
+        data = False
         if self._state == "message":
             text, kind = self._message
             self._draw_center_text(p, w, h, text, ERROR if kind == "error" else MUTED)
+            what = SHOWN_ERROR if kind == "error" else SHOWN_MESSAGE
         elif self._state != "data" or not self._has_data():
-            self._draw_center_text(p, w, h, self._empty_text, MUTED)
+            text = self._empty_text
+            self._draw_center_text(p, w, h, text, MUTED)
+            what = SHOWN_EMPTY
         else:
+            data = True
+            self._said_too_small = False
             tr = self._render_data(p, w, h)
+            what, text = (SHOWN_TOO_SMALL, TOO_SMALL_TEXT) if self._said_too_small else (SHOWN_DATA, "")
+        title = TITLE_NONE
         if self._title_text:
-            p.text(10 * p.k, 8 * p.k, self._title_display(p, w), anchor="nw", color=TEXT, size=TITLE_PX,
-                   bold=True)
+            full = self._title_full()
+            t = self._title_display(p, w)
+            with drawing(p, KIND_TITLE):
+                p.text(10 * p.k, 8 * p.k, t, anchor="nw", color=TEXT, size=TITLE_PX, bold=True)
+            title = TITLE_WHOLE if t == full else (TITLE_CUT if t else TITLE_LEFT_OUT)
+            if p.is_canvas:
+                self._title_w = p.text_width(t, TITLE_PX, True) if t else 0.0
+        elif p.is_canvas:
+            self._title_w = 0.0
+        if p.is_canvas:
+            left = list(self._give_way()[:self._room]) if data else []
+            left += [x for x in self._left_now if x not in left]
+            self._shown = Shown(what, text, title, (w, h), p.k, False,
+                                tuple(self._out_now) if tr is not None else (), tuple(left))
         return tr
 
+    def _title_full(self) -> str:
+        """The title as it is drawn when there is room for it all (`_title_display` cuts it)."""
+        return self._title_text
+
     def _title_display(self, p, w):
-        return truncate_words(p, self._title_text, w - 20 * p.k, TITLE_PX, True)
+        return truncate_words(p, self._title_full(), w - 20 * p.k, TITLE_PX, True)
 
     def _draw_center_text(self, p, w, h, text, color):
         if not text:
             return
         k = p.k
         top = 30 * k if self._title_text else 0
-        p.text(w / 2, top + (h - top) / 2, text, anchor="center", color=color, size=13,
-               wrap=max(60 * k, w - 60 * k), justify="center")
+        with drawing(p, KIND_MESSAGE):
+            p.text(w / 2, top + (h - top) / 2, text, anchor="center", color=color, size=13,
+                   wrap=max(60 * k, w - 60 * k), justify="center")
 
     def _layout_rect(self, p, w, h, view):
         """The plot rectangle for a view: margins from the (scaled) tick labels and the extras."""
         k = p.k
         el, et, er, eb = self._margins_extra(p, w, h)
+        # what the base draws outside the plot: a legend right of it, a legend and the caption
+        # under it (W5-plot-outside)
+        plan = self._legend_plan(p, w)
+        if plan is not None and plan["place"] == "right":
+            er += plan["width"] + 12 * k
+        eb += self._under_height(p, w, plan)
         th = p.text_height(TICK_PX)
         top = 12 * k + ((TITLE_PX + 14) * k if self._title_text else 0) + et
         if not self._has_axes:
@@ -1337,7 +1701,8 @@ class Chart(tk.Canvas):
         view0, full, rect = self._plot_view_rect(p, w, h)
         mw, mh = self._min_plot(p)
         if rect[2] - rect[0] < mw or rect[3] - rect[1] < mh:
-            self._draw_center_text(p, w, h, "Too small", MUTED)
+            self._draw_center_text(p, w, h, TOO_SMALL_TEXT, MUTED)
+            self._said_too_small = True
             return None
         view = self._clamp_view(self._fit_view(view0, rect))
         tr = Transform(rect, view, self._y_down)
@@ -1348,26 +1713,32 @@ class Chart(tk.Canvas):
         if self._has_axes:
             xt = self._ticks_x(p, tr)
             yt = self._ticks_y(p, tr)
-            if self._grid_x():
-                for v, _ in xt:
-                    X = tr.px(v)
-                    gx.append(X - x0)
-                    p.line([X, y0, X, y1], GRID, 1)
-            if self._grid_y():
-                for v, _ in yt:
-                    Y = tr.py(v)
-                    gy.append(Y - y0)
-                    p.line([x0, Y, x1, Y], GRID, 1)
+            with drawing(p, KIND_GRID):
+                if self._grid_x():
+                    for v, _ in xt:
+                        X = tr.px(v)
+                        gx.append(X - x0)
+                        p.line([X, y0, X, y1], GRID, 1)
+                if self._grid_y():
+                    for v, _ in yt:
+                        Y = tr.py(v)
+                        gy.append(Y - y0)
+                        p.line([x0, Y, x1, Y], GRID, 1)
         p.grid_px = (gx, gy)
-        self._draw_plot(p, tr)
+        with drawing(p, KIND_DATA):
+            self._draw_plot(p, tr)
         # mask whatever the marks drew outside the plot rectangle
-        p.rect(0, 0, w, y0, fill=BG)
-        p.rect(0, y1, w, h, fill=BG)
-        p.rect(0, y0, x0, y1, fill=BG)
-        p.rect(x1, y0, w, y1, fill=BG)
+        with drawing(p, KIND_MASK):
+            p.rect(0, 0, w, y0, fill=BG)
+            p.rect(0, y1, w, h, fill=BG)
+            p.rect(0, y0, x0, y1, fill=BG)
+            p.rect(x1, y0, w, y1, fill=BG)
         if self._has_axes:
-            self._draw_axes(p, tr, xt, yt, w, h, full)
-        self._draw_decor(p, tr, w, h)
+            with drawing(p, KIND_AXIS):
+                self._draw_axes(p, tr, xt, yt, w, h, full)
+        with drawing(p, KIND_DECOR):
+            self._draw_decor(p, tr, w, h)
+        self._draw_outside(p, tr, w, h, full)
         return tr
 
     def _draw_axes(self, p, tr, xt, yt, w, h, full=None):
@@ -1394,8 +1765,10 @@ class Chart(tk.Canvas):
             drawn = max(drawn, p.text_width(t, TICK_PX))
             p.text(x0 - 6 * k, Y, t, anchor="e", color=MUTED, size=TICK_PX)
         if self._xlabel:
-            # the bottom margin's last row, so a widget's extra rows under the ticks sit above it
-            p.text((x0 + x1) / 2, h - 6 * k - dy, truncate_words(p, self._xlabel, x1 - x0, LABEL_PX),
+            # the bottom margin's last row but the legend and caption under the plot, so a widget's
+            # extra rows under the ticks sit above it
+            under = self._under_height(p, w, self._legend_plan(p, w))
+            p.text((x0 + x1) / 2, h - 6 * k - dy - under, truncate_words(p, self._xlabel, x1 - x0, LABEL_PX),
                    anchor="s", color=TEXT, size=LABEL_PX)
         if self._ylabel:
             # the clearance the x title has (4 k past the tick labels), measured from the labels as
@@ -1502,6 +1875,121 @@ class Chart(tk.Canvas):
     def _legend_row_h(self, p):
         return max(18 * p.k, p.text_height(SMALL_PX) + 3 * p.k)
 
+    LEGEND_RIGHT_MIN = 360    # reference pixels of canvas width from which the legend stands right
+
+    def _legend_plan(self, p, w):
+        """Where the legend goes at the painter's factor and the current `_room`, or None:
+        {"place": "right", "width"} right of the plot (a canvas of `LEGEND_RIGHT_MIN` k or wider;
+        narrower names once OUT_LEGEND_ENTRIES gave way), or {"place": "under", "cols", "rows",
+        "cell", "fit"} in rows under the plot on a narrower canvas (two rows, one once
+        OUT_LEGEND_ENTRIES gave way). None when there is no legend or OUT_LEGEND gave way."""
+        entries = self._legend_all()
+        if not entries or self._gave(OUT_LEGEND):
+            return None
+        k = p.k
+        short = self._gave(OUT_LEGEND_ENTRIES)
+        if w >= self.LEGEND_RIGHT_MIN * k:
+            cap = min(110 if short else 200, w * (0.2 if short else 0.3) / k)
+            return {"place": "right", "width": self._legend_width(p, self._legend_pick(self.MAX_LEGEND), cap)}
+        n = len(entries)
+        names = self._legend_pick(min(n, self.MAX_LEGEND))
+        tw = max(p.text_width(str(e[0]), SMALL_PX) for e in names)
+        avail = max(1.0, w - 20 * k)
+        cell = min(tw + 30 * k, avail)
+        if n > 1 and cell > avail / 2 >= 90 * k:
+            cell = avail / 2      # two columns of names cut at the end rather than one long name a row
+        cols = max(1, int(avail // cell))
+        rows = min(1 if short else 2, int(math.ceil(n / float(cols))))
+        fit = n if n <= rows * cols else max(1, rows * cols - 1)
+        return {"place": "under", "cols": cols, "rows": rows, "cell": cell, "fit": fit}
+
+    def _caption_lines(self, p, w):
+        """The caption's lines that fit the canvas width (`fit_annotation`: whole fields only), or
+        [] when there is none or OUT_CAPTION gave way."""
+        text = self._caption_text()
+        if not text or self._gave(OUT_CAPTION):
+            return []
+        return fit_annotation(p, text, w - 20 * p.k)
+
+    def _under_height(self, p, w, plan):
+        """Pixels under the x axis title that the caption and a legend under the plot take."""
+        k = p.k
+        hgt = 0.0
+        lines = self._caption_lines(p, w)
+        if lines:
+            hgt += p.text_height(LABEL_PX) * len(lines) + 2 * k
+        if plan is not None and plan["place"] == "under":
+            hgt += plan["rows"] * self._legend_row_h(p)
+        return hgt + 4 * k if hgt else 0.0
+
+    def _draw_outside(self, p, tr, w, h, full=None):
+        """The legend (right of the plot, or under it) and the caption under the plot."""
+        k = p.k
+        plan = self._legend_plan(p, w)
+        entries = self._legend_all()
+        under = self._under_height(p, w, plan)
+        if plan is not None and plan["place"] == "right":
+            n = len(entries)
+            # down to the caption's row at most (the caption may run under the legend's column)
+            dy = title_shift(tr.rect, full)[1]
+            fit = self._legend_fit(p, h - tr.y0 - 6 * k - (dy + under if under else 0), n, self.MAX_LEGEND)
+            with drawing(p, KIND_LEGEND):
+                self._draw_legend(p, self._legend_x0(p, tr), tr.y0, self._legend_pick(fit), plan["width"], fit,
+                                  kind=self._legend_kind, extra=n - fit)
+            self._said_outside(p, OUT_LEGEND)
+            if fit < n or self._gave(OUT_LEGEND_ENTRIES):
+                self._said_left_out(p, OUT_LEGEND_ENTRIES)
+        if not under:
+            return
+        dy = title_shift(tr.rect, full)[1]
+        y = h - 6 * k - dy - under + 4 * k
+        lines = self._caption_lines(p, w)
+        if lines:
+            lh = p.text_height(LABEL_PX)
+            tw = max(p.text_width(t, LABEL_PX) for t in lines)
+            x = max(10 * k, min(tr.x0, w - 10 * k - tw))
+            with drawing(p, KIND_CAPTION):
+                p.text(x, y, "\n".join(lines), anchor="nw", color=TEXT, size=LABEL_PX)
+            self._said_outside(p, OUT_CAPTION)
+            y += lh * len(lines) + 2 * k
+        if plan is not None and plan["place"] == "under":
+            n = len(entries)
+            fit = plan["fit"]
+            with drawing(p, KIND_LEGEND):
+                self._draw_legend_under(p, 10 * k, y, self._legend_pick(fit), plan, n - fit)
+            self._said_outside(p, OUT_LEGEND)
+            if fit < n:
+                self._said_left_out(p, OUT_LEGEND_ENTRIES)
+
+    def _draw_legend_under(self, p, x, y, entries, plan, more):
+        """Entries in rows of `plan["cols"]` cells from (x, y); "+N more" in the cell after them."""
+        k = p.k
+        lh = self._legend_row_h(p)
+        cols, cell = plan["cols"], plan["cell"]
+        for i, e in enumerate(entries):
+            X = x + (i % cols) * cell
+            Y = y + (i // cols) * lh + lh / 2
+            self._draw_swatch(p, X, Y, e, self._legend_kind)
+            p.text(X + 22 * k, Y, truncate_text(p, str(e[0]), cell - 30 * k, SMALL_PX), anchor="w",
+                   color=TEXT, size=SMALL_PX)
+        if more > 0:
+            i = len(entries)
+            X = x + (i % cols) * cell
+            t = "+%d more" % more
+            if X + p.text_width(t, SMALL_PX) > x + cols * cell:
+                t = "+%d" % more      # a narrow cell: the count alone, never past the canvas edge
+            p.text(X, y + (i // cols) * lh + lh / 2, t, anchor="w", color=MUTED, size=SMALL_PX)
+
+    def _draw_swatch(self, p, x, Y, e, kind="dot"):
+        k = p.k
+        if kind == "line":
+            if len(e) > 2 and e[2]:
+                p.line([x, Y, x + 18 * k, Y], e[1], 2.0, dash=True, capstyle="butt")
+            else:
+                p.line([x, Y, x + 16 * k, Y], e[1], 2.5)
+        else:
+            p.oval(x + 6 * k, Y, 5 * k, fill=e[1], outline="")
+
     def _legend_fit(self, p, height, n, max_entries=12):
         """How many of `n` legend entries to show in `height` pixels: all when they fit, else as many
         as fit with one row left for "+N more", at most `max_entries`."""
@@ -1517,15 +2005,9 @@ class Chart(tk.Canvas):
         lh = self._legend_row_h(p)
         shown = entries[:max_entries]
         for i, e in enumerate(shown):
-            name, color = e[0], e[1]
+            name = e[0]
             Y = y + i * lh + lh / 2
-            if kind == "line":
-                if len(e) > 2 and e[2]:
-                    p.line([x, Y, x + 18 * k, Y], color, 2.0, dash=True, capstyle="butt")
-                else:
-                    p.line([x, Y, x + 16 * k, Y], color, 2.5)
-            else:
-                p.oval(x + 6 * k, Y, 5 * k, fill=color, outline="")
+            self._draw_swatch(p, x, Y, e, kind)
             p.text(x + 22 * k, Y, truncate_text(p, str(name), width - 24 * k, SMALL_PX), anchor="w",
                    color=TEXT, size=SMALL_PX)
         more = len(entries) + extra - len(shown)
@@ -1550,9 +2032,14 @@ class Chart(tk.Canvas):
         return int((14 + 6 + 8) * p.k + tw)
 
     def _draw_colorbar(self, p, x, y0, y1, vmin, vmax, diverging_scale=False, unit="", right=None):
-        """`right`: the x the colour bar's title must end before (the canvas width)."""
+        """`right`: the x the colour bar's title must end before (the canvas width). Always right
+        of the plot (the widgets reserve its width in `_margins_extra`)."""
         if not self._colorbar_shown(vmin, vmax):
             return
+        with drawing(p, KIND_COLORBAR):
+            self._draw_colorbar_items(p, x, y0, y1, vmin, vmax, diverging_scale, unit, right)
+
+    def _draw_colorbar_items(self, p, x, y0, y1, vmin, vmax, diverging_scale, unit, right):
         k = p.k
         if unit:
             room = (right - x - 2 * k) if right is not None else COLORBAR_TITLE_MAX * k
@@ -1563,6 +2050,7 @@ class Chart(tk.Canvas):
         y1 = min(y1, y0 + 320 * k)
         if y1 - y0 < 20 * k:
             return
+        self._said_outside(p, OUT_COLORBAR)
         n = 48
         bw = 14 * k
         stops = scale_stops(diverging_scale, n)
@@ -1586,42 +2074,37 @@ class Chart(tk.Canvas):
             p.line([x + bw, Y, x + bw + 4 * k, Y], AXIS, 1)
             p.text(x + bw + 6 * k, Y, format_tick(v, step), anchor="w", color=MUTED, size=TICK_PX)
 
-    def _draw_annotation(self, p, tr, text):
-        if not text:
-            return
-        k = p.k
-        lines = fit_annotation(p, text, tr.x1 - tr.x0 - 28 * k)
-        if not lines:
-            return
-        text = "\n".join(lines)
-        tw = max(p.text_width(t, LABEL_PX) for t in lines)
-        th = p.text_height(LABEL_PX) * len(lines)
-        if th + 16 * k > (tr.y1 - tr.y0) / 2:
-            return     # a box over half the plot would hide the marks it describes
-        x, y = tr.x0 + 8 * k, tr.y0 + 8 * k
-        p.rect(x, y, x + tw + 12 * k, y + th + 8 * k, fill="#f7f7f7", outline="#d9d9d9")
-        p.text(x + 6 * k, y + 4 * k, text, anchor="nw", color=TEXT, size=LABEL_PX)
-
     # -------------------------------------------------------------------------- overlay, tip, busy
 
     def _paint_overlay(self):
         self.delete("overlay")
         if self._state == "data" and self._has_data() and self._tr is not None:
-            self._draw_overlay(_CanvasPainter(self, "overlay"), self._tr)
+            self._draw_overlay(_CanvasPainter(self, "overlay", KIND_SELECT), self._tr)
         self.tag_raise("tip")
         self.tag_raise("busy")
 
+    BUSY_LINE = "#d9b84a"
+
     def _paint_busy(self):
+        """`set_busy`: never over the data (D-47). With a plot shown, a bar along the outside of the
+        plot's top edge, and the text in the title row right of the title when it fits there;
+        without a plot (empty, a message, "Too small") the text at the top right, as before."""
         self.delete("busy")
         if not self._busy_text:
             return
         w, _ = self._size()
-        p = _CanvasPainter(self, "busy")
+        p = _CanvasPainter(self, "busy", KIND_BUSY)
         k = p.k
         tw = p.text_width(self._busy_text, SMALL_PX)
         th = p.text_height(SMALL_PX)
         x1, y0 = w - 8 * k, 8 * k
-        p.rect(x1 - tw - 16 * k, y0, x1, y0 + th + 8 * k, fill="#fff6d6", outline="#d9b84a")
+        tr = self._tr
+        if tr is not None:
+            p.line([tr.x0, tr.y0 - 4 * k, tr.x1, tr.y0 - 4 * k], self.BUSY_LINE, 3, capstyle="butt")
+            # the text only where it stands above the plot and clear of the title
+            if y0 + th + 8 * k > tr.y0 - 5 * k or x1 - tw - 16 * k < 10 * k + self._title_w + 8 * k:
+                return
+        p.rect(x1 - tw - 16 * k, y0, x1, y0 + th + 8 * k, fill="#fff6d6", outline=self.BUSY_LINE)
         p.text(x1 - 8 * k, y0 + 4 * k, self._busy_text, anchor="ne", color="#5c4a00", size=SMALL_PX)
 
     def _show_tip(self, payload, x, y):
@@ -1636,7 +2119,7 @@ class Chart(tk.Canvas):
             # far, that union crosses every mark between them (the 600-point die map: 12 ms against
             # 7 ms for the two areas painted apart), so the old area is painted on its own first.
             self.update_idletasks()
-        p = _CanvasPainter(self, "tip")
+        p = _CanvasPainter(self, "tip", KIND_TIP)
         k = p.k
         if self._tr is not None:
             self._draw_hover(p, self._tr, payload)
@@ -1658,7 +2141,7 @@ class Chart(tk.Canvas):
             self.move(item, dx, dy)
             bx0, by0, bx1, by1 = bx0 + dx, by0 + dy, bx1 + dx, by1 + dy
         bg = self.create_rectangle(bx0 - 6 * k, by0 - 4 * k, bx1 + 6 * k, by1 + 4 * k, fill="#fffffb",
-                                   outline="#b5b5b5", width=k, tags="tip")
+                                   outline="#b5b5b5", width=k, tags=p.tag)
         self.tag_lower(bg, item)
         self.tag_raise("tip")
 

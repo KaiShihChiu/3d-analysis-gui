@@ -1,23 +1,18 @@
 {
   "layout": 2,
   "paths": [
-    "semlab/data/align.py",
-    "semlab/data/features.py",
     "tests/data/test_align.py",
-    "tests/data/test_scale.py",
-    "tests/data/test_features.py"
+    "tests/data/test_scale.py"
   ],
   "tools": [],
   "keywords": [
-    "tolerance",
     "threshold",
     "gap_tolerance",
-    "position_grid",
     "chance_r2",
     "CHANCE_ALPHA",
     "MIN_OVERLAP",
-    "r2",
-    "candidates",
-    "determined"
+    "determined",
+    "chance level",
+    "cut-off"
   ]
 }

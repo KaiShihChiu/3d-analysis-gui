@@ -123,6 +123,10 @@ def read_model(ctx: Any, ws: Any, name: str, version: Optional[int]) -> Dict[str
                   ("%.3g" % rmse) if rmse == rmse else "-", n_w, "" if n_w == 1 else "s", n_d, "" if n_d == 1 else "s")
     if v.carearea:
         summary += " Valid for care area %s only." % v.carearea
+    from semlab.ui.rows import clean_where, where_text
+    w = clean_where((v.data or {}).get("where"))
+    if w:            # D-44: a model trained on the rows a condition kept says which
+        summary += " Trained on the rows where %s." % where_text(w).replace("; ", " and ")
     return {"name": v.name, "version": int(v.version), "stage": v.stage, "level": v.level, "scheme": v.scheme,
             "created_at": v.created_at, "experiment_id": v.experiment_id, "note": v.note, "carearea": v.carearea,
             "metrics": dict((k, _num(x)) for k, x in (v.metrics or {}).items() if not isinstance(x, (dict, list))),
@@ -330,7 +334,7 @@ def check_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, name: str, version
     import numpy as np
     from semlab.data import build_die_table, build_predict_table
     from semlab.ml import FinalModel, MlError, evaluate_formula, predict
-    from semlab.ui.project import prepare_table, resolved_alignments
+    from semlab.ui.project import prepare_training, resolved_alignments
     v = registry_of(ws).get(name, int(version))
     model = FinalModel.from_dict(v.model)
     data = dict(v.data or {})
@@ -340,22 +344,28 @@ def check_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, name: str, version
         return {"error": "The version does not say which SEM data and TEM dataset it was trained on.", "n": 0}
     ctx.progress(0.1, "Loading the training data")
     try:
-        prep = prepare_table(ctx, ws, tables, key, data.get("carearea"))
+        # the training dies all have TEM: a collection is read on the TEM dataset's dies only, the Model
+        # tab's table (contracts 1.8: the same rows, value for value), not every member stacked
+        prep = prepare_training(ctx, ws, tables, tem_cache, key, data.get("carearea"), tem_id,
+                                where=data.get("where"))      # D-44: the rows the model was trained on
     except Exception as exc:  # noqa: BLE001 - the csv may be gone
         return {"error": "The training data cannot be loaded: %s" % exc, "n": 0}
     missing = [f for f in model.features if f not in prep.features]
     if missing:
         return {"error": "The training data no longer has %s." % ", ".join(missing), "n": 0}
-    tem = tem_cache.get(ws, int(tem_id))
+    tem = tem_cache.get(ws, int(tem_id), key)
     resolved, _pair, overrides = resolved_alignments(ws, prep, int(tem_id))
     aligns = {k: r.spec for k, r in resolved.items()}
     ctx.check()
     ctx.progress(0.4, "Building the training table")
+    from semlab.ui.tabs.model_jobs import facts_kw
+    fk = facts_kw(prep)      # E-279: the collection's facts the dies-with-TEM table was read with
     if v.level == "DIE":
         df = build_die_table(prep.df, list(prep.features), tem, die_features=str(data.get("die_features") or "all"),
-                             alignments=aligns, wafer_alignments=overrides).df
+                             alignments=aligns, wafer_alignments=overrides, **fk).df
     else:
-        df = build_predict_table(prep.df, list(prep.features), aligns, overrides, positions="series", tem=tem).df
+        df = build_predict_table(prep.df, list(prep.features), aligns, overrides, positions="series", tem=tem,
+                                 **fk).df
     dies = set((str(a), str(b), int(c), int(d)) for a, b, c, d in (model.train_dies or []))
     if dies and len(df):
         keys = list(zip(df["LOTID"].astype(str), df["WAFERID"].astype(str), df["XINDEX"].astype(int),
@@ -405,4 +415,6 @@ def version_model_info(ctx: Any, ws: Any, name: str, version: Optional[int]) -> 
             "trained_on": str(sem.get("name", "")), "features": list(model.get("features") or []),
             "scheme": str(v.scheme), "rmse": _num((v.metrics or {}).get("rmse")),
             "train_wafers": [tuple(w) for w in model.get("train_wafers") or []],
-            "n_train_dies": len(model.get("train_dies") or [])}
+            "n_train_dies": len(model.get("train_dies") or []),
+            "wafer_by": data.get("wafer_by"),     # D-41, D-45: the experiment's (None before W5)
+            "where": data.get("where")}           # D-44: the Rows line's conditions (Predict does not apply them)

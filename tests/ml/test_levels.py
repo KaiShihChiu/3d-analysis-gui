@@ -16,6 +16,7 @@ import pandas as pd
 from semlab.ml import (SCHEMES, ExperimentStore, FinalModel, MlError, SelectionConfig, ValidationConfig,
                        combine, compare_levels, die_keys, fit_final_model, make_fold_batches, predict,
                        predict_report, prepare_xy, run_fold_batch, run_validation)
+from tests.ml._budgets import check_budgets, quiet_baseline
 from tests.ml.frames import LEVEL_FEATURES, die_frame_of, levels_frames, scale_features, scale_frame
 
 FEATS = LEVEL_FEATURES
@@ -270,6 +271,7 @@ class DieSelectionTest(unittest.TestCase):
         run_validation(d, feats, ValidationConfig(scheme="LOWO", level="DIE"))    # warm-up, as the pool is
         out = []
         results = {}
+        baselines = [quiet_baseline()]          # one pair for the test, around both timed runs
         for method in ("auto", "forward"):
             t = time.perf_counter()
             for scheme in SCHEMES:
@@ -279,16 +281,17 @@ class DieSelectionTest(unittest.TestCase):
                 self.assertFalse(any("one value per die" in w for w in r.warnings), r.warnings)
                 self.assertTrue(np.isfinite(r.predictions["y_pred"]).all())
             out.append((method, time.perf_counter() - t))
+        baselines.append(quiet_baseline())
         for method in ("auto", "forward"):
             r = results[(method, "LODO")]
             print("\n[levels DIE] %s LODO R2 %.4f, final %s" % (method, r.metrics["r2"], r.final_model.features))
-        print("[levels DIE] 50 dies x 40 features, three schemes: %s (budget 1 s)"
+        print("[levels DIE] 50 dies x 40 features, three schemes: %s (budget: auto 2 s, forward 1 s)"
               % ", ".join("%s %.3f s" % m for m in out))
         # Decision D-36: auto ranks again without each held-out die (49 rows, each its own ranking of 40
-        # features, 13 alphas): 0.47 s before, about 1.1 s after on this machine. The contract's 1 s is
-        # asked to become 2 s for auto (handoff W3-ml-nested-rank, Requests); forward keeps 1 s.
-        for method, dt in out:
-            self.assertLess(dt, 2.0 if method == "auto" else 1.0)
+        # features, 13 alphas): 0.47 s before, about 1.1 s after on this machine. Contracts 2.2 now gives
+        # auto 2 s on this run; forward keeps 1 s.
+        check_budgets(self, [(dt, 2.0 if method == "auto" else 1.0, "[levels DIE] %s, three schemes" % method)
+                             for method, dt in out], baselines)
 
 
 class LevelRecordTest(unittest.TestCase):

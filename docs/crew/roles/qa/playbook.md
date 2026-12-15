@@ -12,14 +12,19 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - One site per die in every standard preset (LOFO equals LODO); `awkward/multi_site.csv` has two.
 - `per_wafer` (`tools/synth/per_wafer.py`, decision D-25): 8 csv of one wafer, care areas `500`/`1000` spelled differently per file, site averages, TEM per wafer, one shifted wafer, two unseen with `truth_by_col`; its truth.json has its own shape (`wafers`, `model`, `checks`). Acceptance E18-E21 run on it (`test_e_per_wafer.py`).
 - `per_wafer_edge` (`per_wafer.make(variant="edge")`): per_wafer's cells unchanged plus LAYER_CODE/STAMP/OPERATOR, 5 ERR cells, 2 extra grid rows in one member, the TEM row missing in another; truth key `edge`. E22-E24 run on it (`test_e_edge.py`); E25 on `per_wafer`.
-- Every preset but `per_wafer` writes `renamed/` (B9, B10) with the name map in `truth["renamed"]`.
+- `by_dataset` (`tools/synth/by_dataset.py`, D-41 to D-46): 6 csv `W01_LE`..`W06_LE` all saying LOT01/W01 on the same 16 dies (per_wafer's `_wafer`), TEM on 6,5,4,4,3,3 dies written three ways (`tem/with_dataset.csv` with `Dataset` and unknown `W07_LE`; `tem/per_csv/<csv>_tem.csv`; `tem/lot_wafer.csv`), RECIPE A/B per die, TOOL per csv, `dup/a|b/SAME.csv`; 13 MB, 3 s. D14, E27, E28 run on it (`test_e_by_dataset.py`).
+- Every preset but `per_wafer` and `by_dataset` writes `renamed/` (B9, B10) with the name map in `truth["renamed"]`, and `renamed/images/<LOT>/<WAFER>/S<site>_TOPO<k>.tif`, `S<site>_INT.tif` (B11, D-37: byte copies of the first standard image folder) in `truth["renamed"]["images"]`.
+- `tools/synth/many_large.make(out)` (not a preset; E26's large case): 20 csv of 237,780 rows (31 MB, 622 MB in all), TEM on 3-5 dies each; written to a temp folder by the SEMLAB_SLOW test only.
 
 ## How to verify
 - The role check: `.venv/Scripts/python.exe checks/qa.py` (static scan, then `unittest discover -s tests/e2e -t .`; about 60 s; OK shows `skipped=N` when anything skipped).
 - Generator only: `.venv/Scripts/python.exe -B -m unittest tests.e2e.test_fixtures` (identifiability tables of small and real, RidgeCV R2, levels, the `large` timing).
 - One acceptance area: `.venv/Scripts/python.exe -B -m unittest tests.e2e.test_d_alignment` (likewise a, b, c, e, f, bench).
 - No skip allowed: set `SEMLAB_E2E_STRICT=1`; a missing package then fails, and timing budgets are asserted.
-- Bench: `.venv/Scripts/python.exe -B -m tools.bench`; exit 1 only for a miss on a quiet machine.
+- Slow lines (E26 large case, about 80 s, loads the machine a minute): `SEMLAB_SLOW=1 ... -m unittest tests.e2e.test_e_few_dies.LargeFewDiesTest`, once, on a quiet machine; the check skips it and names the skip.
+- A memory peak is measured in a child process of its own (peak working set), never in the test process.
+- Bench: `.venv/Scripts/python.exe -B -m tools.bench`; exit 1 only for a miss on a quiet machine. G2/G3 run one App at the owner's scale (about 35 s); G8 has no scenario yet.
+- Lines in the window: `tests/e2e/test_w_*.py` drive `App(test_mode=True)`; `SEMLAB_E2E_CAPTURES=<dir>` saves the pixels of each step for main.
 
 ## Conventions
 - Fixtures in tests come from `tests/e2e/_support.fixture(preset)`: generated once per test process in a temp folder, removed at exit. Large fixtures for probes go to the run's scratch folder and are deleted after.
@@ -30,6 +35,8 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Lines whose UI part has no hook yet (the App test hook arrives in W4) are tested at contract level; the docstring says so.
 - Every timing in tests/e2e: `res, dt, base = S.timed(fn, ...)`, then `S.check_budget(self, dt, budget, what, base)` last in the test (or in a subTest): a miss fails on a quiet machine, is skipped as "budget not shown" on a loaded one (window-free baseline: machine CPU % and 1 ms sleep lateness; Windows' quiet lateness is about 15 ms).
 - Workspace alignment calls always pass `carearea=` (D-27): with two care areas `None` raises.
+- A collection's wafer is its csv by default (D-45): its WAFERID is the csv name, so TEM for a collection comes from `ws.tem_for(tid, collection_id=...)`, never `ws.tem_values` (the stored lot/wafer cells).
+- A call a role is still building: `S.need_call(owner, name, *params)` skips on its absence only; once it exists a wrong answer fails.
 - A product fault a line cannot be met by: its own test with `@unittest.expectedFailure` and a docstring naming the role, so the check stays OK and the fix shows as an unexpected success.
 
 ## Background windows (decision D-18; the owner works on this machine)
@@ -48,6 +55,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - The die-wide offset (HGT and TEM) is invisible to FSW alone: real RidgeCV needs all 6 group A features; per_die R2 is 0.808, near the 0.8 bar.
 - The bash guard refuses `$VAR` paths and relative paths after a `cd`: write absolute literal paths. `sample_data/` is in qa's owned paths (regenerate: `make_fixtures --out sample_data --preset real`).
 - Closing the app within about 0.5 s of mapping sometimes hangs it (builder-ui); A3 and G1 close after 1.5 s.
+- A probe script that makes an App needs `if __name__ == "__main__":`: the process pool spawns workers that re-run an unguarded script (each opened its own App).
 
 ## Rules I always follow
 - rewrite handoff.md every run; claim nothing without an artifact

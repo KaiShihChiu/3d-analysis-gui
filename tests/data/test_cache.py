@@ -9,6 +9,7 @@ import pandas as pd
 
 from semlab.data import load_sem_cached, load_sem_csv
 from semlab.data.cache import table_cache_path
+from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
 
 
@@ -75,20 +76,24 @@ class SpeedTest(unittest.TestCase):
             for _ in range(100):
                 fh.write(body)
         cache = os.path.join(self.dir, "tables")
+        asserted = os.environ.get("SEMLAB_ASSERT_SPEED") == "1"
+        base = [quiet_baseline()] if asserted else []    # the load readings only when the limits are asserted
         t0 = time.perf_counter()
         t = load_sem_cached(p, cache)
         t_csv = time.perf_counter() - t0
         t0 = time.perf_counter()
         t2 = load_sem_cached(p, cache)
         t_cache = time.perf_counter() - t0
+        if asserted:
+            base.append(quiet_baseline())
         print("\n[speed] 200,000 rows x 40 columns: csv %.2f s, cache %.2f s" % (t_csv, t_cache))
         self.assertEqual(len(t.df), 200000)
         self.assertEqual(len(t2.df), 200000)
         self.assertEqual(len(t.features), n_feat)
         self.assertGreater(t.df["F00"].isna().mean(), 0.5)
-        if os.environ.get("SEMLAB_ASSERT_SPEED") == "1":
-            self.assertLess(t_csv, 5.0)
-            self.assertLess(t_cache, 1.0)
+        if asserted:
+            check_budget(self, t_csv, 5.0, "[speed] csv of 200,000 rows x 40 columns", base)
+            check_budget(self, t_cache, 1.0, "[speed] the same from the table cache", base)
 
 
 if __name__ == "__main__":

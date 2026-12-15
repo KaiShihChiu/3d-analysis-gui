@@ -5,13 +5,13 @@ description: Use when a test, probe or walk creates a Tk root, a Toplevel or a t
 
 # tests-stay-off-the-owners-desktop
 
-The owner works on this machine (2048x1152 at 125 %) while the roles test (D-18). A test window that shows or takes the foreground disturbs the owner even when the test passes, and a Tk object that dies on the wrong thread kills the whole suite without a result. These rules keep every window cloaked, every process yours and every root on its own thread.
+The owner works on this machine (2048x1152 at 125 %) while the roles test (D-18). A test window that shows or takes the foreground disturbs the owner even when the test passes: on 2026-12-15 the owner's windows lost the focus 4 and then 9 times to probes of two roles. A Tk object that dies on the wrong thread kills the whole suite without a result. These rules keep every window cloaked and off the foreground, every process yours and every root on its own thread.
 
 ## Do first
 
-- Windows only via `background_root` / `App(test_mode=True)` / `follow`, then `desktop_scan.py`.
-- Roots only via those (`tkthread.keep`); no Tk object in a job's args or result.
-- Probe Tk frame calls on 4x4 off-screen windows; clipboard via hook; kill only your PIDs.
+- Every probe, walk and before tree: background mode (`App(test_mode=True)`, `background_root`, `SEMLAB_BACKGROUND=1`) with the current background.py; handoff counts launches, locks, takes.
+- Windows only via those and `follow`; no `update` between `tk.Toplevel()` and `place_window`; then `desktop_scan.py`.
+- Roots via `tkthread.keep`; no Tk object in a job. Frame calls on 4x4 off-screen windows; clipboard via hook; kill only your PIDs.
 
 ## Rules
 
@@ -24,6 +24,26 @@ Why: test windows at +40+40 and the App on screen disturbed the owner; the -3200
 Example: `tests/ui/helpers.py` `background_root("1000x700")`; `semlab/ui/background.py` `make_background(win, size)`, `follow(top, master, size)`, `is_background(win)`, `mode_of(win)` ("cloaked" or "off screen"). After adding a test: `python docs/crew/roles/builder-ui/skills/tests-stay-off-the-owners-desktop/scripts/desktop_scan.py --repo . <scratch>/probe.py`.
 
 Lessons: L-45, L-65
+
+### Launch every probe, walk and before tree in the background mode with the current background.py, and count launches and foreground takes in the handoff
+
+Tk activates the first frame window a process makes, and that reaches the real foreground whenever Windows has just granted the process the right. Only `semlab/ui/background.py` `make_background` stops it: it locks the foreground (`_lock_foreground`, `LockSetForegroundWindow(LSFW_LOCK)`) while the frame is made, unlocks in `finally` and gives a taken foreground back (`_give_back_foreground`). So every Tk root of a probe, a walk or a before/after comparison goes through the background mode: an in-process `App(test_mode=True)` or `background_root`, a child process with `background_subprocess_kwargs()` (`SEMLAB_BACKGROUND=1`). A tree copied at the run's start (a before tree, `before_src`) gets the current background.py before its first launch. Keep every launch's stderr, and write in the handoff how many windows were launched, how many "[background] ... locked it meanwhile" lines and how many "[background] Tk's first frame window took the foreground" lines they printed.
+
+Why: on 2026-12-15 the owner's windows lost the focus 4 and then 9 times to probes of two roles. In W3-ui-train-facts a before tree copied before the lock existed took the foreground at 13:28:13, the one take of 52 logged launches; the after tree 19 s later printed a lock line and took nothing. The watcher polls every 40 ms and can miss a take of a few ms, so the counted stderr lines are the evidence.
+
+Example: W3-ui-train-facts' handoff: "52 logged window launches (walk1-6: 43; probe20: 9) ... Takes: 1 (the before tree without the lock) ... Lock lines: 10. Takes after the lock: 0." `cp semlab/ui/background.py <scratch>/before_src/semlab/ui/background.py` right after copying the tree; `grep -c "took the foreground" <scratch>/walk*/walk.log`.
+
+Lessons: L-217
+
+### Compute a dialog's size before its Toplevel exists; nothing updates Tk between tk.Toplevel() and place_window
+
+`app.place_window(top, size)` is what cloaks a dialog in test mode. Any `update` or `update_idletasks` after `tk.Toplevel(...)` and before `place_window` maps the Toplevel as Tk made it: visible, uncloaked, on the owner's screen. Compute every size from the root's `winfo_width` / `winfo_height` first, then make the Toplevel and place it at once.
+
+Why: in W3-ui-tabs-g the Names and Treat dialogs called `update_idletasks` inside `window_size` between the two, and the watcher saw "Names" visible at (77,77) in walk2; with the size computed first walk3 had 0 violations.
+
+Example: `semlab/ui/widgets/names.py` `window_size(app, w, h)` reads the root's size and carries the comment "never update_idletasks here"; `NamesDialog` does `size = window_size(app, 900, 600)`, then `tk.Toplevel(app.root)`, then `app.place_window(top, size)`.
+
+Lessons: L-186
 
 ### Keep every Tk root in semlab.ui.tkthread from creation and release it on its own thread
 
@@ -79,6 +99,7 @@ Lessons: L-44
 
 - `python docs/crew/roles/builder-ui/skills/tests-stay-off-the-owners-desktop/scripts/desktop_scan.py --repo . <your probe files>` prints OK.
 - `checks/builder-ui.py` ends OK with `[background] ... 0 violation(s)`, and no `Tcl_AsyncDelete` in its log; say how many suite runs you made.
+- The handoff counts the window launches of your probes and walks, their lock lines and their "took the foreground" lines; any take is named with its launch and time.
 - No python process you started is left (`Get-CimInstance Win32_Process`).
 
 ## References

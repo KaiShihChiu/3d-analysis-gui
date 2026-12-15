@@ -30,6 +30,13 @@ test_action(...) names:
     set_kind(kind) / set_filter(text)    The kind buttons and the filter box
     select_file(name)                    Click a file row
     set_role(column, role) / apply_roles()   Change a role in the details and press Apply roles
+    set_roles(columns, role) / revert_roles()   D-44: several lines take one role at once / Revert
+    select_collection(name)              a collection's line in the Collections card: its role list (D-44)
+    select_role_lines(columns) / open_role_picker(column)   select lines / the drop-down in place on a role
+                                         (its state: role_list["picker"]; the widget semlab.ui.widgets.rolelist)
+    group_collection(name=None, ids=None) / set_collection_members(name, ids=None): without ids (or name) the
+                                         dialog opens (semlab.ui.widgets.groupdialog; its page_state under
+                                         "group_dialog"), every SEM csv with its folder's path
     open_tem_dialog(name)                Create TEM dataset... on a TEM csv: the mapping dialog opens
     dialog_fields(**fields)              Change fields of the open mapping dialog
     dialog_create()                      Press Create in the mapping dialog
@@ -41,17 +48,41 @@ test_action(...) names:
     set_folder_wafer(lot, wafer)         The Lot and Wafer pickers of an image folder, then Set
     group_collection(name, ids=None)     Group as collection... (the selected SEM csv rows, or `ids`)
     rename_collection(name, new) / set_collection_members(name, ids=None) / delete_collection(name, confirm)
+    set_wafer_by(value, name=None)       "A wafer is" of a collection: 'dataset' (Each csv, D-45) or 'ids' (Lot +
+                                         Wafer id); the collection is read again as a job
+    show_wafer_by(cid)                   the context line's Lot + Wafer id...: the collection selected, nothing set
+    assign_tem(name=None, tem_id=None)   Assign to csv... (semlab.ui.widgets.temassign; page_state under
+                                         "assign_dialog")
+    add_tem_file(path=None, name=None)   Add file...: the mapping dialog adds a file to the dataset
+    editor_add_die(..., csv=None) / editor_set_csv(rows, csv)   the editor's DATASET per die (D-42)
 
-test_state()["collections"]: [{"name", "members" (csv names), "builtin", "n_wafers"}], "All SEM csv" first.
+    names(csv=None)                      Names... (Project menu, SEM csv details, Other csv details): the dialog
+    treat_as_sem(name)                   Treat as SEM csv... on an Other csv: the column -> role dialog
+                                         (its page_state under "treat_dialog"; the Names dialog's under
+                                         "names_dialog"; both in semlab.ui.widgets.names)
+
+test_state()["collections"]: [{"name", "members" (csv names), "builtin", "n_wafers", "wafer_by"}], "All SEM csv"
+first; tem_datasets [{..., "assigned"}] ("-> csv", "N csv", "not assigned"); role_list["seen"] the whole lines
+on screen (at least 6 at 1280x775 at 100 %, 12 at 2048x1152 at 125 %: `_roles_room`), files_seen the Files table's
+whole rows on screen (at least 3 / 6), wide whether Details stands beside Files (a tab from WIDE_MIN px at 100 %);
+role_list lines carry "proposed" (E-337: the scan's roles of a csv not read whole yet, "as scanned").
+D-44 keys (the Path cells as drawn come from path_cells(), not test_state: the stall test polls
+test_state every 2 ms and a cell per file cost 0.3 ms of each poll): role_list (RoleList.page_state of the details, a csv's
+or a collection's), apply_enabled, roles_note, collection_details {"name", "read", "ms", "members"} (a
+collection selected in the Collections card shows its members' columns), collection_result (the last
+collection Apply: changed, left [(csv, why)], same).
 """
 import os
+import time
 import tkinter as tk
 from tkinter import ttk
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from semlab.ui import theme
+from semlab.ui.project import WAFER_BY_WORDS
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.widgets.card import Card, grid_card
+from semlab.ui.widgets.rolelist import KEY_NAMES, MIXED, REQUIRED_NAMES, ROLE_NAMES, RoleList
 from semlab.ui.widgets.segmented import Segmented
 from semlab.ui.widgets.splitter import Splitter
 from semlab.ui.widgets.tooltip import Tooltip, ellipsize_middle
@@ -59,12 +90,29 @@ from semlab.ui.widgets.virtualtable import Column, ColumnSource, VirtualTable
 
 COLLS_MAX_ROWS = 5
 DETAILS_MIN = 92         # px at 100 %: the Details card keeps its title and two rows of the role list
+# W5-ui-meta-filter (main's reading of W5-ui-wafer-by walk2, which replaced walk6's 8 and 14 lines: the Files table
+# had kept one row): with a SEM csv or a collection selected, at 1280x775 at 100 % Files keeps at least 3 rows and the
+# role list shows at least 6 lines; at 2048x1152 at 125 % at least 6 rows and 12 lines (the tab is about 620 px high
+# at 1280x775 and 100 %, 967 at 2048x1152 and 125 %: walk2 of W5-ui-wafer-by)
+ROLES_LINES_SHORT = 6
+ROLES_LINES_TALL = 12
+FILES_ROWS_SHORT = 3
+FILES_ROWS_TALL = 6
+ROLES_TALL_TAB = 700     # px at 100 %: a tab at least this high is the tall one (walk1: 621 at 1280x775)
+# a tab at least this wide (px at 100 %) lays Sources | Files | Details side by side over Collections and TEM
+# datasets (1280 at 100 % is under it, 2048 at 125 %, 1,638 px at 100 %, over it)
+WIDE_MIN = 1500
+WIDE_SPLIT = [0.15, 0.55]   # Sources | Files | Details the first time the wide layout shows
+LAYOUT_MS = 60
+ROLES_ROOM_MS = 40
 KINDS = [("all", "All"), ("sem_csv", "SEM csv"), ("tem_csv", "TEM csv"), ("image", "Images"), ("other", "Other")]
-ROLE_NAMES = ["X position", "Y position", "Die X", "Die Y", "Lot", "Wafer", "Site", "Radius", "Relative id",
-              "Care area", "Feature", "Metadata", "Ignore"]
 _ROLE_FIELDS = [("x", "X position"), ("y", "Y position"), ("xindex", "Die X"), ("yindex", "Die Y"),
                 ("lot", "Lot"), ("wafer", "Wafer"), ("site", "Site"), ("radius", "Radius"),
                 ("relativeid", "Relative id"), ("carearea", "Care area")]
+_CANONICAL = {"X position": "WAFERXREL", "Y position": "WAFERYREL", "Die X": "XINDEX", "Die Y": "YINDEX",
+              "Lot": "LOTID", "Wafer": "WAFERID", "Site": "SITE", "Radius": "WAFERRADIUS",
+              "Relative id": "RELATIVEID", "Care area": "CAREAREA"}
+PATH_MIN = 120           # px at 100 %: the Path column's narrowest; it takes the room the other columns leave
 FILES_REFRESH_MS = 500
 KIND_LABELS = {"sem_csv": "SEM csv", "tem_csv": "TEM csv", "image": "Image", "image_unmatched": "Image (no pattern)",
                "other_csv": "Other csv"}
@@ -116,14 +164,30 @@ def _list_all(ctx: Any, ws: Any) -> Dict[str, Any]:
         mem = [int(m) for m in (r.members or [])]
         colls.append({"id": int(r.id), "name": str(r.name), "members": mem,
                       "member_names": [names.get(m, str(m)) for m in mem], "builtin": bool(r.builtin),
+                      "wafer_by": str(getattr(r, "wafer_by", "dataset") or "dataset"),
                       "n_wafers": None if r.n_wafers is None or r.n_wafers != r.n_wafers else int(r.n_wafers),
                       "n_dies": None if r.n_dies is None or r.n_dies != r.n_dies else int(r.n_dies)})
     return {"collections": colls, "sources":[{"id": int(r.id), "path": str(r.path), "n_files": int(r.n_files or 0)}
                         for r in src.itertuples()],
             "files": cols,
             "tem": [{"id": int(r.id), "name": str(r.name), "origin": str(r.origin), "n_values": int(r.n_values or 0),
-                     "n_dies": int(r.n_dies or 0), "n_structures": len(r.structures or [])} for r in tem.itertuples()],
+                     "n_dies": int(r.n_dies or 0), "n_structures": len(r.structures or []),
+                     "assigned": _tem_assigned(ws, int(r.id))} for r in tem.itertuples()],
             "unsummarised": todo}
+
+
+def _tem_assigned(ws: Any, tem_id: int) -> str:
+    """What a TEM dataset is assigned to (ui.md 3, D-42, D-46): "-> W07_LE500", "4 csv", or "not assigned"."""
+    try:
+        t = ws.tem_values(int(tem_id))
+    except Exception:  # noqa: BLE001 - the listing goes on
+        return ""
+    if "DATASET" not in t.columns:
+        return "not assigned"
+    names = sorted(set(str(x).strip() for x in t["DATASET"].dropna().astype(str)) - {""})
+    if not names:
+        return "not assigned"
+    return "-> %s" % names[0] if len(names) == 1 else "%d csv" % len(names)
 
 
 def _scan(ctx: Any, ws: Any, paths: List[str], recursive: bool = True, source_ids: Optional[List[int]] = None) -> Any:
@@ -234,15 +298,243 @@ def _apply_roles(ctx: Any, ws: Any, dataset_id: int, pairs: List[Any]) -> None:
     ws.summarise_sem(dataset_id, cancel=ctx.cancelled)
 
 
+def role_names(roles: Any) -> Dict[str, str]:
+    """column of the file -> role as the user reads it, for a ColumnRoles (a column it does not name: none)."""
+    out = {}
+    for field, name in _ROLE_FIELDS:
+        v = getattr(roles, field)
+        if v:
+            out[v] = name
+    for f in roles.features:
+        out[f] = "Feature"
+    for m in roles.meta:
+        out[m] = "Metadata"
+    return out
+
+
+class MemberRoles(object):
+    """One member's columns (its header, in order) and their roles, with the project name of each column
+    (a key column: its standard name; another: the name map's feature rules), read once and kept by the
+    Registry under `key` (the file's path, size and mtime and the name map)."""
+
+    def __init__(self, key: Any, name: str, columns: List[str], role_of: Dict[str, str], line_of: Dict[str, str],
+                 proposed: bool = False):
+        self.key, self.name, self.columns, self.role_of, self.line_of = key, name, columns, role_of, line_of
+        # E-337: roles the scan proposed (a csv never read whole yet); its first load may change them (D-33)
+        self.proposed = proposed
+
+    def role(self, column: str) -> str:
+        return self.role_of.get(column, "Ignore")
+
+
+def _member_roles(ctx: Any, ws: Any, did: int, name: str, path: str, key: Any, names: Any) -> MemberRoles:
+    """A member's header (sniff_csv, 20 rows) and the roles its load settles (`ws.load_sem`: D-33, a scan's
+    roles are decided again on the whole file). Apply on a collection reads a member whose list showed the scan's
+    roles this way first; the list itself comes from `Workspace.sem_roles` (E-337, `_collection_roles`)."""
+    from semlab.data import sniff_csv
+    head = sniff_csv(path, n_rows=20, names=names)
+    roles = ws.load_sem(did, cancel=ctx.cancelled).roles
+    return _roles_of(key, name, [str(c) for c in head.columns], roles, names)
+
+
+def _roles_of(key: Any, name: str, cols: List[str], roles: Any, names: Any, proposed: bool = False) -> MemberRoles:
+    """A member's MemberRoles from its header columns and roles (no row read)."""
+    from semlab.data import preview_names
+    role_of = role_names(roles)
+    # the line's name is the column's name after the project's name map (a key alias: its standard name; a
+    # feature rule or alias: the project's name), whatever role the member gives it
+    try:
+        pn = preview_names(cols, names)
+        renamed = dict((str(c), str(p)) for c, p in zip(pn["column"], pn["project_name"]) if p)
+    except Exception:  # noqa: BLE001 - a map that does not apply here keeps the file's own names in the list
+        renamed = {}
+    line_of = dict((c, renamed.get(c, c)) for c in cols)
+    if len(set(line_of.values())) < len(cols):     # two columns on one project name: the file's names
+        line_of = dict((c, c) for c in cols)
+    return MemberRoles(key, name, cols, role_of, line_of, proposed=proposed)
+
+
+def _member_keys(ws: Any, member_ids: Sequence[int], settled: Optional[Dict[int, bool]] = None
+                 ) -> List[Tuple[int, str, str, Any]]:
+    """[(dataset id, name, path, key)] of the members: the key changes with the file and the name map.
+    `settled` (filled when given): whether each member's roles are a load's (it has a summary, which a load wrote),
+    not the scan's proposal."""
+    sem = ws.sem_datasets()
+    files = ws.files(kind="sem_csv")
+    stamp = {str(r.path): (r.size, r.mtime) for r in files.itertuples()}
+    names = ws.name_map().to_json()
+    by = {int(r.id): r for r in sem.itertuples()}
+    out = []
+    for did in member_ids:
+        r = by.get(int(did))
+        if r is None:
+            continue
+        if settled is not None:
+            n = getattr(r, "n_rows", None)
+            settled[int(did)] = n is not None and n == n
+        out.append((int(did), str(r.name), str(r.path), (str(r.path),) + tuple(stamp.get(str(r.path), (None, None)))
+                    + (names,)))
+    return out
+
+
+def _collection_roles(ctx: Any, ws: Any, member_ids: List[int], kept: Dict[int, MemberRoles]) -> Dict[str, Any]:
+    """The Details list of a collection (D-44): one line per column name over the members, with how many
+    members have it and its role, or MIXED where they differ. `kept` (the Registry's, filled here) holds each
+    member's MemberRoles while its file and the name map are unchanged.
+
+    E-337: every member's header and stored roles come from one `Workspace.sem_roles` call, no row read (0.02 s on
+    20 csv of 237,780 rows). A csv not read whole yet (no summary) holds the roles the scan proposed, which its
+    first load may change (D-33): its lines say "as scanned" (`proposed`), it is kept only until it is settled, and
+    the Registry's summary job, which loads it, settles it in the background."""
+    names = ws.name_map()
+    members, unread = [], []
+    settled = {}       # type: Dict[int, bool]
+    todo = _member_keys(ws, member_ids, settled)
+    need = [did for did, _n, _p, key in todo
+            if kept.get(did) is None or kept[did].key != key or kept[did].proposed]
+    got_roles = ws.sem_roles(need) if need else {}
+    for did, name, path, key in todo:
+        ctx.check()
+        got = kept.get(did)
+        if did in got_roles:
+            cols, roles = got_roles[did]
+            if roles is None or not cols:
+                unread.append((name, "its columns cannot be read now" if not cols else "it has no roles stored"))
+                kept.pop(did, None)
+                continue
+            got = kept[did] = _roles_of(key, name, [str(c) for c in cols], roles, names,
+                                        proposed=not settled.get(did, False))
+        members.append((did, got))
+    return {"lines": collection_lines(members), "n": len(members), "ids": [d for d, _ in members],
+            "names": [m.name for _, m in members], "unread": unread,
+            "proposed": [m.name for _, m in members if m.proposed]}
+
+
+def collection_lines(members: Sequence[Tuple[int, MemberRoles]]) -> List[Dict[str, Any]]:
+    """The lines of a collection's role list from its members' MemberRoles, in the order the columns first
+    appear: {"column", "members" ("18 of 20"), "role" (or MIXED), "tip"}."""
+    order, have = [], {}    # type: List[str], Dict[str, List[Tuple[str, str]]]
+    for _did, m in members:
+        for c in m.columns:
+            line = m.line_of[c]
+            if line not in have:
+                have[line] = []
+                order.append(line)
+            have[line].append((m.name, m.role(c)))
+    n = len(members)
+    out = []
+    for line in order:
+        got = have[line]
+        roles = sorted(set(r for _n, r in got))
+        role = roles[0] if len(roles) == 1 else MIXED
+        if role == MIXED:
+            parts = []
+            for r in roles:
+                who = [nm for nm, rr in got if rr == r]
+                parts.append("%s in %d (%s)" % (r, len(who), ", ".join(who[:4]) + (", ..." if len(who) > 4 else "")))
+            tip = "%s: %s" % (line, "; ".join(parts))
+        else:
+            tip = "%s: %s in every member that has it" % (line, role)
+        if len(got) < n:
+            gone = sorted(set(m.name for _d, m in members) - set(nm for nm, _r in got))
+            tip += "; not in %s" % ", ".join(gone[:6]) + (", ..." if len(gone) > 6 else "")
+        scanned = [nm for nm in (m.name for _d, m in members if m.proposed) if nm in set(x for x, _r in got)]
+        if scanned:
+            tip += ("; as the scan proposed it in %s (read whole in the background: its role may change, and Apply "
+                    "reads it first)" % (", ".join(scanned[:4]) + (", ..." if len(scanned) > 4 else "")))
+        out.append({"column": line, "members": "%d of %d" % (len(got), n), "role": role, "tip": tip,
+                    "proposed": bool(scanned)})
+    return out
+
+
+def member_change(m: MemberRoles, picks: Sequence[Tuple[str, str]]) -> Tuple[Optional[Dict[str, str]], str]:
+    """The member's roles after the picks [(line, role)] (key roles last, so a key moves after the others
+    are set): (column -> role, "") when they hold, (None, why) when a required role would be left empty
+    or nothing changes ((None, "")."""
+    role_of = dict((c, m.role(c)) for c in m.columns)
+    col_of = dict((m.line_of[c], c) for c in m.columns)
+    for line, role in sorted(picks, key=lambda p: p[1] in KEY_NAMES):
+        c = col_of.get(line)
+        if c is None:
+            continue
+        if role in KEY_NAMES:
+            for other, r in role_of.items():
+                if r == role and other != c:
+                    role_of[other] = "Metadata"
+        role_of[c] = role
+    if all(role_of[c] == m.role(c) for c in m.columns):
+        return None, ""
+    held = set(role_of.values())
+    lost = [r for r in REQUIRED_NAMES if r not in held]
+    if lost:
+        return None, "it would have no %s column" % " and no ".join(lost)
+    return role_of, ""
+
+
+def _apply_collection_roles(ctx: Any, ws: Any, member_ids: List[int], picks: List[Tuple[str, str]],
+                            kept: Dict[int, MemberRoles]) -> Dict[str, Any]:
+    """One job (D-44): the picked roles go to every member that has the column; a member where they cannot
+    hold (a required role left empty) is left as it was and named. Each changed member is read again
+    (its summary), with progress."""
+    from semlab.data import ColumnRoles
+    names = ws.name_map()
+    todo = _member_keys(ws, member_ids)
+    changed, left, same = [], [], 0
+    plans = []
+    for k, (did, name, path, key) in enumerate(todo):
+        ctx.check()
+        got = kept.get(did)
+        if got is None or got.key != key or got.proposed:
+            # a member that showed the scan's roles is read (settled, D-33) before the picks go to it (E-337)
+            try:
+                got = kept[did] = _member_roles(ctx, ws, did, name, path, key, names)
+            except Exception as exc:  # noqa: BLE001 - a csv that cannot be read is left as it is, named
+                if ctx.cancelled():
+                    raise
+                left.append((name, "it cannot be read: %s" % (str(exc) or type(exc).__name__)))
+                continue
+        role_of, why = member_change(got, picks)
+        if role_of is None:
+            if why:
+                left.append((name, why))
+            else:
+                same += 1
+            continue
+        plans.append((did, name, role_of))
+    for k, (did, name, role_of) in enumerate(plans):
+        ctx.check()
+        ctx.progress(k / max(1, len(plans)), "%s (%d of %d)" % (name, k + 1, len(plans)))
+        by = dict((r, c) for c, r in role_of.items() if r in _CANONICAL)
+        kw = dict((f, by[n]) for f, n in _ROLE_FIELDS if n in by)
+        cols = kept[did].columns
+        ws.set_sem_roles(did, ColumnRoles(features=[c for c in cols if role_of[c] == "Feature"],
+                                          meta=[c for c in cols if role_of[c] == "Metadata"], **kw))
+        kept.pop(did, None)
+        changed.append((did, name))
+    for k, (did, name) in enumerate(changed):
+        ctx.check()
+        ctx.progress(k / max(1, len(changed)), "Reading %s again (%d of %d)" % (name, k + 1, len(changed)))
+        ws.summarise_sem(did, cancel=ctx.cancelled)
+    return {"changed": [n for _d, n in changed], "ids": [d for d, _n in changed], "left": left, "same": same}
+
+
 def _collection_job(ctx: Any, ws: Any, what: str, cid: Optional[int], name: Optional[str],
-                    ids: Optional[List[int]]) -> Optional[int]:
-    """Create, rename, set the members of or delete a SEM collection (D-25)."""
+                    ids: Optional[List[int]], wafer_by: Optional[str] = None) -> Optional[int]:
+    """Create, rename, set the members of, set what a wafer is (D-41, D-45) of, or delete a SEM collection
+    (D-25)."""
     if what == "create":
-        return ws.create_sem_collection(name, ids or [])
+        return ws.create_sem_collection(name, ids or [], wafer_by=wafer_by or "dataset")
     if what == "rename":
         ws.set_sem_collection(cid, name=name)
     elif what == "members":
-        ws.set_sem_collection(cid, dataset_ids=ids or [])
+        ws.set_sem_collection(cid, dataset_ids=ids or [], wafer_by=wafer_by)
+    elif what == "wafer_by":
+        ws.set_sem_collection(cid, wafer_by=wafer_by)
+        # the collection is read again here, as the job the change is: its facts under the new rule
+        try:
+            ws.collection_careareas(cid)
+        except Exception:  # noqa: BLE001 - the tabs read it again and say what fails
+            pass
     elif what == "delete":
         ws.delete_sem_collection(cid)
     return cid
@@ -274,7 +566,14 @@ class Tab(TabBase):
         self.scans = 0
         self.dialog = None          # type: Any
         self.editor = None          # type: Any
+        self.treat = None           # type: Any   the open Treat as SEM csv dialog
+        self.group_dialog = None    # type: Any   the open Group as collection / Edit members dialog
         self.unreadable = {}        # type: Dict[int, str]   SEM dataset id -> why its summary failed
+        self.role_list = None       # type: Any   the "column -> role" list of the details (D-44)
+        self.coll_shown = None      # type: Optional[Dict[str, Any]]   the collection whose details are shown
+        self.coll_info = None       # type: Optional[Dict[str, Any]]   its lines as read (_collection_roles)
+        self.member_roles = {}      # type: Dict[int, MemberRoles]   kept per member while its file is unchanged
+        self.roles_ms = None        # type: Optional[float]   how long the last collection list took (ms)
 
     def build_content(self) -> None:
         f = self.frame
@@ -287,12 +586,19 @@ class Tab(TabBase):
                    command=lambda: self.app.ask_add_folder()).grid(row=1, column=0, sticky="w", pady=theme.px(10))
         # W3-ui-tabs-f: half and half; at 0.58 the Details card kept only its title at 1280x775 (walk1)
         self.main = Splitter(f, "registry.v", self.app.settings, orient="vertical", default=[0.5])
-        top = Splitter(self.main, "registry.h", self.app.settings, orient="horizontal", default=[0.26])
+        top = self.top = Splitter(self.main, "registry.h", self.app.settings, orient="horizontal", default=[0.26])
         self.main.add(top, weight=3)
+        # W5-ui-meta-filter (main's reading of walk2): two layouts. Narrow: Sources | Files over Details,
+        # Collections and TEM datasets. Wide (a tab from WIDE_MIN): Sources | Files | Details over Collections and
+        # TEM datasets, so Files and the role list are both as tall as the tab. The cards are children of the tab's
+        # frame, made after the splitters (above them in the stacking order), so either layout can hold them.
+        self.low = low = ttk.Frame(self.main)
+        low.columnconfigure(0, weight=1)
+        self.wide = False
         # every section is a Card (D-24); the splitters' sashes are the gaps between them
         self.cards = {}     # type: Dict[str, Card]
         # sources
-        src_card = self.cards["sources"] = Card(top, "Sources")
+        src_card = self.cards["sources"] = Card(f, "Sources")
         sf = src_card.body
         sf.columnconfigure(0, weight=1)
         sf.rowconfigure(1, weight=1)
@@ -313,7 +619,7 @@ class Tab(TabBase):
                                                                                    padx=4, pady=(4, 0))
         top.add(src_card, weight=1)
         # files
-        files_card = self.cards["files"] = Card(top, "Files")
+        files_card = self.cards["files"] = Card(f, "Files")
         ff = files_card.body
         ff.columnconfigure(0, weight=1)
         ff.rowconfigure(1, weight=1)
@@ -322,54 +628,76 @@ class Tab(TabBase):
         # ui.md 3: Image names... above the file table (the same dialog as in the Images tab)
         files_card.add_action("Image names...", lambda: self.act_image_names())
         P = theme.px
+        # D-44: Path (the folder's full path) after Folder, cut in its middle when narrow, whole in the tooltip;
+        # it takes the width the other columns leave, at least PATH_MIN
         cols = [Column("Kind", width=P(70)), Column("Name", width=P(220)), Column("Folder", width=P(120)),
+                Column("Path", width=P(240), cut="middle", minwidth=P(PATH_MIN),
+                       tip="the full path of the file's folder; hover a cut one to read it whole"),
                 Column("Rows", width=P(70), anchor="e", fmt=lambda v: "{:,}".format(v) if v is not None else ""), Column("Wafers", width=P(56), anchor="e"),
                 Column("Status", width=P(70))]
         # extended: several SEM csv rows are selected for "Group as collection..." (D-25)
         self.table = VirtualTable(ff, cols, jobs=self.app.jobs, on_select=self._file_selected,
                                   selectmode="extended", empty_text="No files", job_name="Files")
         self.table.grid(row=1, column=0, sticky="nsew")
+        self._path_need = P(240)
+        self.table.body.bind("<Configure>", lambda e=None: self.debounce("path_col", 60, self._fit_path_column),
+                             add="+")
+        self.files_tip = Tooltip(self.table.body, self._files_tip)
         top.add(files_card, weight=3)
         # details and TEM datasets
-        low = ttk.Frame(self.main)
-        low.columnconfigure(0, weight=1)
         low.rowconfigure(0, weight=1, minsize=theme.px(DETAILS_MIN))   # grid shrinks a weighted row first
-        self.details =self.cards["details"] = Card(low, "Details of the selected file")
-        grid_card(self.details, 0, first_row=True)
+        self.details = self.cards["details"] = Card(f, "Details of the selected file")
+        grid_card(self.details, 0, first_row=True, in_=low)
         self.details_body = self.details.body
         self.details_body.columnconfigure(0, weight=1)
         self.details_body.rowconfigure(0, weight=1)
         # SEM collections (D-25): several csv as one SEM data; "All SEM csv" is built in
-        col_card = self.cards["collections"] = grid_card(Card(low, "Collections"), 1, sticky="ew")
+        col_card = self.cards["collections"] = grid_card(Card(f, "Collections"), 1, sticky="ew", in_=low)
+        # D-41, D-45: what a wafer of the selected collection is, a small choice on the title line
+        wb = ttk.Frame(col_card.head)
+        wb.pack(side="left", padx=(theme.px(12), 0))
+        ttk.Label(wb, text="A wafer is", style="Muted.TLabel").pack(side="left", padx=(0, theme.px(4)))
+        self.wafer_by_var = tk.StringVar()
+        self.wafer_by_combo = ttk.Combobox(wb, textvariable=self.wafer_by_var, state="disabled", width=14,
+                                           values=[WAFER_BY_WORDS["dataset"], WAFER_BY_WORDS["ids"]])
+        self.wafer_by_combo.pack(side="left")
+        self.wafer_by_combo.bind("<<ComboboxSelected>>", lambda e=None: self._wafer_by_picked(), add="+")
         col_card.add_action("Group as collection...", lambda: self.act_group_collection())
         self.rename_btn = col_card.add_action("Rename...", lambda: self.act_rename_collection())
         self.members_btn = col_card.add_action("Edit members", lambda: self.act_set_collection_members())
         self.delcoll_btn = col_card.add_action("Delete", lambda: self.act_delete_collection())
         cb = col_card.body
         cb.columnconfigure(0, weight=1)
-        self.colls = ttk.Treeview(cb, columns=("members", "wafers", "dies"), show="tree headings",
+        self.colls = ttk.Treeview(cb, columns=("members", "wafer_by", "wafers", "dies"), show="tree headings",
                                   selectmode="browse", height=1)
         self.colls.heading("#0", text="Name", anchor="w")
         self.colls.heading("members", text="Members", anchor="w")
+        self.colls.heading("wafer_by", text="A wafer is", anchor="w")
         self.colls.heading("wafers", text="Wafers", anchor="e")
         self.colls.heading("dies", text="Dies", anchor="e")
         self.colls.column("#0", width=theme.px(180), stretch=False)
         self.colls.column("members", width=theme.px(300), stretch=True)
+        self.colls.column("wafer_by", width=theme.px(100), stretch=False)
         self.colls.column("wafers", width=theme.px(60), anchor="e", stretch=False)
         self.colls.column("dies", width=theme.px(60), anchor="e", stretch=False)
         self.colls.grid(row=0, column=0, sticky="ew")
-        self.colls.bind("<<TreeviewSelect>>", lambda e: self._collection_buttons(), add="+")
+        self.colls.bind("<<TreeviewSelect>>", lambda e=None: (self._collection_buttons(), self._collection_selected()),
+                        add="+")
         self.colls.bind("<Double-1>", lambda e: self._use_collection(), add="+")
         self.coll_tip = Tooltip(self.colls, self._collection_tip)
-        tem_card = self.cards["tem"] = grid_card(Card(low, "TEM datasets"), 2, sticky="ew")
+        tem_card = self.cards["tem"] = grid_card(Card(f, "TEM datasets"), 2, sticky="ew", in_=low)
         self.tem_var = tk.StringVar()               # on the title line: the card is one line high
         self.tem_combo = ttk.Combobox(tem_card.head, textvariable=self.tem_var, state="readonly", width=60)
         self.tem_combo.pack(side="left", padx=(theme.px(8), 0))
+        # ui.md 3 (D-42, D-46): the csv each dataset's rows belong to, and another file with its own csv
+        tem_card.add_action("Assign to csv...", lambda: self.act_assign_tem())
+        tem_card.add_action("Add file...", lambda: self.act_add_tem_file())
         tem_card.add_action("New by hand...", self.act_new_tem_by_hand)
         tem_card.add_action("Edit...", lambda: self._edit_clicked())
         tem_card.add_action("Delete", lambda: self._delete_clicked())
         self.main.add(low, weight=2)
         self.main.grid(row=0, column=0, sticky="nsew")
+        self.frame.bind("<Configure>", lambda e=None: self.debounce("layout", LAYOUT_MS, self._fit_layout), add="+")
         self._show_details(None)
         self.subscribe("command", self._on_command)
         self.subscribe("datasets", lambda **kw: self.reload())
@@ -409,8 +737,7 @@ class Tab(TabBase):
         if self.data is not d:
             return
         self._fill_collections()
-        names = ["%s  (%s, %d values, %d dies, %d structures)" % (t["name"], t["origin"], t["n_values"],
-                                                                  t["n_dies"], t["n_structures"]) for t in d["tem"]]
+        names = [self._tem_label(t) for t in d["tem"]]
         self.tem_combo.configure(values=names)
         if names and self.tem_var.get() not in names:
             self.tem_var.set(names[0])
@@ -428,8 +755,17 @@ class Tab(TabBase):
             if r["failed"]:
                 self._fill_files()
                 n = len(r["failed"])
-                self.app.toast("%d SEM csv file%s could not be read: see %s Status in the Files table"
-                               % (n, "" if n == 1 else "s", "its" if n == 1 else "their"), kind="warn")
+                # main's reading of walk6: said in the status line, which has the room, never in a toast over the
+                # Collections and TEM datasets cards; a click on it lists the files and why (it fades after 6 s)
+                text = "%d SEM csv file%s could not be read: see %s Status in the Files table" % (
+                    n, "" if n == 1 else "s", "its" if n == 1 else "their")
+                self.message = text
+                names = {int(d): n_ for d, n_ in zip((self.data or {}).get("files", {}).get("dataset", []),
+                                                     (self.data or {}).get("files", {}).get("name", []))
+                         if d is not None}
+                self.app.set_status(text, "warn", details=["%s: %s" % (names.get(int(d), d), why)
+                                                           for d, why in r["failed"].items()],
+                                    title="SEM csv that could not be read")
             if r["done"]:
                 self.app.bus.publish("datasets", kind="sem")
         self.submit(_summarise, self.app.ws, todo, name="Summarising SEM datasets",
@@ -468,9 +804,34 @@ class Tab(TabBase):
         self._rows_idx = keep
         self.table.set_rows(ColumnSource([[KIND_LABELS.get(c["kind"][i], "Other") for i in keep],
                                           [c["name"][i] for i in keep], [c["folder"][i] for i in keep],
+                                          [c["folder_path"][i] for i in keep],
                                           [c["rows"][i] for i in keep], [c["wafers"][i] for i in keep],
                                           [self._status_of(i) for i in keep]]))
-        self.table.fit_columns()            # "Other csv", "cannot be read": never cut while space is free
+        # "Other csv", "cannot be read": never cut while space is free; Path takes what the others leave,
+        # in the same redraw (a second one cost 40-50 ms of Tk while three jobs ran: the stall test)
+        self.table.fit_columns(fill="Path")
+        self._path_need = self.table.fill_need
+
+    def _fit_path_column(self) -> None:
+        """Path takes the width the other columns leave (D-44), at least PATH_MIN, at most what it needs."""
+        col = self.table.columns[3]
+        old = col.width
+        self.table.fill_width("Path", self._path_need)
+        if col.width != old:
+            self.table.widths_changed()
+
+    def _files_tip(self, e: Any) -> Optional[str]:
+        """The whole folder path of a Path cell that is cut."""
+        hit = self.table.cell_at(e.x, e.y)
+        if hit is None or hit[1] != 3:
+            return None
+        whole = self.table.rows[hit[0]][3]
+        return whole if self.table.cell_text(hit[0], "Path") != whole else None
+
+    def path_cells(self) -> List[Tuple[str, str]]:
+        """[(name, Path cell as drawn)] of the files listed now, in table order."""
+        return [(self.table.rows[self.table.view_row(k)][1], self.table.cell_text(self.table.view_row(k), "Path"))
+                for k in range(self.table.view_len())]
 
     def _status_of(self, i: int) -> str:
         c = self.data["files"]
@@ -479,10 +840,13 @@ class Tab(TabBase):
 
     def _file_selected(self) -> None:
         cur = self.table.current()
-        if cur is None or self.data is None:
+        if cur is None or self.data is None or getattr(self, "_quiet_select", False):
             return
         i = self._rows_idx[cur]
+        if self.selected == i and self.coll_shown is None and self.details_kind is not None:
+            return                  # the same file (a Ctrl+click that adds a row): its details and changes stay
         self.selected = i
+        self._drop_collection_selection()
         self._show_details(i)
 
     def _file(self, i: int) -> Dict[str, Any]:
@@ -492,12 +856,140 @@ class Tab(TabBase):
     def _show_details(self, i: Optional[int]) -> None:
         self._fill_details(i)
         self.details.paint(self.details_body)       # the new widgets take the card's white (D-24)
+        self.debounce("roles_room", ROLES_ROOM_MS, self._roles_room)
+
+    def _roles_want(self) -> int:
+        """Lines the role list must show: 6 on the short window, 12 on a tall one (W5-ui-meta-filter)."""
+        h = int(self.frame.winfo_height())
+        return ROLES_LINES_TALL if h >= theme.px(ROLES_TALL_TAB) else ROLES_LINES_SHORT
+
+    def _files_want(self) -> int:
+        """Rows the Files table keeps whatever is selected: 3 on the short window, 6 on a tall one."""
+        h = int(self.frame.winfo_height())
+        return FILES_ROWS_TALL if h >= theme.px(ROLES_TALL_TAB) else FILES_ROWS_SHORT
+
+    def _fit_layout(self) -> None:
+        """Narrow or wide (WIDE_MIN): in the wide layout the Details card is the third pane beside Files, the role
+        list's buttons, count and summary stand under it, and Collections and TEM datasets take their own height
+        at the bottom. Each layout remembers its own sash places (`splitters.registry.h` / `registry.h.wide`,
+        `registry.v` / `registry.v.roles` / `registry.v.wide`)."""
+        try:
+            w = int(self.frame.winfo_width())
+        except tk.TclError:
+            return
+        if w <= 1:
+            return
+        wide = w >= theme.px(WIDE_MIN)
+        if wide == self.wide and getattr(self, "_laid", False):
+            self._roles_room()             # a new height: the sash of this layout fits it again (not a user's place)
+            return
+        self._laid = True
+        self.wide = wide
+        top, low, d = self.top, self.low, self.details
+        col, tem = self.cards["collections"], self.cards["tem"]
+        try:
+            if wide:
+                d.grid_forget()
+                top.add(d, weight=3)
+                low.rowconfigure(0, weight=0, minsize=0)
+                grid_card(col, 0, first_row=True, sticky="ew", in_=low)
+                grid_card(tem, 1, sticky="ew", in_=low)
+                top.name, top.default = "registry.h.wide", list(WIDE_SPLIT)
+            else:
+                if str(d) in [str(p) for p in top.panes()]:
+                    top.forget(d)
+                low.rowconfigure(0, weight=1, minsize=theme.px(DETAILS_MIN))
+                grid_card(d, 0, first_row=True, in_=low)
+                grid_card(col, 1, sticky="ew", in_=low)
+                grid_card(tem, 2, sticky="ew", in_=low)
+                top.name, top.default = "registry.h", [0.26]
+        except tk.TclError:
+            return
+        self._place_side()
+        self.update_idletasks_of(self.frame)
+        fr = self.app.settings.get("splitters." + top.name)
+        top.restore(fr if isinstance(fr, list) and len(fr) == len(top.panes()) - 1 else top.default)
+        self.main.name = ""                # _roles_room places the vertical sash of this layout
+        self._roles_room()
+
+    def _low_fit(self) -> Optional[int]:
+        """The vertical sash place that gives the bottom pane just its requested height (None: not measurable)."""
+        try:
+            self.update_idletasks_of(self.low)
+            h = int(self.main.winfo_height())
+            need = int(self.low.winfo_reqheight())
+        except tk.TclError:
+            return None
+        if h <= 1:
+            return None
+        return max(int(h * 0.3), h - need - theme.px(6))
+
+    def _roles_room(self) -> None:
+        """The vertical sash. Wide layout: the bottom pane (Collections, TEM datasets) takes its own height, under
+        `splitters.registry.v.wide`. Narrow: with a SEM csv or a collection's role list shown the Details card gets
+        the room for its lines (`ROLES_LINES_*`) while Files keeps `FILES_ROWS_*` rows, under a sash place of its own
+        the user's drag replaces (`splitters.registry.v.roles`); any other details go back to `registry.v`, whose
+        first place leaves Files the room the details do not ask for (nothing selected: the Files table)."""
+        main = self.main
+        if not main.winfo_ismapped() or len(main.panes()) < 2:
+            return
+        roles = self.role_list is not None
+        name = "registry.v.wide" if self.wide else ("registry.v.roles" if roles else "registry.v")
+        stored = self.app.settings.get("splitters." + name)
+        if main.name != name:
+            main.name = name
+            if isinstance(stored, list) and stored:
+                main.restore(stored)
+                return
+        elif isinstance(stored, list) and stored:
+            return                          # the user's place
+        if self.wide or not roles:
+            # the bottom pane takes the height it asks for (again at each details change: an image folder asks
+            # more than "Select a file"), the rest goes to Files (and in the wide layout to the role list)
+            pos = self._low_fit()
+            try:
+                if pos is not None and abs(int(main.sashpos(0)) - pos) > 2:
+                    main.sashpos(0, pos)
+            except tk.TclError:
+                pass
+            return
+        try:
+            tbl = self.role_list.table
+            files = self.table
+            for _ in range(3):         # a move can come out a line short (borders, the header): measure again
+                self.update_idletasks_of(self.frame)
+                have = tbl._full_rows()
+                want = self._roles_want()
+                pos = int(main.sashpos(0))
+                if have < want:
+                    # the Files table keeps its rows: the sash goes up at most by the rows it has over FILES_ROWS_*
+                    spare = max(0, files._full_rows() - self._files_want()) * int(files.row_h)
+                    new = pos - min(spare, (want - have) * int(tbl.row_h))
+                elif have > want:
+                    # more lines than asked: Files gets back the rows it lacks
+                    lack = max(0, self._files_want() - files._full_rows()) * int(files.row_h)
+                    new = pos + min(lack, (have - want) * int(tbl.row_h))
+                else:
+                    new = pos
+                if new == pos:
+                    break
+                main.sashpos(0, new)
+        except (tk.TclError, AttributeError):
+            pass
+
+    def update_idletasks_of(self, w: Any) -> None:
+        """The geometry of `w` settled before it is measured (the role list's height after a sash move)."""
+        try:
+            w.update_idletasks()
+        except tk.TclError:
+            pass
 
     def _fill_details(self, i: Optional[int]) -> None:
         for w in self.details_body.winfo_children():
             w.destroy()
         self.roles = []
         self.summary = ""
+        self.role_list = None
         body = self.details_body
         for k in range(6):          # the panes differ: no weight of the previous one stays behind
             body.rowconfigure(k, weight=0)
@@ -516,26 +1008,9 @@ class Tab(TabBase):
             ttk.Label(body, text="This file cannot be read: %s" % why, style="Error.TLabel",
                       wraplength=theme.px(900), justify="left").grid(row=0, column=0, columnspan=2, sticky="w")
         elif f["kind"] == "sem_csv" and f["dataset"] is not None:
-            body.columnconfigure(1, weight=1)
-            body.rowconfigure(0, weight=1)
-            self.roles_tree = ttk.Treeview(body, columns=("role",), show="tree headings", selectmode="browse", height=7)
-            self.roles_tree.heading("#0", text="Column")
-            self.roles_tree.heading("role", text="Role")
-            self.roles_tree.grid(row=0, column=0, sticky="nsw")
-            side = ttk.Frame(body, padding=(theme.px(12), 0, 0, 0))
-            side.grid(row=0, column=1, sticky="nsew")
-            side.columnconfigure(2, weight=1)
-            ttk.Label(side, text="Role of the selected column").grid(row=0, column=0, sticky="w", padx=(0, theme.px(6)))
-            self.role_var = tk.StringVar()
-            rc = ttk.Combobox(side, textvariable=self.role_var, values=ROLE_NAMES, state="readonly", width=16)
-            rc.grid(row=0, column=1, sticky="w")
-            rc.bind("<<ComboboxSelected>>", lambda e: self._role_picked())
-            ttk.Button(side, text="Apply roles", command=self.act_apply_roles).grid(row=0, column=2, sticky="w",
-                                                                                    padx=theme.px(6))
-            self.summary_label = ttk.Label(side, text="Reading the summary...", style="Muted.TLabel",
-                                           wraplength=theme.px(640), justify="left")
-            self.summary_label.grid(row=1, column=0, columnspan=3, sticky="nw", pady=(theme.px(8), 0))
-            self.roles_tree.bind("<<TreeviewSelect>>", lambda e: self._role_row())
+            side = self._role_pane(body, members=False)
+            ttk.Button(side.buttons, text="Names...", width=-4, command=lambda: self.act_names(f["path"])).pack(
+                side="left", padx=(theme.px(6), 0))
             self.submit(_sem_details, self.app.ws, f["dataset"], f["path"], name="Reading %s" % f["name"],
                         view="details", on_done=self._sem_details)
         elif f["kind"] in ("image", "image_unmatched"):
@@ -551,6 +1026,43 @@ class Tab(TabBase):
                 text += ": " + f["error"]
             ttk.Label(body, text=text, style="Error.TLabel" if f["status"] == "error" else "Muted.TLabel",
                       wraplength=theme.px(900), justify="left").grid(row=0, column=0, sticky="w")
+        if f["kind"] in ("other_csv", "tem_csv") and str(f["path"]).lower().endswith(".csv") and not why:
+            # ui.md 3 (B9): a SEM csv whose key columns have other headers lists as "Other csv"
+            row = 2 if f["kind"] == "tem_csv" else 1
+            box = ttk.Frame(body)
+            box.grid(row=row, column=0, sticky="w", pady=(theme.px(6), 0))
+            ttk.Button(box, text="Treat as SEM csv...", width=-4,
+                       style="Accent.TButton" if f["kind"] == "other_csv" else "TButton",
+                       command=lambda: self.act_treat_as_sem(f["name"])).pack(side="left")
+            ttk.Button(box, text="Names...", width=-4, command=lambda: self.act_names(f["path"])).pack(
+                side="left", padx=(theme.px(6), 0))
+            if f["kind"] == "other_csv":
+                ttk.Label(box, text="If it holds SEM measurements with other headers, say which column is which.",
+                          style="Muted.TLabel").pack(side="left", padx=(theme.px(8), 0))
+
+    def act_names(self, csv: Optional[str] = None) -> Any:
+        """Names... (ui.md 3): the project's name map, its preview on `csv` (a file name)."""
+        return self.app.open_names(csv=csv)
+
+    def act_treat_as_sem(self, name: str) -> Any:
+        """Treat as SEM csv... on a csv listed as Other csv (or TEM csv): the column -> role dialog."""
+        from semlab.ui.widgets.names import TreatAsSemDialog
+        c = (self.data or {}).get("files", {})
+        if name not in c.get("name", []):
+            raise KeyError(name)
+        i = c["name"].index(name)
+        f = self._file(i)
+        if self.treat is not None and self.treat.alive():
+            self.treat.close()
+
+        def done(r: Dict[str, Any]) -> None:
+            self.app.tables.drop(r.get("dataset") or 0)
+            self.member_roles.pop(int(r.get("dataset") or 0), None)
+            self._say("%s is now a SEM csv" % f["name"], "ok")
+            self.reload()
+            self.app.bus.publish("datasets", kind="sem")
+        self.treat = TreatAsSemDialog(self.app, f, on_done=done)
+        return self.treat
 
     def act_image_names(self) -> Any:
         """ui.md 3: the Image names dialog (semlab.ui.widgets.imagenames), the same as the Images tab's."""
@@ -605,25 +1117,144 @@ class Tab(TabBase):
     def _sem_details(self, d: Dict[str, Any]) -> None:
         if self.details_kind != "sem_csv":
             return
-        self.roles = list(d["roles"])
         self.summary = d["summary"]
-        self.roles_tree.delete(*self.roles_tree.get_children())
-        for k, (col, role) in enumerate(self.roles):
-            self.roles_tree.insert("", "end", iid=str(k), text=col, values=(role,))
+        if self.role_list is not None:
+            self.role_list.set_lines([{"column": c, "role": r} for c, r in d["roles"]])
+        self.roles = list(d["roles"])
         ws = list(d["warnings"])
         if len(ws) > 4:     # a csv with many sparse features: the first ones and a count, not a wall of text
             ws = ws[:3] + ["... and %d more notes like these." % (len(ws) - 3)]
         self.summary_label.configure(text=self.summary + ("\n" + "\n".join(ws) if ws else ""))
 
-    def _role_row(self) -> None:
-        sel = self.roles_tree.selection()
-        if sel:
-            self.role_var.set(self.roles[int(sel[0])][1])
+    # ------------------------------------------------------------------ the role list (D-44)
 
-    def _role_picked(self) -> None:
-        sel = self.roles_tree.selection()
-        if sel:
-            self.act_set_role(self.roles[int(sel[0])][0], self.role_var.get())
+    def _role_pane(self, body: Any, members: bool) -> Any:
+        """The "column -> role" list on the left, and on the right Apply roles / Revert, the count per role,
+        what Apply waits for, and the summary. Returns the right column (its `buttons` row takes more)."""
+        P = theme.px
+        # the list on the left takes the card's height for its lines; its filter box and the count per role
+        # stand in the right column with the buttons (the details card is about 150 px high at 1280x775); in the
+        # wide layout (Details beside Files) that column stands under the list (`_place_side`)
+        side = ttk.Frame(body)
+        side.columnconfigure(0, weight=1)
+        self._side = side
+        tools = ttk.Frame(side)                 # Apply roles, Revert, Names... and the filter box: one row
+        tools.grid(row=0, column=0, sticky="ew")
+        tools.columnconfigure(1, weight=1)
+        side.buttons = ttk.Frame(tools)
+        side.buttons.grid(row=0, column=0, sticky="w")
+        bar = ttk.Frame(tools)
+        bar.grid(row=0, column=1, sticky="ew", padx=(P(10), 0))
+        counts = ttk.Frame(side)
+        counts.grid(row=1, column=0, sticky="ew", pady=(P(4), 0))
+        post = not (self.app.test_mode or getattr(self.app, "offscreen", False))
+        self.role_list = RoleList(body, members=members, jobs=self.app.jobs, post=post,
+                                  on_change=self._roles_changed, bar=bar, counts_bar=counts)
+        self.role_list.grid(row=0, column=0, sticky="nsew")
+        cols = self.role_list.table.columns
+        cols[0].width = P(170)
+        cols[-1].width = P(240 if members else 300)
+        self.apply_btn = ttk.Button(side.buttons, text="Apply roles", style="Accent.TButton", width=-4,
+                                    command=lambda: self.act_apply_roles())
+        self.apply_btn.pack(side="left")
+        self.revert_btn = ttk.Button(side.buttons, text="Revert", width=-4, command=lambda: self.act_revert_roles())
+        self.revert_btn.pack(side="left", padx=(P(6), 0))
+        self.roles_note = ttk.Label(side, text="", style="Muted.TLabel", wraplength=P(520), justify="left")
+        self.roles_note.grid(row=2, column=0, sticky="nw", pady=(P(4), 0))
+        self.summary_label = ttk.Label(side, text="Reading the summary..." if not members else "Reading the members...",
+                                       style="Muted.TLabel", wraplength=P(520), justify="left")
+        self.summary_label.grid(row=3, column=0, sticky="nw", pady=(P(4), 0))
+        side.bind("<Configure>", lambda e=None: self._wrap_side(side), add="+")
+        self._place_side()
+        self._roles_changed()
+        self.debounce("roles_room", ROLES_ROOM_MS, self._roles_room)
+        return side
+
+    def _place_side(self) -> None:
+        """The role pane's buttons, count, note and summary: right of the list (narrow layout) or under it (wide,
+        where the Details card is a third of the width and as tall as the tab)."""
+        side = getattr(self, "_side", None)
+        body = self.details_body
+        try:
+            if side is None or not side.winfo_exists() or self.role_list is None:
+                return
+            P = theme.px
+            if self.wide:
+                body.columnconfigure(0, weight=1, minsize=0)
+                body.columnconfigure(1, weight=0, minsize=0)
+                side.configure(padding=(0, P(6), 0, 0))
+                side.grid(row=1, column=0, sticky="nsew")
+            else:
+                body.columnconfigure(0, weight=3, minsize=P(430))
+                body.columnconfigure(1, weight=2)
+                side.configure(padding=(P(12), 0, 0, 0))
+                side.grid(row=0, column=1, sticky="nsew")
+            body.rowconfigure(0, weight=1)
+            body.rowconfigure(1, weight=0)
+        except tk.TclError:
+            pass
+
+    def _wrap_side(self, side: Any) -> None:
+        w = max(theme.px(160), int(side.winfo_width()) - theme.px(16))
+        for lab in (self.roles_note, self.summary_label):
+            try:
+                if int(lab.cget("wraplength")) != w:
+                    lab.configure(wraplength=w)
+            except tk.TclError:
+                pass
+
+    def _roles_changed(self) -> None:
+        """Apply is enabled when something changed and the required roles are held; the note says why not."""
+        rl = self.role_list
+        if rl is None:
+            return
+        self.roles = rl.roles() if rl.lines else self.roles
+        changes, missing = rl.changes(), rl.missing()
+        applying = getattr(self, "_applying", False)
+        try:
+            self.apply_btn.state(["!disabled"] if changes and not missing and not applying else ["disabled"])
+            self.revert_btn.state(["!disabled"] if changes and not applying else ["disabled"])
+            if applying:
+                text = "Applying the roles..."
+            elif missing:
+                text = "Apply needs a column for %s." % ", ".join(missing)
+            elif changes:
+                text = "%d line%s changed (amber): Apply roles stores %s%s; Revert drops %s." % (
+                    len(changes), "" if len(changes) == 1 else "s", "it" if len(changes) == 1 else "them",
+                    " in every member that has the column" if rl.members else "",
+                    "it" if len(changes) == 1 else "them")
+            else:
+                text = "Click a role to change it (several lines: Ctrl or Shift+click first); F, M or I sets " \
+                       "Feature, Metadata or Ignore."
+            self.roles_note.configure(text=text, style="Error.TLabel" if missing else "Muted.TLabel")
+            self.details.paint(self.roles_note)     # a grey style set again takes the card's white (D-24)
+        except tk.TclError:
+            pass
+
+    def act_set_roles(self, columns: Sequence[str], role: str) -> List[str]:
+        """Give the lines of `columns` the role at once (a key role: the first only), not stored before Apply."""
+        if self.role_list is None:
+            return []
+        return self.role_list.pick_columns(list(columns), role)
+
+    def act_revert_roles(self) -> None:
+        if self.role_list is not None:
+            self.role_list.revert()
+
+    def act_open_role_picker(self, column: str) -> bool:
+        """The drop-down in place on the role of `column` (its line is selected first unless it is already)."""
+        rl = self.role_list
+        if rl is None:
+            return False
+        k = [d["column"] for d in rl.lines].index(column)
+        if not rl.table.is_selected(k):
+            rl.table.select([k])
+        return rl.open_picker(k)
+
+    def act_select_role_lines(self, columns: Sequence[str]) -> None:
+        rl = self.role_list
+        cols = [d["column"] for d in rl.lines]
+        rl.table.select([cols.index(c) for c in columns])
 
     def _selected_source(self) -> Optional[str]:
         sel = self.sources.selection()
@@ -643,6 +1274,74 @@ class Tab(TabBase):
             if v.startswith(t["name"] + "  ("):
                 return t
         return None
+
+    @staticmethod
+    def _tem_label(t: Dict[str, Any]) -> str:
+        """A TEM dataset in the card: what it is assigned to first (ui.md 3: "tem_w07 -> W07_LE500.csv", "4 csv",
+        "not assigned"), then its counts."""
+        a = t.get("assigned") or ""
+        return "%s  (%s%s, %d values, %d dies, %d structures)" % (
+            t["name"], (a + "; ") if a else "", t["origin"], t["n_values"], t["n_dies"], t["n_structures"])
+
+    def act_assign_tem(self, name: Optional[str] = None, tem_id: Optional[int] = None) -> Any:
+        """Assign to csv... (D-42, D-46): the dataset's rows grouped by what they say, each given a csv
+        (semlab.ui.widgets.temassign; its page_state under "assign_dialog")."""
+        t = None
+        if tem_id is not None:
+            t = next((x for x in (self.data or {}).get("tem", []) if x["id"] == int(tem_id)), None)
+            if t is None:
+                names = self.app.ws.tem_datasets() if self.app.ws is not None else None
+                hit = names.loc[names["id"] == int(tem_id)] if names is not None else []
+                t = {"id": int(tem_id), "name": str(hit["name"].iloc[0]) if len(hit) else str(tem_id)}
+        elif name is not None:
+            t = self._tem_by_name(name)
+        else:
+            t = self._current_tem()
+        if t is None:
+            self._say("Pick a TEM dataset in the card first.", "warn")
+            return None
+        from semlab.ui.widgets.temassign import TemAssignDialog
+        if getattr(self, "assign_dialog", None) is not None and self.assign_dialog.alive():
+            self.assign_dialog.close()
+        self.assign_dialog = TemAssignDialog(self.app, t["id"], t["name"], self.sem_csv_list())
+        return self.assign_dialog
+
+    def act_add_tem_file(self, path: Optional[str] = None, name: Optional[str] = None) -> Any:
+        """Add file... (ui.md 3, D-25, D-46): another TEM file into the dataset, with its own Csv line (the mapping
+        dialog, named after the dataset: "Add to dataset")."""
+        t = self._tem_by_name(name) if name is not None else self._current_tem()
+        if t is None:
+            self._say("Pick a TEM dataset in the card first.", "warn")
+            return None
+        if path is None:
+            path = self.app.ask_open_file("Add a TEM file to %s" % t["name"])
+        if not path:
+            return None
+        from semlab.ui.dialogs import TemMappingDialog
+        self.dialog = TemMappingDialog(self.app, path, name=t["name"], csvs=self.sem_csv_list(),
+                                       proposed=self._proposed_csv())
+        return self.dialog
+
+    def _proposed_csv(self) -> Optional[str]:
+        """The csv of the context bar when it is one csv (ui.md 3: that csv is proposed)."""
+        key = self.app.state.sem_dataset
+        from semlab.ui.project import is_collection
+        if key is None or is_collection(key):
+            return None
+        hit = next((c for c in self.sem_csv_list() if c["id"] == int(key)), None)
+        return hit["name"] if hit else None
+
+    def act_show_wafer_by(self, cid: int) -> bool:
+        """The context line's Lot + Wafer id...: the Collections card with that collection selected and its "A
+        wafer is" choice in view (never focused: D-18); nothing changes until the user picks."""
+        c = next((x for x in (self.data or {}).get("collections", []) if x["id"] == int(cid)), None)
+        if c is None:
+            return False
+        self.act_select_collection(c["name"])
+        self.colls.see(str(c["id"]))
+        self._say("%s: A wafer is %s now; pick Lot + Wafer id beside the card's title to match TEM by its lot and "
+                  "wafer ids" % (c["name"], WAFER_BY_WORDS.get(c.get("wafer_by", "dataset"), "")), "info")
+        return True
 
     def _say(self, text: str, kind: str = "info") -> None:
         self.message = text
@@ -710,7 +1409,8 @@ class Tab(TabBase):
         for c in colls:
             members = ", ".join(c["member_names"]) if not c["builtin"] else "every SEM csv (%d)" % len(c["members"])
             self.colls.insert("", "end", iid=str(c["id"]), text=c["name"] + (" (built in)" if c["builtin"] else ""),
-                              values=(members, "" if c["n_wafers"] is None else c["n_wafers"],
+                              values=(members, WAFER_BY_WORDS.get(c.get("wafer_by", "dataset"), ""),
+                                      "" if c["n_wafers"] is None else c["n_wafers"],
                                       "" if c["n_dies"] is None else "{:,}".format(c["n_dies"])))
         keep = [k for k in keep if self.colls.exists(k)]
         if keep:
@@ -720,6 +1420,17 @@ class Tab(TabBase):
         if int(self.colls.cget("height")) != h:
             self.colls.configure(height=h)
         self._collection_buttons()
+        shown = self.coll_shown
+        if shown is not None:
+            now = next((c for c in colls if c["id"] == shown["id"]), None)
+            if now is None:
+                self._drop_collection_selection()
+                self._show_details(None)
+            elif now["members"] != shown["members"] or now["name"] != shown["name"]:
+                self._show_collection(now)      # Edit members or Rename: the list follows
+            elif (self.coll_info or {}).get("proposed") and self.role_list is not None and \
+                    not self.role_list.changes():
+                self._relist_collection(now)    # E-337: a summary settled roles the list showed as scanned
 
     def _collection(self, name: Optional[str] = None) -> Optional[Dict[str, Any]]:
         colls = (self.data or {}).get("collections", [])
@@ -736,6 +1447,113 @@ class Tab(TabBase):
         st = ["!disabled"] if c is not None and not c["builtin"] else ["disabled"]
         for b in (self.rename_btn, self.members_btn, self.delcoll_btn):
             b.state(st)
+        # "A wafer is" of the selected collection; "All SEM csv" has the choice too (ui.md 2)
+        if c is None:
+            self.wafer_by_var.set("")
+            self.wafer_by_combo.configure(state="disabled")
+        else:
+            self.wafer_by_var.set(WAFER_BY_WORDS.get(c.get("wafer_by", "dataset"), ""))
+            self.wafer_by_combo.configure(state="readonly")
+
+    def _wafer_by_picked(self) -> None:
+        text = self.wafer_by_var.get()
+        value = next((k for k, v in WAFER_BY_WORDS.items() if v == text), None)
+        if value is not None:
+            self.act_set_wafer_by(value)
+
+    def _collection_selected(self) -> None:
+        c = self._collection()
+        if c is None:
+            return
+        if self.coll_shown is not None and self.coll_shown["id"] == c["id"]:
+            return                      # the listing selected it again: its list and its changes stay
+        self._show_collection(c)
+
+    def act_select_collection(self, name: str) -> None:
+        """A click on the collection's line in the Collections card: its details (D-44)."""
+        c = self._collection(name)
+        self.colls.selection_set(str(c["id"]))
+        self._collection_buttons()
+        self._collection_selected()
+
+    def _drop_collection_selection(self) -> None:
+        self.coll_shown = None
+        self.coll_info = None
+        sel = self.colls.selection()
+        if sel:
+            self.colls.selection_remove(*sel)
+
+    def _show_collection(self, c: Dict[str, Any], force: bool = False) -> None:
+        """Details, collection (D-44): the members' columns together, each with how many members have it and
+        its role or `mixed`; a role picked goes to every member that has the column."""
+        self.selected = None
+        self._quiet_select = True           # clearing the Files selection must not show a file again
+        try:
+            self.table.clear_selection()
+        finally:
+            self._quiet_select = False
+        self.coll_shown = c
+        self.coll_info = None
+        self._fill_details(None)
+        body = self.details_body
+        for w in body.winfo_children():
+            w.destroy()
+        self.details_kind = "collection"
+        self.details.set_title("Collection %s  -  %d csv%s" % (c["name"], len(c["members"]),
+                                                               " (built in)" if c["builtin"] else ""))
+        side = self._role_pane(body, members=True)
+        ttk.Button(side.buttons, text="Names...", width=-4, command=lambda: self.act_names(None)).pack(
+            side="left", padx=(theme.px(6), 0))
+        self.details.paint(body)
+        self._relist_collection(c)
+
+    def _relist_collection(self, c: Dict[str, Any]) -> None:
+        """The shown collection's role list read (again): every member's columns and stored roles at once
+        (`Workspace.sem_roles`, E-337); a member not read whole yet is marked "as scanned" until its summary,
+        which the Registry runs in the background, settles it and the listing reads the list again."""
+        t0 = time.perf_counter()
+        cid = c["id"]
+
+        def listed(d: Dict[str, Any]) -> None:
+            if self.coll_shown is None or self.coll_shown["id"] != cid or self.role_list is None:
+                return
+            if self.coll_info is not None and self.role_list.changes():
+                return                       # the owner's changes stay; Apply reads such a member first
+            self.coll_info = d
+            self.role_list.set_lines(d["lines"])
+            self.roles_ms = (time.perf_counter() - t0) * 1000.0
+            self.summary_label.configure(text=self._collection_summary(c, d))
+        self.submit(_collection_roles, self.app.ws, list(c["members"]), self.member_roles,
+                    name="Reading the columns of %s" % c["name"], view="details", on_done=listed,
+                    on_error=lambda exc, t: self._say("The columns of %s cannot be read: %s" % (c["name"], exc),
+                                                      "error"))
+
+    def _collection_summary(self, c: Dict[str, Any], d: Dict[str, Any]) -> str:
+        """Rows, wafers, dies and sites summed over the members' summaries, and the features of the list."""
+        c_files = (self.data or {}).get("files", {})
+        by = {}
+        for k, did in enumerate(c_files.get("dataset", [])):
+            if did is not None:
+                by[int(did)] = (c_files["rows"][k], c_files["wafers"][k])
+        rows = [by.get(int(m), (None, None))[0] for m in c["members"]]
+        wafers = [by.get(int(m), (None, None))[1] for m in c["members"]]
+        n_mixed = sum(1 for ln in d["lines"] if ln["role"] == MIXED)
+        known = [r for r in rows if r is not None]
+        text = "%d csv: %s rows, %s wafers%s" % (
+            len(c["members"]), "{:,}".format(sum(known)), "{:,}".format(sum(w for w in wafers if w is not None)),
+            "" if len(known) == len(rows) else " in the %d csv summarised" % len(known))
+        if n_mixed:
+            text += "; %d column%s differ%s between members (hover the role)" % (
+                n_mixed, "" if n_mixed == 1 else "s", "s" if n_mixed == 1 else "")
+        sc = d.get("proposed") or []
+        if sc:      # E-337: settled by the summary the Registry runs in the background
+            text += "; %d csv not read whole yet: their roles are as the scan proposed them (being read)" % len(sc)
+        un = d.get("unread") or []
+        if un:      # the reason is in the file's Status and details
+            text += ". Not listed (cannot be read): %s" % ", ".join(u[0] for u in un[:4])
+            if len(un) > 4:
+                text += " and %d more" % (len(un) - 4)
+        return text + "."
 
     def _collection_tip(self, e: Any) -> Optional[str]:
         iid = self.colls.identify_row(e.y)
@@ -764,30 +1582,56 @@ class Tab(TabBase):
 
     def _collection_changed(self, what: str, done: str) -> Any:
         def ok(cid: Any) -> None:
-            self.app.tables.drop(0)          # every collection's prepared table (and no csv's)
+            if what == "wafer_by":
+                # "All SEM csv"'s rule is also every single csv's (W5-data-single-csv): every table is read again
+                self.app.tables.clear()
+            else:
+                self.app.tables.drop(0)          # every collection's prepared table (and no csv's)
             self._say(done, "ok")
             self.reload()
             self.app.bus.publish("datasets", kind="sem")
         return ok
 
     def _submit_collection(self, what: str, cid: Optional[int], name: Optional[str], ids: Optional[List[int]],
-                           done: str) -> None:
-        self.submit(_collection_job, self.app.ws, what, cid, name, ids, name="SEM collection", view="collection",
+                           done: str, wafer_by: Optional[str] = None) -> None:
+        self.submit(_collection_job, self.app.ws, what, cid, name, ids, wafer_by,
+                    name="Reading the collection again" if what == "wafer_by" else "SEM collection", view="collection",
                     on_done=self._collection_changed(what, done),
                     on_error=lambda exc, t: self._say("Not done: %s" % exc, "error"))
 
-    def act_group_collection(self, name: Optional[str] = None, ids: Optional[Sequence[int]] = None) -> bool:
-        """Group as collection...: the selected SEM csv rows under a name the user gives."""
-        ids = list(ids) if ids is not None else self.selected_sem_ids()
+    def act_group_collection(self, name: Optional[str] = None, ids: Optional[Sequence[int]] = None,
+                             wafer_by: str = "dataset") -> bool:
+        """Group as collection...: the selected SEM csv rows under a name the user gives; "A wafer is" Each csv
+        (the default, D-45) or Lot + Wafer id."""
+        if name is None or ids is None:
+            # the dialog lists every SEM csv with its folder's path (D-44); the Files selection comes chosen
+            chosen = list(ids) if ids is not None else self.selected_sem_ids()
+            self._open_group_dialog(chosen, name, None, lambda n, i, w: self.act_group_collection(n, i, w))
+            return True
+        ids = list(ids)
         if len(ids) < 1:
             self._say("Select the SEM csv rows of the collection in Files first (Ctrl+click for several).", "warn")
             return False
-        if name is None:
-            name = self.app.ask_string("Group as collection", "Name of the collection of %d csv:" % len(ids))
         if not name or not str(name).strip():
             return False
-        self._submit_collection("create", None, str(name).strip(), ids, "Collection %s made of %d csv" % (name, len(ids)))
+        self._submit_collection("create", None, str(name).strip(), ids, "Collection %s made of %d csv" % (name, len(ids)),
+                                wafer_by=wafer_by)
         return True
+
+    def sem_csv_list(self) -> List[Dict[str, Any]]:
+        """Every SEM csv of the Files table: {"id" (dataset), "name", "path" (its folder), "rows"}."""
+        c = (self.data or {}).get("files", {})
+        return [{"id": int(c["dataset"][i]), "name": c["name"][i], "path": c["folder_path"][i], "rows": c["rows"][i]}
+                for i in range(len(c.get("kind", []))) if c["kind"][i] == "sem_csv" and c["dataset"][i] is not None]
+
+    def _open_group_dialog(self, chosen: Sequence[int], name: Optional[str], edit: Optional[str],
+                           on_ok: Any, wafer_by: str = "dataset") -> Any:
+        from semlab.ui.widgets.groupdialog import GroupDialog
+        if self.group_dialog is not None and self.group_dialog.alive():
+            self.group_dialog.close()
+        self.group_dialog = GroupDialog(self.app, self.sem_csv_list(), chosen, on_ok, name=name, edit=edit,
+                                        wafer_by=wafer_by)
+        return self.group_dialog
 
     def act_rename_collection(self, name: Optional[str] = None, new: Optional[str] = None) -> bool:
         c = self._collection(name)
@@ -800,16 +1644,40 @@ class Tab(TabBase):
         self._submit_collection("rename", c["id"], str(new).strip(), None, "Collection renamed to %s" % new)
         return True
 
-    def act_set_collection_members(self, name: Optional[str] = None, ids: Optional[Sequence[int]] = None) -> bool:
-        """Edit members: the collection takes the SEM csv rows selected in Files."""
+    def act_set_collection_members(self, name: Optional[str] = None, ids: Optional[Sequence[int]] = None,
+                                   wafer_by: Optional[str] = None) -> bool:
+        """Edit members: the collection takes the SEM csv rows selected in Files (and the dialog's "A wafer
+        is")."""
         c = self._collection(name)
         if c is None or c["builtin"]:
             return False
-        ids = list(ids) if ids is not None else self.selected_sem_ids()
+        if ids is None:
+            cname = c["name"]
+            self._open_group_dialog(list(c["members"]), None, cname,
+                                    lambda n, i, w: self.act_set_collection_members(cname, i, w),
+                                    wafer_by=c.get("wafer_by", "dataset"))
+            return True
+        ids = list(ids)
         if not ids:
             self._say("Select the csv rows the collection should hold in Files, then Edit members.", "warn")
             return False
-        self._submit_collection("members", c["id"], None, ids, "Collection %s now holds %d csv" % (c["name"], len(ids)))
+        if wafer_by == c.get("wafer_by"):
+            wafer_by = None
+        self._submit_collection("members", c["id"], None, ids, "Collection %s now holds %d csv" % (c["name"], len(ids)),
+                                wafer_by=wafer_by)
+        return True
+
+    def act_set_wafer_by(self, value: str, name: Optional[str] = None) -> bool:
+        """The Collections card's "A wafer is" (D-41, D-45): 'dataset' (Each csv) or 'ids' (Lot + Wafer id) for
+        the selected collection (`name`: that one), "All SEM csv" too. The collection is read again as a job;
+        every tab's Wafer list then names its wafers the new way."""
+        c = self._collection(name)
+        if c is None or value not in WAFER_BY_WORDS:
+            return False
+        if c.get("wafer_by") == value:
+            return True
+        self._submit_collection("wafer_by", c["id"], None, None, "%s: a wafer is %s" % (
+            c["name"], WAFER_BY_WORDS[value].lower()), wafer_by=value)
         return True
 
     def act_delete_collection(self, name: Optional[str] = None, confirm: Optional[bool] = None) -> bool:
@@ -840,14 +1708,29 @@ class Tab(TabBase):
                 "summary_text": str(self.summary_label.cget("text")) if hasattr(self, "summary_label") else "",
                 "tem_datasets": list(d["tem"]), "message": self.message, "source_lines": self.source_texts(),
                 "collections": [{"name": c["name"], "members": list(c["member_names"]), "builtin": c["builtin"],
-                                 "n_wafers": c["n_wafers"]} for c in d.get("collections", [])],
+                                 "n_wafers": c["n_wafers"], "wafer_by": c.get("wafer_by", "dataset")}
+                                for c in d.get("collections", [])],
                 "image_folder": dict(self.image_info) if self.details_kind == "image" and
                 getattr(self, "image_info", None) else None,
                 "unreadable": {self._file(i)["name"]: self.unreadable[self._file(i)["dataset"]]
                                for i in range(len(d["files"]["kind"]))
                                if self.data and self._file(i)["dataset"] in self.unreadable},
                 "mapping_dialog": self.dialog.state() if self.dialog is not None and self.dialog.alive() else None,
-                "editor": self.editor.state() if self.editor is not None and self.editor.alive() else None}
+                "editor": self.editor.state() if self.editor is not None and self.editor.alive() else None,
+                "treat_dialog": self.treat.page_state() if self.treat is not None and self.treat.alive() else None,
+                "group_dialog": self.group_dialog.page_state()
+                if self.group_dialog is not None and self.group_dialog.alive() else None,
+                "role_list": self.role_list.page_state() if self.role_list is not None else None,
+                "apply_enabled": "disabled" not in self.apply_btn.state()
+                if self.role_list is not None else False,
+                "roles_note": str(self.roles_note.cget("text")) if self.role_list is not None else "",
+                "collection_details": None if self.coll_shown is None else {
+                    "name": self.coll_shown["name"], "read": self.coll_info is not None, "ms": self.roles_ms,
+                    "members": list((self.coll_info or {}).get("names", []))},
+                "collection_result": getattr(self, "coll_result", None),
+                "wide": self.wide, "files_seen": self.table._full_rows() if self.table.winfo_ismapped() else 0,
+                "names_dialog": self.app.names_dialog.page_state()
+                if getattr(self.app, "names_dialog", None) is not None and self.app.names_dialog.alive() else None}
 
     def act_set_folder_wafer(self, lot: Optional[str] = None, wafer: Optional[str] = None) -> bool:
         info = getattr(self, "image_info", None)
@@ -929,22 +1812,71 @@ class Tab(TabBase):
     def act_set_role(self, column: str, role: str) -> None:
         if role not in ROLE_NAMES:
             raise KeyError(role)
-        self.roles = [(c, role if c == column else r) for c, r in self.roles]
-        if hasattr(self, "roles_tree") and self.roles_tree.winfo_exists():
-            for k, (c, r) in enumerate(self.roles):
-                self.roles_tree.item(str(k), values=(r,))
+        self.act_set_roles([column], role)
 
-    def act_apply_roles(self) -> None:
-        if self.selected is None or not self.roles:
-            return
+    def act_apply_roles(self) -> bool:
+        """Apply roles: a csv's list stores its roles and reloads it; a collection's sends each changed line's
+        role to every member that has the column, in one job (D-44)."""
+        rl = self.role_list
+        if rl is None or not rl.changes() or rl.missing() or getattr(self, "_applying", False):
+            return False
+        if self.coll_shown is not None:
+            return self._apply_collection()
+        if self.selected is None:
+            return False
         f = self._file(self.selected)
         ds = f["dataset"]
+        sel = self.selected
         self.app.tables.drop(ds)
-        self.submit(_apply_roles, self.app.ws, ds, list(self.roles), name="Applying roles to %s" % f["name"],
-                    view="roles", on_done=lambda r: (self._say("Roles of %s applied" % f["name"], "ok"),
-                                                     self.app.tables.drop(ds),
-                                                     self.app.bus.publish("datasets", kind="sem")),
-                    on_error=lambda exc, t: self._say(str(exc), "error"))
+        self._applying = True
+        self._roles_changed()
+
+        def done(r: Any) -> None:
+            self._applying = False
+            self._say("Roles of %s applied" % f["name"], "ok")
+            self.app.tables.drop(ds)
+            self.member_roles.pop(int(ds), None)
+            self.app.bus.publish("datasets", kind="roles")
+            if self.selected == sel and self.coll_shown is None:
+                self._show_details(sel)         # the list read again: nothing is marked changed now
+
+        def failed(exc: Any, t: str) -> None:
+            self._applying = False
+            self._roles_changed()
+            self._say(str(exc), "error")
+        self.submit(_apply_roles, self.app.ws, ds, rl.roles(), name="Applying roles to %s" % f["name"],
+                    view="roles", on_done=done, on_error=failed)
+        return True
+
+    def _apply_collection(self) -> bool:
+        c, rl = self.coll_shown, self.role_list
+        picks = [(col, new) for col, _old, new in rl.changes()]
+        self._applying = True
+        self._roles_changed()
+        cid = c["id"]
+
+        def done(r: Dict[str, Any]) -> None:
+            self._applying = False
+            for did in r["ids"]:
+                self.app.tables.drop(did)
+            self.app.tables.drop(0)
+            words = "%d of %d csv of %s took the roles" % (len(r["changed"]), len(c["members"]), c["name"])
+            if r["left"]:
+                words += "; left as they were: %s" % "; ".join("%s (%s)" % lw for lw in r["left"])
+            self.coll_result = r
+            self._say(words, "warn" if r["left"] else "ok")
+            self.app.bus.publish("datasets", kind="roles")
+            if self.coll_shown is not None and self.coll_shown["id"] == cid:
+                self._show_collection(self.coll_shown, force=True)
+
+        def failed(exc: Any, t: str) -> None:
+            self._applying = False
+            self._roles_changed()
+            self._say("Roles not applied: %s" % exc, "error")
+        self.submit(_apply_collection_roles, self.app.ws, list(c["members"]), picks, self.member_roles,
+                    name="Applying roles to the members of %s" % c["name"], view="roles", on_done=done,
+                    on_error=failed, on_cancel=lambda: failed("cancelled", ""))
+        return True
 
     def act_open_tem_dialog(self, name: str) -> Any:
         from semlab.ui.dialogs import TemMappingDialog
@@ -953,7 +1885,8 @@ class Tab(TabBase):
         if self.dialog is not None:
             self.dialog.close()
         self.dialog = TemMappingDialog(self.app, c["path"][i], c["id"][i],
-                                       on_created=lambda tid, n: self._say("TEM dataset %s created" % n, "ok"))
+                                       on_created=lambda tid, n: self._say("TEM dataset %s created" % n, "ok"),
+                                       csvs=self.sem_csv_list(), proposed=self._proposed_csv())
         return self.dialog
 
     def act_dialog_fields(self, **fields: Any) -> None:
@@ -975,17 +1908,28 @@ class Tab(TabBase):
         return self.act_dialog_create()
 
     def _seed_dies(self) -> List[Any]:
+        """The current wafer's dies for the TEM editor, as TEM writes them: the csv's own lot and wafer and the
+        csv they come from (D-42: a wafer named by its csv is not a TEM wafer id)."""
         p = self.app.tables.get((self.app.state.sem_dataset, self.app.state.carearea))
         if p is None:
             return []
+        from semlab.ui.project import csv_wafer
         w = self.app.state.wafer
-        return [d for d in p.dies if w is None or (d[0], d[1]) == tuple(w)]
+        src = getattr(p, "wafer_source", {}) or {}
+        out = []
+        for d in p.dies:
+            if w is not None and (d[0], d[1]) != tuple(w):
+                continue
+            own = csv_wafer(p, (d[0], d[1]))
+            out.append((own[0], own[1], d[2], d[3], src.get((d[0], d[1]), (None, ""))[1]))
+        return out
 
     def act_new_tem_by_hand(self) -> Any:
         from semlab.ui.dialogs import TemEditor
         if self.editor is not None:
             self.editor.close()
-        self.editor = TemEditor(self.app, None, seed_dies=self._seed_dies())
+        self.editor = TemEditor(self.app, None, seed_dies=self._seed_dies(),
+                                csvs=[c["name"] for c in self.sem_csv_list()])
         return self.editor
 
     def act_edit_tem(self, name: str) -> Any:
@@ -993,11 +1937,19 @@ class Tab(TabBase):
         t = self._tem_by_name(name)
         if self.editor is not None:
             self.editor.close()
-        self.editor = TemEditor(self.app, t["id"], seed_dies=self._seed_dies())
+        self.editor = TemEditor(self.app, t["id"], seed_dies=self._seed_dies(),
+                                csvs=[c["name"] for c in self.sem_csv_list()])
         return self.editor
 
-    def act_editor_add_die(self, lot: str, wafer: str, x: int, y: int) -> bool:
-        return self.editor.add_die(lot, wafer, x, y)
+    def act_editor_add_die(self, lot: str, wafer: str, x: int, y: int, csv: Optional[str] = None) -> bool:
+        return self.editor.add_die(lot, wafer, x, y, csv=csv)
+
+    def act_editor_set_csv(self, rows: Sequence[int], csv: Optional[str]) -> int:
+        """The editor's DATASET drop-down on the dies of `rows` (D-42)."""
+        self.editor.grid.select(min(rows), 0)
+        if len(rows) > 1:
+            self.editor.grid.select(max(rows), 0, extend=True)
+        return self.editor.set_csv_of_selected(csv or "")
 
     def act_editor_add_structure(self, name: str) -> bool:
         return self.editor.add_structure(name)
@@ -1021,7 +1973,8 @@ class Tab(TabBase):
                     on_done=lambda r: (self.app.tem_cache.drop(t["id"]), self.app.bus.publish("datasets", kind="tem")))
 
     def destroy(self) -> None:
-        for d in (self.dialog, self.editor):
+        for d in (self.dialog, self.editor, self.treat, self.group_dialog, getattr(self, "assign_dialog", None),
+                  getattr(self.app, "names_dialog", None)):
             if d is not None:
                 try:
                     d.close()

@@ -7,18 +7,26 @@ dict, its level, name, care area and TEM dataset) and shows
     Target [SEM data v]  care area (the model's)  [Predict]  progress
     the refusal or the notes (with "Open Alignment" when an alignment is missing)
     the score line split by SEEN ("unseen wafers with TEM: RMSE ..; training dies: .. (not validation)")
-    [Wafers | Output]
+    [Wafers | Files | Output]
       Wafers: the wafer list (wafer, trained (3 of 50 dies) | unseen, dies, outside the trained range,
               RMSE) left of the map of the selected wafer (training dies ringed)
-      Output: the inference output in a VirtualTable (the file's own columns, then the added ones,
-              tinted), "only dies with TEM", "only unseen wafers", Save output... (one file per csv |
-              one file), a progress bar per file and Cancel, the summary line
+      Files:  one line per csv: rows, dies, dies with TEM, the range of the prediction, RMSE against
+              TEM where the csv has TEM (W3-ui-predict-per-csv); a click shows that csv's rows in Output
+      Output: one csv's inference output in a VirtualTable (csv [v]; the file's own columns, then the
+              added ones, tinted), "only dies with TEM", "only unseen wafers", Save output... (one file
+              per csv | one file), a progress bar per file and Cancel, the summary line
+
+What the page holds is bounded by one csv, whatever the number of csv predicted: the prediction keeps
+each csv's output in a file of the page's keep folder (`predict_jobs.predict_job`), the page reads the
+csv shown back on demand (`member_rows_job`), and Save output writes the kept files one by one. The keep
+folder goes when the page does (or a newer prediction replaces it).
 
 Every computation is a thread job (semlab.ui.predict_jobs) keyed by the page; the table reads its rows
 from the frame's column arrays (`FrameRows`), so 240,000 rows scroll without strings made in advance.
 """
 import os
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import ttk
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -31,8 +39,25 @@ from semlab.ui.widgets.virtualtable import Column, VirtualTable
 
 ADDED_TINT = "#1d4ed8"       # the text of the columns the program added (D-28: told from the file's own)
 AMBER = "#b54708"
-PAGES = [("wafers", "Wafers"), ("output", "Output")]
+PAGES = [("wafers", "Wafers"), ("files", "Files"), ("output", "Output")]
 SPLITS = [("source", "one file per csv"), ("one", "one file")]
+
+
+class _FlowLabel(ttk.Label):
+    """A label on a line that flows to two lines (`_flow_bar`, `_flow_output`): a new text asks the line
+    to flow again (a frame squeezed by grid sends no <Configure> when its words grow, walk7 c2)."""
+
+    def __init__(self, master: Any, on_text: Any, **kw: Any) -> None:
+        super().__init__(master, **kw)
+        self._on_text = on_text
+
+    def configure(self, cnf: Any = None, **kw: Any) -> Any:
+        r = super().configure(cnf, **kw)
+        if "text" in kw or (isinstance(cnf, dict) and "text" in cnf):
+            self._on_text()
+        return r
+
+    config = configure
 
 
 class FrameRows(object):
@@ -72,6 +97,13 @@ def _num(v: Any) -> str:
     return "" if f != f else "%.3g" % f
 
 
+def _int(v: Any) -> str:
+    try:
+        return "{:,}".format(int(v))
+    except (TypeError, ValueError):
+        return ""
+
+
 def _amber(v: Any) -> Optional[str]:
     try:
         return AMBER if float(v) > pj.OUTSIDE_AMBER else None
@@ -103,6 +135,12 @@ class PredictPage(ttk.Frame):
         self.save_paths = []                  # type: List[str]
         self.save_progress_text = ""
         self.opened = None                    # type: Optional[str]   the folder a toast click opened
+        self.shown = None                     # type: Optional[Dict[str, Any]]   the csv in Output (its rows)
+        self.shown_csv = None                 # type: Optional[str]
+        self.save_written = []                # type: List[str]   the files a save finished (also when cancelled)
+        self._keep_root = None                # type: Optional[str]   the page's keep folder (predict_jobs)
+        self._runs = 0
+        self._run_dir = None                  # type: Optional[str]
         self._build()
 
     # ------------------------------------------------------------------ layout
@@ -110,22 +148,28 @@ class PredictPage(ttk.Frame):
         P = theme.px
         self.columnconfigure(0, weight=1)
         self.rowconfigure(4, weight=1)
-        bar = ttk.Frame(self)
+        bar = self.target_bar = ttk.Frame(self)
         bar.grid(row=0, column=0, sticky="ew")
-        ttk.Label(bar, text="Target").pack(side="left")
+        left, words, right = self.bar_left, self.bar_words, self.bar_right = ttk.Frame(bar), ttk.Frame(bar), ttk.Frame(bar)
+        self.bar_narrow = None                # type: Optional[Tuple[bool, bool]]   (narrow, short)
+        for f in (bar, left, words, right):          # a part's words change its width: flow again
+            f.bind("<Configure>", lambda e: self._flow_bar(), add="+")
+        ttk.Label(left, text="Target").pack(side="left")
         self.target_var = tk.StringVar(value="")
-        self.target_cb = ttk.Combobox(bar, textvariable=self.target_var, state="readonly", width=28)
-        self.target_cb.pack(side="left", padx=(P(4), P(10)))
+        self.target_cb = ttk.Combobox(left, textvariable=self.target_var, state="readonly", width=28)
+        self.target_cb.pack(side="left", padx=(P(4), 0))
         self.target_cb.bind("<<ComboboxSelected>>", lambda e: self._target_picked())
-        self.area_label = ttk.Label(bar, text="", style="Muted.TLabel")
+        self._reflow_id = None                # type: Any
+        self.area_label = _FlowLabel(words, self._reflow, text="", style="Muted.TLabel")
         self.area_label.pack(side="left")
-        self.predict_btn = ttk.Button(bar, text="Predict", style="Accent.TButton", width=-4,
+        self.predict_btn = ttk.Button(right, text="Predict", style="Accent.TButton", width=-4,
                                       command=lambda: self.act_predict())
-        self.predict_btn.pack(side="left", padx=(P(10), 0))
-        self.bar = ttk.Progressbar(bar, mode="determinate", maximum=1.0, length=P(110))
+        self.predict_btn.pack(side="left")
+        self.bar = ttk.Progressbar(right, mode="determinate", maximum=1.0, length=P(110))
         self.bar.pack(side="left", padx=(P(8), 0))
-        self.progress_label = ttk.Label(bar, text="", style="Muted.TLabel")
+        self.progress_label = _FlowLabel(right, self._reflow, text="", style="Muted.TLabel")
         self.progress_label.pack(side="left", padx=(P(6), 0))
+        self._flow_bar()
         msg = ttk.Frame(self)
         msg.grid(row=1, column=0, sticky="ew")
         msg.columnconfigure(0, weight=1)
@@ -135,6 +179,11 @@ class PredictPage(ttk.Frame):
         self._wrap(self.msg_label)
         self.align_btn = ttk.Button(msg, text="Open Alignment", width=-4, command=lambda: self.act_open_alignment())
         self.align_btn.grid(row=0, column=1, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
+        # ui.md 3: a csv that lacks the model's features under these names: Names... with its closest ones
+        self.names_btn = ttk.Button(msg, text="Open Names...", width=-4, command=lambda: self.act_open_names())
+        self.names_btn.grid(row=0, column=3, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
+        self.names_btn.grid_remove()
+        self.names_csv = ""
         # the notes fold to the first one (at 1280x775 five notes took three lines and left the map
         # "Too small"; walk1 of W3-ui-tabs-c)
         self.notes = []                       # type: List[str]
@@ -152,16 +201,75 @@ class PredictPage(ttk.Frame):
         sw.grid(row=3, column=0, sticky="ew", pady=(P(4), P(4)))
         self.page_seg = Segmented(sw, PAGES, value=self.page, on_change=lambda v: self.act_set_page(v))
         self.page_seg.pack(side="left")
-        self.counts_label = ttk.Label(sw, text="", style="Muted.TLabel")
+        self.counts_label = ttk.Label(sw, text="", style="Muted.TLabel", justify="left")
         self.counts_label.pack(side="left", padx=(P(10), 0))
+        # wrapped beside the page bar, not cut at the right (interface 150 % at 1280, walk5 c2)
+        sw.bind("<Configure>", lambda e: self.counts_label.configure(
+            wraplength=max(P(120), e.width - self.page_seg.winfo_reqwidth() - P(14))), add="+")
         host = ttk.Frame(self)
         host.grid(row=4, column=0, sticky="nsew")
         host.columnconfigure(0, weight=1)
         host.rowconfigure(0, weight=1)
         self.pages = {k: ttk.Frame(host) for k, _ in PAGES}
         self._build_wafers(self.pages["wafers"])
+        self._build_files(self.pages["files"])
         self._build_output(self.pages["output"])
         self._show_page()
+        self.bind("<Configure>", self._recut_lines, add="+")
+        self.msg_label.bind("<Configure>", lambda e=None: self._cut_line(self.msg_label), add="+")
+        self.score_label.bind("<Configure>", lambda e=None: self._cut_line(self.score_label), add="+")
+        sw.bind("<Configure>", lambda e=None: self._cut_line(self.counts_label), add="+")
+
+    # D-40: at interface 150 % on 1280x775 the page is about 330 px high and the notes, the score and the counts
+    # took five lines, so no table row and no Output control showed (W3-ui-tabs-g c2, walk1 c2 of this run).
+    # On a page under SHORT_PAGE (px at 100 %) each of them is one line, cut after a whole word; the whole
+    # text is its tooltip (and the notes stay behind "All N notes").
+    SHORT_PAGE = 300
+
+    def _short_page(self) -> bool:
+        h = self.winfo_height()
+        return 1 < h < theme.px(self.SHORT_PAGE)
+
+    def _line(self, label: Any, text: str) -> None:
+        full = self.__dict__.setdefault("_full_lines", {})
+        full[str(label)] = text
+        tips = self.__dict__.setdefault("_line_tips", {})
+        if str(label) not in tips:
+            from semlab.ui.widgets.tooltip import Tooltip
+            tips[str(label)] = Tooltip(label, lambda w, lab=label: (
+                self._full_lines.get(str(lab)) if str(lab.cget("text")) != self._full_lines.get(str(lab)) else None))
+        self._cut_line(label)
+
+    def _cut_line(self, label: Any) -> None:
+        text = self.__dict__.get("_full_lines", {}).get(str(label), "")
+        shown = text
+        if not hasattr(self, "counts_label"):          # the Target line flows during _build
+            return
+        opened = label is self.msg_label and self.notes_open       # "All N notes" asked for every line
+        if text and self._short_page() and not opened:
+            from semlab.ui.widgets.tooltip import ellipsize_words
+            if label is self.counts_label:      # packed beside the page bar: the room the bar leaves
+                w = label.master.winfo_width() - self.page_seg.winfo_reqwidth() - theme.px(14)
+            elif label is self.area_label:      # on the Target line: the room Target and Predict leave
+                if not (self.bar_narrow and self.bar_narrow[1]):
+                    w = 0
+                else:
+                    w = (self.target_bar.winfo_width() - self.bar_left.winfo_reqwidth()
+                         - self.bar_right.winfo_reqwidth() - theme.px(24))
+            else:
+                w = label.winfo_width()
+            if w > 1:
+                shown = ellipsize_words(text.replace("\n", " "), w - theme.px(6))
+            elif label is self.area_label and w != 0:
+                shown = ""                      # no room left at all: the tooltip of Target has them
+        if str(label.cget("text")) != shown:
+            label.configure(text=shown)
+
+    def _recut_lines(self, e: Any = None) -> None:
+        for lab in (self.msg_label, self.score_label, self.counts_label):
+            self._cut_line(lab)
+        if hasattr(self, "area_label"):
+            self._flow_bar()             # a page that turns short (or tall) moves the model's words
 
     def _wrap(self, label: Any, pad: int = 8) -> None:
         last = [0]
@@ -182,34 +290,102 @@ class PredictPage(ttk.Frame):
         cols = [Column("wafer", "Wafer", width=P(100)), Column("seen", "Seen", width=P(160)),
                 Column("dies", "Dies", width=P(40), anchor="e"),
                 Column("outside", "Outside", width=P(66), anchor="e", fmt=_pct, color=_amber),
-                Column("rmse", "RMSE", width=P(58), anchor="e", fmt=_num)]
+                Column("rmse", "RMSE", width=P(58), anchor="e", fmt=_num),
+                # a wafer without a prediction is listed with the reason the Files page gives (W3-ui-align-large)
+                Column("note", "Note", width=P(240), tip="why a wafer has no prediction (all notes: Notes)")]
         self.wafer_table = VirtualTable(pg, cols, jobs=self.app.jobs, show_filter=False, selectmode="browse",
                                         on_select=self._wafer_clicked, empty_text="Predict to see the wafers",
                                         job_name="Predict wafers")
         self.wafer_table.grid(row=0, column=0, sticky="nsew")
+        # under the map, not under the table: only a wafer without a map has a note, and the table keeps its
+        # height (under it, the line pushed the selected last row out of view: walk1 edge c1)
+        self.wafer_note = self._note_line(pg, column=1)
         self.wmap = WaferMap(pg, width=P(320), height=P(220))
         self.wmap.grid(row=0, column=1, sticky="nsew", padx=(P(8), 0))
         self.wmap.set_empty_message("Select a wafer")
+
+    def _build_files(self, pg: Any) -> None:
+        """One line per csv predicted (W3-ui-predict-per-csv): what the owner checks before opening one."""
+        P = theme.px
+        pg.columnconfigure(0, weight=1)
+        pg.rowconfigure(0, weight=1)
+        cols = [Column("csv", "csv", width=P(170)), Column("rows", "Rows", width=P(70), anchor="e", fmt=_int),
+                Column("dies", "Dies", width=P(48), anchor="e", fmt=_int),
+                Column("tem", "Dies with TEM", width=P(90), anchor="e", fmt=_int),
+                Column("lo", "Predicted from", width=P(96), anchor="e", fmt=_num),
+                Column("hi", "to", width=P(60), anchor="e", fmt=_num),
+                Column("rmse", "RMSE vs TEM", width=P(84), anchor="e", fmt=_num,
+                       tip="against TEM on this csv's dies with TEM (structures, or dies for a DIE model)"),
+                Column("unseen", "Unseen rows", width=P(84), anchor="e", fmt=_int),
+                # the csv's own notes (D-39: a csv left without predictions says why), free text last
+                Column("note", "Note", width=P(240), tip="what the prediction says of this csv (all notes: Notes)")]
+        self.files_table = VirtualTable(pg, cols, jobs=self.app.jobs, show_filter=False, selectmode="browse",
+                                        on_select=self._file_clicked, empty_text="Predict to see one line per csv",
+                                        job_name="Predict files")
+        self.files_table.grid(row=0, column=0, sticky="nsew")
+        self.files_note = self._note_line(pg)
+        self._files_w = 0
+        self.files_table.bind("<Configure>", lambda e=None: self._files_resized(e), add="+")
+
+    def _note_line(self, pg: Any, column: int = 0) -> Any:
+        """The selected row's whole note, wrapped, in a line of the page (W3-ui-train-facts: the Note cell
+        cut "No prediction: no SEM position of this csv is w..." and only the tooltip had the rest). Takes
+        no room while the selected row has no note."""
+        lab = ttk.Label(pg, text="", style="Muted.TLabel", justify="left")
+        lab.grid(row=1, column=column, sticky="ew", pady=(theme.px(4), 0), padx=(theme.px(8) if column else 0, 0))
+        lab.grid_remove()
+        self._wrap(lab)
+        return lab
+
+    def _show_note(self, label: Any, text: str) -> bool:
+        """Show `text` in a note line (or remove the line); True when the line came or went."""
+        text = str(text or "")
+        if str(label.cget("text")) != text:
+            label.configure(text=text)
+        was = bool(label.winfo_manager())
+        if text:
+            label.grid()
+        else:
+            label.grid_remove()
+        return was != bool(text)
+
+    def _files_resized(self, e: Any = None) -> None:
+        w = int(getattr(e, "width", 0) or 0)
+        if w > 1 and abs(w - self._files_w) > 8 and self.result is not None:
+            self._files_w = w
+            self._fit_files_columns(w)
 
     def _build_output(self, pg: Any) -> None:
         P = theme.px
         pg.columnconfigure(0, weight=1)
         pg.rowconfigure(3, weight=1)
-        a = ttk.Frame(pg)
-        a.grid(row=0, column=0, sticky="ew")
+        bar = ttk.Frame(pg)
+        bar.grid(row=0, column=0, sticky="ew")
+        self.output_bar = bar
+        # the filters and the saving controls share one line while it fits (at 1280x775 a second line left
+        # the table no rows); narrower (interface 150 %: the line asked 1750 px of 1234, walk5 c2) the saving
+        # controls go to a line of their own
+        a = self.out_filters = ttk.Frame(bar)
+        b = self.out_saving = ttk.Frame(bar)
+        self.out_narrow = None                # type: Optional[bool]
+        for f in (bar, a, b):
+            f.bind("<Configure>", lambda e: self._flow_output(), add="+")
+        # one csv's rows at a time: what the page holds is bounded by one csv (W3-ui-predict-per-csv)
+        self.csv_var = tk.StringVar(value="")
+        self.csv_cb = ttk.Combobox(a, textvariable=self.csv_var, state="readonly", width=13)
+        self.csv_cb.pack(side="left", padx=(0, P(10)))
+        self.csv_cb.bind("<<ComboboxSelected>>", lambda e=None: self.act_show_csv(self.csv_var.get()))
         ttk.Checkbutton(a, text="only dies with TEM", variable=self.only_tem,
                         command=lambda: self._apply_filters()).pack(side="left")
         ttk.Checkbutton(a, text="only unseen wafers", variable=self.only_unseen,
                         command=lambda: self._apply_filters()).pack(side="left", padx=(P(10), 0))
-        self.shown_label = ttk.Label(a, text="", style="Muted.TLabel")
+        self.shown_label = _FlowLabel(a, self._reflow, text="", style="Muted.TLabel")
         self.shown_label.pack(side="left", padx=(P(10), 0))
-        # the saving controls share the filters' line: at 1280x775 a second line left the table no rows
-        b = a
         self.save_btn = ttk.Button(b, text="Save output...", width=-4, command=lambda: self.act_save_output())
-        self.save_btn.pack(side="left", padx=(P(16), 0))
+        self.save_btn.pack(side="left")
         for value, text in SPLITS:
             ttk.Radiobutton(b, text=text, value=value, variable=self.split_var).pack(side="left", padx=(P(8), 0))
-        self.save_bar = ttk.Progressbar(b, mode="determinate", maximum=1.0, length=P(100))
+        self.save_bar = ttk.Progressbar(b, mode="determinate", maximum=1.0, length=P(70))
         self.save_bar.pack(side="left", padx=(P(10), 0))
         self.cancel_btn = ttk.Button(b, text="Cancel", width=-4, command=lambda: self.act_cancel_save())
         self.cancel_btn.pack(side="left", padx=(P(4), 0))
@@ -221,6 +397,74 @@ class PredictPage(ttk.Frame):
         self.out_table = VirtualTable(pg, [Column("none", "")], jobs=self.app.jobs, show_filter=True,
                                       empty_text="Predict to see the output", job_name="Inference output")
         self.out_table.grid(row=3, column=0, sticky="nsew", pady=(P(4), 0))
+        self._flow_output()
+
+    def _reflow(self) -> None:
+        """Both lines flow again once Tk is idle (one pass for any number of new words)."""
+        if self._reflow_id is not None:
+            return
+
+        def run() -> None:
+            self._reflow_id = None
+            try:
+                self._flow_bar()
+                if hasattr(self, "out_filters"):
+                    self._flow_output()
+            except tk.TclError:
+                pass
+        self._reflow_id = self.after_idle(run)
+
+    def _flow_output(self) -> None:
+        """The Output page's line: filters and saving side by side when both fit, else two lines."""
+        P = theme.px
+        w = int(self.output_bar.winfo_width())
+        need = self.out_filters.winfo_reqwidth() + P(16) + self.out_saving.winfo_reqwidth()
+        narrow = w > 1 and need > w
+        if narrow == self.out_narrow:
+            return
+        self.out_narrow = narrow
+        self.out_filters.grid(row=0, column=0, sticky="w")
+        if narrow:
+            self.out_saving.grid(row=1, column=0, sticky="w", padx=0, pady=(P(4), 0))
+        else:
+            self.out_saving.grid(row=0, column=1, sticky="w", padx=(P(16), 0), pady=0)
+
+    def _flow_bar(self) -> None:
+        """The Target line: the model's words (care area, level, features) go under the target and Predict
+        when the line does not fit (interface 150 % at 1280: the progress bar was cut, walk5 c2)."""
+        P = theme.px
+        w = int(self.target_bar.winfo_width())
+        need = (self.bar_left.winfo_reqwidth() + self.bar_right.winfo_reqwidth() + self._area_width()
+                + P(20))
+        narrow = w > 1 and need > w
+        # D-40 (W3-ui-align-large walk2 c2): on a short page the words stay on the Target line, cut after
+        # a whole word (the tooltip has them all): their own line pushed Save output... out of the page
+        short = narrow and self._short_page()
+        if (narrow, short) == self.bar_narrow:
+            self._cut_line(self.area_label)
+            return
+        self.bar_narrow = (narrow, short)
+        self.bar_left.grid(row=0, column=0, sticky="w")
+        if short:
+            self.bar_right.grid(row=0, column=1, sticky="w", padx=(P(10), 0))
+            self.bar_words.grid(row=0, column=2, sticky="w", padx=(P(10), 0), pady=0, columnspan=1)
+        elif narrow:
+            self.bar_right.grid(row=0, column=1, sticky="w", padx=(P(10), 0))
+            self.bar_words.grid(row=1, column=0, columnspan=2, sticky="w", pady=(P(2), 0))
+        else:
+            self.bar_words.grid(row=0, column=1, sticky="w", padx=(P(10), 0), pady=0, columnspan=1)
+            self.bar_right.grid(row=0, column=2, sticky="w", padx=(P(10), 0))
+        self._cut_line(self.area_label)
+
+    def _area_width(self) -> int:
+        """The model's words at full length (the label may show them cut)."""
+        text = self.__dict__.get("_full_lines", {}).get(str(self.area_label), "")
+        font = ttk.Style().lookup("Muted.TLabel", "font") or "TkDefaultFont"
+        try:
+            f = tkfont.nametofont(font) if isinstance(font, str) else font
+            return int(f.measure(text)) + theme.px(4)
+        except tk.TclError:
+            return self.bar_words.winfo_reqwidth()
 
     # ------------------------------------------------------------------ the model and the target
     def set_model(self, info: Dict[str, Any], targets: Sequence[Tuple[Any, str]], target: Any) -> None:
@@ -233,7 +477,7 @@ class PredictPage(ttk.Frame):
             target = self.targets[0][0]
         self.target = target
         self.target_var.set(self._label_of(target))
-        self.area_label.configure(text="%s (the model's)   %s model, %d feature%s" % (
+        self._line(self.area_label, "%s (the model's)   %s model, %d feature%s" % (
             carearea_text(info.get("carearea")), info.get("level", "STR"), len(info.get("features") or []),
             "" if len(info.get("features") or []) == 1 else "s"))
         self.act_predict()
@@ -264,17 +508,36 @@ class PredictPage(ttk.Frame):
     def act_predict(self) -> bool:
         if self.info is None or self.target is None or self.app.ws is None:
             return False
+        if self.saving:                      # the files being saved belong to the result replaced now
+            self.act_cancel_save()
         self.running = True
         self.result = None
         self._clear()
         self._set_message("", "")
         self.bar.configure(value=0.0)
         self.progress_label.configure(text="Predicting...")
+        if self._keep_root is None:
+            self._keep_root = pj.new_keep_dir()
+        self._runs += 1
+        run_dir = os.path.join(self._keep_root, "run-%d" % self._runs)
+        self._run_dir = run_dir
         self.app.jobs.submit(pj.predict_job, self.app.ws, self.app.tables, self.app.tem_cache, dict(self.info),
-                             self.target, name="Predicting with %s" % self.info["name"], key=self.job_key + ".run",
-                             on_done=self._predicted, on_error=self._failed, on_progress=self._progress,
-                             on_cancel=lambda: self._stopped())
+                             self.target, run_dir, name="Predicting with %s" % self.info["name"],
+                             key=self.job_key + ".run", on_done=self._predicted, on_error=self._failed,
+                             on_progress=self._progress, on_cancel=lambda: self._stopped())
         return True
+
+    def _drop_runs(self, keep: Optional[str]) -> None:
+        """The keep folders of earlier predictions go (a thread job: a few large files); the latest
+        prediction's folder stays (it may be running) and so does `keep` (the result shown)."""
+        root = self._keep_root
+        if not root or not os.path.isdir(root):
+            return
+        stay = {keep, self._run_dir}
+        old = [os.path.join(root, n) for n in os.listdir(root)
+               if n.startswith("run-") and os.path.join(root, n) not in stay]
+        if old:
+            self.app.jobs.submit(_drop_job, old, name="Removing an earlier prediction's files")
 
     def _progress(self, frac: Optional[float], text: str) -> None:
         if frac is not None:
@@ -284,12 +547,15 @@ class PredictPage(ttk.Frame):
     def _stopped(self) -> None:
         self.running = False
         self.progress_label.configure(text="")
+        self._drop_runs(None)
 
     def _failed(self, exc: BaseException, text: str) -> None:
         self.running = False
         self.bar.configure(value=0.0)
         self.progress_label.configure(text="")
+        self._drop_runs(None)
         if isinstance(exc, pj.Refused):
+            self.names_csv = getattr(exc, "csv", "") or ""
             self._set_message(exc.text, exc.fix)
         else:
             self._set_message("The prediction failed: %s" % exc, "")
@@ -297,12 +563,17 @@ class PredictPage(ttk.Frame):
     def _set_message(self, text: str, fix: str) -> None:
         self.message = text
         self.fix = fix
-        self.msg_label.configure(text=text, style="CardError.TLabel" if fix or (text and self.result is None)
+        self._line(self.msg_label, text)
+        self.msg_label.configure(style="CardError.TLabel" if fix or (text and self.result is None)
                                  else "CardMuted.TLabel")
         if fix == "alignment":
             self.align_btn.grid()
         else:
             self.align_btn.grid_remove()
+        if fix == "names":
+            self.names_btn.grid()
+        else:
+            self.names_btn.grid_remove()
         if text:
             self.msg_frame.grid()
         else:
@@ -311,44 +582,165 @@ class PredictPage(ttk.Frame):
     def _clear(self) -> None:
         self.wafer_table.set_rows([])
         self.wmap.clear()
+        self.wmap.set_title("")          # no wafer's title over an empty map (walk1 N09: a refused target)
+        self.map_title = ""
         self.wmap.set_empty_message("Select a wafer")
         self.out_table.set_rows([])
-        self.score_label.configure(text="")
+        self.files_table.set_rows([])
+        self._show_note(self.wafer_note, "")
+        self._show_note(self.files_note, "")
+        self.shown = None
+        self.shown_csv = None
+        self.csv_var.set("")
+        self.csv_cb.configure(values=[])
+        self._line(self.score_label, "")
         self.score_label.grid_remove()
-        self.counts_label.configure(text="")
+        self._line(self.counts_label, "")
         self.shown_label.configure(text="")
         self.picked_wafer = None
         self.notes = []
         self.notes_btn.grid_remove()
+        if not self.saving:              # a former target's save words are not this output's (walk7 c3:
+            self._save_text("")          # "1 file written ... P05-LOT03_W02" under All SEM csv)
+            self.save_paths = []
+            self.save_written = []
+            self.save_bar.configure(value=0.0)
 
     def _predicted(self, r: Dict[str, Any]) -> None:
         if r["sem_key"] != self.target:
             return
         self.running = False
         self.result = r
+        self._drop_runs(r.get("keep"))
         self.bar.configure(value=1.0)
         self.progress_label.configure(text="")
         self.notes = list(r["warnings"])
         self._fill_notes()
-        self.score_label.configure(text=r["score_line"])
+        self._line(self.score_label, r["score_line"])
         self.score_label.grid()
-        self.counts_label.configure(text=pj.summary_text(r["counts"]))
-        self.wafer_table.set_rows([[wafer_label(*w["wafer"]), w["seen"], w["n_dies"], w["outside"], w["rmse"]]
-                                   for w in r["wafers"]])
+        self._line(self.counts_label, pj.summary_text(r["counts"]))
+        self.wafer_table.set_rows([[wafer_label(*w["wafer"]), w["seen"], w["n_dies"] if w["kind"] != "none" else "",
+                                    w["outside"], w["rmse"], w.get("note", "")] for w in r["wafers"]])
         self.wafer_table.fit_columns()
-        # the output: the file's own columns, then the added ones (tinted)
-        added = set(r["added"])
-        cols = [Column(str(c), str(c), width=theme.px(90), tint=ADDED_TINT if c in added else None,
-                       anchor="e" if c in added and c not in ("STRUCTURE", "SEEN", "SOURCE", "MODEL", "LEVEL") else "w")
-                for c in r["columns"]]
-        self.out_table.set_columns(cols)
-        self._apply_filters()
-        self.out_table.fit_columns(sample=200)
+        self._cap_columns(self.wafer_table, {"seen": 170, "note": 220})
+        # a wafer with no prediction says why in Note: the table then shares the width with the map (walk4
+        # edge c1: at 450 px the Note column began at the table's right edge)
+        noted = any(w.get("note") for w in r["wafers"])
+        self.pages["wafers"].columnconfigure(0, weight=1 if noted else 0)
+        files = r["files"]
+        # a csv left without predictions first: at 1280x775 the Files page shows 7 lines and walk8 (edge) had
+        # the one csv the owner must see, LOT03_W02, on the 8th
+        self.files_order = pj.files_order(files)
+        # W3-ui-align-large (look fault 4): a csv without a prediction says why in its Note, not "Dies 0";
+        # a csv the collection reads no row of is listed after them, with the plan's words
+        self.files_table.set_rows([[f["name"], f["rows"], f["dies"] if pj.has_prediction(f) else None, f["tem_dies"],
+                                    f["lo"], f["hi"], f["rmse"], f["unseen_rows"], pj.file_note(f)]
+                                   for f in (files[i] for i in self.files_order)]
+                                  + [[x["name"], None, None, None, float("nan"), float("nan"), float("nan"), None,
+                                      x["note"]] for x in (r.get("left_out") or [])])
+        self.files_table.fit_columns()
+        self._fit_files_columns()
+        self.csv_cb.configure(values=[f["name"] for f in files])
+        if files:
+            # Output shows the first csv; its rows are read when Output is shown (only that csv is held)
+            self.shown_csv = files[0]["name"]
+            self.csv_var.set(self.shown_csv)
+            if self.page == "output":
+                self.act_show_csv(self.shown_csv)
         first = next((i for i, w in enumerate(r["wafers"]) if w["kind"] == "unseen"), 0)
         if r["wafers"]:
             self.act_select_wafer(r["wafers"][first]["wafer"])
         if self.on_done_hook is not None:
             self.on_done_hook(r)
+
+    @staticmethod
+    def _cap_columns(table: Any, caps: Dict[str, int]) -> None:
+        """No free-text column wider than its cap (100 % px): fit_columns gives a column its longest text,
+        and a 60-character csv name or a whole note pushed the numbers beside it out of the page."""
+        changed = False
+        for col in table.columns:
+            cap = caps.get(col.key)
+            if cap is not None and col.width > theme.px(cap):
+                col.width = theme.px(cap)
+                changed = True
+        if changed:
+            table.widths_changed()
+
+    def _fit_files_columns(self, width: Optional[int] = None) -> None:
+        """The Files page: the csv name at most 220 px (100 %), the Note takes the width left (at least
+        160 px), so the note ends inside the page (W3-ui-tabs-g captures: it was cut at the right)."""
+        t = self.files_table
+        if not t.columns:
+            return
+        w = int(width if width is not None else t.winfo_width())
+        csv_cap = theme.px(220)
+        cols = list(t.columns)
+        changed = False
+        if cols[0].width > csv_cap:
+            cols[0].width = csv_cap
+            changed = True
+        note = cols[-1]
+        if w > 1:
+            rest = sum(c.width for c in cols[:-1]) + theme.px(24)       # the scroll bar and borders
+            want = max(theme.px(160), w - rest)
+            if note.width != want:
+                note.width = want
+                changed = True
+        elif note.width > theme.px(400):
+            note.width = theme.px(400)
+            changed = True
+        if changed:
+            t.widths_changed()
+
+    # ------------------------------------------------------------------ one csv's rows (on demand)
+    def _file_of(self, name: str) -> Optional[Dict[str, Any]]:
+        r = self.result
+        if r is None:
+            return None
+        return next((f for f in r["files"] if f["name"] == name), None)
+
+    def _file_clicked(self) -> None:
+        cur = self.files_table.current()
+        rows = self.files_table.rows
+        if self._show_note(self.files_note, rows[cur][-1] if cur is not None and cur < len(rows) else "") \
+                and cur is not None:
+            # the line takes the table's last lines: keep the selected row in view once the table is resized
+            self.after_idle(lambda: self.files_table.winfo_exists() and self.files_table.see(cur))
+        order = getattr(self, "files_order", None) or []
+        if cur is None or self.result is None or cur >= len(order):
+            return
+        name = self.result["files"][order[cur]]["name"]
+        self.act_show_csv(name)
+
+    def act_show_csv(self, name: str) -> bool:
+        """Show one csv's rows in Output (read back from the keep folder in a thread job)."""
+        f = self._file_of(name)
+        if f is None:
+            raise KeyError("%r is not a csv of the prediction" % (name,))
+        self.shown_csv = name
+        self.csv_var.set(name)
+        if self.shown is not None and self.shown.get("path") == f["path"]:
+            return False
+        self.shown = None
+        self.out_table.set_rows([])
+        self.shown_label.configure(text="reading...")          # the csv's name is in the list beside
+        self.app.jobs.submit(pj.member_rows_job, f["path"], name="Reading the output of %s" % name,
+                             key=self.job_key + ".rows", on_done=self._rows_in,
+                             on_error=lambda e, t: self.shown_label.configure(text="not read: %s" % e))
+        return True
+
+    def _rows_in(self, d: Dict[str, Any]) -> None:
+        f = self._file_of(self.shown_csv or "")
+        if f is None or f["path"] != d["path"]:
+            return
+        self.shown = d
+        added = set(self.result["added"]) if self.result else set()
+        cols = [Column(str(c), str(c), width=theme.px(90), tint=ADDED_TINT if c in added else None,
+                       anchor="e" if c in added and c not in ("STRUCTURE", "SEEN", "SOURCE", "MODEL", "LEVEL") else "w")
+                for c in d["columns"]]
+        self.out_table.set_columns(cols)
+        self._apply_filters()
+        self.out_table.fit_columns(sample=200)
 
     on_done_hook = None   # type: Optional[Callable[[Dict[str, Any]], None]]
 
@@ -398,9 +790,15 @@ class PredictPage(ttk.Frame):
         self.picked_wafer = tuple(w["wafer"])
         if not from_table:
             self.wafer_table.select([k])
+        if self._show_note(self.wafer_note, w.get("note") or ""):    # the whole note, under the map
+            # the line's row takes height from the table's: keep the selected row in view once it is resized
+            self.after_idle(lambda: self.wafer_table.winfo_exists() and self.wafer_table.see(k))
         d = self.result["dies"].get(self.picked_wafer)
         if d is None or not len(d["x"]):
             self.wmap.clear()
+            self.wmap.set_title("")
+            self.map_title = ""
+            # its whole note stands under the table (W3-ui-train-facts): the map does not say it twice
             self.wmap.set_empty_message("No prediction on this wafer")
             return
         labels = []
@@ -411,8 +809,9 @@ class PredictPage(ttk.Frame):
             labels.append(lab)
         self.wmap.set_dies(d["x"], d["y"], d["pred"], labels=labels, marked=[s == "train" for s in d["seen"]])
         # short: at 1280 "(trained (12 of 25 dies)); ringed: training dies" was cut (walk4); the list says it
-        self.wmap.set_title("%s: predicted TEM per die%s" % (
-            wafer_label(*w["wafer"]), "; marked: training dies" if w["kind"] == "trained" else " (%s wafer)" % w["kind"]))
+        self.map_title = "%s: predicted TEM per die%s" % (
+            wafer_label(*w["wafer"]), "; marked: training dies" if w["kind"] == "trained" else " (%s wafer)" % w["kind"])
+        self.wmap.set_title(self.map_title)
 
     # ------------------------------------------------------------------ the output pane
     def act_set_page(self, page: str) -> None:
@@ -428,6 +827,8 @@ class PredictPage(ttk.Frame):
                 pg.grid(row=0, column=0, sticky="nsew")
             else:
                 pg.grid_remove()
+        if self.page == "output" and self.shown is None and self.shown_csv and self.result is not None:
+            self.act_show_csv(self.shown_csv)
 
     def act_set_filters(self, only_tem: Optional[bool] = None, only_unseen: Optional[bool] = None) -> None:
         if only_tem is not None:
@@ -437,22 +838,22 @@ class PredictPage(ttk.Frame):
         self._apply_filters()
 
     def _apply_filters(self) -> None:
-        """The two filters on the output: a row mask from the result's arrays, no recomputation."""
-        r = self.result
-        if r is None:
+        """The two filters on the csv shown: a row mask from its arrays, no recomputation."""
+        d = self.shown
+        if self.result is None or d is None:
             return
         import numpy as np
         mask = None
         if self.only_tem.get():
-            mask = np.asarray(r["has_tem"], dtype=bool)
+            mask = np.asarray(d["has_tem"], dtype=bool)
         if self.only_unseen.get():
-            u = np.asarray(r["unseen"], dtype=bool)
+            u = np.asarray(d["unseen"], dtype=bool)
             mask = u if mask is None else (mask & u)
         idx = None if mask is None else np.flatnonzero(mask)
-        rows = FrameRows(r["cols"], idx)
+        rows = FrameRows(d["cols"], idx)
         self.out_table.set_rows(rows)
         n = len(rows)
-        total = r["counts"]["rows"]
+        total = d["n"]
         self.shown_label.configure(text="{:,} of {:,} rows".format(n, total) if idx is not None
                                    else count(total, "row"))
 
@@ -474,16 +875,32 @@ class PredictPage(ttk.Frame):
             return False
         self.saving = True
         self.save_paths = []
+        self.save_written = []
         self.save_bar.configure(value=0.0)
         self.cancel_btn.state(["!disabled"])
         self.save_btn.state(["disabled"])
         self._save_text("Writing...")
-        self.app.jobs.submit(pj.save_output_job, r["frame"], folder, self.split_var.get(),
+        # the files put in place by the job; Cancel closes it, so the words name exactly the files on disk
+        written = pj.SaveLedger()
+        summary = pj.saved_summary(r, model=(self.info or {}).get("name", ""))
+        self.app.jobs.submit(pj.save_output_job, list(r["files"]), folder, self.split_var.get(), written, summary,
                              name="Saving the inference output", key=self.job_key + ".save",
                              on_done=self._saved, on_error=self._save_failed, on_progress=self._save_progress,
-                             on_cancel=lambda: self._save_ended("Cancelled: the files written before stay whole; "
-                                                                "the others were not written."))
+                             on_cancel=lambda: self._save_ended(self._cancel_words(written.close())))
         return True
+
+    def _cancel_words(self, written: List[str]) -> str:
+        """What a cancelled save left: the whole files it wrote, by name (contracts 1.6: whole files only)."""
+        self.save_written = list(written)
+        self.save_paths = list(written)
+        n = len(self.result["files"]) if self.result else 0
+        if self.split_var.get() == "one":
+            return "Cancelled: predictions.csv was not written."
+        if not written:
+            return "Cancelled: no file was written."
+        names = [os.path.basename(p) for p in written]
+        shown = ", ".join(names[:3]) + (" and %d more" % (len(names) - 3) if len(names) > 3 else "")
+        return "Cancelled: %d of %d files written whole (%s); the others were not written." % (len(names), n, shown)
 
     def _save_text(self, text: str) -> None:
         self.save_summary = text
@@ -511,9 +928,13 @@ class PredictPage(ttk.Frame):
 
     def _saved(self, s: Dict[str, Any]) -> None:
         self.save_paths = list(s["paths"])
+        self.save_written = list(s["paths"])
         self.save_bar.configure(value=1.0)
         r = self.result
-        text = pj.summary_text(r["counts"], written=len(s["paths"])) if r is not None else ""
+        data = [p for p in s["paths"] if os.path.basename(p) != pj.SUMMARY_NAME]
+        text = pj.summary_text(r["counts"], written=len(data)) if r is not None else ""
+        if len(data) < len(s["paths"]):
+            text += " (and %s)" % pj.SUMMARY_NAME
         # the folder by its last two parts: the whole path took two more lines of a 1280 window (walk2);
         # the toast names it whole and opens it
         tail = os.path.join(*[p for p in os.path.normpath(s["folder"]).split(os.sep)[-2:] if p])
@@ -539,6 +960,10 @@ class PredictPage(ttk.Frame):
         if self.on_open_alignment is not None and self.info is not None:
             self.on_open_alignment(self.target, self.info)
 
+    def act_open_names(self) -> Any:
+        """Open Names... (ui.md 3) with the refused csv in its preview."""
+        return self.app.open_names(csv=self.names_csv or None)
+
     # ------------------------------------------------------------------ test hook
     def page_state(self) -> Dict[str, Any]:
         """The test hook's view of the page (never named `state`: a ttk widget method)."""
@@ -546,11 +971,15 @@ class PredictPage(ttk.Frame):
         rows = self.out_table.rows
         return {
             "model": self.info["name"] if self.info else None, "target": self.target,
-            "target_label": self.target_var.get(), "area_text": self.area_label.cget("text"),
+            "target_label": self.target_var.get(), "area_text": self.__dict__.get("_full_lines", {}).get(
+                str(self.area_label), str(self.area_label.cget("text"))),
             "running": self.running, "message": self.message, "fix": self.fix,
             "score_line": r["score_line"] if r else "", "score": list(r["score"]) if r else [],
             "wafers": [{"wafer": tuple(w["wafer"]), "seen": w["seen"], "kind": w["kind"], "n_dies": w["n_dies"],
-                        "outside": w["outside"], "rmse": w["rmse"]} for w in (r["wafers"] if r else [])],
+                        "outside": w["outside"], "rmse": w["rmse"], "note": w.get("note", "")}
+                       for w in (r["wafers"] if r else [])],
+            "left_out": [dict(x) for x in ((r.get("left_out") or []) if r else [])],
+            "files_rows": [list(self.files_table.rows[i]) for i in range(len(self.files_table.rows))] if r else [],
             "picked_wafer": self.picked_wafer, "map_n": len(self.wmap._xi) if r else 0,
             "map_marked": int(sum(self.wmap._marked)) if r and self.wmap._marked is not None else 0,
             "page": self.page, "counts": dict(r["counts"]) if r else {},
@@ -561,15 +990,39 @@ class PredictPage(ttk.Frame):
             "sort": self.out_table.sort, "saving": self.saving, "save_summary": self.save_summary,
             "save_paths": list(self.save_paths), "split": self.split_var.get(), "opened": self.opened,
             "warnings": list(r["warnings"]) if r else [],
+            "files": [{k: f[k] for k in ("name", "rows", "dies", "tem_dies", "lo", "hi", "rmse", "rmse_dies",
+                                         "unseen_rows", "tem_rows", "notes")} for f in (r["files"] if r else [])],
+            "file_notes": [pj.file_note(f) for f in (r["files"] if r else [])],
+            "files_shown": [r["files"][i]["name"] for i in getattr(self, "files_order", [])] if r else [],
+            "map_title": getattr(self, "map_title", ""),
+            # the selected row's whole note under each table ("" and no room taken without one)
+            "wafer_note": str(self.wafer_note.cget("text")) if self.wafer_note.winfo_manager() else "",
+            "files_note": str(self.files_note.cget("text")) if self.files_note.winfo_manager() else "",
+            "bar_two_lines": bool(self.bar_narrow and self.bar_narrow[0] and not self.bar_narrow[1]),
+            "area_shown": str(self.area_label.cget("text")), "output_two_lines": bool(self.out_narrow),
+            "shown_csv": self.shown_csv, "shown_rows": self.shown["n"] if self.shown else 0,
+            "held_rows": self.shown["n"] if self.shown else 0, "whole": bool(r.get("whole")) if r else False,
+            "save_written": list(self.save_written), "keep": r.get("keep") if r else None,
         }
 
     def output_frame(self) -> Any:
-        """The inference output as computed (tests compare a saved file with it)."""
-        return self.result["frame"] if self.result else None
+        """Every csv's inference output stacked, read back from the keep folder (tests compare a saved
+        file with it; the page itself never holds more than the csv shown)."""
+        return pj.whole_output(self.result["files"]) if self.result else None
 
     def destroy(self) -> None:
-        try:
-            self.app.jobs.cancel_key(self.job_key + ".run")
-        except Exception:  # noqa: BLE001 - closing
-            pass
+        for k in (".run", ".save", ".rows"):
+            try:
+                self.app.jobs.cancel_key(self.job_key + k)
+            except Exception:  # noqa: BLE001 - closing
+                pass
+        root, self._keep_root = self._keep_root, None
+        pj.drop_keep(root)
         super(PredictPage, self).destroy()
+
+
+def _drop_job(ctx: Any, paths: Sequence[str]) -> int:
+    """Thread job: remove earlier predictions' keep folders."""
+    for p in paths:
+        pj.drop_keep(p)
+    return len(paths)

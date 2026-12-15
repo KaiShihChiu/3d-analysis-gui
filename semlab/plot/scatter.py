@@ -1,10 +1,11 @@
-"""`ScatterChart`: points with groups and a legend, the fit line, the identity line, an annotation,
-and a raster path above 4,000 visible points."""
+"""`ScatterChart`: points with groups and a legend, the fit line, the identity line, an annotation
+(a caption line under the plot), and a raster path above 4,000 visible points."""
 from typing import Optional, Sequence
 
 import numpy as np
 
-from .core import ACCENT, BG, HILITE, Chart, PointLayer, fmt_value, natural_key, pad_range
+from .core import (ACCENT, BG, HILITE, KIND_RESULT, Chart, PointLayer, drawing, fmt_value, natural_key,
+                   pad_range)
 from .palette import categorical, colors_to_rgb, hex_to_rgb
 from .ticks import all_whole
 
@@ -150,39 +151,33 @@ class ScatterChart(Chart):
         return self._identity
 
     def _legend_shown(self, p, w):
-        return bool(self._legend) and w >= 360 * p.k
+        """The legend stands right of the plot (else under it, or given way: `_legend_plan`)."""
+        plan = self._legend_plan(p, w)
+        return plan is not None and plan["place"] == "right"
 
-    def _margins_extra(self, p, w, h):
-        if not self._legend_shown(p, w):
-            return 0, 0, 0, 0
-        entries = self._legend[:self.MAX_LEGEND]
-        return 0, 0, self._legend_width(p, entries, max_w=min(200, w * 0.3 / p.k)) + 12 * p.k, 0
+    # the legend (right of the plot, or under it on a narrow canvas) and the annotation (a caption
+    # line under the plot) are drawn by the base outside the plot (W5-plot-outside, D-47)
+    def _legend_all(self):
+        return self._legend
+
+    def _caption_text(self):
+        return self._annotation or ""
 
     def _draw_plot(self, p, tr):
         r = 3.5 if len(self._pts) <= 400 else (3.0 if len(self._pts) <= 1500 else 2.5)
         self._pts.draw(p, tr, r=r, outline=BG, raster_r=1.6 if len(self._pts) > 50000 else 2.0,
                        shade=not self._explicit_colors)
-        if self._identity:
-            # after the points: an opaque raster would hide it otherwise
-            lo = max(tr.xlo, tr.ylo)
-            hi = min(tr.xhi, tr.yhi)
-            if hi > lo:
-                p.line([tr.px(lo), tr.py(lo), tr.px(hi), tr.py(hi)], "#8a8a8a", 1.2, dash=True)
-        if self._fit is not None:
-            b, a, _ = self._fit
-            xa, xb = tr.xlo, tr.xhi
-            p.line([tr.px(xa), tr.py(a + b * xa), tr.px(xb), tr.py(a + b * xb)], "#333333", 1.6)
-
-    def _draw_decor(self, p, tr, w, h):
-        if self._annotation:
-            self._draw_annotation(p, tr, self._annotation)
-        if self._legend_shown(p, w):
-            # as many rows as fit the height beside the plot, then "+N more"
-            fit = self._legend_fit(p, h - tr.y0 - 6 * p.k, len(self._legend), self.MAX_LEGEND)
-            entries = self._legend[:fit]
-            width = self._legend_width(p, self._legend[:self.MAX_LEGEND], max_w=min(200, w * 0.3 / p.k))
-            self._draw_legend(p, tr.x1 + 14 * p.k, tr.y0, entries, width, len(entries),
-                              extra=max(0, len(self._legend) - len(entries)))
+        with drawing(p, KIND_RESULT):
+            if self._identity:
+                # after the points: an opaque raster would hide it otherwise
+                lo = max(tr.xlo, tr.ylo)
+                hi = min(tr.xhi, tr.yhi)
+                if hi > lo:
+                    p.line([tr.px(lo), tr.py(lo), tr.px(hi), tr.py(hi)], "#8a8a8a", 1.2, dash=True)
+            if self._fit is not None:
+                b, a, _ = self._fit
+                xa, xb = tr.xlo, tr.xhi
+                p.line([tr.px(xa), tr.py(a + b * xa), tr.px(xb), tr.py(a + b * xb)], "#333333", 1.6)
 
     def _draw_overlay(self, p, tr):
         sel = self._selected

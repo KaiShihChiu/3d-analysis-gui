@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 from semlab.plot import DieMap, LineChart, LineSeries, ScatterChart, WaferMap
-from semlab.plot.core import square_rect, title_shift
+from semlab.plot.core import _CanvasPainter, square_rect, title_shift
 from semlab.plot.gallery import demo_die_layout, demo_wafer_dies
 from semlab.plot.line import BAND, band_points
 
@@ -134,7 +134,7 @@ class AxisTitlesTest(TkCase):
                 self.check(c, "TEM", "Predicted")
                 x0, y0, x1, y1 = c._tr.rect
                 self.assertAlmostEqual(x1 - x0, y1 - y0, delta=1)
-                if c._legend_shown(_P(c), w):
+                if c._legend_shown(_CanvasPainter(c), w):
                     lx = c.bbox(self.item(c, "LOT01 / W01"))[0]
                     self.assertLessEqual(lx - x1, 50 * c._k)   # the legend stays beside the plot
 
@@ -155,12 +155,6 @@ class AxisTitlesTest(TkCase):
                 c.set_axis_labels("XLOCAL (um)", "YLOCAL (um)")
                 c.set_points(xs, ys, row=rows, col=cols, values=vals, unit="nm")
                 self.check(c, "XLOCAL (um)", "YLOCAL (um)")
-
-
-class _P:
-    """The painter's k for `_legend_shown`."""
-    def __init__(self, c):
-        self.k = c._k
 
 
 if __name__ == "__main__":

@@ -146,7 +146,7 @@ class WorkspaceFoldTest(unittest.TestCase):
                 self.assertEqual((s.n_new, s.n_changed), (0, 0))   # no file read again; the rows are folded
             self.check_one_spelling()
             self.assertEqual(ws._conn().execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0],
-                             "5")
+                             "6")
 
 
 if __name__ == "__main__":

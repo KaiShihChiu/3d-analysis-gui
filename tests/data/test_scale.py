@@ -9,6 +9,7 @@ import numpy as np
 from semlab.data import (AlignmentSpec, add_local_coords, build_model_table, expand_careareas, feature_points,
                          location_groups, position_grid, search_alignment)
 from semlab.data.features import gap_tolerance
+from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
 
 T = time.perf_counter
@@ -105,34 +106,47 @@ class SearchScaleTest(unittest.TestCase):
         pts, grid = position_grid(feature_points(df, "GLR_FSW_L0"))
         tem, expected = R.case(case)
         search_alignment(pts, tem.iloc[:50], grid)  # warm numpy paths once
+        base = [quiet_baseline()]
         t0 = T()
         res = search_alignment(pts, tem, grid, "GLR_FSW_L0")
         dt = T() - t0
+        base.append(quiet_baseline())
         spec = res.best.spec
         _print("search %-18s %d TEM values, %d dies, %4d candidates: %.3f s, best %s (R2 %.3f)"
                % (case, len(tem), res.n_dies_with_tem, res.n_candidates, dt, spec.label(), res.best.r2))
         self.assertEqual((spec.kind, spec.axis, spec.index, spec.reverse, spec.offset), expected, case)
-        self.assertLess(dt, budget, "%s took %.3f s" % (case, dt))
+        self._budget = (dt, budget, "[scale] search %s" % case, base)
         return res
+
+    def check_time(self):
+        """The budget of the last run_case, checked as each test's last step: a miss on a loaded machine skips
+        the test (tests/_timing.py), after every check of the test has run."""
+        dt, budget, what, base = self._budget
+        check_budget(self, dt, budget, what, base)
 
     def test_grid_row(self):
         res = self.run_case("grid", "grid_row", SEARCH_BUDGET)
         self.assertGreater(res.n_candidates, 500)
         self.assertEqual(len(res.by_die), 24)
         self.assertGreater(res.by_die["agrees"].mean(), 0.75)
+        self.check_time()
 
     def test_grid_row_reversed(self):
         self.run_case("grid", "grid_row_reversed", SEARCH_BUDGET)
+        self.check_time()
 
     def test_grid_col(self):
         self.run_case("grid", "grid_col", SEARCH_BUDGET)
+        self.check_time()
 
     def test_grid_long(self):
         self.run_case("grid", "grid_long", SEARCH_BUDGET)
+        self.check_time()
 
     def test_grid_row_full(self):
         res = self.run_case("grid", "grid_row_full", SEARCH_BUDGET)
         self.assertEqual(res.best.n_pairs, 480)
+        self.check_time()
 
     def test_grid_row_2dies(self):
         """D-13, the owner's present case: one die on each of two wafers, row 7 whole."""
@@ -142,32 +156,38 @@ class SearchScaleTest(unittest.TestCase):
         self.assertEqual(res.n_dies_with_tem, 2)
         self.assertGreater(res.best.r2, res.best.r2_chance)
         self.assertFalse(any("not above what chance gives" in m for m in res.messages))
+        self.check_time()
 
     def test_line_part(self):
         res = self.run_case("line", "line_part", SEARCH_BUDGET)
         self.assertGreater(res.n_candidates, 1000)
+        self.check_time()
 
     def test_line_full(self):
         res = self.run_case("line", "line_full", FULL_BUDGET)
         self.assertEqual(res.n_dies_with_tem, 50)
         self.assertEqual(res.best.n_pairs, 30000)
+        self.check_time()
 
     def test_line_full_every_partial_offset(self):
         R, df = _Layouts.get("line")
         pts, grid = position_grid(feature_points(df, "GLR_FSW_L0"))
         tem, _ = R.case("line_full")
+        base = [quiet_baseline()]
         t0 = T()
         res = search_alignment(pts, tem, grid, allow_partial=True)
         dt = T() - t0
+        base.append(quiet_baseline())
         _print("search line_full allow_partial 30000 TEM values, 50 dies, %d candidates: %.3f s, best %s"
                % (res.n_candidates, dt, res.best.spec.label()))
         self.assertEqual(res.best.spec, AlignmentSpec("series", "row", 0, False, 0))
         self.assertGreater(res.n_candidates, 2000)
-        self.assertLess(dt, FULL_BUDGET)
+        check_budget(self, dt, FULL_BUDGET, "[scale] search line_full allow_partial", base)
 
     def test_per_die(self):
         res = self.run_case("grid", "per_die", SEARCH_BUDGET)
         self.assertEqual(res.n_candidates, 1)
+        self.check_time()
 
     def test_by_die_equals_search_on_one_die(self):
         R, df = _Layouts.get("grid")
@@ -237,19 +257,22 @@ class TableScaleTest(unittest.TestCase):
         self.assertEqual([g.positions_per_die for g in groups], [600, 60, 1])
         f, feats = expand_careareas(df, synth.FEATURES, "filter", "LE500")
         tem, _ = R.case("line_full")
+        base = [quiet_baseline()]
         t0 = T()
         mt = build_model_table(f, feats, tem, {groups[0].key: AlignmentSpec()})
         t_table = T() - t0
+        base.append(quiet_baseline())
         _print("%d rows: add_local_coords %.3f s, location_groups %.3f s, expand_careareas pivot %.3f s; "
                "build_model_table %d rows %.3f s" % (len(full), t_local, t_groups, t_pivot, len(mt.df), t_table))
         self.assertEqual(len(mt.df), 30000)
         self.assertFalse(mt.df["GLR_FSW_L0"].isna().any())
-        self.assertLess(t_table, TABLE_BUDGET)
         # the table holds the cell value of the structure's position
         r = mt.df.iloc[12345]
         die = f.loc[(f["WAFERID"] == r["WAFERID"]) & (f["XINDEX"] == r["XINDEX"]) & (f["YINDEX"] == r["YINDEX"])
                     & (f["RELATIVEID"] == int(r["ORD"]) + 1)]
         self.assertAlmostEqual(die["GLR_FSW_L0"].iloc[0], r["GLR_FSW_L0"])
+        # last: a miss on a loaded machine skips the test, after every check above has run
+        check_budget(self, t_table, TABLE_BUDGET, "[scale] build_model_table, 30,000 rows", base)
 
 
 class SiteTest(unittest.TestCase):

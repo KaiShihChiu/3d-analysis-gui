@@ -278,10 +278,8 @@ class PerWaferTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from tools.synth import make_fixtures
         cls.tmp = tempfile.mkdtemp(prefix="semlab-anchor-pw-")
-        cls.root = os.path.join(cls.tmp, "per_wafer")
-        cls.truth = make_fixtures(cls.root, preset="per_wafer", seed=7)
+        cls.root, cls.truth = synth.fixture_tree("per_wafer")     # shared, read only
         ws = cls.ws = Workspace(os.path.join(cls.tmp, "ws"))
         ws.scan_source(ws.add_source(os.path.join(cls.root, "sem")))
         sem = ws.sem_datasets()
@@ -297,7 +295,8 @@ class PerWaferTest(unittest.TestCase):
             m.default_lot, m.default_wafer = lot, waf
             t = load_tem_csv(path, m)
             parts.append(t)
-        cls.tem = pd.concat(parts, ignore_index=True)
+        # W5: the collection's wafers (by csv dataset: each csv of per_wafer is its wafer)
+        cls.tem = synth.on_collection(ws, pd.concat(parts, ignore_index=True))
 
     @classmethod
     def tearDownClass(cls):
@@ -315,7 +314,8 @@ class PerWaferTest(unittest.TestCase):
     def test_the_shifted_wafer_keeps_its_own(self):
         t = self.truth
         shifted = t["shifted_wafer"]
-        lot, waf = shifted.split("|")
+        lot, _waf = shifted.split("|")
+        waf = os.path.splitext(os.path.basename(t["wafers"][shifted]["sem"]))[0]   # W5: the csv is the wafer
         own_truth = t["wafers"][shifted]["series"][self.CA]
         normal = [e for k, e in t["wafers"].items() if not e["shifted"]][0]["series"][self.CA]
         self.assertNotEqual((own_truth["index"], own_truth["offset"]), (normal["index"], normal["offset"]))
@@ -369,6 +369,9 @@ class SampleDataTest(unittest.TestCase):
         ws = cls.ws = Workspace(os.path.join(cls.tmp, "ws"))
         t0 = time.perf_counter()
         ws.scan_source(ws.add_source(SAMPLE))
+        # E-140's numbers are of the stack by lot + wafer ids, where LOT01_line's rows (LOT01/W01 and W02, held by
+        # LOT01_grid) are left out; by csv dataset (W5 default) they stay and the grid is 36 x 25
+        synth.by_ids(ws)
         sem = ws.sem_datasets()
         ids = {n: int(i) for n, i in zip(sem["name"], sem["id"])}
         cls.frames = {"all": add_local_coords(ws.load_sem_collection(ALL_SEM, carearea="LE500").df)[0]}

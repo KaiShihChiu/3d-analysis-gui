@@ -52,8 +52,9 @@ class Column(object):
 
     def __init__(self, key: str, title: Optional[str] = None, width: int = 120, anchor: str = "w",
                  fmt: Optional[Callable[[Any], str]] = None, minwidth: int = 36, tint: Optional[str] = None,
-                 color: Optional[Callable[[Any], Optional[str]]] = None, tip: str = "") -> None:
+                 color: Optional[Callable[[Any], Optional[str]]] = None, tip: str = "", cut: str = "end") -> None:
         self.tip = tip                 # what the column's number answers: the header's tooltip
+        self.cut = cut                 # where a long cell is cut: "end" ("abc..."), "middle" (a path: "C:\a...\b\c")
         self.key = key
         self.title = key if title is None else title
         self.width = width
@@ -292,6 +293,8 @@ class VirtualTable(ttk.Frame):
         self.selectmode = selectmode
         self.on_select = on_select
         self.on_activate = on_activate
+        # (data row, column index, event) -> True when the click was taken (the selection is left alone)
+        self.on_cell_click = None         # type: Optional[Callable[[int, int, Any], bool]]
         self._empty_text = empty_text
         self._busy_text = ""
         self._repaint_pending = False
@@ -392,10 +395,19 @@ class VirtualTable(ttk.Frame):
         self._draw_header()
         self.repaint()
 
-    def fit_columns(self, sample: int = 300) -> None:
+    def widths_changed(self) -> None:
+        """Redraw after a caller set `Column.width` by hand (the sort and the rows stay)."""
+        self._draw_header()
+        self._place_items()
+        self._invalidate_cache()
+        self.repaint()
+
+    def fit_columns(self, sample: int = 300, fill: Optional[str] = None) -> None:
         """Every column takes the width its title and content need (the first `sample` rows), so a
         short table never cuts a value while space is free. Only the longest strings are measured:
-        a few Tcl calls per column, whatever the row count."""
+        a few Tcl calls per column, whatever the row count. `fill`: the key of a column that takes the
+        width the others leave instead (at least its minwidth, at most what it needs; a path cut in its
+        middle, D-44), in the same single redraw."""
         from tkinter import font as tkfont
         try:
             body_font = tkfont.nametofont("TkDefaultFont")
@@ -415,10 +427,26 @@ class VirtualTable(ttk.Frame):
             need = max([_measure(head_font, hsize, col.title) + 16, int(len(col.title) * hcw) + 14] +
                        [max(_measure(body_font, bsize, s) + 16, int(len(s) * cw) + 14) for s in texts])
             col.width = max(col.minwidth, need)
+        if fill is not None:
+            self.fill_need = self.fill_width(fill)
         self._draw_header()
         self._place_items()
         self._invalidate_cache()
         self.repaint()
+
+    fill_need = 0
+
+    def fill_width(self, key: str, need: Optional[int] = None) -> int:
+        """Give column `key` the body width the other columns leave, between its minwidth and `need` (by
+        default its width now, as fit_columns set it); returns the width it needs. No redraw."""
+        j = [c.key for c in self.columns].index(key)
+        col = self.columns[j]
+        need = col.width if need is None else need
+        avail = int(self.body.winfo_width())
+        if avail >= 50:
+            rest = sum(c.width for k, c in enumerate(self.columns) if k != j)
+            col.width = max(col.minwidth, min(need, avail - rest - 2))
+        return need
 
     @property
     def rows(self) -> Any:
@@ -689,6 +717,18 @@ class VirtualTable(ttk.Frame):
     def scroll_rows(self, k: int) -> None:
         self.set_top(self._top + k)
 
+    def see(self, row: int) -> None:
+        """Scroll so that data row `row` is in view; the selection and on_select are left alone (a
+        re-select would run the page's click again: W3-ui-train-facts, two note lines re-selecting each
+        other looped)."""
+        pos = self._view_pos(int(row))
+        if pos is None:
+            return
+        old = self._top
+        self._ensure_visible(pos)
+        if self._top != old:
+            self.schedule_repaint()
+
     def set_top(self, top: int) -> None:
         old = self._top
         self._top = int(top)
@@ -745,6 +785,10 @@ class VirtualTable(ttk.Frame):
             return
         ctrl = bool(e.state & 0x0004)
         shift = bool(e.state & 0x0001)
+        if self.on_cell_click is not None and not ctrl and not shift:
+            hit = self.cell_at(e.x, e.y)
+            if hit is not None and self.on_cell_click(hit[0], hit[1], e):
+                return
         self._set_cursor(pos, extend=shift, toggle=ctrl and not shift)
 
     def _double(self, e: Any) -> None:
@@ -866,6 +910,15 @@ class VirtualTable(ttk.Frame):
             self._resize_items()
         self.body.configure(scrollregion=(0, 0, self._col_x()[-1], max(1, h)))
         self.body.coords(self._msg_id, self.body.canvasx(self.body.winfo_width() / 2), h / 2)
+        # a table that loses lines keeps its cursor row in view when it was in view (a note line under the
+        # table took its last lines and hid the selected row: W3-ui-train-facts)
+        old_full = self.__dict__.get("_laid_full")
+        full = self._full_rows()
+        self._laid_full = full
+        cur = self._cursor
+        if (old_full is not None and full < old_full and cur is not None and self._sel
+                and 0 <= cur < len(self._view) and self._top <= cur < self._top + old_full):
+            self._ensure_visible(cur)
         self._clamp_top()
         self._update_scrollbar()
         self._set_busy(self._busy_text)
@@ -931,13 +984,51 @@ class VirtualTable(ttk.Frame):
         self._cache = [[None] * (1 + len(self.columns)) for _ in self._items]
 
     @staticmethod
-    def _fit(text: str, width: int, char_w: float) -> str:
+    def _fit(text: str, width: int, char_w: float, cut: str = "end") -> str:
         room = int((width - 12) / char_w)
         if len(text) <= room:
             return text
         if room <= 1:
             return ""
+        if cut == "middle" and room >= 5:
+            # a path keeps its drive and its last folders (D-44): the tail gets the larger half
+            head = (room - 1) // 3
+            tail = room - 1 - head
+            return text[:head] + "…" + text[len(text) - tail:]
         return text[:room - 1] + "…"
+
+    def cell_text(self, row: int, key: str) -> str:
+        """The text column `key` shows for data row `row` (cut to the column's width as drawn)."""
+        j = [c.key for c in self.columns].index(key)
+        col = self.columns[j]
+        return self._fit(col.fmt(self._rows[row][j]), col.width, self._char_w, col.cut)
+
+    def cell_at(self, x: float, y: float) -> Optional[Tuple[int, int]]:
+        """(data row, column index) under the body point (x, y) in widget coordinates, or None."""
+        pos = self._row_at(int(y))
+        if pos is None:
+            return None
+        cx = self.body.canvasx(x)
+        xs = self._col_x()
+        for j in range(len(self.columns)):
+            if xs[j] <= cx < xs[j + 1]:
+                return int(self._view[pos]), j
+        return None
+
+    def cell_box(self, row: int, j: int) -> Optional[Tuple[int, int, int, int]]:
+        """(x, y, width, height) of a shown cell in body widget coordinates, or None when it is scrolled away."""
+        pos = self._view_pos(int(row))
+        if pos is None or not (self._top <= pos < self._top + self._full_rows()):
+            return None                 # scrolled away, or only partly in view
+        xs = self._col_x()
+        x0 = int(xs[j] - self.body.canvasx(0))
+        return x0, int((pos - self._top) * self.row_h), int(xs[j + 1] - xs[j]), int(self.row_h)
+
+    def refresh(self) -> None:
+        """Repaint every shown cell after the caller changed the rows' values in place; the view, the
+        sort order and the selection stay (a filter or sort is not computed again)."""
+        self._invalidate_cache()
+        self.repaint()
 
     def schedule_repaint(self) -> None:
         if not self._repaint_pending:
@@ -973,6 +1064,7 @@ class VirtualTable(ttk.Frame):
         fmts = [col.fmt for col in cols]
         colors = [getattr(col, "color", None) for col in cols]
         widths = [col.width for col in cols]
+        cuts = [col.cut for col in cols]
         cw = self._char_w
         sel_all = self._sel_all
         sel = self._sel
@@ -996,7 +1088,7 @@ class VirtualTable(ttk.Frame):
                                     width=1 if fill.endswith("|") else 0)
                     cache[0] = fill
                 for j, t in enumerate(texts):
-                    s = self._fit(fmts[j](row[j]), widths[j], cw)
+                    s = self._fit(fmts[j](row[j]), widths[j], cw, cuts[j])
                     cfn = colors[j]
                     if cfn is not None:
                         fg = cfn(row[j]) or cols[j].tint or c["text"]

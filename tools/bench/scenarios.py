@@ -189,14 +189,189 @@ def g1_startup(ctx):
 
 # ---- G2, G3: need the application ---------------------------------------------------------------
 
+G2_WHAT = ("Tk lateness while a 237,780-row csv loads, 5,000 files scan, thumbnails are made and a "
+           "three-scheme validation runs")
+
+
+def _scan_folder(out, n=5000):
+    """n image files (one small tiff copied) under images/LOT77/W01: a folder for the scan of G2."""
+    from PIL import Image
+    folder = os.path.join(out, "images", "LOT77", "W01")
+    os.makedirs(folder, exist_ok=True)
+    first = os.path.join(folder, "Internal_Site_1_.tiff")
+    Image.fromarray((np.random.RandomState(3).rand(48, 48) * 255).astype(np.uint8)).save(first, format="TIFF")
+    with open(first, "rb") as fh:
+        blob = fh.read()
+    for i in range(2, n + 1):
+        with open(os.path.join(folder, "Internal_Site_%d_.tiff" % i), "wb") as fh:
+            fh.write(blob)
+    return out
+
+
+def _outside(timed, windows, after_s=0.03):
+    """Lateness of the ticks whose gap touches no tab switch (as tests/ui/helpers.split_at_switches)."""
+    out = []
+    for due, late in timed:
+        end = due + late / 1000.0
+        if not any(due <= t1 + after_s and end >= t0 for t0, t1 in windows):
+            out.append(late)
+    return out
+
+
+def _jobs_of(app):
+    return {h.id: (h.name, h.state) for h in app.jobs.active_jobs()}
+
+
 def g2_stall_during_work(ctx):
-    return [stub("G2", "Tk lateness while a 200,000-row csv loads, 5,000 files scan, thumbnails and a "
-                       "three-scheme validation run", "semlab.ui (an App test hook)")]
+    """G2 and G3 in one application (App test hook, cloaked): the real fixture registered, grid_row
+    aligned for the project, a LOFO + LODO + LOWO run (Compare, Best subset, Wide alphas: the longest the
+    tab offers) started together with the scan of a 5,000-file folder, the load of a 237,780-row csv and
+    the thumbnails made anew, while the tabs are switched 30 times. G2 is the Tk lateness outside the
+    switches and over the whole time; G3 (kept for g3_tab_switching) is each switch's paint and the jobs
+    seen before the first switch: none may be cancelled or restarted by a switch."""
+    try:
+        need("semlab.ui.app", "App")
+        runtime = need("semlab.runtime", "StallMonitor")
+        need("semlab.ui.background", "make_background")
+    except Missing as m:
+        ctx.g3 = [stub("G3", "30 tab switches during G2", m)]
+        return [stub("G2", G2_WHAT, m)]
+    import shutil
+    from tools.synth import many_large
+    root, truth = ctx.fixture()
+    big = ctx.tmp("g2_big")
+    if not os.path.exists(os.path.join(big, "BIG_237780.csv")):
+        tmpd = ctx.tmp("g2_big_make")
+        many_large.make(tmpd, n_csv=1)
+        shutil.move(os.path.join(tmpd, "sem", "LOT01.csv"), os.path.join(big, "BIG_237780.csv"))
+        shutil.rmtree(tmpd, ignore_errors=True)
+    scan = _scan_folder(ctx.tmp("g2_scan"))
+    old_home = os.environ.get("SEMLAB_HOME")
+    os.environ["SEMLAB_HOME"] = ctx.tmp("g2_home")
+    from semlab.ui.app import App
+    from semlab.ui.tabs import TAB_SPECS
+    app = App(workspace=ctx.tmp("g2_ws"), test_mode=True)
+    lines = []
+    try:
+        def idle(t=300):
+            if not app.wait_idle(t):
+                raise RuntimeError("the application did not become idle")
+        idle(90)
+        reg, m, img = app.tab("registry"), app.tab("model"), app.tab("images")
+        reg.test_action("add_folder", path=root)
+        idle()
+        reg.test_action("add_folder", path=big)
+        idle()
+        if not reg.test_action("create_tem_dataset", name="grid_row.csv", dataset_name="grid_row"):
+            raise RuntimeError("the TEM dataset grid_row was not made")
+        idle()
+        app.set_context(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="grid_row")
+        idle()
+        app.ws.set_main_feature(app.state.tem_dataset, "GLR_FSW_L0", carearea="LE500")
+        app.select_tab("alignment")
+        idle()
+        if not app.tab("alignment").test_action("use_alignment", scope="Project", confirm=True):
+            raise RuntimeError("the alignment was not stored")
+        idle()
+        names = [s.name for s in TAB_SPECS]
+        for n in names:                      # every tab built first: a first build is not a switch
+            app.select_tab(n)
+            idle()
+        m.test_action("set_level", level="Compare")
+        m.test_action("set_schemes", names=["LOFO", "LODO", "LOWO"])
+        m.test_action("set_selection", method="best", n_features=None)
+        m.test_action("set_alphas", kind="Wide")
+        m.test_action("pool_all")
+        img.test_action("set_channel", channel=None)
+        idle()
+        shutil.rmtree(app.ws.thumbs_dir, ignore_errors=True)
+        os.makedirs(app.ws.thumbs_dir, exist_ok=True)
+        img.png.clear()
+        img.photos.clear()
+        app.tables.clear()
+        gc.collect()
+        started = time.perf_counter()
+        if not m.test_action("run"):
+            raise RuntimeError("the model run did not start: %s" % m.test_state()["message"])
+        reg.test_action("add_folder", path=scan)
+        reg.test_action("select_file", name="BIG_237780.csv")
+        app.root.update()
+        before = _jobs_of(app)
+        before_h = {h.id: h for h in app.jobs.active_jobs()}
+        mon = runtime.StallMonitor(app.root.after, interval_ms=10, cancel=app.root.after_cancel)
+        mon.start()
+        switches, windows, seen = [], [], dict(before)
+        for i in range(30):
+            name = names[i % len(names)]
+            t0 = time.perf_counter()
+            app.select_tab(name)
+            app.root.update_idletasks()
+            t1 = time.perf_counter()
+            windows.append((t0, t1))
+            switches.append((name, (t1 - t0) * 1000.0))
+            stop = time.perf_counter() + 0.15
+            while time.perf_counter() < stop:
+                app.root.update()
+                time.sleep(0.002)
+                seen.update(_jobs_of(app))
+        busy_at_end = len(app.jobs.active_jobs())
+        while app.jobs.active_jobs() and time.perf_counter() - started < 300:
+            app.root.update()
+            time.sleep(0.005)
+        work_s = time.perf_counter() - started
+        mon.stop()
+        rep = mon.report()
+        rest = mon.report_of(_outside(mon.timed_samples(), windows))
+        idle()
+        made = len(os.listdir(app.ws.thumbs_dir)) if os.path.isdir(app.ws.thumbs_dir) else 0
+        cancelled = sorted("%s (#%s)" % (h.name, h.id) for h in before_h.values() if h.state == "cancelled")
+        restarted = sorted(n for n in {v[0] for v in seen.values()}
+                           if sum(1 for v in seen.values() if v[0] == n) > sum(1 for v in before.values() if v[0] == n)
+                           and n in {v[0] for v in before.values()})
+        runs = m.test_state()["runs"]
+        lines.append(Line("G2", "info", "work: %.1f s until no job; jobs at the first switch: %s; still running after "
+                          "the 30th switch: %d; thumbnails made %d; model runs %d; app errors %d"
+                          % (work_s, ", ".join(sorted(v[0] for v in before.values())) or "none", busy_at_end, made,
+                             len(runs), len(app.errors))))
+        lines.append(within("G2", "Tk lateness p99 outside the switches (n=%d)" % rest["n"], rest["p99_ms"],
+                            BUDGETS_MS["stall_p99"]))
+        lines.append(within("G2", "Tk lateness max outside the switches", rest["max_ms"], BUDGETS_MS["stall_max"]))
+        lines.append(within("G2", "Tk lateness p99 over the whole time, switches included (n=%d)" % rep["n"],
+                            rep["p99_ms"], BUDGETS_MS["stall_p99"]))
+        lines.append(within("G2", "Tk lateness max over the whole time, switches included", rep["max_ms"],
+                            BUDGETS_MS["stall_max"]))
+        if app.errors:
+            lines.append(Line("G2", "fail", "application errors: %s" % "; ".join(map(str, app.errors[:3]))))
+        by_tab = {}
+        for n, ms in switches:
+            by_tab[n] = max(by_tab.get(n, 0.0), ms)
+        ms_sorted = sorted(ms for _n, ms in switches)
+        g3 = [Line("G3", "info", "30 switches round %d tabs; worst per tab: %s" % (
+            len(names), ", ".join("%s %.0f" % kv for kv in by_tab.items())))]
+        g3.append(within("G3", "slowest of 30 switch paints (median %.1f ms)" % ms_sorted[len(ms_sorted) // 2],
+                         ms_sorted[-1], BUDGETS_MS["tab_paint"]))
+        over = [("%s %.0f" % kv) for kv in switches if kv[1] > BUDGETS_MS["tab_paint"]]
+        g3.append(Line("G3", "ok" if not over else "fail", "switches over %.0f ms: %d of 30%s" % (
+            BUDGETS_MS["tab_paint"], len(over), (" (" + ", ".join(over) + ")") if over else "")))
+        g3.append(Line("G3", "ok" if not cancelled and not restarted else "fail",
+                       "jobs cancelled by a switch: %s; restarted: %s" % (", ".join(cancelled) or "none",
+                                                                          ", ".join(restarted) or "none")))
+        ctx.g3 = g3
+    finally:
+        app.close()
+        app.jobs.shutdown(wait=True)
+        if old_home is None:
+            os.environ.pop("SEMLAB_HOME", None)
+        else:
+            os.environ["SEMLAB_HOME"] = old_home
+        gc.collect()
+    return lines
 
 
 def g3_tab_switching(ctx):
-    return [stub("G3", "30 tab switches during G2, paint time and job ids unchanged",
-                 "semlab.ui (an App test hook)")]
+    if getattr(ctx, "g3", None) is None:
+        g2_stall_during_work(ctx)
+    return ctx.g3
 
 
 # ---- G4 -----------------------------------------------------------------------------------------
@@ -232,8 +407,80 @@ def g4_drawing(ctx):
                 _resize(root, "800x600")
         finally:
             root.destroy()
-    lines.append(stub("G4", "VirtualTable repaint at 1,000,000 rows", "semlab.ui.widgets (VirtualTable)"))
-    lines.append(stub("G4", "filter keystroke lateness over 10,000 rows", "semlab.ui.widgets (VirtualTable)"))
+    lines.extend(_g4_table())
+    return lines
+
+
+def _g4_table():
+    """VirtualTable: repaint p95 over 300 scrolls of 1,000,000 rows (budget per repaint), and the Tk
+    lateness while a filter is typed key by key over 10,000 rows (ui.md 9)."""
+    import random
+    try:
+        vt = need("semlab.ui.widgets.virtualtable", "VirtualTable", "Column", "ColumnSource")
+        runtime = need("semlab.runtime", "JobManager", "StallMonitor")
+        root = _tk("1000x700")
+    except Missing as m:
+        return [stub("G4", "VirtualTable repaint and filter keystrokes", m)]
+    lines = []
+    cols = [vt.Column("id", "Row", 80, "e"), vt.Column("lot", "Lot", 90), vt.Column("x", "WAFERXREL", 110, "e"),
+            vt.Column("v", "GLR_FSW_L0", 110, "e"), vt.Column("name", "Name", 140)]
+
+    def source(n):
+        rnd = random.Random(1)
+        return vt.ColumnSource([list(range(n)), ["LOT%02d" % (i % 17) for i in range(n)],
+                                [rnd.uniform(-150, 150) for _ in range(n)], [rnd.gauss(40, 3) for _ in range(n)],
+                                ["site_%d" % (i % 997) for i in range(n)]])
+    jobs = runtime.JobManager(io_threads=2, cpu_processes=1)
+    try:
+        t = vt.VirtualTable(root, cols, source(1000000), jobs=jobs)
+        t.pack(fill="both", expand=True)
+        root.update()
+        rnd = random.Random(7)
+        times = []
+        for k in range(300):
+            if k % 3 == 0:
+                t.yview("moveto", rnd.random())
+            elif k % 3 == 1:
+                t.scroll_rows(rnd.choice((-3, 3, 30, -30)))
+            else:
+                t.yview("scroll", 1, "pages")
+            times.append(t.repaint())
+            root.update_idletasks()
+        times.sort()
+        lines.append(within("G4", "VirtualTable repaint at 1,000,000 rows, p95 of 300 scrolls (median %.1f, max %.1f)"
+                            % (times[150], times[-1]), times[int(0.95 * 300)], BUDGETS_MS["table_repaint"]))
+        t.destroy()
+        t = vt.VirtualTable(root, cols, source(10000), jobs=jobs)
+        t.pack(fill="both", expand=True)
+        root.update()
+        mon = runtime.StallMonitor(root.after, interval_ms=10, cancel=root.after_cancel)
+        mon.start()
+        text = ""
+        for ch in "site_99":
+            text += ch
+            t.set_filter(text)
+            end = time.perf_counter() + 0.12          # a fast typist: about 8 keys a second
+            while time.perf_counter() < end:
+                jobs.poll(8)
+                root.update()
+                time.sleep(0.002)
+        end = time.perf_counter() + 1.0
+        while time.perf_counter() < end and t._busy_text:
+            jobs.poll(8)
+            root.update()
+            time.sleep(0.002)
+        mon.stop()
+        rep = mon.report()
+        n_view = t.view_len()
+        want = sum(1 for i in range(10000) if str(i % 997).startswith("99"))
+        lines.append(within("G4", "filter typed key by key over 10,000 rows, Tk lateness max (p99 %.1f, %d ticks; "
+                            "%d rows shown, %d expected)" % (rep["p99_ms"], rep["n"], n_view, want),
+                            rep["max_ms"], BUDGETS_MS["filter_keystroke"]))
+        if n_view != want:
+            lines.append(Line("G4", "fail", "the filter shows %d rows, %d expected" % (n_view, want)))
+    finally:
+        jobs.shutdown(wait=True)
+        root.destroy()
     return lines
 
 

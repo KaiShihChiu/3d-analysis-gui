@@ -1,93 +1,54 @@
 ## as of
-- run 20261215-054924-6ae27a (written by the hook at the hand-back)
+- run 20261215-194449-cc8c80 (written by the hook at the hand-back)
 - 2026-12-15
 
 ## did
-- W3-ml-nested-rank (D-36, E-192): done. Its part W3-ml-nested-rank.1 (E-192, a public reader for one image feature set) is done: `ExperimentStore.image_feature_set(set_id)`.
-- Reproduced the Images-walk failure as `tests/ml/test_nested.py::NoiseImageColumnsTest` with `frames.image_noise_frame`: 24 dies x 16 STR rows, 2 true STR features, 31 die-constant noise image columns, LODO auto, 20 seeds. The test fails on the old code: `old_default_runner.py` (scratch) patches the `SelectionConfig` default to `nested_rank=False` and runs the test. Result: FAIL "9 not less than or equal to 3", with noise in seeds [0, 1, 4, 5, 6, 7, 11, 14, 16] and seed 0 above main alone by more than one paired SE. The pre-change snapshot (scratch `before/`) gives the same 9 of 20.
-- Also reproduced on sample_data: 12 SEM columns + 31 image columns, LODO auto, main FSW (table below).
-- What is ranked where (`select._auto_nested`, `SelectionConfig.nested_rank=True`, the default):
-  - Inside a fold's training rows, every selection unit (die under LODO/LOFO, wafer under LOWO with 3 or more wafers, else row) is held out in turn.
-  - |r| is recomputed from the other units' sums (`_abs_corr_from_sums`, the R-81 tolerance), and the top-k pool is walked again for that unit (`_unit_pools`). The keep columns come first, and the x-only duplicate rule is applied.
-  - The held-out unit's error is then scored with its own columns: exact leave-one-group-out (`_NestedGroups`), or leverage LOO with per-row sets (`_NestedRows`).
-  - So the inner error for k measures the whole procedure "rank, take top k, fit", never a ranking that saw the held-out unit.
-  - The final model (per fold, and the final fit on all rows) ranks once on all its training rows. That is right because nothing it reports is scored on those rows: the fold's test rows score it, and the inner error was earned by the same procedure one unit smaller.
-- D-34 pruning (nested) now compares nested errors:
-  - It is one pass, in a fixed order, from the last feature of the chosen top k up, keep columns excepted.
-  - Feature j is dropped when the error with j removed from every unit's set (no refill) is at most the reference plus max(paired SE, floor × reference). The floor is 2 %; under 10 units, the floor alone.
-  - The reference starts at the chosen k's error and moves to each accepted drop.
-  - Greedy best-of-candidates on the nested score was tried first. It searched noise subsets (seed 0, fold 23: inner 0.305 -> 0.101, fold RMSE 1.59), so it was replaced.
-- k rule (nested): go up the grid from the smallest k. A larger k replaces the current one only if it lowers the error by more than max(paired SE, floor × current); under 10 units, the floor alone. "Smallest k within one SE of the lowest" was tried and chose k=1 in 5 of 50 folds of test_scale's die-offset case, where the lowest error was a noisy k=20.
-- Result field (item 4): `ValidationResult.reference_check` (`semlab.ml.ReferenceCheck`):
-  - fields: `not_better`, `reference` ('main_feature', else 'best_single'), `feature`, `model_rmse`, `reference_rmse`, `diff_mse`, `se_diff_mse` (paired over the held-out groups, NaN under `REFERENCE_MIN_GROUPS`=10), `n_groups`;
-  - stored in model_json and read back by `store.extras(id)["reference_check"]` (None for older runs).
-- Cheaper honest score: none found. Probes in scratch `eigh_probe.py`, `chol_probe.py` and `distinct_probe.py`:
-  - a batched eigh per unit is about 10x slower under OpenBLAS threads;
-  - batched LAPACK Cholesky is not faster than the plain-numpy batched Cholesky;
-  - the remaining cost is per-unit factors, which differ by unit by construction.
-  - The cost was cut instead with the prefix property: one factor of the top-K set serves every k. Rows use an augmented partial Cholesky per row (`_chol_rows`) when most rows have distinct sets, and the most common set's rows share one factor.
-
-Before/after (before = the code at run start; after = nested_rank=True; same session):
-
-| case | features kept | inner RMSE | validated RMSE | main alone | time |
-|---|---|---|---|---|---|
-| noise, 20 seeds, before | noise in 9 of 20 finals (up to 21 noise cols) | mean 0.515 | mean 0.671; 1 seed above main by > 1 SE | mean 0.682 | 17.0 s / 20 seeds |
-| noise, 20 seeds, after | noise in 2 of 20 (seeds 4: 5 cols, 6: 1 col) | mean 0.570 | mean 0.614; 0 seeds above main by > 1 SE | mean 0.682 | 10.5 s / 20 seeds |
-| sample_data + 31 image cols, before | final FSW, BSW; folds up to 18 | 0.626 | 0.928 (R2 0.744); reference_check not_better True | 0.742 | 0.47 s |
-| sample_data + 31 image cols, after | final FSW, BSW; every fold 2 | 0.626 | 0.626 (R2 0.884); not_better False | 0.742 | 0.35 s |
-| per_wafer LOWO, 6 wafers, before/after | true three both; per fold [3]x6 | - | 0.3018 both (R2 0.9942) | - | - |
-| per_wafer LOWO, no LOT03-W01, before/after | true three both; folds [3,3,3,3,3] / [4,3,3,3,3] | - | 0.3044 / 0.3061 | - | - |
-| real die column, 5 seeds, before/after | found 5/5 both; before seed 2 also kept IMG_internal_11 | - | seed 2 0.405 / 0.347 | 0.72 | - |
-| 30k x 12, three schemes (budget 30 s) | - | - | - | - | 2.54 / 2.85 s (test 2.95 s) |
-| 30k x 40, three schemes (budget 90 s) | - | - | - | - | 6.84 / 8.14 s (test 10.09 s, 76 MB) |
-| one LODO fold, 30k x 12 / x 40 (R-43) | - | - | - | - | 0.477 / 0.664 s; 0.060 / 0.124 s |
-| DIE, 50 dies x 40, three schemes (budget 1 s) | - | - | - | - | auto 0.47 / 1.17 s; forward 0.62 s |
+- W5-ml-tests, part .1 (test_nested PerWaferTest and RepeatPassTest under D-45): done. Both read the per_wafer table the product's way under the default wafer rule. Neither pins `wafer_by="ids"`. No change to semlab/ml.
+- tests/ml/test_nested.py: a new `_PerWafer` is built once per process through `per_wafer(test)`. It no longer imports `tests.e2e.test_e_per_wafer.project()`, which still joins `tem_values` by lot and wafer. The steps:
+  - builder-data's `tests.data.synth.fixture_tree("per_wafer")`, read only.
+  - A Workspace on the tree's `sem` folder, at the default rule (by dataset).
+  - The six TEM files are loaded. A file with no lot or wafer column takes its wafer from truth.json's key, as test_anchor does.
+  - `synth.on_collection` stores them as one TEM dataset and reads them back through `Workspace.tem_for` on ALL_SEM.
+  - `load_sem_collection(ALL_SEM, carearea="500")`, then `add_local_coords` and `features_in_carearea`.
+  - The shifted wafer's own alignment is keyed by the wafer as the collection names it: `wafer_of[csv name]`, taken from SOURCE in the SEM frame, which gives `("LOT01", "LOT01_W02")`.
+- The wafer left out is now named as the collection names it: `one_die_wafer()` reads it from the frame (`LOT03|LOT03_W01`). It asserts that the csv LOT03_W01 is exactly that one wafer and that `tem_for` left no die unmatched. PerWaferTest also asserts 6 wafers. The `[e25 seeds]` and `[D-36 per_wafer]` lines print the name.
+- Asserted numbers are unchanged. Probe `.../scratchpad/crew/builder-ml/20261215-194449-cc8c80/probe.py` builds the table both ways in one process:
+  - The old way: `synth.by_ids` and `tem_values`.
+  - The D-45 way: the default rule and `tem_for`.
+  - Both give 336 rows in the same row order. The features list is equal, max |difference| over TEM and every feature is 0.0, and the NaN pattern is equal.
+  - LOWO auto on 6 wafers: final [GLR_FSW_L0, GLR_BSW_L0, SITE_AVG_CD], R2 0.9942, RMSE 0.3018, kept per fold [3,3,3,3,3,3].
+  - LOWO auto without the one-die wafer: the same final three, R2 0.9939, RMSE 0.3061, kept per fold [4,3,3,3,3]. This is the [4,3,3,3,3] the D-36 lessons quote.
+  - `[e25 seeds]`: folds keeping a zero feature, one pass 6 against repeated 2. Folds missing a true feature 0/0, finals not the true three 0/0.
+  - Both rules give the same numbers. They match the test's printed lines.
+- The rest of tests/ml: no other test reads semlab.data or a collection, names a collection's wafer, or joins TEM by lot and wafer. I grepped for semlab.data, tem_values, load_sem, Workspace and tests.data/tests.e2e: the only hits are test_nested and comments in frames.py and test_categorical.
+  - test_categorical, test_labels, test_unseen, test_validate and test_scale build their own in-memory frames with literal LOTID/WAFERID. None passes by luck.
+- Playbook Conventions: the line on the one fixture exception now names `test_nested.per_wafer()` and the D-45 rule.
 
 ## checks
-- `py -3.12 -I checks\builder-ml.py`: OK (builder-ml); the loop linalg scan and the groupby scan are OK. 191 tests in 213.4 s, 3 skipped, about 216 s in total.
-- The test limit is 240 s (`checks/_common.run(test_seconds=240)`). The tests took about 179 s before this run; `tests.ml.test_nested` alone takes 23.2 s. Number needed: raise the limit to 300 s to keep D-11's margin. I did not thin any test.
-- The item 3 tests in `tests/ml/test_nested.py` all pass:
-  - `[D-36 noise]`: 2 of 20 seeds carry noise (limit 3), 0 above main by > 1 SE;
-  - `[D-36 real die column]`: 5 of 5;
-  - `[D-36 per_wafer]`: true three with and without LOT03-W01;
-  - EngineTest: nested errors equal sklearn refits.
-- Existing assertions changed:
-  1. `test_validate` round trip: `from_dict({})` now expects `SelectionConfig(prune=False, nested_rank=False)`.
-  2. `test_levels.DieSelectionTest`: the auto budget on the 50-die DIE run is now 2.0 s (was 1.0 s); forward stays 1.0 s.
-  3. `test_scale.DieLevelFeatureTest`: the "row score alone" contrast config adds `nested_rank=False`, so it still shows the old row-scored behaviour.
-- No other assertion changed. The suites print as before: `[scale D-25]` fine, `[prune wafer offsets]` final true two, die-level noise 0 of 24.
+- `py -3.12 -I checks/builder-ml.py` (second run): "Ran 196 tests in 254.708s / OK (skipped=4) / OK (builder-ml)". The loop linalg scan and the groupby scan are OK. CPU baseline in that run was 24/19 %, and load was 40 % before the start.
+- The first run of the same check FAILED: "tests under tests/ml did not finish in 300 s". A discover run right after took 318.8 s, OK (skipped=4), with CPU baselines from 20 to 54 % (one at 100 %). The 4th skip there is `test_permute` E17 "budget not shown ... missed on a loaded machine" (31.95 s against 30 s at 36/100 %). The check's log prints no skip names, so I cannot say which 4 were skipped in the passing run.
+- What my change costs, measured in one process (`time_parts.py`, load 28 %):
+  - The new build, fixture tree included: 12.2 s.
+  - The old e2e `project()` build: 11.8 s.
+  - The two test bodies: 1.2 s.
+  - So the change is about the same cost as before. The 255 to 320 s spread is machine load.
+- `-m unittest tests.ml.test_nested.RepeatPassTest tests.ml.test_nested.PerWaferTest`: Ran 3, OK. Module timings at 66 % load: test_nested 33 s and test_scale 105 s, both OK.
+- tests/e2e test_e_per_wafer + test_e_edge: "Ran 30 / FAILED (failures=2, errors=22)". These are qa's files: `PerWafer.__init__` still uses `tem_values` and keys `(lot, wafer)` from truth.json. Not touched here (see Requests).
 
 ## left
-- The DIE 50 x 40 auto timing (1.17 s) exceeds contracts 2.2's 1 s budget. The test now allows 2 s, pending main's decision (Request below).
-- `real_probe.py`'s second set ("FSW, BSW + image") was added but not rerun. The sample_data row in the table comes from the first set.
+- The check's margin is thin on a loaded machine: 255 s at 24/19 % baseline, over 300 s at 20 to 54 %. A third of the check is test_scale (105 s at 66 % load). If it times out again, put more SLOW behind SEMLAB_SLOW. That is a main decision, not taken here.
+- Carried: labels of integer-valued floats beyond int64 (1e20) overflow in the cast. DIE 50 x 40 auto takes about 1.2 s of its 2 s budget (1.23 s this run). The six-wafer seeds keep zero features in 15/240 folds.
+- Integration deferred from 20261215-172818-716054 (predict_report 164 to 24 ms) waited on this check. It is now OK.
 
 ## Discovered
-- semlab/ml/select.py:
-  - helpers: `_abs_corr_from_sums`, `_x_dup`, `_unit_pools`, `_best_alpha`;
-  - engines: `_NestedGroups` (errors), `_NestedRows` (errors, prefix_errors), `_chol_rows`, `_nested`;
-  - selection: `_auto_nested`, `_prune_ranked`, `_paired_se`;
-  - `_prune_backward` now takes a drop callable;
-  - info keys `nested`, `k_errors`, `k_rule`.
-- semlab/ml/validate.py: `ReferenceCheck`, `REFERENCE_MIN_GROUPS`, `_reference_check` (called in `combine`), `ValidationResult.reference_check`; `_prune_note` says when the ranking was redone.
-- semlab/ml/experiments.py: `image_feature_set` (E-192); reference_check is saved in model_json and returned by `extras()`. semlab/ml/registry.py pops it.
-- tests/ml/frames.py `image_noise_frame`; tests/ml/test_nested.py (EngineTest, NoiseImageColumnsTest, RecordTest, PerWaferTest); tests/ml/test_experiments.py `test_image_feature_set_reader`.
+- tests/ml/test_nested.py: `_PerWafer`, `per_wafer(test)`, `wafer_keys(df)`, `one_die_wafer(test, p)`, `ONE_DIE_CSV`. The per_wafer table under D-45 for tests/ml.
+- `build_model_table` output has no SOURCE column. To name a wafer by its csv, map (LOTID, WAFERID) to SOURCE from the SEM frame first.
+- Under D-45 the per_wafer collection names its wafers `(lot, "<lot>_<wafer>")`, e.g. `("LOT03", "LOT03_W01")`, and truth.json keeps "LOT03|W01".
+- A TEM dataset created with structures in lexical order (T1, T10, T2 ...) misaligns ORD. Take the order from ORD (as `synth.on_collection` does).
 
 ## Requests
-- to builder-ui: put D-36's guard on screen => done when: the Model tab (and the run's detail page) shows, when `result.reference_check is not None and result.reference_check.not_better`, a line such as "The selected model (RMSE m) is not better than <feature> alone (RMSE r)", with the "Use the main feature alone" action you plan, read from the unsaved result. Field: `ValidationResult.reference_check` (`semlab.ml.ReferenceCheck`, None when the run has neither a main-feature nor a best-single baseline): `not_better` (bool), `reference` ('main_feature' or 'best_single'; main feature when the run has one), `feature` (name), `model_rmse`, `reference_rmse`, `diff_mse` (model MSE - reference MSE), `se_diff_mse` (SE of that difference paired over the held-out groups; NaN under 10 groups), `n_groups`. `not_better` is False when every fold's model is that one feature alone. A stored run gives it as `store.extras(id)["reference_check"]`: a plain dict (NaN as None; `ReferenceCheck.from_dict` reads it), None for a run saved before D-36.
-- to builder-ui: send the new selection field explicitly => done when: the UI's runs pass `SelectionConfig(nested_rank=True)` (the default) or the user's choice, explicitly, as with `prune` (D-34). A record stored before D-36 reads back `nested_rank=False` (one ranking on all training rows, the old auto).
-- to builder-ui: E-192 => done when: `images_jobs.set_info` reads `ExperimentStore.image_feature_set(set_id)` instead of `_row`. It returns {id, name, created_at, n_images, n_columns, columns, config, info} (config is `ImageFeatureConfig.to_dict()` as saved; info {'failed': {...}, 'n_failed': int, and 'explained_variance_ratio' with PCA}; a field that does not parse reads empty) and raises MlError for a set that does not exist.
-- to main: add D-36 to contracts 2.3 => done when: contracts 2.3 carries these sentences:
-  - "Auto (`SelectionConfig.nested_rank=True`, the default) scores each k with the ranking redone without each held-out selection unit: |r| from the other units, the top-k pool walked again, the unit scored with its own columns. The final model of a fold ranks once on all its training rows."
-  - "k goes up the grid from the smallest; a larger k replaces the current one only when it lowers the inner error by more than max(paired SE, prune_floor x current), the floor alone under 10 units."
-  - "Pruning (prune=True) is one backward pass in a fixed order over the chosen top k, keep excepted; a feature is dropped when removing it from every unit's set leaves the inner error within the same margin of the reference."
-  - "`nested_rank=False` is the auto of D-34 (one ranking on all training rows); a record stored before D-36 reads back False."
-  - "`ValidationResult.reference_check` (`ReferenceCheck`) says whether the selected model beats the main feature alone (else the best single feature): not_better, reference, feature, model_rmse, reference_rmse, diff_mse, se_diff_mse (paired over held-out groups, NaN under 10), n_groups; None without either baseline; `extras(id)['reference_check']` gives it as a dict for a stored run."
-  - "`ExperimentStore.image_feature_set(set_id)` returns {id, name, created_at, n_images, n_columns, columns, config, info}; MlError when missing."
-- to main: decide the DIE budget => done when: contracts 2.2 says either "auto on the 50-die DIE run under 2 s" (nested auto measures 1.06 to 1.34 s here, at 49 rows x 13 alphas x per-row factors of 40), or names another budget and I make it fit.
-- to main: raise the builder-ml check's test limit => done when: `checks/builder-ml.py` passes `test_seconds=300` (the tests take 213 s of 240 s now; test_nested takes 23 s).
-- to main: confirm the test exception => done when: tests/ml importing `tests.e2e.test_e_per_wafer.project()` (in `test_nested.PerWaferTest`, which skips when it is unavailable) is accepted, or I move it to tests/e2e on your word.
+- to qa: tests/e2e/test_e_per_wafer `PerWafer` (and test_e_edge, which reads it) still joins `ws.tem_values` by lot and wafer and keys the shifted wafer's override `(lot, wafer)` from truth.json. Under D-45 that gives 0 matched wafers. Run result: test_e_per_wafer + test_e_edge "Ran 30 / FAILED (failures=2, errors=22)". `tests/ml/test_nested._PerWafer` shows a way that works: `synth.on_collection`, then `tem_for`, with wafers named from SOURCE. => done when: both files run green on the default wafer rule, and E25 `AutoPruneTest` passes.
 
 ## Lessons
-- I timed one 30k fold before building but found the DIE-level cost (50 dies x 40: 0.47 s -> 6.95 s at first) only through the test => rule: time the few-rows x many-features case as well as 30k before building a selection change.
-- A greedy best-of-candidates prune on the honest nested score still overfit (inner 0.305 -> 0.101, fold RMSE 1.59) => rule: a step that searches subsets with the score it reports uses a fixed order or a held-out check.
-- "Smallest k within one SE of the lowest" chose k=1 when the lowest was a noisy large k => rule: compare k stepwise against the current choice, not against the grid's minimum.
+- My first probe stored the TEM with `sorted()` structure names, and the old-rule table came out with R2 -0.16 against 0.994, which looked like a rule difference. The cause was ORD order, not the rule => rule: when comparing two routes to one table, build both with the same helper for every step except the one under test, and check max |difference| = 0 before reading any model number.
+- The first check run timed out at 300 s with all tests passing (318.8 s under 20 to 54 % CPU load). The rerun passed at 255 s => rule: when the check times out, time the changed tests' share in one process (old against new build) before cutting anything, and quote the CPU baseline beside each total.

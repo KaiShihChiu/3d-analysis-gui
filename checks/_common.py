@@ -122,6 +122,17 @@ def run(role, src_dirs=(), test_dirs=(), no_tk_dirs=(), required_files=(), test_
             if re.match(r"^(FAIL|ERROR): \S+ \(", line):
                 print("NOT PASSED " + line)
         print("[background] %d window poll(s), %d violation(s)" % (watcher.polls, len(seen)))
+        # The watcher polls every 40 ms: a take of the foreground that is given back within a few
+        # ms passes between two polls. The background mode itself writes a line when it gave one
+        # back (semlab/ui/background.py, tests/plot/paint_probe.py): that line fails the check too
+        # (builder-ui's request after W3-ui-train-facts; the owner's work must not lose the focus).
+        took = [ln for ln in out.splitlines()
+                if ln.startswith("[background]") and "took the foreground" in ln]
+        if took:
+            problems.append("tests under %s took the foreground from the owner's window %d time(s), "
+                            "given back or not (decision D-18)" % (d, len(took)))
+            for line in took[:10]:
+                print("FOREGROUND " + line)
         if proc.returncode != 0:
             problems.append("tests under " + d + " failed")
         elif "Ran 0 tests" in out:

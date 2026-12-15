@@ -34,34 +34,80 @@ _SCHEME_COLUMNS = {
 
 # --------------------------------------------------------------------------------------------- groups
 
+def _first_order(codes: np.ndarray, labels: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """(codes, labels) renumbered so that the labels are distinct and in the order the rows first show
+    them. `codes` are non-negative indices into `labels`, which may repeat a string."""
+    codes = np.asarray(codes, dtype=np.int64)
+    c, u = pd.factorize(codes, sort=False)                      # the used labels, in row order
+    lab = np.asarray(labels, dtype=object)[np.asarray(u, dtype=np.int64)]
+    m, lu = pd.factorize(pd.Series(lab, dtype=object), sort=False)   # equal strings become one label
+    out = np.empty(len(lu), dtype=object)
+    out[:] = list(lu)
+    return np.asarray(m, dtype=np.int64)[np.asarray(c, dtype=np.int64)], out
+
+
+def _number_labels(v: np.ndarray, as_int: bool) -> np.ndarray:
+    """The label of each value of v as _label_strings gives it (as_int: the column is finite and
+    integer-valued throughout)."""
+    if as_int:
+        return v.astype(np.int64).astype(str).astype(object)
+    out = np.empty(len(v), dtype=object)
+    for i, x in enumerate(v):
+        if not np.isfinite(x):
+            out[i] = "nan"
+        elif float(x).is_integer():
+            out[i] = str(int(x))
+        else:
+            out[i] = repr(float(x))
+    return out
+
+
+def _label_codes(s: pd.Series) -> Tuple[np.ndarray, np.ndarray]:
+    """(codes, labels) of a key column: labels[codes] are _label_strings(s), the labels distinct and in
+    the order of the rows. Each distinct value is turned into a string once (E-316: turning every row
+    of a 119,000-row column into a string held the GIL 90 ms)."""
+    if isinstance(s.dtype, pd.CategoricalDtype):
+        cats = _label_strings(pd.Series(s.cat.categories))
+        codes = np.asarray(s.cat.codes, dtype=np.int64)
+        lab = np.append(np.asarray(cats, dtype=object), np.array(["nan"], dtype=object))
+        return _first_order(np.where(codes >= 0, codes, len(cats)), lab)
+    if pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s):
+        v = np.asarray(s.astype("float64"), dtype=float)
+        as_int = bool(np.isfinite(v).all() and (v == np.round(v)).all())
+        c, u = pd.factorize(v, sort=False)          # NaN gets code -1
+        u = np.asarray(u, dtype=float)
+        lab = np.append(_number_labels(u, as_int), np.array(["nan"], dtype=object))
+        c = np.asarray(c, dtype=np.int64)
+        return _first_order(np.where(c >= 0, c, len(u)), lab)
+    if s.dtype == object and pd.api.types.infer_dtype(s, skipna=False) == "string":
+        # every value a str: equal values are equal labels, so the distinct values are found first
+        c, u = pd.factorize(s, sort=False)
+        return _first_order(c, pd.Series(np.asarray(u, dtype=object), dtype=object).astype(str).to_numpy(dtype=object))
+    lab = s.astype(str).to_numpy(dtype=object)
+    c, u = pd.factorize(pd.Series(lab, dtype=object), sort=False)
+    return _first_order(c, np.asarray(u, dtype=object))
+
+
 def _label_strings(s: pd.Series) -> np.ndarray:
     """Values of a key column as strings; integer-valued numbers without a trailing '.0'. A categorical
     column is labelled by its categories' own values, so it gives the labels of the same column as plain
     values (float categories 3.0 give '3', as a float column does); unused categories never appear."""
-    if isinstance(s.dtype, pd.CategoricalDtype):
-        cats = _label_strings(pd.Series(s.cat.categories))
-        codes = np.asarray(s.cat.codes, dtype=np.int64)
-        out = np.empty(len(codes), dtype=object)
-        out[:] = "nan"
-        ok = codes >= 0
-        out[ok] = np.asarray(cats, dtype=object)[codes[ok]]
-        return out
-    if pd.api.types.is_bool_dtype(s):
-        return s.astype(str).to_numpy()
-    if pd.api.types.is_numeric_dtype(s):
-        v = np.asarray(s.astype("float64"), dtype=float)
-        if np.isfinite(v).all() and (v == np.round(v)).all():
-            return v.astype(np.int64).astype(str).astype(object)
-        out = np.empty(len(v), dtype=object)
-        for i, x in enumerate(v):
-            if not np.isfinite(x):
-                out[i] = "nan"
-            elif float(x).is_integer():
-                out[i] = str(int(x))
-            else:
-                out[i] = repr(float(x))
-        return out
-    return s.astype(str).to_numpy(dtype=object)
+    codes, labels = _label_codes(s)
+    return labels[codes]
+
+
+def _join_codes(parts: Sequence[Tuple[np.ndarray, np.ndarray]]) -> Tuple[np.ndarray, np.ndarray]:
+    """(codes, labels) of the labels of `parts` joined by '|' row by row (labels[codes] equal _join of
+    the parts' strings): the pairs of codes are numbered and each distinct pair is joined once."""
+    codes, labels = parts[0]
+    for c2, l2 in parts[1:]:
+        n2 = max(1, len(l2))
+        key = codes * n2 + np.asarray(c2, dtype=np.int64)         # < n_rows * n2: no overflow
+        c, u = pd.factorize(key, sort=False)
+        u = np.asarray(u, dtype=np.int64)
+        lab = np.asarray(labels, dtype=object)[u // n2] + "|" + np.asarray(l2, dtype=object)[u % n2]
+        codes, labels = _first_order(c, lab)
+    return codes, labels
 
 
 def _join(parts: Sequence[np.ndarray]) -> np.ndarray:
@@ -89,7 +135,8 @@ def group_labels(df: pd.DataFrame, scheme: str, site_scope: str = "wafer") -> np
     n = len(df)
     if n == 0:
         return np.empty(0, dtype=object)
-    labels = _join([_label_strings(df[c]) for c in cols])
+    codes, uniq = _join_codes([_label_codes(df[c]) for c in cols])
+    labels = uniq[codes]
     if scheme_u == "LOFO":
         site = np.asarray(pd.to_numeric(df["SITE"], errors="coerce").astype("float64"), dtype=float)
         no_site = ~np.isfinite(site) | (site == -1)
@@ -1312,15 +1359,20 @@ def _where(model: FinalModel, df: pd.DataFrame, row_out: np.ndarray, row_ok: np.
     training dies and share of values outside the training range; per row SEEN: 'train' (a training
     die), 'wafer' (another die of a training wafer), 'new' (a die of an unseen wafer), 'unknown'."""
     n = len(df)
-    seen = np.full(n, "unknown", dtype=object)
+    seen = np.asarray(SEEN_VALUES, dtype=object)[np.full(n, 3, dtype=np.int64)]      # 'unknown'
     if not all(c in df.columns for c in ("LOTID", "WAFERID")):
         warn.append("The table has no LOTID and WAFERID: which wafers the model has seen is not known.")
         return pd.DataFrame(columns=WHERE_COLUMNS), seen
-    lot = np.asarray(_label_strings(df["LOTID"]), dtype=object)
-    waf = np.asarray(_label_strings(df["WAFERID"]), dtype=object)
-    wkey = _join([lot, waf])
+    # Every key is kept as (codes, distinct labels): a label is made and looked up once per distinct
+    # wafer or die, never once per row (E-316).
+    lot_c, lot_l = _label_codes(df["LOTID"])
+    waf_c, waf_l = _label_codes(df["WAFERID"])
+    codes, uniq = _join_codes([(lot_c, lot_l), (waf_c, waf_l)])        # the wafers, in order of the rows
     has_xy = all(c in df.columns for c in ("XINDEX", "YINDEX"))
-    dkey = _join([wkey, _label_strings(df["XINDEX"]), _label_strings(df["YINDEX"])]) if has_xy else wkey
+    if has_xy:
+        d_codes, d_uniq = _join_codes([(codes, uniq), _label_codes(df["XINDEX"]), _label_codes(df["YINDEX"])])
+    else:
+        d_codes, d_uniq = codes, uniq
     t_wafers = list(getattr(model, "train_wafers", None) or [])
     t_dies = list(getattr(model, "train_dies", None) or [])
     known = bool(t_wafers)
@@ -1329,20 +1381,25 @@ def _where(model: FinalModel, df: pd.DataFrame, row_out: np.ndarray, row_ok: np.
                     "every row is 'unknown', not 'new'.")
     tw = pd.Series(["%s|%s" % (l, w) for l, w in t_wafers], dtype=object)
     td = pd.Series(["%s|%s|%d|%d" % (l, w, x, y) for l, w, x, y in t_dies], dtype=object)
-    on_trained = pd.Series(wkey, dtype=object).isin(tw).to_numpy() if n else np.zeros(0, dtype=bool)
+    w_trained = pd.Series(uniq, dtype=object).isin(tw).to_numpy(dtype=bool)
     if known:
-        seen[~on_trained] = "new"
+        # an index into SEEN_VALUES per row, then one take: filling an object array row by row is slower
         if has_xy:
-            is_train = pd.Series(dkey, dtype=object).isin(td).to_numpy() if n else np.zeros(0, dtype=bool)
-            seen[on_trained & is_train] = "train"
-            seen[on_trained & ~is_train] = "wafer"
-    codes, uniq = pd.factorize(pd.Series(wkey, dtype=object), sort=False)
+            d_train = pd.Series(d_uniq, dtype=object).isin(td).to_numpy(dtype=bool)
+            which = np.where(w_trained[codes], np.where(d_train[d_codes], 0, 1), 2)
+        else:
+            which = np.where(w_trained[codes], 3, 2)
+        seen = np.asarray(SEEN_VALUES, dtype=object)[which]
     G = len(uniq)
     if G == 0:
         return pd.DataFrame(columns=WHERE_COLUMNS), seen
     n_rows = np.bincount(codes, minlength=G)
-    die_pairs = pd.DataFrame({"w": codes, "d": dkey}).drop_duplicates()
-    n_dies = np.bincount(die_pairs["w"].to_numpy(dtype=np.int64), minlength=G) if has_xy else np.zeros(G, np.int64)
+    if has_xy:
+        # distinct (wafer, die label) pairs per wafer; a die label names one wafer unless labels hold '|'
+        pairs = np.asarray(pd.unique(codes * max(1, len(d_uniq)) + d_codes), dtype=np.int64)
+        n_dies = np.bincount(pairs // max(1, len(d_uniq)), minlength=G)
+    else:
+        n_dies = np.zeros(G, np.int64)
     out_w = np.bincount(codes, weights=row_out, minlength=G)
     ok_w = np.bincount(codes, weights=row_ok, minlength=G)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -1352,11 +1409,14 @@ def _where(model: FinalModel, df: pd.DataFrame, row_out: np.ndarray, row_ok: np.
     for l, w, _, _ in t_dies:
         k = "%s|%s" % (l, w)
         per_wafer_dies[k] = per_wafer_dies.get(k, 0) + 1
-    first_pos = np.unique(codes, return_index=True)[1]
-    kind = np.array([("trained" if on_trained[first_pos[g]] else "unseen") if known else "unknown"
+    # codes number the wafers in the order the rows first show them: a wafer's first row is where the
+    # running maximum of the codes rises
+    top = np.maximum.accumulate(codes)
+    first_pos = np.flatnonzero(np.r_[True, top[1:] > top[:-1]])
+    kind = np.array([("trained" if w_trained[g] else "unseen") if known else "unknown"
                      for g in range(G)], dtype=object)
     where = pd.DataFrame({
-        "LOTID": lot[first_pos], "WAFERID": waf[first_pos], "kind": kind,
+        "LOTID": lot_l[lot_c[first_pos]], "WAFERID": waf_l[waf_c[first_pos]], "kind": kind,
         "n_dies": n_dies.astype(np.int64), "n_rows": n_rows.astype(np.int64),
         "n_dies_trained": np.array([per_wafer_dies.get(str(u), 0) for u in uniq], dtype=np.int64),
         "outside": share.astype(float),

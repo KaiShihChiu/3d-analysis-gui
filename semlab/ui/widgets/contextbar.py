@@ -25,8 +25,11 @@ class ContextBar(ttk.Frame):
         self._combos = {}      # type: Dict[str, ttk.Combobox]
         self._vars = {}        # type: Dict[str, tk.StringVar]
         col = 0
+        self._labels = {}      # type: Dict[str, ttk.Label]
+        self._two_rows = False
         for field, label, width in FIELDS:
-            ttk.Label(self, text=label, style="Bar.TLabel").grid(row=0, column=col, padx=(0 if col == 0 else theme.px(16), theme.px(6)))
+            lab = self._labels[field] = ttk.Label(self, text=label, style="Bar.TLabel")
+            lab.grid(row=0, column=col, padx=(0 if col == 0 else theme.px(16), theme.px(6)))
             var = tk.StringVar()
             cb = ttk.Combobox(self, textvariable=var, state="disabled", width=width)
             cb.grid(row=0, column=col + 1)
@@ -40,8 +43,41 @@ class ContextBar(ttk.Frame):
         self.empty.grid(row=0, column=col, sticky="w", padx=(theme.px(16), 0))
         # at 1280x775 (125 %) the hint ran off the window: it moves under the fields when it does not fit
         self.bind("<Configure>", self._wrap_empty, add="+")
+        # D-40: at interface 150 % on a 1280 window the four boxes ask more than the width (the TEM box was cut
+        # to "TE", W3-ui-tabs-g c2): Care area and TEM then go to a second row
+        self.bind("<Configure>", self._flow, add="+")
         self._unsub = state.bus.subscribe("context", self._on_context)
         self.bind("<Destroy>", lambda e: self._unsub() if e.widget is self else None, add="+")
+
+    def _fields_width(self) -> int:
+        """The width the four fields ask on one row (labels, boxes and the gaps between them)."""
+        w = 0
+        for i, (field, _, _) in enumerate(FIELDS):
+            w += self._labels[field].winfo_reqwidth() + self._combos[field].winfo_reqwidth() + theme.px(6)
+            if i:
+                w += theme.px(16)
+        return w + theme.px(16)
+
+    def _flow(self, event: Any = None) -> None:
+        width = int(getattr(event, "width", 0) or self.winfo_width())
+        if width <= 1:
+            return
+        two = self._fields_width() > width
+        if two == self._two_rows:
+            return
+        self._two_rows = two
+        half = len(FIELDS) // 2
+        for i, (field, _, _) in enumerate(FIELDS):
+            second = two and i >= half
+            row = 1 if second else 0
+            col = 2 * (i - half if second else i)
+            pady = (theme.px(4), 0) if second else 0
+            self._labels[field].grid(row=row, column=col, padx=(0 if col == 0 else theme.px(16), theme.px(6)),
+                                     pady=pady, sticky="w")
+            self._combos[field].grid(row=row, column=col + 1, pady=pady, sticky="w")
+
+    def two_rows(self) -> bool:
+        return self._two_rows
 
     def _wrap_empty(self, event: Any = None) -> None:
         """The hint sits right of the fields when it fits there, else on its own line under them."""

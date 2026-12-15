@@ -27,3 +27,17 @@
 - How to apply: a scratch `watched.py` runs the new module with `checks/_watch.background_env(os.environ)`, CREATE_NO_WINDOW and `Watcher` on the child pid, and prints the violations; only then run `checks/qa.py`
 - Rule: Run any new window-opening code under checks/_watch.Watcher from a scratch wrapper before running the suite
 - Source: handoff-rule of run 20261214-221403-9822ea#cc50a1269c
+
+## L-66 — 2026-12-14 — [crew-qa] A3 asserted the -32000 position of D-18's first build and went red whe
+- What: [crew-qa] A3 asserted the -32000 position of D-18's first build and went red when the background was rebuilt as a cloak inside the screen => rule: a child process reports its window's `mode_of` and `is_background`, and tests assert those, never coordinates.
+- Why: D-18 promises a window the owner never sees and that never takes the foreground, not a place; W3-ui-cloak moved the background window from -32000 to a cloak inside the screen, A3 went red while the window stayed invisible, and `scenarios._resize`, which also moved roots to -32000, would have put a cloaked root outside the screen, where `background.capture` refuses
+- How to apply: `tools/bench/app_driver.py` `_background_state(root, when)` prints `E2E_BACKGROUND <mapped|closing> <mode> <0|1>`; A3 asserts `is_background` 1 and a mode in (`bg.CLOAKED`, `bg.OFF_SCREEN`) for every state; A4 asserts `bg.is_background(tk)` and `bg.mode_of(tk)`; `E2E_AT` is information only; `_resize` sets the size and leaves the position
+- Rule: A test asserts a background window by its state (is_background, mode_of), reported by the child itself, never by its coordinates
+- Source: handoff-rule of run 20261214-231007-d53f3a#1abfaba46a
+
+## L-134 — 2026-12-15 — [crew-qa] `qa.py` prints only the tail of unittest's output, so a skip there can
+- What: [crew-qa] `qa.py` prints only the tail of unittest's output, so a skip there cannot be named. A verbose rerun outside the check ran without the watcher => rule: name skips from a run of checks/qa.py's own log (ask main for a verbose flag in qa.py) and never run the full e2e suite outside checks/qa.py.
+- Why: the check's tail said `skipped=1` without naming it, and the verbose rerun outside the check had no window watcher and no skip, so the skipped budget (a timing on a loaded machine) was never named; the check has since gained a verbose run and prints one `SKIPPED <test>: <reason>` line per skip (checks/_common.py `skipped_tests`)
+- How to apply: name each skip from the `SKIPPED` lines of `py -3.12 -I checks\qa.py`'s own output; the one skip by design is `LargeFewDiesTest` (SEMLAB_SLOW); any other skip is a line not shown; run single modules under .venv for speed, the whole suite only through the check
+- Rule: Name every skip from the SKIPPED lines that checks/qa.py prints, and never run the whole e2e suite outside checks/qa.py
+- Source: handoff-rule of run 20261215-043442-9c932b#db2d668a57

@@ -241,9 +241,16 @@ def _data_lines(data: Dict[str, Any], tem_name: str, model: Dict[str, Any]) -> L
         lines.append("SEM data: %s   %s   %s" % (s.get("name"), _size(s.get("size")), _mtime(s.get("mtime"))))
         if s.get("path"):
             lines.append("   %s" % s["path"])
+    # D-41, D-45: what a wafer was for this run (a record made before W5 says nothing: lot + wafer id then)
+    wb = data.get("wafer_by")
+    lines.append("A wafer is: %s" % ({"dataset": "each csv (the wafers are named by their csv)",
+                                      "ids": "lot + wafer id"}.get(str(wb), "lot + wafer id (recorded before W5)")
+                                     if wb else "lot + wafer id (not recorded: before W5)"))
     tem = data.get("tem_dataset") or {}
     lines.append("TEM dataset: %s (id %s)" % (tem_name or "?", tem.get("id")))
     lines.append("Care area: %s (%s)" % (data.get("carearea"), data.get("carearea_mode") or "filter"))
+    from semlab.ui.rows import record_lines
+    lines.extend(record_lines(data))      # D-44: the Rows line's conditions (contracts 2.5 data["where"])
     al = data.get("alignments") or {}
     if al:
         lines.append("Alignments (by group):")
@@ -590,6 +597,8 @@ def settings_job(ctx: Any, store: Any, ws: Any, exp_id: int) -> Dict[str, Any]:
             image_set = {"id": int(im["id"]), "name": str(im.get("name") or "")}
         else:
             missing.append("the image feature set %s (#%s) was deleted" % (im.get("name"), im.get("id")))
+    from semlab.ui.rows import clean_where
     return {"exp_id": rec.id, "name": rec.name, "context": context, "setup": setup, "image_set": image_set,
+            "where": clean_where(data.get("where")),      # D-44: the Rows line (a record without it: every row)
             "pool": [str(f) for f in data.get("pool") or []], "missing": missing,
             "excluded_wafers": [wafer_text(w) for w in data.get("excluded_wafers") or []]}

@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "run_id": "20261215-090338-d60b3e",
+  "agent_id": "ab87f2faf548a087f",
+  "role": "builder-ml",
+  "since": null,
+  "started": "2026-12-15T01:03:38.233000+00:00",
+  "ended": "2026-12-15T01:23:34.996000+00:00",
+  "duration_s": 1196,
+  "messages": 68,
+  "tools": {
+    "Read": 14,
+    "Grep": 21,
+    "Bash": 22,
+    "Write": 6,
+    "Edit": 12,
+    "Glob": 2,
+    "PowerShell": 4
+  },
+  "skills": {},
+  "tokens": {
+    "input": 136,
+    "output": 58627,
+    "cache_read": 6470490,
+    "cache_create": 136648,
+    "total": 6665901
+  },
+  "peak_context": 145607,
+  "start_context": 17344,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 128263,
+  "model_s": 557.8,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 216.3,
+    "test": 149.5,
+    "build": 0.0,
+    "read": 17.8,
+    "edit": 5.5,
+    "wait": 0.0,
+    "shell": 249.9,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 2,
+    "test": 7,
+    "build": 0,
+    "read": 38,
+    "edit": 18,
+    "wait": 0,
+    "shell": 16,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 216.0,
+    "label": "timeout 600 py -3.12"
+  },
+  "growth_by_kind": {
+    "read": 44842,
+    "check": 2671,
+    "tool": 19763,
+    "model": 55899,
+    "prompt": 5088,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.11,
+  "rereads": {
+    "count": 1,
+    "tokens": 864
+  },
+  "largest_result": {
+    "tokens": 12936,
+    "chars": 27336,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 705,
+  "tool_calls": {
+    "Read": 14,
+    "Grep": 21,
+    "Bash": 22,
+    "Write": 6,
+    "Edit": 12,
+    "Glob": 2,
+    "PowerShell": 4
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-ml/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 409,
+    "model_s": 298.6,
+    "requests": 35,
+    "searches": 18,
+    "reads": 11,
+    "read_files": 10,
+    "tokens_in": {
+      "total": 84102,
+      "read_search": 39180,
+      "reads": 33388,
+      "searches": 5792
+    },
+    "path": "semlab/ml/select.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-ml/handoff.md",
+        "first": 1,
+        "last": 94,
+        "delivered": 94,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ml/playbook.md",
+        "first": 1,
+        "last": 106,
+        "delivered": 106,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ml/skills/alpha-grid-and-float-ties/SKILL.md",
+        "first": 1,
+        "last": 57,
+        "delivered": 57,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ml/skills/defaults-dtypes-and-result-fields/SKILL.md",
+        "first": 1,
+        "last": 57,
+        "delivered": 57,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/contracts.md",
+        "first": 1730,
+        "last": 1794,
+        "delivered": 65,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/select.py",
+        "first": 680,
+        "last": 1179,
+        "delivered": 500,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/validate.py",
+        "first": 790,
+        "last": 1024,
+        "delivered": 120,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_e_edge.py",
+        "first": 420,
+        "last": 484,
+        "delivered": 65,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_e_per_wafer.py",
+        "first": 25,
+        "last": 129,
+        "delivered": 105,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_f_images.py",
+        "first": 1,
+        "last": 85,
+        "delivered": 85,
+        "repeated": 0
+      },
+      {
+        "path": "tests/ml/test_levels.py",
+        "first": 285,
+        "last": 292,
+        "delivered": 8,
+        "repeated": 0
+      },
+      {
+        "path": "tests/ml/test_nested.py",
+        "first": 1,
+        "last": 56,
+        "delivered": 56,
+        "repeated": 0
+      }
+    ],
+    "searches": 27,
+    "search_batches": 27,
+    "search_requests": 27,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 18,
+      "succeeded": 18,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797296705.201
+    },
+    "unknown": 30,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 30,
+    "output_lines": {
+      "examined": 1767,
+      "attributed": 1318
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

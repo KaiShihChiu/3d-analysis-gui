@@ -1,0 +1,15 @@
+{
+  "layout": 2,
+  "paths": [
+    "docs/crew/roles/*/skills/*/scripts/*.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "_scan.py",
+    "run_steps",
+    "planted",
+    "check step",
+    "--record",
+    "--mend"
+  ]
+}

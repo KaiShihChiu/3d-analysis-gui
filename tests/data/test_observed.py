@@ -70,6 +70,7 @@ class _Base(unittest.TestCase):
     def open(self):
         self.ws = Workspace(os.path.join(self.dir, "ws"))
         self.ws.scan_source(self.ws.add_source(self.data))
+        synth.by_ids(self.ws)    # the wafer names and the wafer rule of lot + wafer ids, as written (W5)
         ds = self.ws.sem_datasets()
         self.ids = dict(zip(ds["name"], ds["id"].astype(int)))
         return self.ws

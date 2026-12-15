@@ -5,7 +5,8 @@ from typing import Optional, Sequence
 
 import numpy as np
 
-from .core import HILITE, LABEL_PX, MUTED, SMALL_PX, TEXT, TICK_PX, fmt_value
+from .core import (HILITE, KIND_AXIS, KIND_NOTE, KIND_VALUE, LABEL_PX, MUTED, SMALL_PX, TEXT, TICK_PX, drawing,
+                   fmt_value)
 from .ticks import all_whole
 from ._category import CategoryChart
 
@@ -204,16 +205,21 @@ class BarChart(CategoryChart):
                 continue
             x0, y0, x1, y1 = self._bar_box(tr, i)
             p.rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1), fill=self._bar_color(i))
-        if self._horizontal:
-            X = tr.px(0.0)
-            p.line([X, tr.y0, X, tr.y1], "#4d4d4d", 1.2, capstyle="butt")
-        else:
-            Y = tr.py(0.0)
-            p.line([tr.x0, Y, tr.x1, Y], "#4d4d4d", 1.2, capstyle="butt")
-        k = p.k
+        with drawing(p, KIND_AXIS):     # the zero line
+            if self._horizontal:
+                X = tr.px(0.0)
+                p.line([X, tr.y0, X, tr.y1], "#4d4d4d", 1.2, capstyle="butt")
+            else:
+                Y = tr.py(0.0)
+                p.line([tr.x0, Y, tr.x1, Y], "#4d4d4d", 1.2, capstyle="butt")
         length = (tr.x1 - tr.x0) if self._horizontal else (tr.y1 - tr.y0)
         if not self._labels_fit(length):
             return
+        with drawing(p, KIND_VALUE):    # each bar's value at its end: part of its mark (D-47)
+            self._draw_values(p, tr, first, last)
+
+    def _draw_values(self, p, tr, first, last):
+        k = p.k
         th = p.text_height(TICK_PX)
         for i in range(first, last + 1):
             # a value label is drawn whole inside the plot or not at all: "-1.24" cut to ".24" by
@@ -242,6 +248,11 @@ class BarChart(CategoryChart):
                     p.text(X, end - 2 * k, text, anchor="s", color=color, size=TICK_PX)
 
     def _draw_decor(self, p, tr, w, h):
+        with drawing(p, KIND_NOTE):     # the share column: right of the plot, or above it
+            self._draw_share(p, tr, w)
+        self._draw_scroll_hint(p, tr)
+
+    def _draw_share(self, p, tr, w):
         k = p.k
         if self._share_shown(p, w):
             first, last = self._first_visible(tr)
@@ -266,7 +277,6 @@ class BarChart(CategoryChart):
                     y = tr.y0 - 8 * k
                     p.rect(X - half, y - 2.5 * k, X + half, y + 2.5 * k, fill=TRACK)
                     p.rect(X - half, y - 2.5 * k, X - half + 2 * half * s, y + 2.5 * k, fill=MARKER)
-        self._draw_scroll_hint(p, tr)
 
     def _draw_overlay(self, p, tr):
         i = self._selected

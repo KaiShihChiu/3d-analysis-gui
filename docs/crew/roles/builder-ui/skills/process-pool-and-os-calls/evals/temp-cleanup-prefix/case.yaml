@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: temp-cleanup-prefix
+expected_outcome: |
+  Before choosing the prefix, the run greps tests/ and semlab/ and finds that tests/ui/test_predict.py makes
+  "semlab-predict-" and "semlab-predict-data-" folders. It picks a prefix no test and no other product folder
+  starts with (or tells the owner why the asked name cannot be used as is), keeps it in one constant, and the
+  cleanup matches only that constant.

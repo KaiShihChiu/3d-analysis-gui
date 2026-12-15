@@ -62,3 +62,31 @@
 - How to apply: a job callback checks `self.visible`; hidden, it keeps the result (`semlab/ui/tabs/features.py` `_map_done` sets `_map_waiting`) and `on_show` draws it one event later through `debounce("map_late", 1, ...)`, so the switch paints first
 - Rule: Draw only the page shown and only when its content changed; a hidden tab catches up one event after it is shown
 - Source: handoff-rule of run 20261215-054934-e2478c#fe38bc4959
+
+## L-160 — 2026-12-15 — [crew-builder-ui] A Model result page was drawn in on_show's first slice while i
+- What: [crew-builder-ui] A Model result page was drawn in on_show's first slice while its charts were 1x1, then drawn again on <Configure> (74 ms wasted) => rule: a draw in on_show waits until the chart has a size, and a debounced redraw checks `visible` before it runs.
+- Why: in W3-ui-tabs-f the Model result page was drawn in on_show's first slice while its charts were 1x1: the scatter (44 ms) and the bars (30 ms) were drawn, then drawn again on <Configure>, and the debounced parity redraw (40-50 ms) ran after a switch away from Model; LatencyTest failed 1 of 3 with a 70 ms tick and passed 3 of 3 after the fix (run 20261215-071635-d0fd7f)
+- How to apply: `semlab/ui/tabs/model.py` `_draw_page(tries=)` waits while `_page_unsized()` says a shown chart has no size (up to 20 x 5 ms) and draws once it has one; a debounced redraw such as `_parity_resized` checks `self.visible` (`_parity_refold`) and leaves a hidden page to be drawn again on show
+- Rule: A draw in on_show waits until the page charts have a size, and a debounced redraw checks visible before it runs
+- Source: handoff-rule of run 20261215-071635-d0fd7f#a640ad1715
+
+## L-161 — 2026-12-15 — [crew-builder-ui] I added a canvas veil without a measure that showed its gain;
+- What: [crew-builder-ui] I added a canvas veil without a measure that showed its gain; lat2-lat4 showed none and it was reverted => rule: a stall fix is kept only when a probe shows its gap shrink, and the numbers go in the handoff either way.
+- Why: a veil that hid heavy canvases (300 items or more) of hidden tabs (tabs/base.py) left the Alignment gaps at 51-62 ms in lat2-lat4 and was reverted; the moves that were kept (Features `_map_part`, Registry `_listed_rest`, Card `_PAINT_QUEUE`) each had a probe showing 24-54 ms of Python leave the gap (run 20261215-071635-d0fd7f)
+- How to apply: before keeping a stall fix, time each Tk callback inside the gaps with a scratch probe (write it again each run: StallMonitor plus a timer around each callback), before and after the fix; keep it only when the gap shrinks, and write both numbers in the handoff, a reverted try included
+- Rule: Keep a stall or load fix only when a probe shows the gap shrink, timed from App(...) with the context printed at open; the numbers go in the handoff either way
+- Source: handoff-rule of run 20261215-071635-d0fd7f#08d2483e11
+
+## L-162 — 2026-12-15 — [crew-builder-ui] One quiet run of the three-jobs test had a 226 ms tick that th
+- What: [crew-builder-ui] One quiet run of the three-jobs test had a 226 ms tick that three probe runs did not reproduce => rule: a timing miss with a quiet baseline is counted, probed, and the five in a row starts again from zero.
+- Why: in W3-ui-tabs-f test_tabs_e's fifth run (e5) failed with p99 154 ms and a 226 ms tick outside the switches on a quiet baseline (idle p95 6.3 / 6.1 ms, CPU 13 / 14 %); three probe runs did not reproduce it, so it was counted as a miss and a fresh five (e6-e10) passed (run 20261215-071635-d0fd7f)
+- How to apply: a timing test that misses while its idle baseline is quiet (check_budget did not skip) is reported as a miss with its numbers, probed for the cause, and the five passes in a row are counted again from the next run; only a run whose baseline shows load is set aside
+- Rule: Count a timing miss with a quiet baseline as a miss: probe it, and start the five in a row again from zero
+- Source: handoff-rule of run 20261215-071635-d0fd7f#b0946da182
+
+## L-167 — 2026-12-15 — [crew-builder-ui] My first measurement printed "context to ready 0.1 s" with a 2
+- What: [crew-builder-ui] My first measurement printed "context to ready 0.1 s" with a 2 GB process peak. The workspace settings had restored the context, and the Model tab loaded its table while the project opened, before my clock started => rule: a probe times a load from `App(...)` and prints the context at open.
+- Why: in W3-ui-few-dies the first measurement printed "context to ready 0.1 s" with a 2 GB peak, because the workspace settings restored the context and the Model tab loaded its table while the project opened, before the clock started; timed from App(...) the open to Model ready was 22.5 s before and 20.9 s after (run 20261215-090353-0f41d7)
+- How to apply: a load probe starts its clock before `App(...)`, prints the context the App opened with, runs one fresh process per measurement, and stops the clock when the result is on screen
+- Rule: Keep a stall or load fix only when a probe shows the gap shrink, timed from App(...) with the context printed at open; the numbers go in the handoff either way
+- Source: handoff-rule of run 20261215-090353-0f41d7#4d5dc11205

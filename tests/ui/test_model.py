@@ -224,7 +224,10 @@ class SetupTest(ModelApp):
         st = self.run_model(["LOWO"])
         self.assertIn("Per held-out wafer: RMSE mean", st["summary"])
         rec = self.app.store.get(st["runs"][0]["exp_id"])
-        self.assertEqual(sorted(w["wafer"] for w in rec.data["training_wafers"]), ["W01", "W02"])
+        # W5-data-single-csv: a csv of several wafers names them "<csv>:<id>" as in "All SEM csv"
+        self.assertEqual(sorted(w["wafer"] for w in rec.data["training_wafers"]),
+                         ["LOT01_grid:W01", "LOT01_grid:W02"])
+        self.assertEqual(rec.data["wafer_by"], "dataset")
         self.assertEqual(rec.data["excluded_wafers"], [])
         self.assertEqual(rec.data["sem_dataset"]["name"], "LOT01_grid")
         m.test_action("set_page", page="wafers")

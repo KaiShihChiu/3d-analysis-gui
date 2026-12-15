@@ -7,7 +7,7 @@ import _common  # noqa: E402
 SKILLS = "docs/crew/roles/builder-ml/skills/"
 
 code = _common.run("builder-ml", src_dirs=["semlab/ml"], test_dirs=["tests/ml"],
-                   no_tk_dirs=["semlab/ml"], test_seconds=300)   # 213 s since D-36's nested ranking tests
+                   no_tk_dirs=["semlab/ml"], test_seconds=420)   # 255 s quiet, 319 s under load (2026-12-15)
 # Rule R-41 (lessons L-37, L-58): no decomposition or BLAS dot per candidate, fold or feature in a loop.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ML = sorted(os.path.join(ROOT, "semlab", "ml", n)

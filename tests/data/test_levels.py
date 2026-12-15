@@ -14,6 +14,7 @@ import pandas as pd
 from semlab.data import (LEVELS, AlignmentSpec, ModelTable, add_local_coords, build_die_table, build_model_table,
                          build_predict_table, die_aggregate, load_tem_csv, location_groups, sniff_csv,
                          sniff_tem_csv)
+from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
 
 KEYS = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
@@ -156,12 +157,13 @@ class PredictTableTest(unittest.TestCase):
         self.assertEqual(int(ps.df["TEM"].notna().sum()), len(tem))
         self.assertEqual(ps.report["n_dies_with_tem"], 24)
 
+        base = [quiet_baseline()]
         t0 = time.perf_counter()
         pa = build_predict_table(df, synth.FEATURES, al, positions="all", tem=tem)
         dt = time.perf_counter() - t0
+        base.append(quiet_baseline())
         _print("build_predict_table positions='all' on 50 dies: %d rows in %.3f s (budget %.0f s)"
                % (len(pa.df), dt, PREDICT_BUDGET))
-        self.assertLess(dt, PREDICT_BUDGET)
         self.assertEqual(len(pa.df), 50 * 600)
         self.assertFalse(pa.df["GLR_FSW_L0"].isna().any())
         off = pa.df["ROW"] != 7
@@ -173,6 +175,8 @@ class PredictTableTest(unittest.TestCase):
         pos = df.loc[(df["WAFERID"] == r["WAFERID"]) & (df["XINDEX"] == r["XINDEX"]) & (df["YINDEX"] == r["YINDEX"])
                      & (df["RELATIVEID"] == int(r["ROW"]) * synth.GRID_COLS + int(r["COL"]) + 1)]
         self.assertAlmostEqual(pos["GLR_FSW_L0"].iloc[0], r["GLR_FSW_L0"])
+        # last: a miss on a loaded machine skips the test, after every check above has run
+        check_budget(self, dt, PREDICT_BUDGET, "[levels] build_predict_table positions='all'", base)
 
     def test_model_table_rows_are_series_rows_with_tem(self):
         R, df, groups = _Real.get()

@@ -1,29 +1,29 @@
 ---
 name: lessons-builder-data-prove-on-the-target
-description: Use when you prove a change in semlab/data or tests/data with the check, the target interpreter, a timing or a counter-proof, which is every run of this role.
+description: Use when you prove a change in semlab/data or tests/data with the check, the target interpreter, a timing, a profile or a counter-proof on the old code, which is every run of this role.
 ---
 
 # prove-on-the-target
 
-A change proved under `py -3.12` alone, timed beside four other roles, or judged "harmless" from call sites is not proved: pandas 2.0.3 in `.venv` is what the owner runs, a loaded machine gives no time, and only a test run on the old code says what shipped wrong.
+A change proved under `py -3.12` alone, timed beside four other roles, claimed faster from a plan instead of a profile, or judged "harmless" from call sites is not proved: pandas 2.0.3 in `.venv` is what the owner runs, a loaded machine gives no time, and only a test run on the old code says what shipped wrong.
 
 ## Do first
 
-- Run tests/data under `.venv\Scripts\python.exe` too; `observed=True` on every groupby.
-- "Were shipped numbers wrong?": run the new test on a scratch copy of the old code.
-- Times at most half the budget, from a quiet baseline; edits by Edit/Write only.
+- Run tests/data under `.venv\Scripts\python.exe` too; `observed=True` on every groupby; no pandas "nan" literal.
+- "Were shipped numbers wrong?": the new test on a scratch copy of the old code. A second brief item with open questions: hand back after the first.
+- Times from a quiet machine at half the budget, `check_budget` last; split by step (each call timed itself) before a speed change.
 
 ## Rules
 
-### Take every pandas result from .venv as well as py -3.12, and pass observed=True on every groupby
+### Take every pandas result from .venv as well as py -3.12, pass observed=True on every groupby, and never assert pandas' text of a missing value as a literal
 
-After any new dtype or frame shape, run `.venv\Scripts\python.exe -B -W always -m unittest discover -s tests/data -t .` beside the check (which runs on `py -3.12`). Pass `observed=True` on every `groupby` and `pivot_table` in semlab/data, also where the keys look like text today: probing which operations a dtype fault reaches ranks the call sites, but all of them get the fix, since it costs nothing on text keys.
+After any new dtype or frame shape, run `.venv\Scripts\python.exe -B -W always -m unittest discover -s tests/data -t .` beside the check (the check runs on whichever interpreter you call it with; run the other one on the touched test files). Pass `observed=True` on every `groupby` and `pivot_table` in semlab/data, also where the keys look like text today: probing which operations a dtype fault reaches ranks the call sites, but all of them get the fix, since it costs nothing on text keys. When an expected value depends on how pandas writes a missing cell as text (`astype(str)`, a string join), compute it with the old code's formula on the same frame, not as a literal.
 
-Why: the collection frame's SOURCE/LOTID/WAFERID/CAREAREA are categorical. On pandas 2.0.3 with observed=False, `size`/`agg`/`mean`/`unstack` materialise every combination (iteration, `.indices` and `ngroup` do not): every location group read layout 'site' and `die_aggregate` gave phantom wafers, while pandas 3 under `py -3.12` passed.
+Why: the collection frame's SOURCE/LOTID/WAFERID/CAREAREA are categorical. On pandas 2.0.3 with observed=False, `size`/`agg`/`mean`/`unstack` materialise every combination (iteration, `.indices` and `ngroup` do not): every location group read layout 'site' and `die_aggregate` gave phantom wafers, while pandas 3 under `py -3.12` passed. The other way round, a test in test_predict_time.py that wrote pandas 2's "nan" for a missing lot passed under `.venv` and failed under pandas 3.0.1.
 
-Example: `features.die_aggregate` on a two-lot collection gave 64 rows for 20 dies until `observed=True`; tests/data/test_observed.py `test_fixture_has_the_fault` keeps the fixture honest. The step "L-89 groupby scan" of `checks/builder-data.py` names any groupby in semlab/data without `observed=`.
+Example: `features.die_aggregate` on a two-lot collection gave 64 rows for 20 dies until `observed=True`; tests/data/test_observed.py `test_fixture_has_the_fault` keeps the fixture honest. The groupby scan step of `checks/builder-data.py` names any groupby in semlab/data without `observed=`. `Workspace.tem_for` keeps `tem_values`' column dtypes (str under pandas 3) for the same reason.
 
-Lessons: L-80, L-93
+Lessons: L-80, L-93, L-230
 
 ### To say whether shipped numbers were wrong, run the new test on a copy of the old code under .venv
 
@@ -31,35 +31,65 @@ Copy the old code to the run's scratch folder, strip the fix there, run the new 
 
 Why: the observed fix named three dataset.py callers of `die_aggregate` as at risk; on the stripped copy only `die_aggregate` itself failed ("64 != 20"), because the builders `_norm()` the keys to text first.
 
-Example: run 20261215-011131-6e532a: scratch `old/` with the 29 `observed=True` removed, `.venv ... tests.data.test_observed`: "FAILED (failures=2)", `test_dies_in_common` and `test_die_aggregate_every_how` only.
+Example: run 20261215-103116-bc5bf2 ran the two new `dies=` guard tests on a scratch `old/` snapshot: both failed there ("SITE are different") and passed on the new code, which is what made the one-die-row fault a shipped fault to report to main.
 
 Lessons: L-92
 
-### Claim a timing budget only from a quiet baseline and keep a 2x margin under it
+### Judge a timing only on a quiet machine with a 2x margin, check the budget as a test's last statement, and remeasure a reported slow budget split by step
 
-Take an idle baseline first, keep the measured time at or under half the budget, say in the handoff whether the machine was quiet, and when a budget fails find the slow step rather than retrying. A timing test skips under load instead of failing.
+Take an idle baseline first (CPU % beside the run), keep the measured time at or under half the budget, and say in the handoff whether the machine was quiet. In a timed test, take `quiet_baseline` just before and after the timed call, run every correctness assert, and call `check_budget(self, seconds, budget, what, [before, after])` (tests/_timing.py) as the last statement: it skips under load instead of failing. When a budget is reported slow, run that one test alone on a quiet machine and profile it by step before touching code; act only on a step that is slow there, and answer the report with the quiet numbers.
 
-Why: 600 vs 600 with every partial offset took 1.95 s against a 2 s budget while other agents loaded the machine; strided views instead of fancy-index gathers brought it to 0.57 s.
+Why: a search took 1.95 s against a 2 s budget while other agents loaded the machine (0.57 s after the real fix). E-244 reported the E18 STR table at 0.96 s, half of it location_groups; quiet, it ran 0.54 s and location_groups was 0.13 s, so a change to location_groups would have optimised a step that was not slow. A `check_budget` placed before the value asserts would skip them too on a loaded machine, and the test would read as skipped, not failed.
 
-Example: the handoffs quote "quiet: svd400 baseline 0.078-0.083 s" before the bench table; tests/ui/helpers.py `check_budget` is the quiet-baseline pattern (fail on a quiet machine, skip under load).
+Example: run 20261215-094742-ad9051, part 3: "STR training table of 21 dies (median of 3): 0.54 s (budget 1.00 s); baseline CPU 15/16/17/19/28/15 %", and scratch `prof_e18.py` gave the split; no code changed. W4-budgets-data moved nine tests/data files to one baseline pair per test, checked last; test_scale's `check_time()` is the last line of each search test.
 
-Lessons: L-8
+Lessons: L-8, L-175, L-213
+
+### Before a speed change, split the slow path by timing each call itself, list what each step and the next call recompute, and say what the change removes
+
+Plan a speed change from a split of the path, not from last run's estimate. Time each call itself (a timer around it labelled by its caller, or cProfile's cumulative time for that function) and write beside each time what the step computes (labels, sorts, copies, grids) and on which rows; a remainder found by subtraction is "the rest", never a step's name. Look for one result made twice, also by the next call on the same frame: hand it on through an optional argument (default None) that is used only when it is the same object (`is`) and ignored otherwise, prove the outputs byte-equal with and without it, and name the caller's lines in a Request. Write in the handoff what the planned change removes in seconds and in MB before building it.
+
+Why: part 4 of W3-data-collection-plan ("one pass") was planned on "about 5 s second read"; the split gave the re-read 2.2 s by subtraction, and the next run, wrapping the call itself, 0.50 s of 16 s, while the peak sat in the lean stack that one pass keeps, so the part was measured instead of built. The same split, listed by what each step computes, showed `position_grid` clustering points that `location_groups` had already labelled; keeping those labels and the other repeats took the cold facts build from 18.5 s and 0.96 GB to 15.7 s and 0.77 GB.
+
+Example: run 20261215-121626-6da6b8 wrote the split as a table ("csv parse in the member summaries 10.08", "lean stack 1.57", "group grids: position_grid labels 0.45", "cache re-read in the lean stack 0.50"), then `features._location_groups(grids=)` and `_grid_of_labels` kept the labels; the new facts were compared field for field with the old. Run 20261215-152332-f661dc's split showed inference_output's `_prep_sem` (0.15 s) and `_GroupData` x3 (0.063 s) remaking what build_predict_table had just made of the same frame; `inference_output(..., predict_table=)` and `build_predict_table(..., groups=)` took inference_output from 1.15 s to 0.38 to 0.41 s a csv, with 600 output files byte-equal with and without them.
+
+Lessons: L-192, L-194, L-195, L-229
+
+### Cut what a step reads or turns into Python objects before restructuring it, and profile again before claiming the gain
+
+A restructure is planned from a profile, and its gain is claimed from a second one. Look for what still reads every row (a mask, `notna`, a groupby over a whole member), not only for copies, and quote the split beside the gain. For a pandas C call that holds the GIL too long (read_csv, factorize, astype), probe the holds with a thread that wakes every 1 ms, cut first the columns or rows it turns into Python objects (usecols, only the care area's rows), and chunk only if the probe still shows a hold over the budget.
+
+Why: moving the reindex after the row selection was planned to save 0.4 s of the warm `dies=` load and saved 0.07 s, because the new whole-member notna mask still read every row (0.24 s in the profile). Keeping each group's rows as packbits in the member facts then took the warm load from 5.5 s to 1.9 s. The text read of a 237,780-row csv held the GIL 88 ms with all 22 columns and 21 to 24 ms with the 10 written ones, whatever the chunk size; chunking alone only added 0.03 to 0.1 s.
+
+Example: the handoff of run 20261215-094742-ad9051 gives the warm split "unpickle 0.40, facts read 0.01, `_rows_on_dies` 0.14, kept check 0.24, stack check 0.17, the rest about 0.9". `inference._read_kept` reads only the written columns in `TEXT_CHUNK_ROWS` blocks, each keeping its care area's rows: 0.44 s to 0.30 s a csv.
+
+Lessons: L-174, L-228
 
 ### Edit with Write/Edit and run multi-step shell work as a script at a literal scratch path
 
-Use the Edit and Write tools for every file change. Put a loop or a multi-step job (a bench, an unfix copy) in a script written to the scratch folder by its full path, run it in a call of its own, and confirm the result with Grep.
+Use the Edit and Write tools for every file change. Put a loop or a multi-step job (a bench, an unfix copy, an old-against-new compare) in a script written to the scratch folder by its full path, run it in a call of its own, and confirm the result with Grep.
 
 Why: a Bash call holding a heredoc edit plus a grep was refused whole by the no-secrets hook, so nothing ran; a path written as `$S/...` is refused too, because the guard does not expand it.
 
-Example: `bench.py` and `unfix.py` live in `C:/Users/.../scratchpad/crew/builder-data/<run>/` and run as `.venv/Scripts/python.exe C:/Users/.../bench.py`.
+Example: `measure20.py`, `cmp_align.py` and `prof_e18.py` lived in the run's scratch folder and ran as `.venv/Scripts/python.exe C:/Users/.../scratchpad/crew/builder-data/<run>/cmp_align.py`; a scratch script is written again each run, never cited as if it lasted.
 
 Lessons: L-27
 
+### Before a second plan item in one run, list its open design questions, and hand back after the first if any is open
+
+When a brief holds two items (or two parts) and the first is done and proved, write down the second's open design questions before touching it. If any is open, hand back after the first and put each question under `## Requests` to main, with the options and what each moves (a cache version, a key, a contract line). Only an item with no open question is started in the same run.
+
+Why: a design guessed mid-run is built, tested and then undone when main rules otherwise, and its half-build sits in the tree beside a proved first part; a hand-back with the questions costs one dispatch.
+
+Example: W5-data-single-csv (run 20261215-175909-7013bb) finished part 1 and found two open questions in part 2, W5-data-meta-filter: whether `where=` with `facts=` keeps the whole collection's groups and grids, and whether the per-member meta counts live in a new file with its own version or in `_MemberFacts` (which moves `FACTS_VERSION`). It handed back with both under Requests.
+
+Lessons: L-244
+
 ## Before hand-back
 
-- `py -3.12 -I checks\builder-data.py` OK, including "OK groupby scan" and the cache-fields step.
+- `py -3.12 -I checks\builder-data.py` OK, including "OK groupby scan" and "OK cache fields unchanged".
 - `.venv\Scripts\python.exe -B -W always -m unittest discover -s tests/data -t .` OK with no Warning line, quoted in the handoff.
-- Each timing quoted with its budget, its margin and whether the machine was quiet. Nothing that opens a window was run (tests/ui, tests/e2e b/c/d/e_model).
+- Each timing quoted with its budget, its margin, the baseline CPU % and, for a speed change, the split by step before and after it (each step timed itself, with what it computes). Nothing that opens a window was run (tests/ui, the e2e modules that open the app).
 
 ## References
 

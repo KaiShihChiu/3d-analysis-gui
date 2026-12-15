@@ -3,7 +3,6 @@ import multiprocessing
 import os
 import pickle
 import random
-import time
 import unittest
 from concurrent.futures import ProcessPoolExecutor
 
@@ -14,6 +13,7 @@ import semlab.ml as ml
 from semlab.ml import (MlError, SCHEMES, SelectionConfig, ValidationConfig, combine, fit_final_model,
                        group_labels, make_fold_batches, predict, prepare_xy, run_fold_batch,
                        run_validation)
+from tests._timing import check_budget, timed
 from tests.ml.frames import FEATURES, TRUE_FEATURES, group_a_frame, wide_frame
 
 
@@ -313,14 +313,16 @@ class TimingTest(unittest.TestCase):
     def test_three_schemes_400_by_30_auto(self):
         df = wide_frame()
         names = [c for c in df.columns if c.startswith("F")]
-        t0 = time.perf_counter()
-        out = []
-        for scheme in SCHEMES:
-            r = run_validation(df, names, ValidationConfig(scheme=scheme))
-            out.append("%s %d folds R2 %.3f" % (scheme, r.n_groups, r.metrics["r2"]))
-        dt = time.perf_counter() - t0
+
+        def run():
+            out = []
+            for scheme in SCHEMES:
+                r = run_validation(df, names, ValidationConfig(scheme=scheme))
+                out.append("%s %d folds R2 %.3f" % (scheme, r.n_groups, r.metrics["r2"]))
+            return out
+        out, dt, baselines = timed(run)
         print("\n[timing] three schemes, 400 rows x 30 features, auto: %.2f s (%s)" % (dt, "; ".join(out)))
-        self.assertLess(dt, 20.0)
+        check_budget(self, dt, 20.0, "[timing] three schemes, 400 x 30, auto", baselines)
 
 
 if __name__ == "__main__":

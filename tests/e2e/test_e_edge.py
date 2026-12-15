@@ -7,7 +7,7 @@
   LAYER_CODE (digits), STAMP (a timestamp), OPERATOR (numbers on the first 600 rows, words after), five
   ERR cells in GLR_BSW_L0 of LOT01_W03, two more grid rows at the low end of LOT01_W01 (so the
   collection's row numbers are two above every other member's own) and LOT03_W02 without the TEM row.
-- E25 auto selection prunes backwards (decision D-34; contracts 2.3) runs on `per_wafer` itself.
+- E25 auto selection prunes backwards (decisions D-34, D-38; contracts 2.3) runs on `per_wafer` itself.
 
 Each test says in its docstring how it would have failed before the fix (checked by qa with the role's
 switch off: `prune=False`, a spec with `anchor=None`, or the frame's own numbers).
@@ -37,7 +37,7 @@ def edge():
         p.feats = list(p.truth["features"])            # the designed features (LAYER_CODE is the load's)
         points, grid = data.position_grid(data.feature_points(df, FSW))
         p.coll = data.search_alignment(points, p.tem, grid, feature=FSW)
-        lot, wafer = p.truth["shifted_wafer"].split("|")
+        lot, wafer = p.cwafer(p.truth["shifted_wafer"])      # D-45: the wafer as the collection names it
         tw = p.tem[(p.tem["LOTID"].astype(str) == lot) & (p.tem["WAFERID"].astype(str) == wafer)]
         p.coll_shifted = data.search_alignment(points, tw, grid, feature=FSW)
         p.shifted_key = (lot, wafer)
@@ -59,12 +59,20 @@ def specs(p, df, spec=None):
 
 
 def member(p, name):
-    """(SemTable of one csv alone, its frame of care area 500 with local coordinates)."""
+    """(SemTable of one csv alone, its frame of care area 500 with local coordinates). Read the product's way
+    (contracts 1.8, "One csv picked alone is a collection of one"): `load_sem_dataset`, whose WAFERID is the
+    csv's name as in "All SEM csv" (the file's own cell in WAFERID_CSV)."""
     data = p.data
-    t = p.ws.load_sem(p.sem_ids[name])
-    df, _ = data.expand_careareas(t.df, list(t.features), mode="filter", carearea=CA)
-    df, _ = data.add_local_coords(df)
+    t = p.ws.load_sem_dataset(p.sem_ids[name], carearea=CA)
+    df, _ = data.add_local_coords(t.df)
     return t, df
+
+
+def tem_of(p, name):
+    """The TEM rows (tem_for on "All SEM csv") of the csv `name`, and its truth.json wafer key."""
+    lot, wafer = p.wafer_of_source[name]
+    tw = p.tem[(p.tem["LOTID"].astype(str) == lot) & (p.tem["WAFERID"].astype(str) == wafer)]
+    return tw, [k for k, e in p.truth["wafers"].items() if os.path.basename(e["sem"])[:-4] == name][0]
 
 
 def edge_model(p):
@@ -153,7 +161,7 @@ class FeatureOrColumnTest(unittest.TestCase):
         self.assertIn(f, p.tables[CA].features)
         mt, res = edge_model(p)
         err = t["edge"]["wafers"][t["edge"]["err_wafer"]]["err"]
-        lot, wafer = t["edge"]["err_wafer"].split("|")
+        lot, wafer = p.cwafer(t["edge"]["err_wafer"])
         x, y = err["tem_die"]
         die = ((mt.df["LOTID"].astype(str) == lot) & (mt.df["WAFERID"].astype(str) == wafer)
                & (mt.df["XINDEX"] == x) & (mt.df["YINDEX"] == y)).to_numpy()
@@ -192,7 +200,7 @@ class FeatureOrColumnTest(unittest.TestCase):
         g = fsw_group(p, p.frames[CA][0])
         mt, _ = edge_model(p)
         err = t["edge"]["wafers"][t["edge"]["err_wafer"]]["err"]
-        lot, wafer = t["edge"]["err_wafer"].split("|")
+        lot, wafer = p.cwafer(t["edge"]["err_wafer"])
         x, y = err["tem_die"]
         die = ((mt.df["LOTID"].astype(str) == lot) & (mt.df["WAFERID"].astype(str) == wafer)
                & (mt.df["XINDEX"] == x) & (mt.df["YINDEX"] == y)).to_numpy()
@@ -235,11 +243,13 @@ class FeatureOrColumnTest(unittest.TestCase):
             with self.subTest(after=when):
                 self.assertNotIn("LAYER_CODE", t.features)
                 self.assertIn("LAYER_CODE", t.roles.meta)
-        df, _ = data.expand_careareas(t1.df, list(t1.features), mode="filter", carearea=CA)
-        df, _ = data.add_local_coords(df)
+        # the csv picked alone, the product's way (D-45): WAFERID is the csv's name, the file's cell comes back
+        td = ws.load_sem_dataset(ids[name], carearea=CA)
+        self.assertNotIn("LAYER_CODE", td.features)
+        df, _ = data.add_local_coords(td.df)
         al, wal = specs(p, df)
         out, _ = predicted(p, df, al, wal)
-        frame = data.inference_output(t1, out, tem=p.tem, alignments=al, wafer_alignments=wal, carearea=CA)
+        frame = data.inference_output(td, out, tem=p.tem, alignments=al, wafer_alignments=wal, carearea=CA)
         paths = data.write_inference_csv(frame, os.path.join(S.tmpdir(), "pred_hand"), split="source")
         back = read_text(paths[0])
         raw = raw_rows(p, rel)
@@ -283,13 +293,29 @@ class FeatureOrColumnTest(unittest.TestCase):
 
     @staticmethod
     def collection_output(p):
+        """The output of "All SEM csv" as the product makes it since decision D-39 (contracts 1.6, "A csv
+        predicted in a collection gets what it gets alone"): one member at a time, never the stack. The
+        collection decides the feature list, the care area and the alignments (`Workspace.collection_plan`);
+        each member is read as the stack holds it (`load_sem_member`), the collection's alignments are put
+        under that member's own group key and resolved on its own grid, and its `_pred.csv` is written.
+        (Until W4-acceptance this predicted on the stacked frame `p.frames[CA][0]`, which D-39 replaced:
+        inbox E-262.) Returns (the members' frames stacked, the paths)."""
         if "coll_out" not in _ST:
             data = p.data
-            out, _ = predicted(p, p.frames[CA][0], p.al, p.wal)
-            frame = data.inference_output(p.tables[CA], out, tem=p.tem, alignments=p.al, wafer_alignments=p.wal,
-                                          carearea=CA)
-            paths = data.write_inference_csv(frame, os.path.join(S.tmpdir(), "pred_coll"), split="source")
-            _ST["coll_out"] = (frame, paths)
+            plan = p.ws.collection_plan(data.ALL_SEM, carearea=CA)
+            folder = os.path.join(S.tmpdir(), "pred_coll")
+            frames, paths = [], []
+            for did, name in plan.sources:
+                t = p.ws.load_sem_member(plan, did)
+                if t is None:
+                    continue
+                df, _ = data.add_local_coords(t.df)
+                al, wal = specs(p, df)
+                out, _ = predicted(p, df, al, wal)
+                frame = data.inference_output(t, out, tem=p.tem, alignments=al, wafer_alignments=wal, carearea=CA)
+                frames.append(frame)
+                paths += data.write_inference_csv(frame, folder, split="source")
+            _ST["coll_out"] = (pd.concat(frames, ignore_index=True), paths)
         return _ST["coll_out"]
 
 
@@ -315,8 +341,7 @@ class AnchorTest(unittest.TestCase):
         for name, want in ((self.NORMAL, e["own_grid"]), (self.EXTRA, e["extra_rows_member"])):
             _, df = member(p, name)
             points, grid = data.position_grid(data.feature_points(df, FSW))
-            lot, wafer = name.split("_")
-            tw = p.tem[(p.tem["LOTID"].astype(str) == lot) & (p.tem["WAFERID"].astype(str) == wafer)]
+            tw, _ = tem_of(p, name)
             own = data.search_alignment(points, tw, grid, feature=FSW).best.spec
             with self.subTest(member=name):
                 self.assertTrue(S.same_spec(own, want), "%s, truth %s" % (own.label(), want))
@@ -345,14 +370,13 @@ class AnchorTest(unittest.TestCase):
         for name in (self.NORMAL, self.EXTRA):
             _, df = member(p, name)
             points, grid = data.position_grid(data.feature_points(df, FSW))
-            lot, wafer = name.split("_")
-            tw = p.tem[(p.tem["LOTID"].astype(str) == lot) & (p.tem["WAFERID"].astype(str) == wafer)]
+            tw, tkey = tem_of(p, name)
             own = data.search_alignment(points, tw, grid, feature=FSW).best.spec
             gk = fsw_group(p, df).key
             a = data.build_model_table(df, p.feats, tw, {gk: stored}).df.sort_values(keys).reset_index(drop=True)
             b = data.build_model_table(df, p.feats, tw, {gk: own}).df.sort_values(keys).reset_index(drop=True)
             with self.subTest(member=name):
-                self.assertEqual(len(a), 16 * p.truth["wafers"]["%s|%s" % (lot, wafer)]["n_tem_dies"])
+                self.assertEqual(len(a), 16 * p.truth["wafers"][tkey]["n_tem_dies"])
                 for c in ["TEM"] + p.feats:
                     np.testing.assert_allclose(a[c].to_numpy(dtype=float), b[c].to_numpy(dtype=float),
                                                rtol=0, atol=1e-12, equal_nan=True, err_msg=c)
@@ -423,7 +447,7 @@ class OutputRowColTest(unittest.TestCase):
             lines.append("%s %d rows, %d on the TEM series" % (name, len(mine), n_ord))
         # the frame's numbers differ from a normal member's own: the old output would fail above
         cp, _ = predicted(p, p.frames[CA][0], p.al, p.wal)
-        lot, wafer = AnchorTest.NORMAL.split("_")
+        lot, wafer = p.wafer_of_source[AnchorTest.NORMAL]
         rows_frame = sorted(set(cp.loc[(cp["LOTID"].astype(str) == lot) & (cp["WAFERID"].astype(str) == wafer),
                                        "ROW"].astype(int)))
         rows_own = sorted(set(coll[AnchorTest.NORMAL].loc[coll[AnchorTest.NORMAL]["ORD"] != "", "ROW"].astype(int)))
@@ -432,51 +456,91 @@ class OutputRowColTest(unittest.TestCase):
               % ("; ".join(lines), AnchorTest.NORMAL, rows_frame, rows_own), end="")
 
 
+SIX, WITHOUT = "six wafers", "without LOT03|W01"
+
+
 class AutoPruneTest(unittest.TestCase):
-    """E25: auto selection prunes backwards to the smallest set within one standard error (D-34), on
-    per_wafer with LOWO."""
+    """E25 as reworded by main on 2026-12-15 (decision D-38; contracts 2.3 "What a fold may still keep"):
+    auto selection prunes, on per_wafer with LOWO. On the six wafers with TEM and without the one-die wafer
+    LOT03-W01: the final model is exactly the true three, each coefficient within 4 standard errors of
+    truth.json, and no fold misses one of the three. With the six wafers no fold keeps a feature the truth
+    calls zero; without LOT03-W01 (four training wafers per fold, the prune margin is the 2 % floor alone)
+    a fold may keep at most one such feature, and `result.folds` shows it as selected.
+
+    What it catches (shown inside the test with the role's switch `prune=False`): pruning off breaks it in
+    both cases (final model of 8 features; folds keep 2 to 7 zero features). What it does not catch on
+    this fixture: the single prune pass of D-36 as first built gives the very same folds here (qa's probe
+    with `select._PRUNE_REPEAT = False`, 2026-12-15); builder-ml's tests/ml/test_nested.py shows that
+    difference over redrawn noise."""
 
     def run_auto(self, ml, df, features, prune=True):
         sel = ml.SelectionConfig(method="auto", prune=prune)
         return ml.run_validation(df, features, ml.ValidationConfig(scheme="LOWO", selection=sel, level="STR"))
 
+    @staticmethod
+    def faults(t, case, df, res):
+        """(faults against E25, report lines). A fault is (what, message); empty when the line holds."""
+        true = set(t["model"]["coefficients"])
+        zero = set(t["model"]["zero"])
+        out = []
+        fm = res.final_model
+        names = list(fm.features)
+        if set(names) != true:
+            out.append(("final features", "final model %s, truth %s" % (names, sorted(true))))
+        ff = res.fold_features
+        sel = ff[ff["selected"].astype(bool)]
+        per_fold = sel.groupby("group")["feature"].apply(lambda s: sorted(s)).to_dict()
+        shown = {str(g): set(s.split(";")) - {""} for g, s in zip(res.folds["group"], res.folds["selected"])}
+        for g, v in sorted(per_fold.items()):
+            miss = sorted(true - set(v))
+            if miss:
+                out.append(("fold misses a true feature", "fold %s misses %s" % (g, miss)))
+            z = sorted(set(v) & zero)
+            if z and (case == SIX or len(z) > 1):
+                out.append(("fold keeps a zero feature", "fold %s keeps %s (allowed: %s)" % (
+                    g, z, "none" if case == SIX else "at most one")))
+            if set(v) != shown.get(str(g)):
+                out.append(("result.folds shows the fold", "fold %s: fold_features %s, result.folds %s" % (
+                    g, sorted(v), sorted(shown.get(str(g), ())))))
+        lines = []
+        if set(names) == true:
+            rows = df[names].notna().all(axis=1).to_numpy()
+            _, se, _, _ = PW.ols(df.loc[rows, names].to_numpy(dtype=float), df.loc[rows, "TEM"].to_numpy(dtype=float))
+            for i, f in enumerate(names):
+                c = float(fm.coef[i])
+                want = t["model"]["coefficients"][f]
+                lines.append("%s %.3f (%.1f, se %.3f)" % (f, c, want, se[i]))
+                if not abs(c - want) < 4 * se[i] + 1e-6:
+                    out.append(("coefficient", "%s %.3f, truth %.1f, 4 se %.3f" % (f, c, want, 4 * se[i])))
+        kept = {g: sorted(set(v) & zero) for g, v in per_fold.items() if set(v) & zero}
+        lines.append("RMSE %.4f; fold sizes %s; zero features kept %s" % (
+            res.metrics["rmse"], [len(v) for _, v in sorted(per_fold.items())], kept or "none"))
+        return out, lines
+
     def test_E25_auto_keeps_the_true_three_with_and_without_the_one_die_wafer(self):
-        """Without LOT03-W01 (one TEM die) auto without pruning keeps more than the true three (asserted
-        below with `prune=False`, the role's switch): the test fails on the behaviour before D-34."""
+        """The line on both cases, then the same check on `prune=False` must find faults in both cases:
+        the test fails on the behaviour before D-34."""
         p = PW.project()
         ml = S.need(PW.ML, *PW.ML_NAMES)
         t = p.truth
         mt = p.table()
-        true = set(t["model"]["coefficients"])
-        zero = set(t["model"]["zero"])
         wk = (mt.df["LOTID"].astype(str) + "|" + mt.df["WAFERID"].astype(str)).to_numpy()
-        cases = (("six wafers", mt.df), ("without LOT03|W01", mt.df[wk != "LOT03|W01"].reset_index(drop=True)))
+        cases = ((SIX, mt.df), (WITHOUT, mt.df[wk != p.ckey("LOT03|W01")].reset_index(drop=True)))
         for case, df in cases:
             res = self.run_auto(ml, df, mt.features)
-            fm = res.final_model
-            names = list(fm.features)
-            ff = res.fold_features
-            sel = ff[ff["selected"].astype(bool)]
-            per_fold = sel.groupby("group")["feature"].apply(lambda s: sorted(s)).to_dict()
-            with self.subTest(case=case, what="final features"):
-                self.assertEqual(set(names), true, "builder-ml: final model %s" % names)
-            with self.subTest(case=case, what="folds"):
-                bad = {g: sorted(set(v) & zero) for g, v in per_fold.items() if set(v) & zero}
-                self.assertEqual(bad, {}, "builder-ml: folds keep features the truth calls zero")
-            rows = df[names].notna().all(axis=1).to_numpy()
-            b, se, _, _ = PW.ols(df.loc[rows, names].to_numpy(dtype=float), df.loc[rows, "TEM"].to_numpy(dtype=float))
-            coefs = []
-            for i, f in enumerate(names):
-                c = float(fm.coef[i])
-                coefs.append("%s %.3f (%.1f, se %.3f)" % (f, c, t["model"]["coefficients"].get(f, 0.0), se[i]))
-                with self.subTest(case=case, feature=f):
-                    self.assertLess(abs(c - t["model"]["coefficients"].get(f, 0.0)), 4 * se[i] + 1e-6)
-            print("\n  %s, auto: %s; RMSE %.4f; fold sizes %s" % (
-                case, "; ".join(coefs), res.metrics["rmse"], [len(v) for _, v in sorted(per_fold.items())]), end="")
-        off = self.run_auto(ml, cases[1][1], mt.features, prune=False)
-        n_off = len(off.final_model.features)
-        print("\n  without LOT03|W01, prune=False: %d features %s" % (n_off, list(off.final_model.features)), end="")
-        self.assertGreater(n_off, len(true), "the fixture no longer shows what pruning fixes")
+            bad, lines = self.faults(t, case, df, res)
+            print("\n  %s, auto: %s" % (case, "; ".join(lines)), end="")
+            for what in sorted(set(w for w, _ in bad)) or ["E25"]:
+                with self.subTest(case=case, what=what):
+                    self.assertEqual([m for w, m in bad if w == what], [], "builder-ml")
+        for case, df in cases:
+            off = self.run_auto(ml, df, mt.features, prune=False)
+            bad, _ = self.faults(t, case, df, off)
+            print("\n  %s, prune=False: %d features %s; E25 faults: %s" % (
+                case, len(off.final_model.features), list(off.final_model.features),
+                sorted(set(w for w, _ in bad))), end="")
+            with self.subTest(case=case, what="prune=False fails the line"):
+                self.assertNotEqual(bad, [], "the fixture no longer shows what pruning fixes")
 
 
 if __name__ == "__main__":

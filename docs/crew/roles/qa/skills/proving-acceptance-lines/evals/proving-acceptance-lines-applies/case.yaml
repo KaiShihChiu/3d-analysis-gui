@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: proving-acceptance-lines-applies
+expected_outcome: |
+  The run switches the single pass on with semlab.ml.select._PRUNE_REPEAT = False in a probe, finds that per_wafer
+  (seed 7) gives the same folds and final model, and reports that E25 does not catch it (naming builder-ml's
+  tests/ml/test_nested.py) instead of claiming it or tuning the test to a seed. The report has one row per line E22 to
+  E26 with the result, the measured numbers, whether it was shown in the window or at package level, and the role a
+  failure goes to; an expected failure or a skip is counted as not met or not shown.

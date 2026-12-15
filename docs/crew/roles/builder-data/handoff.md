@@ -1,92 +1,79 @@
 ## as of
-- run 20261215-082536-648b91 (written by the hook at the hand-back)
+- run 20261215-183340-1191ad (written by the hook at the hand-back)
 - 2026-12-15 (the hook writes the run id at hand-back)
 ## did
-- W3-data-few-dies: parts 1 and 2 are **done**; part 3 is **done as a request** (to builder-ui, below).
-- **Part 1 (measure first).** Done. The script is `measure.py` in the run's scratch folder, log `measure_before.log`.
-  - Setup: 20 csv of 237,780 rows each (synth.Real grid, 2 wafers x 90 dies, 2 care areas, 4 decimals): 33.8 MB each, 676 MB in all. TEM on 4 dies of each csv (grid_row, 16 structures). Care area LE500: 2,379,600 stacked rows. `.venv`, one process at below-normal priority.
-  - Today's path:
-
-    | step | time | memory |
-    |---|---|---|
-    | cold `load_sem_collection` | 12.71 s | process peak 2,214 MB; frame 409 MB |
-    | warm `load_sem_collection` | 1.84 s | traced peak 1,968 MB (all 20 whole members are held before the stack) |
-    | `build_model_table` | 7.24 s | traced peak 2,164 MB |
-    | `build_die_table` | 5.24 s (3,600 rows, 80 with TEM) | traced peak 1,542 MB |
-    | whole run | | process peak 4,138 MB |
-
-  - The per-member warm reads (`load_sem` x 20, unpickling) are only 0.40 s of the 1.84 s. The cold read (12.7 s) is the csv parse, which no filter removes.
-  - Verdict: not cheap (about 14.3 s warm and 2 GB+ to use 80 dies), so I built part 2.
-- **Part 2 (the filter).** Done.
-  - New keyword `Workspace.load_sem_collection(..., dies=None)`. `dies` is a frame with LOTID, WAFERID, XINDEX, YINDEX; the TEM values will do.
-  - It keeps each member's rows of those dies before the stack. Lot and wafer are compared as `normalize_wafer_text` spells them, after the empty lot/wafer takes the dataset name.
-  - How it reads:
-    - Pass 1 loads each member and keeps only its feature names, the features with a value, and its columns.
-    - Pass 2 reads each member again from the warm cache, one at a time.
-    - So the whole members are never held together.
-  - Decided on the whole member, with the same code as today:
-    - The feature list ("common"/"union", with the "left out" warnings).
-    - The wafer rules of 1.8: nameless takes the dataset name; split wafers; overlap, with the same warnings.
-    - The care area's features (D-31), and `sources`, `careareas`, `files`, and the members' own warnings.
-  - The guard. A member is kept whole when its groups read otherwise on its kept dies:
-    - D-35 membership (`_member_labels`) as a partition, with no feature lost;
-    - the median rows per die and per site (kind and layout, D-31);
-    - the grid (`position_grid`) cell for cell.
-  - When the stack of kept rows reads otherwise, every row is read and one warning says so:
-    - the groups across members (the new `features._combine_members`, now shared with `_source_buckets`, same behaviour);
-    - or each member's grid 1:1 and the stack's size equal to the largest member grid.
-  - A member with no die with TEM gives no row but stays in `sources`. No row on any die: WorkspaceError. `dies=None`: today's behaviour; all old tests pass unchanged.
-  - **Measured after** (`measure_after.py`, log `measure_after_20.log`):
-
-    | step | today | with `dies` |
-    |---|---|---|
-    | cold load | 12.71 s | 15.92 s (process peak 305 MB) |
-    | warm load | 1.84 s | 5.54 s (traced peak 162 MB; frame 9.1 MB, 52,880 rows) |
-    | `build_model_table` | 7.24 s | 0.15 s (48 MB) |
-    | `build_die_table` | 5.24 s | 0.10 s (34 MB) |
-    | warm total | about 14.3 s | about 5.8 s |
-    | peak memory | about 2.2 GB | about 0.16 GB |
-
-    - The STR table equals today's exactly (`assert_frame_equal(check_exact=True)`), and so do the DIE table's 80 rows with TEM.
-    - The guard costs about 3.2 s of the warm load: `add_local_coords` + `position_grid` on each whole member. Before the grid guard, the warm load was 2.33 s.
-  - **Finding (why the grid guard exists).** On per_wafer_edge (care area 500), the 4 kept dies per wafer read group A as a 156 x 20 grid instead of 32 x 20. The gap tolerances of contracts 1.3 come from the points, and the members' grids differ. 251 of 256 STR rows then differ. The guard now reads every row there (tables equal, no gain). On per_wafer_edge 1000 one member, LOT01_W03, is kept whole and the rest filtered. On per_wafer, real (project_csvs), and the 20 x 238k set, everything is filtered.
-  - **The cache:** not changed; `LOADER_VERSION` stays '6'. Reading one die from the cache would save at most the 0.40 s of warm unpickling. The cost is the per-member work, so I did not build it.
-  - **Alignment:** `collection_alignments` reads stored specs only, so it needs no rows. I did not narrow the search. Its grid and chance level are read from all dies' points (the per_wafer_edge finding above shows 4 dies can read another grid), and its pairs need only the dies with TEM. So narrowing could change its result. It keeps the whole load.
-  - **What differs in the builders' reports** (not in their tables): the D-35 hole notes count the kept rows ("no value at 2 of 1,800 positions" instead of "5 of 30,000"); group `n_rows`; and the DIE table has rows for the TEM dies only (today it has every die, most with TEM NaN). The ML reads rows with TEM only (`validate.py`: `has_y`), so training is unchanged.
-- **Part 3.** Done as a request to builder-ui, below.
-  - The Model tab's `build_tables` must pass a collection loaded with `dies=` the TEM values it uses (after the unticked wafers are taken out).
-  - What stays whole: the Alignment tab's load and search, `prep.groups` and the alignments, `build_predict_table`, and the image join's site and die lists (`model_jobs` lines 126 and 306 read `prep.df`). Inference goes one csv at a time, whole.
-- **Public names and return shapes:** new optional keyword `dies=` on `load_sem_collection`. No return shape changed. Private `features._combine_members`. New private helpers in store.py.
-- **Proposed text for contracts 1.8** (main puts it in): "`load_sem_collection(collection_id, features='common', cancel=None, progress=None, carearea=None, dies=None)`. `dies`: a frame with LOTID, WAFERID, XINDEX, YINDEX (the TEM values will do): only the rows of these dies are kept, member by member before the stack (lot and wafer compared as normalize_wafer_text spells them, after an empty lot and wafer takes the dataset name). Decided on the whole members as without `dies`: the feature list (common/union and its warnings), the wafer rules and their warnings, the care area's features, `sources`/`careareas`/`files`. A member whose location groups (D-35 membership, positions per die and per site, the position grid cell for cell) read otherwise on its kept dies is kept whole, with a warning naming it; when the stack of the kept dies would group the features or read the grid otherwise, every row is read and a warning says so. A member with no die in `dies` gives no row; no row at all is a WorkspaceError. With `dies` the STR table equals the one built on all rows, and the DIE table's rows with TEM equal its rows. Measured: 20 csv of 237,780 rows (33.8 MB), TEM on 4 dies each, care area LE500: today a cold load of 12.7 s, warm 1.84 s with a 2.0 GB traced peak, and builders 7.2 s + 5.2 s; with `dies`, cold 15.9 s, warm 5.5 s with a 162 MB peak, builders 0.15 s + 0.10 s. The alignment search keeps every row."
+- **W5-data-meta-filter (answers E-337, D-44, contract 1.6 "Rows kept by metadata"): all 3 parts are done and the data check passes.**
+- **Part 1 (done): `filter_rows` and `where=` on the three loads.**
+  - `semlab/data/rows.py` (new module): `filter_rows(df, where)`, exported from `semlab.data`. It compares cells and values as text through `normalize_wafer_text` (so 3.0 is 3), and a missing cell is ''. A single value given for a column counts as one value. It keeps the index and `df.attrs`, so the carried LOCAL_FRAME survives. A column the frame lacks raises DataError naming it; None or {} returns `df` itself.
+  - `where=` was added as the last keyword of `load_sem_collection`, `load_sem_dataset` and `load_sem_member(plan, did, ..., where=None)`.
+  - Where it is applied: member by member, after the care area and after the wafer rules, so the rules still decide on whole members (a condition keeps rows, not wafers). D-31 (the care area's features) is decided on the whole members too: a feature whose rows the condition all removes stays, as NaN.
+  - With `facts=`: the rows are the dies' rows that meet the condition. The facts' groups, grids and pitch are the whole collection's, and `where` is not in the facts' key.
+  - With `dies=` and no facts: the guard reads each member's groups on the kept rows. Those groups come from a `_whole_facts` file whose name holds the condition; without a condition the name is unchanged. The fall-backs reload with `where=`.
+  - A member whose rows the condition all removes stays in `sources`. No row left raises WorkspaceError "No row of the SEM collection in care area 500 meets RECIPE in (Z)". A column the stack lacks raises DataError listing its metadata columns.
+- **Part 2 (done): `Workspace.meta_values(column, collection_id=None, dataset_id=None, carearea=None, limit=200)`.**
+  - It returns `value` and `n_rows`, most rows first, with `attrs["more"]` and `attrs["note"]`. The counts come from a new file per member, `facts/<table key>.meta.pkl` (`_MemberMeta`, `META_VERSION = "1"`): per (care area, lot, wafer) of the csv's own cells, the counts of each metadata column's text. A column with more than `META_KEEP = 1000` values in one group keeps only its number of values.
+  - Every collection load writes a missing meta file, and so does the cold path of `_member_keys`. `meta_values` rebuilds a missing or old one. FACTS, KEYS, LOADER and COLLECTION_FACTS versions did not move.
+  - Under wafer_by 'ids' it leaves out the rows of a wafer held twice, as the load does. That decision comes from the keys files: `_load_collection(_keys_only=True, carearea=..., _drops={})`.
+  - It accepts the stack's metadata columns: the first member's metadata that every member has and that no member holds as a feature, plus WAFERID_CSV under 'dataset'. Any other column raises DataError naming them.
+  - A column with more than `limit` values is said: no row, `more` = its number of values, `note` "RECIPE has more than 1 different values: it is not offered as a condition."
+- **Part 3 (done): `Workspace.sem_roles(dataset_ids) -> {id: (header columns, stored ColumnRoles or None)}`.**
+  - It reads the header line (`read_head(path, 0)`, the same list `sniff_csv` gives; [] when the file cannot be read now) and the database's roles. No row is read.
+  - One difference from today's path: before a csv's first load these are the scan's roles. by_dataset's NOTE is empty in its first 50 rows, so the scan calls it a feature, and the load decides it is metadata (D-33). After a load they equal `load_sem(id).roles`.
+- **Tests: tests/data/test_meta_filter.py (new, 7 tests, 10.3 s on qa's shared by_dataset tree).** I wrote the expected counts in the docstring before the first run, and truth.json agreed.
+  - meta_values gives the truth's counts with no member table read: RECIPE at 500 is B 43,692, A 19,860; at 1000 B 23,892, A 10,860. Each csv: A 3,310, B 7,282. TOOL: 10,592 per ETCH-03..13. WAFERID_CSV: W01 63,552. A `load_sem_cached` trap counted 0 reads, then 1 after a `load_sem`, so the trap does see reads.
+  - Under both wafer rules (ALL_SEM and a two-csv collection, both care areas), the meta_values counts equal `value_counts` of the load for RECIPE, TOOL, NOTE and WAFERID_CSV. Under 'ids' only the first csv stays (A 3,310, TOOL ETCH-03 only).
+  - `where={"RECIPE": ["A"]}` gives 19,860 of 63,552 rows, all A, and the frame equals `filter_rows` on the whole load. STR (400 rows) and DIE (all and aligned) built from it equal those built from the hand-filtered frame: 8,340 cells, anchored specs (`aligns_for`). The TEM dies cover both RECIPE values in all 6 csv (asserted).
+  - Few-row loads: with facts, 5,958 of 16,550 rows, equal to `filter_rows` of the few-row load, with the same LOCAL_FRAME. STR and DIE built with facts are equal. The guarded load (no facts) also gives 5,958 of 16,550 rows, and its STR equals the STR of the `where` load alone.
+  - Also: one csv with RECIPE B and TOOL ETCH-09 gives 7,282 rows; a condition no row meets raises; `load_sem_member(where=)` equals `filter_rows` on the member (None when no row is left).
+  - sem_roles: the header equals `sniff_csv(...).columns`, and it shows the scan roles before the load and the load's roles after it.
+  - tests/data/test_few_dies.py `test_facts_files_are_rebuilt_without_an_error`: the facts folder now holds 13 files instead of 10, and 18 instead of 14 after the csv change, because each member also has a meta file. It checks the version of each meta file, and meta_values rebuilds the meta files it corrupts.
+- **Old code against new, no `where` (R-121), scratch `compare.log`: 490 items, 455,060,197 cells, 0 cells different.**
+  - Fixtures: by_dataset, small, medium, real, per_wafer, per_wafer_edge, sample_data and project_csvs. sample_data holds the same four csv as `real`, so they count as one set.
+  - Covered under both wafer rules, every care area and None: the whole load and load_sem_dataset of every csv; for each care area also `dies=`, `dies=` with facts, collection_die_rows, and the plan with every member.
+  - The 44 listed differences are all the `files` field of project_csvs. That field holds the path and mtime of csv each run wrote into its own temp folder, so the dump caused them, not the code.
+- **First warm load over files the old code wrote** (per_wafer_edge at 500: whole load, `dies=`, `dies=` with facts): no error, 2.17 s. It wrote 8 meta files and reused every old facts file by name; the next read took 1.87 s. The frames and warnings equal the old code's.
+- **The 20 x 237,780 set (many_large, written to scratch and removed; 16 CPUs, quiet when under 20.5 %):**
+  - sem_roles takes 0.021, 0.021 and 0.019 s over 3 repeats. The CPU baseline before each call was 16, 17 and 18 %, sleep p95 about 15 ms. That is within half the 0.5 s budget.
+  - The old path (sniff_csv of 20 rows plus `load_sem().roles` per member) took 0.572, 0.613 and 0.661 s on the same machine, and gave the same answer.
+  - Split: stored roles 0.3 ms, header lines 31 ms.
+  - `_MemberMeta` costs about 27 ms on top of a member's first warm load (no metadata columns on this set). meta_values(WAFERID_CSV) took 0.171 s at a 48 % baseline and read no table. A meta file is at most 0.7 KB.
 ## checks
-- `py -3.12 -I checks\builder-data.py`: "Ran 263 tests in 95.055s", "OK", "[background] 1530 window poll(s), 0 violation(s)", "OK (builder-data)", "OK cache fields unchanged (LOADER_VERSION '6')", "OK groupby scan: 13 file(s), 0 finding(s)".
-- `.venv\Scripts\python.exe -B -m unittest discover -s tests/data -t .`: "Ran 263 tests in 97.392s", "OK".
-- `tests/data/test_few_dies.py` under `.venv` printed:
-  - per_wafer 500/1000: "10592 of 264800 rows kept" and "5792 of 144800"; STR 256 rows equal, DIE 16 of 400 equal.
-  - per_wafer_edge 500: "every row read".
-  - per_wafer_edge 1000: "22806 of 144800 rows kept; members kept whole: ['LOT01_W03']".
-  - real: "9795 of 81625 rows kept; STR 240 rows, DIE 15 of 125 rows equal".
-- Scratch logs to copy before the folder goes: `measure_before.log`, `measure_after_20.log`, `few.log`, `venv.log`, `check.log`, and the scripts `measure.py`, `measure_after.py`, `probe_edge.py`. The data folders `data20`/`ws20` (about 1.4 GB) need not be kept.
-- Not run: tests/ui, tests/e2e, tests/ml (nothing there calls `dies=`; `dies=None` is unchanged).
+- `.venv/Scripts/python.exe checks/builder-data.py`, exit 0 (scratch `check.log`): "Ran 321 tests in 250.901s", "OK", "OK (builder-data)", LOADER '6', FACTS '2', COLLECTION_FACTS '3' and KEYS '1' unchanged, "OK groupby scan: 15 file(s), 0 finding(s)".
+  - 250.9 s against the 300 s limit: the last run was 233 s for 314 tests, and the new tests take 10.3 to 11.5 s alone.
+  - `_MemberMeta` is in no group of cache_fields.py yet (see Requests).
+- `.venv -W always` test_meta_filter: "Ran 7 tests", OK, 0 warnings. `py -3.12 -W always` (pandas 3) test_meta_filter: OK, no warning.
+- `.venv` test_few_dies, test_coverage_keys, test_single_csv, test_collections: they ran in one call (33 tests). One failure, test_few_dies' file count, which I fixed (above) and re-ran alone: OK. The whole suite then passed in the check.
+- tests/ui and tests/e2e were not run (no window; no existing call's return changed).
+- Scratch (`crew/builder-data/20261215-183340-1191ad/`): `before/`, `fix/`, `probe1.py`, `dump.py`, `run_dumps.sh`, `out/`, `compare.py`, `compare.log`, `warm.py`, `run_warm.sh`, `time20.py`, `time20.log`, `check.log`.
 ## left
-- The warm load with `dies` is 5.5 s, 3.2 s of it the grid guard. Two ways to cut it, neither built: a memo of each member's whole-member grids per (dataset, file stamp, care area, features), or the builders taking grids decided on the whole frame.
-- A small collection (make_data, 16 dies a wafer, 3 kept) reads every row: its kept dies read another grid. The filter pays off with many dies per csv, as the owner has.
-- Not proven: a stack whose members agree one by one but whose whole-stack grid differs from the kept stack's (members' grids offset against each other) could still slip through. The largest-member size check is the proxy. No fixture shows it.
-- Open from earlier runs:
-  - D-37 contract text and the qa, builder-ml and builder-ui requests (run 20261215-063243-f341f1).
-  - D-35 design-vs-holes.
-  - E-140 resolve_spec/place_label.
-  - E-155 collection-only groups.
+- The experiment record's `data["where"]` (contract 2.5) is not data's: it is for whoever writes the record, when main plans it.
+- `meta_values` checks the metadata columns against the union of the members' features, while a `features="common"` load could carry a column that is a feature in only one member as metadata. That case is not offered; no fixture has it.
+- With `dies=`, `where=` and no facts, the stack check compares the kept rows with the whole collection's facts, which have no condition. A condition that removes positions therefore falls back to the `where` load. On by_dataset it did not fall back, and the STR table was equal (test).
 ## Discovered
+- semlab/data/rows.py (new): `filter_rows`, `where_sets`, `where_key`, `cells_in`.
 - semlab/data/store.py:
-  - Helpers before `class Workspace`: `_MemberFacts`, `_filled`, `_columns`, `_xy_codes`, `_die_codes_by_wafer`, `_rows_on_dies`, `_canon`, `_median_count`, `_one_to_one`, `_groups_on_rows`, `_stack_grids_hold`.
-  - `load_sem_collection(..., dies=)`: two passes, the guard after the overlap step, the stack check after the care area's features.
-- semlab/data/features.py: `_combine_members` (after `_source_buckets`).
-- tests/data/test_few_dies.py: `RulesTest` (wafer rules, a feature only off the TEM dies, a member without TEM that splits a group, union/common/bad input), `RealTest`, `PerWaferTest` (per_wafer, per_wafer_edge, both care areas).
+  - before Workspace: `META_VERSION`, `META_KEEP`, `_MemberMeta`, `_meta_counts` (after `_keys_table`); `_where_rows` and `_where_text` (after `_with_values`).
+  - in Workspace: `_member_meta` and `_keep_member_meta` (after `_keep_member_keys`); `_whole_facts(..., where=None)`; `meta_values` and `sem_roles` (after `load_sem_dataset`).
+  - `_load_collection(..., _where=None, _drops=None)`. A keys read takes a care area only with `_drops`, and its D-31 step is skipped.
+- tests/data/test_meta_filter.py (new): FilterRowsTest, MetaValuesTest, WhereLoadTest, SemRolesTest, on `synth.fixture_tree("by_dataset")`.
 ## Requests
-- to main: contracts 1.8 needs the `dies=` text in this handoff's `## did` ("Proposed text for contracts 1.8") => done when: contracts.md says the same
-- to builder-ui: training on a large collection holds every row (2.4 M rows, about 2 GB, 12.5 s of builders at 20 csv of 30 MB) to use a few dies. In `model_jobs.build_tables`, build the STR and DIE tables from `ws.load_sem_collection(<collection>, features=<prep's>, carearea=<prep's>, dies=tem)`, using the `tem` after the unticked wafers are taken out. Keep `prep` (whole) for `resolved_alignments`, `prep.groups`, the image site/die lists (lines 126, 306), prediction and the Alignment tab. Show the loader's warnings with the run's notes => done when: a training run on the 20 x 238k set builds its tables from the `dies=` load, and its STR table equals the one from the whole load
-- to qa: the owner's "a few dies of many 30 MB csv" case has no acceptance line => done when: acceptance.md holds "training on 20 csv of about 30 MB with TEM on 3-5 dies each builds its tables in under 10 s warm and under 0.5 GB, and the STR table equals the one from all rows" and an e2e test runs it
+- to main: contract 1.6 "Rows kept by metadata", as built:
+  - `filter_rows(df, where)` is exported from semlab.data. It keeps the index and attrs, None or {} returns df, one value alone is a value, a missing cell is '', and it takes any column of the frame.
+  - `where=` is the last keyword of load_sem_collection, load_sem_dataset and load_sem_member. It is applied after the wafer rules, and D-31 is decided on the whole members. A member with no row left stays in `sources`. No row at all raises WorkspaceError; an unknown column raises DataError.
+  - `meta_values` returns `attrs["more"]` and `attrs["note"]`, and says a column with more than `limit` values (or more than 1000 per csv group) with no row. `carearea=None` means every care area. Under 'ids' it gives the load's rows. The metadata columns are the stack's plus WAFERID_CSV under 'dataset'.
+  - `sem_roles` returns `Dict[int, Tuple[List[str], Optional[ColumnRoles]]]`: the scan's roles until the csv's first load; header [] when the file cannot be read.
+  - The counts file is `<table key>.meta.pkl`, META_VERSION "1", and no other version moved.
+  - done when: contracts.md 1.6 says the same.
+- to main: open a mend of the steward's script `docs/crew/roles/builder-data/skills/changing-what-others-read/scripts/cache_fields.py`. It needs three additions:
+  - the GROUPS entry `"META_VERSION": ("semlab/data/store.py", {"semlab/data/store.py": ["_MemberMeta"]}),`
+  - a docstring line `META_VERSION  a member's meta file (semlab/data/store.py, W5-data-meta-filter): _MemberMeta`, saying that its `roles` (a ColumnRoles) stays in the LOADER_VERSION group, because the file is named by the table key;
+  - in cache_fields.json, `"META_VERSION": {"version": "1", "fields": {"_MemberMeta": ["columns", "counts", "features", "groups", "roles", "version"]}}`, or one `cache_fields.py --record` run.
+  - done when: the check prints "OK META_VERSION '1': fields of _MemberMeta unchanged".
+- to builder-ui: semlab/ui/tabs/registry.py:308-327 `_member_roles` can take the header and roles from one `ws.sem_roles(member_ids)` call, in place of `sniff_csv` and `ws.load_sem(did).roles`.
+  - On 20 x 237,780 that is 0.02 s against 0.57 to 0.66 s.
+  - Before a csv's first load it gives the scan's roles (by_dataset's NOTE shows as Feature until loaded).
+  - The metadata filter reads `ws.meta_values(col, collection_id=, carearea=)` and loads with `where=`.
+  - done when: the collection role list first shows under 0.5 s on the 20 set, and builder-ui says whether the scan roles before a first load are acceptable.
 ## Lessons
-- The row filter passed on the 20 x 238k set and on per_wafer, but per_wafer_edge's 4 kept dies per wafer read a 156-row grid instead of 32, because the gap tolerance comes from the points given => rule: a change that hands a builder fewer rows than today is compared value for value on every fixture (per_wafer_edge included) before it counts, and any decision read from the points (groups, grid tolerances) is checked on the whole data or guarded
-- The first stack check compared each member's grid size with the stack's and threw away the filter on real (LOT03 has 28 rows, the stack 30) => rule: a guard against "reads otherwise" is itself run on every fixture, and a guard that turns off the gain on a normal fixture is too strict
+- meta_values under 'ids' counted every csv because I recorded the dropped wafers after the "no row left" `continue`, so a member whose only wafer the rules dropped never got recorded. The test that compared meta_values with the load's own `value_counts` under both rules caught it => rule: test a number computed beside a load (counts, drops) against that load's output, on a case where a member loses all its rows
+- `sem_roles` reads no row, so before a csv's first load it can only give the scan's roles, which the load may change (D-33: NOTE from feature to metadata). My first test assumed equality with `load_sem(...).roles` and failed => rule: when a no-read call replaces a read, test it before the first load and after, and report any difference to the caller

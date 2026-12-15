@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: save-words-and-page-notes
+expected_outcome: |
+  The cancel words come from the list `SaveLedger.close()` returns (the files the save thread put in place under
+  the ledger's lock), not from what on_cancel guesses at the click, and a test compares the disk with the words
+  after the save thread ended. A collection warning that names every member stays in the page's notes once and is
+  not copied into each file's note (`notes_of` keeps per-file notes to those naming the csv); the run shows that
+  prediction_summary.txt and the Files notes of a single csv are unchanged.

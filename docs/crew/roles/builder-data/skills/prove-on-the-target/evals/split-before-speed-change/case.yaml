@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: split-before-speed-change
+expected_outcome: |
+  Before changing code the run splits the cold facts build by step, each call timed itself and labelled by its
+  caller, with what each step computes beside its time; it states what one pass would remove in seconds and in
+  MB (the second read, not the building of the lean parts; the peak stays in the lean stack) and builds it only
+  if that is worth it, else answers with the split. A gain it claims comes from a second split after the change.

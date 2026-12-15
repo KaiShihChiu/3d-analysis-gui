@@ -1,0 +1,18 @@
+{
+  "layout": 2,
+  "paths": [
+    "docs/crew/roles/*/skills/*-code-map/SKILL.md",
+    "docs/crew/inbox/E-*.md"
+  ],
+  "tools": [],
+  "keywords": [
+    "code map",
+    "code-map",
+    "Discovered",
+    "fold",
+    "skill_names",
+    "not yet",
+    "inbox note"
+  ],
+  "always": true
+}

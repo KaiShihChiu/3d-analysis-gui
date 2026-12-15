@@ -1,8 +1,6 @@
 {
   "layout": 2,
   "paths": [
-    "semlab/data/semcsv.py",
-    "semlab/data/schema.py",
     "tests/data/test_text_columns.py"
   ],
   "tools": [],

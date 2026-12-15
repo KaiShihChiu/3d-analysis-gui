@@ -192,7 +192,7 @@ def site_info_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, sem_key: Any, 
                   feature: Any, lot: str, wafer: str, site: int) -> str:
     """What the csv knows about the site: its die (D-23), the current feature's value, the TEM of the
     die when its feature's group is aligned; or that the csv has no row for it."""
-    from semlab.ui.project import prepare_table, resolved_alignments, xy_label
+    from semlab.ui.project import prepare_table, resolved_alignments, table_wafers, xy_label
     where = "site %d of %s %s" % (int(site), lot or "(no lot)", wafer or "(no wafer)")
     if sem_key is None:
         return "Site %d: pick SEM data to see what its csv knows" % int(site)
@@ -200,8 +200,15 @@ def site_info_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, sem_key: Any, 
         return "Site %d: its folder has no wafer yet (Lot, Wafer, Set)" % int(site)
     prep = prepare_table(ctx, ws, tables, sem_key, carearea)
     df = prep.df
-    rows = df.loc[(df["LOTID"].astype(str) == str(lot)) & (df["WAFERID"].astype(str) == str(wafer))
-                  & (df["SITE"] == int(site))] if "SITE" in df.columns else df.iloc[0:0]
+    rows = df.iloc[0:0]
+    if "SITE" in df.columns:
+        # D-45: the folder names the csv's own lot and wafer; the table may name it by its csv
+        for tl, tw in table_wafers(prep, lot, wafer):
+            rows = df.loc[(df["LOTID"].astype(str) == tl) & (df["WAFERID"].astype(str) == tw)
+                          & (df["SITE"] == int(site))]
+            if len(rows):
+                lot, wafer = tl, tw
+                break
     if not len(rows):
         return "No SEM row for %s" % where
     x, y = int(rows["XINDEX"].iloc[0]), int(rows["YINDEX"].iloc[0])
@@ -216,7 +223,7 @@ def site_info_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, sem_key: Any, 
             parts.append("%s empty" % feature)
     if tem_id is not None:
         try:
-            tem = tem_cache.get(ws, int(tem_id))
+            tem = tem_cache.get(ws, int(tem_id), sem_key)
             d = tem.loc[(tem["LOTID"].astype(str) == str(lot)) & (tem["WAFERID"].astype(str) == str(wafer))
                         & (tem["XINDEX"] == x) & (tem["YINDEX"] == y)]
             g = prep.group_of.get(feature) if feature else None

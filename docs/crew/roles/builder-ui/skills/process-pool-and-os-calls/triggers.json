@@ -18,6 +18,11 @@
     "win_kernel32",
     "restype",
     "argtypes",
-    "SetPriorityClass"
+    "SetPriorityClass",
+    "mkdtemp",
+    "gettempdir",
+    "KEEP_PREFIX",
+    "rmtree",
+    "prefix="
   ]
 }

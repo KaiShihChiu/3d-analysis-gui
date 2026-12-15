@@ -13,18 +13,19 @@ The 1280x775 window is short and every test passes whatever it looks like: chart
 - "Too small" anywhere at 1280x775 fails the walk: fix it before hand-back, never only note it under left.
 - Read the capture's right edge: buttons, toolbars and table columns must end inside it.
 - One chart per page (a `Segmented` page bar); on a short tab a note under a chart is one line and lists fold before a chart shrinks; a hidden chart's row gets weight 0.
-- Fold thresholds come from the tab heights the walk measures, compared through `theme.px`.
+- Fold thresholds and scale-grown minimums come from the tab heights the walk measures, compared through `theme.px`.
+- A container whose children can all fold keeps one 1 px slave.
 - Set a font with `font=` on the widget; check every style change in a capture.
 
 ## Rules
 
 ### Read every chart of the tab in every capture at both sizes; Too small at 1280x775 fails the walk
 
-A layout change is read for the whole tab, not for the chart you changed: open every capture of every step at 1280x775 and 2048x1100 and write each chart's state in shots.txt, including the transient states (pooled best shown, suggestions open, search options open, status table shown). "Too small" at the reference size, 1280x775, is a failure of the walk, fixed in the same run; a new page or tab gets this walk before its tests are called done.
+A layout change is read for the whole tab, not for the chart you changed: open every capture of every step at 1280x775 and 2048x1100 and write each chart's state in shots.txt, including the transient states (pooled best shown, suggestions open, search options open, status table shown) and an alignment in use or none (skill edit-and-prove-a-change: every state). A chart that decides whether to keep its title decides from its own height, not from its card's. "Too small" at the reference size, 1280x775, is a failure of the walk, fixed in the same run; a new page or tab gets this walk before its tests are called done.
 
-Why: in W3-ui-flow each 1280 fix of the Alignment layout moved "Too small" to another chart (the fit, then the die map; at 2048 the pooled line took a row), and it took ten walks. Two runs later, in W3-ui-models, the Positions diagram (228x148 px) and the die map still read "Too small" at 1280 and went under left, because each walk had been read for the chart just changed. In W3-ui-tabs-c the 11 new Predict tests passed while walk1 showed a "Too small" wafer map and an Output table with no rows. In W3-ui-experiments, the third run in a row, every test passed while walk1 at 1280 showed "Too small" on Alignment and a squeezed Experiments summary; it took five walks to have every chart drawn.
+Why: in W3-ui-flow each 1280 fix of the Alignment layout moved "Too small" to another chart (the fit, then the die map; at 2048 the pooled line took a row), and it took ten walks. Two runs later, in W3-ui-models, the Positions diagram (228x148 px) and the die map still read "Too small" at 1280 and went under left, because each walk had been read for the chart just changed. In W3-ui-tabs-c the 11 new Predict tests passed while walk1 showed a "Too small" wafer map and an Output table with no rows. In W3-ui-experiments, the third run in a row, every test passed while walk1 at 1280 showed "Too small" on Alignment and a squeezed Experiments summary; it took five walks to have every chart drawn. In W3-ui-train-facts the fit (140 px) read "Too small" under its title with no alignment in use, because the titles followed the Die card's height; each chart now keeps or drops its title from its own room.
 
-Example: Alignment at 1280 has the die map, the positions diagram and the fit; after a change to the status card, `walkN/1280x775/02-no-main.png`, `04-main.png` and `05-align-all.png` are each read for all three, and shots.txt says "die map drawn, positions drawn, fit drawn" or names the one that is not. In W3-ui-experiments walk5 read, with the wafers folded: "die map, positions (Row 0 to 29, T1 / T16), fit and candidates are all drawn. No Too small."
+Example: `semlab/ui/tabs/alignment.py` `_title_room(key)` compares the chart's own `winfo_height()` with `theme.px(CHART_TITLE_HEIGHT[key])` (fit 130, wmap 120, diagram 120) and `_fit_titles` re-decides on `<Configure>`. Alignment at 1280 has the die map, the positions diagram and the fit; after a change to the status card, `walkN/1280x775/02-no-main.png`, `04-main.png` and `05-align-all.png` are each read for all three, and shots.txt says "die map drawn, positions drawn, fit drawn" or names the one that is not. In W3-ui-experiments walk5 read, with the wafers folded: "die map, positions (Row 0 to 29, T1 / T16), fit and candidates are all drawn. No Too small."
 
 Lessons: L-102, L-110, L-128
 
@@ -48,15 +49,25 @@ Example: the Alignment status columns are ordered R2 here, check, Own best, then
 
 Lessons: L-104, L-123
 
-### Set fold thresholds from the tab heights the walk measures, not from window sizes
+### Set fold thresholds and scale-grown minimums from the tab heights the walk measures, not from window sizes
 
-A fold threshold compares `frame.winfo_height()` with `theme.px(THRESHOLD)`, and `theme.px` scales by the owner's 125 %. Read the tab's real height at both sizes in the walk and put the threshold between them; write both heights in the handoff.
+A fold threshold compares `frame.winfo_height()` with `theme.px(THRESHOLD)`, and `theme.px` scales by the owner's 125 %. Read the tab's real height at both sizes in the walk and put the threshold between them; write both heights in the handoff. A minimum height that grows with the plot or interface scale grows by a share of the factor, and stays only after a 1280x775 walk at the larger scale shows every line and chart of the tab.
 
-Why: the Experiments run list folded at 2048x1100 too: `theme.px(800)` is 1000 real px at 125 % and the tab there is about 915 px high, so a number thought of as "a window size" folded on both windows. It is `LIST_FOLD_HEIGHT = 640` now.
+Why: the Experiments run list folded at 2048x1100 too: `theme.px(800)` is 1000 real px at 125 % and the tab there is about 915 px high, so a number thought of as "a window size" folded on both windows. It is `LIST_FOLD_HEIGHT = 640` now. In W3-ui-align-large the Model body's minimum raised by the full plot factor pushed the notes line out of the 1280x775 tab at plot 150 % (walk4); 0.3x the factor took the DIE canvas from 533x215 to 533x290 and kept the notes line.
 
-Example: `semlab/ui/tabs/experiments.py` `short = self.frame.winfo_height() < theme.px(LIST_FOLD_HEIGHT)`; the same shape in `alignment.py` `OPTS_OPEN_HEIGHT` (800) and `model.py` `NOTES_OPEN_HEIGHT` (640).
+Example: `semlab/ui/tabs/experiments.py` `short = self.frame.winfo_height() < theme.px(LIST_FOLD_HEIGHT)`; the same shape in `alignment.py` `OPTS_OPEN_HEIGHT` (800) and `model.py` `NOTES_OPEN_HEIGHT` (640). `model.py` `_body_min`, called from `on_plot_scale` (which `App.set_plot_scale` calls on each tab), sets the scale-grown minimum.
 
-Lessons: L-111
+Lessons: L-111, L-199
+
+### Keep one 1 px slave in a container whose children can all fold
+
+A grid master whose slaves are all removed keeps the size it last had, so a Card whose list and filter both fold stays as high as before, empty. Grid one `ttk.Frame(parent, height=1)` that never folds into any container whose children can all `grid_remove`, and read the fold in a 1280x775 capture.
+
+Why: in W3-ui-tabs-g the Experiments run list and its filter row folded together and the Card stayed 250 px high and empty in walk7.
+
+Example: `semlab/ui/tabs/experiments.py` grids `ttk.Frame(lc.body, height=1)` under the run list ("one 1 px slave always stays"); `filter_row` and `list_host` then `grid_remove` together in `_fit_list`.
+
+Lessons: L-188
 
 ### Set a label's font as a widget option and check any style change in a capture
 

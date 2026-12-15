@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-data-contract-statistics
-description: Use when you implement or test a tolerance, ratio, cut-off, scored search or chance level that the contract states, such as the gap rule, position_grid, the alignment search or chance_r2.
+description: "Use when you code or test a tolerance, cut-off, scored search or chance level from the contract; open it before coding: such rules broke on the 600-line group, and scripts/chance_bound.py gives the count to assert."
 ---
 
 # contract-statistics
@@ -52,7 +52,7 @@ Lessons: L-32
 
 - The handoff quotes the measured statistic for each shape the contract lists.
 - Every new search or guard has a chance-only test; its bound came from `scripts/chance_bound.py`.
-- `.venv/Scripts/python.exe checks/builder-data.py` is OK (it runs tests/data, which opens no window).
+- `py -3.12 -I checks/builder-data.py` is OK (it runs tests/data, which opens no window), and tests/data under `.venv` too.
 
 ## References
 

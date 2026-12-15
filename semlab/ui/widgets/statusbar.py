@@ -20,8 +20,12 @@ class StatusBar(ttk.Frame):
         self.columnconfigure(0, weight=1)
         self.message = ttk.Label(self, text="Ready", style="Status.TLabel", anchor="w")
         self.message.grid(row=0, column=0, sticky="ew")
+        # W5-ui-meta-filter (D-47): the notes (semlab.ui.widgets.toast with host=) stand here, in the bar, never
+        # over a control or a chart; an empty slot takes no width
+        self.notes = ttk.Frame(self, style="Bar.TFrame")
+        self.notes.grid(row=0, column=1, sticky="e", padx=(theme.px(8), theme.px(8)))
         self.indicator = JobIndicator(self, jobs, on_jobs)
-        self.indicator.grid(row=0, column=1, sticky="e")
+        self.indicator.grid(row=0, column=2, sticky="e")
         self._fade = None
         self.text = "Ready"
         self.details = []            # type: List[str]
@@ -38,7 +42,8 @@ class StatusBar(ttk.Frame):
                     title: str = "") -> None:
         self.details = list(details or [])
         self.details_title = title or text
-        if len(self.details) > 1:
+        # one hint: a line that already says to click ("7 notes, click here to read them") gets no second one
+        if len(self.details) > 1 and "click" not in text.lower():
             text += "   (click for all)"
         self.text = text
         color = theme.COLORS[KIND_COLORS.get(kind, "text")]

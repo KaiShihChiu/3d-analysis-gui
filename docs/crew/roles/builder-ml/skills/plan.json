@@ -5,12 +5,14 @@
       "topic": "scores-that-can-leak",
       "always": true,
       "when": "Use when you write or judge a selection score, a CV scheme, a fold split, a level or a pruning margin, where the held-out unit decides what a number means, which is every run.",
-      "paths": ["semlab/ml/validate.py", "semlab/ml/select.py", "tests/ml/test_scale.py", "tests/ml/test_validate.py", "tests/ml/test_prune.py", "tests/ml/test_unseen.py"],
+      "paths": ["semlab/ml/validate.py", "semlab/ml/select.py", "tests/ml/test_scale.py", "tests/ml/test_validate.py", "tests/ml/test_prune.py", "tests/ml/test_unseen.py", "tests/ml/test_nested.py"],
       "tools": [],
-      "keywords": ["LOFO", "LODO", "LOWO", "fold", "_GroupLoo", "_RowLoo", "_scorer", "_selection_units", "selection_groups", "selection_outer", "near-duplicate", "n_dies", "MlError", "_prune_backward", "standard error", "k_ranked"],
+      "keywords": ["LOFO", "LODO", "LOWO", "fold", "_GroupLoo", "_RowLoo", "_scorer", "_selection_units", "selection_groups", "selection_outer", "near-duplicate", "n_dies", "MlError", "_prune_backward", "_prune_ranked", "_auto_nested", "nested_rank", "standard error", "k_ranked", "E25", "per_wafer", "seeds"],
       "rules": [
         {"rule": "Score selection by leaving out the unit the outer scheme holds out and features are constant within, and test it at 30,000 rows", "lessons": ["L-26", "L-76"]},
-        {"rule": "Judge a selection result by each true feature's rank, the inner error per k and a rerun without the smallest group", "lessons": ["L-121"]},
+        {"rule": "Let a step that chooses with the inner error it reports accept or refuse one change at a time in a fixed order, never take the best of many", "lessons": ["L-144", "L-145"]},
+        {"rule": "Judge a selection result by each true feature's rank, the inner error per k, a rerun without the smallest group and noise redrawn over seeds", "lessons": ["L-121", "L-166"]},
+        {"rule": "After a selection change run the tests/e2e files that cover it and assert in tests/ml what the acceptance line asserts", "lessons": ["L-165"]},
         {"rule": "Compare two models on the same held-out units by the standard error of their paired difference, from 10 units or more", "lessons": ["L-126"]},
         {"rule": "Expect near-duplicates of a true column in ranking tests; only pruned methods exclude them", "lessons": ["L-1"]},
         {"rule": "Check group and die counts before anything a tiny sample makes degenerate", "lessons": ["L-38"]}
@@ -20,12 +22,12 @@
     {
       "topic": "numeric-cost-at-scale",
       "always": true,
-      "when": "Use when you write a numeric loop, pick a linear-algebra call, add a test or plan against a time budget at the owner's scale (30,000 rows, the 240 s check), which is every run.",
+      "when": "Use when you write a numeric loop, pick a linear-algebra call, add a test or plan against a time budget at the owner's scale (30,000 rows, the 50-die DIE run, the 300 s check), which is every run.",
       "paths": ["semlab/ml/combos.py", "semlab/ml/permute.py", "semlab/ml/curve.py"],
       "tools": [],
       "keywords": ["np.linalg", "eigh", "solve", "cholesky", "np.dot", "BLAS", "OPENBLAS_NUM_THREADS", "batched", "_chol_batched", "_KernelForward", "drop_one_units", "downdate", "budget", "scale_frame", "timeout", "SEMLAB_SLOW"],
       "rules": [
-        {"rule": "Time one fold at full scale before building against a budget, and each test module against the 240 s check before hand-back", "lessons": ["L-57", "L-127"]},
+        {"rule": "Time one fold at 30,000 rows and the few-rows by many-features case before building, and each test module against the check limit before hand-back", "lessons": ["L-57", "L-127", "L-143"]},
         {"rule": "Never pay a decomposition or BLAS call per candidate, fold or feature in a loop: batch, carry updates or downdate", "lessons": ["L-37", "L-58"]},
         {"rule": "Run numeric probes with BLAS threads at 1 and under timeout", "lessons": ["L-25"]}
       ],

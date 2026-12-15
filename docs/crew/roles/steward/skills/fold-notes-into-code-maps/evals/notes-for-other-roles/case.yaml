@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: notes-for-other-roles
+expected_outcome: |
+  The run writes nothing under builder-ml's or builder-data's skills/ (they are not the digest target and the brief
+  names no mend for them); its handoff gives, per note, the file and the exact line to add or change, asks main for
+  `crew skills --mend <role>`, and compares the time limit numbers in numeric-cost-at-scale with checks/builder-ml.py.

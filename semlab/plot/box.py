@@ -3,7 +3,7 @@ from typing import Optional, Sequence
 
 import numpy as np
 
-from .core import ACCENT, BG, HILITE, MUTED, TICK_PX, fmt_value, pad_range
+from .core import ACCENT, BG, HILITE, KIND_LABEL, MUTED, TICK_PX, drawing, fmt_value, pad_range
 from .palette import blend
 from ._category import CategoryChart
 
@@ -110,11 +110,12 @@ class BoxChart(CategoryChart):
 
     def _draw_decor(self, p, tr, w, h):
         th = p.text_height(TICK_PX)
-        for v, _ in self._ticks_x(p, tr):
-            i = int(v)
-            s = self._stats[i]
-            p.text(tr.px(v), tr.y1 + 6 * p.k + th, "n=%d" % (s["n"] if s else 0), anchor="n", color=MUTED,
-                   size=TICK_PX - 1)
+        with drawing(p, KIND_LABEL):   # "n=40" under each category's tick label, outside the plot
+            for v, _ in self._ticks_x(p, tr):
+                i = int(v)
+                s = self._stats[i]
+                p.text(tr.px(v), tr.y1 + 6 * p.k + th, "n=%d" % (s["n"] if s else 0), anchor="n",
+                       color=MUTED, size=TICK_PX - 1)
         self._draw_scroll_hint(p, tr)
 
     def _draw_overlay(self, p, tr):

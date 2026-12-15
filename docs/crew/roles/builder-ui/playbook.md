@@ -87,6 +87,8 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - A chart drawn in `on_show`'s first slice is still 1x1: it renders at its requested size, then again on
   `<Configure>` (Model: 74 ms). Wait until it has a size (`model._page_unsized`, `features._map_part`);
   a debounced draw also checks `self.visible`, or it paints beside the next tab's switch.
+- A probe that times a load starts its clock at `App(...)`: the workspace settings restore the context and
+  the shown tab loads its table while the project opens (a clock started after `wait_idle` read 0.1 s).
 - Stall gaps with 0 ms of Python are Tk's native switch paint (about 0.4 ms per widget); trace them with
   the scratch `probe_gaps.py` pattern (CallWrapper, `JobManager._call`, `Chart.redraw`) before changing code.
 

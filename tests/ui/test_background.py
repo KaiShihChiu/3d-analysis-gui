@@ -153,6 +153,47 @@ class FirstWindowForegroundTest(unittest.TestCase):
         self.assertFalse(bg._give_back_foreground(other, now=0, pid_of=pids.get, set_fg=setf, log=log))
         self.assertEqual((given, log.getvalue()), ([], ""))
 
+    def test_the_foreground_is_locked_while_the_frame_is_made_when_the_right_is_held(self):
+        """W3-ui-train-facts: stop the take, not only give it back. LSFW_LOCK succeeds only for a
+        process that holds the foreground right; then it is released after the frame is made."""
+        import io
+        from semlab.ui import background as bg
+        other, mine = 0x111, 0x222
+        pids = {other: os.getpid() + 1, mine: os.getpid()}
+        calls, log = [], io.StringIO()
+        granted = lambda code: calls.append(code) or True      # noqa: E731
+        refused = lambda code: calls.append(code) or False     # noqa: E731
+        self.assertTrue(bg._lock_foreground(other, lock=granted, pid_of=pids.get, log=log))
+        bg._unlock_foreground(True, lock=granted)
+        self.assertEqual(calls, [bg.LSFW_LOCK, bg.LSFW_UNLOCK])
+        self.assertIn("could take the foreground from window 0x111", log.getvalue())
+        calls[:] = []
+        log = io.StringIO()
+        self.assertFalse(bg._lock_foreground(other, lock=refused, pid_of=pids.get, log=log))
+        bg._unlock_foreground(False, lock=refused)
+        self.assertEqual((calls, log.getvalue()), ([bg.LSFW_LOCK], ""))
+        calls[:] = []
+        self.assertFalse(bg._lock_foreground(mine, lock=granted, pid_of=pids.get, log=log))
+        self.assertFalse(bg._lock_foreground(0, lock=granted, pid_of=pids.get, log=log))
+        self.assertEqual(calls, [])
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows foreground")
+    def test_make_background_locks_around_the_frame_and_always_unlocks(self):
+        from semlab.ui import background as bg
+        from tests.ui.helpers import background_root
+        seen, real_lock, real_unlock = [], bg._lock_foreground, bg._unlock_foreground
+        bg._lock_foreground = lambda before: seen.append(("lock", before)) or True
+        bg._unlock_foreground = lambda locked: seen.append(("unlock", locked))
+        try:
+            root = background_root("4x4")
+        finally:
+            bg._lock_foreground, bg._unlock_foreground = real_lock, real_unlock
+        try:
+            self.assertEqual([s[0] for s in seen], ["lock", "unlock"])
+            self.assertEqual(seen[1], ("unlock", True))
+        finally:
+            root.destroy()
+
     @unittest.skipUnless(sys.platform == "win32", "Windows foreground")
     def test_a_real_background_root_leaves_the_foreground_where_it_was(self):
         from semlab.ui import background as bg

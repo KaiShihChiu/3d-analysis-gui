@@ -10,7 +10,7 @@ semlab/plot has nine chart modules on one `Chart(tk.Canvas)` base, two painters 
 ## Do first
 
 - Base, painters, factor, fit, text cuts: `semlab/plot/core.py`; colours `palette.py`; ticks `ticks.py`.
-- Charts: `wafermap`, `diemap`, `line`, `scatter`, `box`, `bar`, `heatmap`, `histogram`, `imageview`; `_category.py` under box, bar, heat.
+- Charts: `wafermap`, `diemap`, `line`, `scatter`, `box`, `bar`, `heatmap`, `histogram`, `imageview`; `_category.py` under box, bar, heat; renders and DieMap's items: rule 3.
 - Gallery `gallery.py` (`--export`); tests: `test_fit`, `test_title_rule`, `test_timing`, `test_plotsize` and more below.
 
 ## Rules
@@ -46,6 +46,20 @@ Example: a new mark's radius is `base * self._k`, capped by the neighbour gap; i
 Why: the pure helpers have their own tests in tests/plot/test_pure.py; a change there is tested without a window.
 
 Example: a label-overlap change in the die map belongs in `thin_labels` and is tested in test_pure, then seen on both gallery pages.
+
+### Look up how a chart renders and how DieMap makes and keeps its canvas items here
+
+- Every render is `Chart.redraw` (core.py): `_fit_scale`, then `delete("all")`, `_photos` emptied, the whole chart drawn again through `_CanvasPainter(self, "content")`, then `_paint_overlay` (tag "overlay") and `_paint_busy` (tag "busy"). No item survives a render and none is cached between renders. `DieMap.set_points`, `set_alignment` and `clear_alignment` each call `redraw` (one render for all of them inside `batch()`).
+- A tab switch maps the canvas: `_on_map` re-renders only when a factor change came while it was hidden (`_scale_pending`) and `effective_scale()` differs from `_k_wanted`; a new size goes through `_on_configure` and `_resize_now` (debounced). Otherwise the items stay as they are, and the switch pays Tk's paint of each item, not Python.
+- `DieMap._draw_plot`: `_pts.visible(tr, 6 * k)`; `_draw_guides` (one polyline per row and per column, dashed leaders to the labelled ones) under the points, or on top of them when more than `POINTS_VECTOR_MAX = 1000` are visible; points by `PointLayer.draw`; then the aligned TEM series: one polyline, an arrow, and per aligned point in view a ring oval and a point oval.
+- `PointLayer.draw` up to `POINTS_VECTOR_MAX` visible points: `_CanvasPainter.ovals`, one Tcl `create oval` per point, white outline only up to `OUTLINE_MAX = 300` (so 600 points are 600 plain ovals). Above it: one image from `rasterize_points` (supersampled below `SUPERSAMPLE_BELOW`, disc area capped by `STAMP_BUDGET`) through `_CanvasPainter.raster` (`ImageTk.PhotoImage` kept in `_photos`, one `create_image`); `rastered` records which. `hit` searches the drawn pixel positions either way.
+- `DieMap._draw_decor`: "Row n" and "Col n" texts from `_labelled_guides` (`thin_labels`), the colour bar when values are set, `_draw_alignment_labels` (a background rect and a bold text per label shown, the "TEM order" caption). A click: `_on_pick` sets `_picked`, then `_paint_overlay` redraws the "overlay" tag only (`_draw_overlay`, one ring). Hover: `_show_tip` in the "tip" tag.
+- `export_png` renders the same `_render` with `_PilPainter`, whose `ovals` and `raster` draw into Pillow: a new item kind on screen keeps the PNG equal to it.
+- Where it is used and tested: `semlab/ui/tabs/alignment.py` (`self.diagram = DieMap(self.pos_frame)`) and `semlab/ui/tabs/features.py` (builder-ui's); gallery widgets `diemap`, `diemap_grid`, `diemap_line`; `test_timing.py` `test_diemap_600_grid_and_line`, `test_scale.py` `test_diemap_grid_600`, `test_widgets.py` `DieMapTest`.
+
+Why: a change to what a chart costs on a tab switch has to know whether the switch renders at all; with no render on a plain switch, only fewer or cheaper canvas items make it faster.
+
+Example: E-229 measured the Alignment DieMap (600 points, about 780 items) at 7 to 15 ms of each Alignment switch. No render runs on that switch, so the cost is Tk's paint of 600 ovals plus guides and labels; the points as one `PointLayer` raster (the path above `POINTS_VECTOR_MAX`) would make them one image item, with `hit` unchanged.
 
 ### Look up the gallery and the tests here
 

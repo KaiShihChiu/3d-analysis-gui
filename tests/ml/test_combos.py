@@ -15,6 +15,7 @@ from semlab.ml import (Cancelled, CombinationConfig, ExperimentStore, MlError, S
                        rank_combinations, run_combination_batch, run_validation)
 from tests.ml.frames import (FEATURES, LEVEL_FEATURES, TRUE_FEATURES, group_a_frame, levels_frames,
                              scale_features, scale_frame)
+from tests._timing import check_budget, timed
 
 SLOW = os.environ.get("SEMLAB_SLOW") == "1"
 POOL6 = FEATURES[:6]
@@ -189,14 +190,12 @@ class CombinationTest(unittest.TestCase):
         df = scale_frame(12, dies_per_wafer=12, structures=20)
         cfg = ValidationConfig(scheme="LODO", selection=NONE)
         data = prepare_xy(df, scale_features(df), cfg)
-        t = time.perf_counter()
-        table = evaluate_combinations(data, cfg, CombinationConfig(sizes=(1, 2, 3, 4)))
-        dt = time.perf_counter() - t
+        table, dt, baselines = timed(evaluate_combinations, data, cfg, CombinationConfig(sizes=(1, 2, 3, 4)))
         print("\n[E15 budget] 480 rows x 12 features, sizes 1-4, LODO (24 folds): %d subsets in %.2f s"
               % (len(table), dt))
         self.assertEqual(len(table), 793)
-        self.assertLess(dt, 10.0)
         _check_rows(self, df, table, cfg, [0, 400, 792], "480 rows")
+        check_budget(self, dt, 10.0, "[E15 budget] 793 subsets of 480 rows x 12", baselines)   # last: a skip hides nothing
 
 
 @unittest.skipUnless(SLOW, "30,000-row combination timings run with SEMLAB_SLOW=1")

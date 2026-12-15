@@ -132,10 +132,45 @@ class _PredictPageCases(object):
         self.assertNotEqual(p["picked_wafer"][0], "LOT01")
         self.assertGreater(p["map_n"], 0)
         self.assertEqual(p["map_marked"], 0)
-        self.e.test_action("select_wafer", wafer=("LOT01", "W01"))
+        self.e.test_action("select_wafer", wafer=("LOT01", "LOT01_grid:W01"))    # D-45: named by its csv
         p = self.e.test_state()["predict"]
         self.assertEqual(p["map_marked"], 12)
         self.assertIn("Care area LE500 (the model's)", p["area_text"])
+
+    def test_the_selected_rows_whole_note_shows_under_the_table(self):
+        """W3-ui-train-facts: a Note cell is cut ("No prediction: no SEM position of this csv is w..."); the
+        selected row's whole note stands under the Files and Wafers tables, and takes no room without one."""
+        self.on_all()
+        page = self.e.page
+        p = self.e.test_state()["predict"]
+        self.addCleanup(self.e.test_action, "select_wafer", wafer=p["picked_wafer"])   # the other cases' state
+        self.assertEqual((p["wafer_note"], p["files_note"]), ("", ""))     # this fixture's rows have no note
+        long = "No prediction: no SEM position of this csv is where the TEM was measured for G1 " * 3
+        rows = [list(r) for r in (page.files_table.rows[i] for i in range(len(page.files_table.rows)))]
+        noted = rows[:1] + [rows[1][:-1] + [long.strip()]] + rows[2:]
+        page.files_table.set_rows(noted)
+        page.files_table.select([1])
+        page._file_clicked()
+        self.assertEqual(self.e.test_state()["predict"]["files_note"], long.strip())
+        page.files_table.select([0])
+        page._file_clicked()
+        self.assertEqual(self.e.test_state()["predict"]["files_note"], "")
+        last = len(page.result["wafers"]) - 1
+        w = page.result["wafers"][last]
+        w["note"] = long.strip()
+        try:
+            self.e.test_action("select_wafer", wafer=w["wafer"])
+            self.assertEqual(self.e.test_state()["predict"]["wafer_note"], long.strip())
+            self.app.root.update()      # the lines' keep-in-view callbacks run once (they looped when they re-selected)
+            self.idle()
+            self.assertEqual(self.e.test_state()["predict"]["files_note"], "")
+            t = page.wafer_table      # the note's line took the table's last lines: the selected row stays in view
+            self.assertTrue(t._top <= last < t._top + max(1, t._full_rows()), (t._top, t._full_rows(), last))
+        finally:
+            w["note"] = ""
+        self.e.test_action("select_wafer", wafer=page.result["wafers"][1]["wafer"])
+        self.assertEqual(self.e.test_state()["predict"]["wafer_note"], "")
+        page.files_table.set_rows(rows)
 
     def test_output_columns_are_the_files_own_then_the_added(self):
         self.on_all()
@@ -182,9 +217,14 @@ class _PredictPageCases(object):
         page = self.e.page
         r0 = page.result
         out = page.output_frame()
+        self.e.test_action("set_page", page="output")
+        self.idle()
+        # the filters work on the csv shown (W3-ui-predict-per-csv: the page holds one csv's rows)
+        st = self.e.test_state()["predict"]
+        out = out.loc[out["SOURCE"].astype(str) == st["shown_csv"]]
+        self.assertEqual(st["shown_rows"], len(out))
         n_new = int((out["SEEN"].astype(str) == "new").sum())
         n_tem = int((out["HAS_TEM"].fillna(0).astype(int) == 1).sum())
-        self.e.test_action("set_page", page="output")
         self.e.test_action("set_filters", only_tem=False, only_unseen=True)
         self.idle()
         self.assertEqual(self.e.test_state()["predict"]["n_shown"], n_new)
@@ -193,7 +233,8 @@ class _PredictPageCases(object):
         self.assertEqual(self.e.test_state()["predict"]["n_shown"], n_tem)
         self.e.test_action("set_filters", only_tem=True, only_unseen=True)
         self.idle()
-        self.assertEqual(self.e.test_state()["predict"]["n_shown"], 0)
+        self.assertEqual(self.e.test_state()["predict"]["n_shown"],
+                         int(((out["SEEN"].astype(str) == "new") & (out["HAS_TEM"].fillna(0).astype(int) == 1)).sum()))
         self.e.test_action("set_filters", only_tem=False, only_unseen=False)
         self.e.test_action("sort_output", key="TEM_PRED", ascending=False)
         self.idle()
@@ -205,6 +246,7 @@ class _PredictPageCases(object):
         self.assertEqual(first, sorted(first, reverse=True))
         self.assertGreaterEqual(first[0], float(out["TEM_PRED"].max()) - 1e-12)
         self.assertIs(page.result, r0)                         # nothing was computed again
+        self.e.test_action("sort_output", key=None)
 
     def test_save_output_reads_back_equal(self):
         self.on_all()
@@ -215,13 +257,23 @@ class _PredictPageCases(object):
         self.idle()
         st = self.e.test_state()["predict"]
         self.assertFalse(st["saving"])
+        from semlab.ui import predict_jobs as pj
         self.assertEqual(sorted(os.path.basename(p) for p in st["save_paths"]),
-                         ["LOT01_grid_pred.csv", "LOT02_grid_pred.csv", "LOT03_fewer_rows_pred.csv"])
+                         ["LOT01_grid_pred.csv", "LOT02_grid_pred.csv", "LOT03_fewer_rows_pred.csv", pj.SUMMARY_NAME])
         self.assertTrue(st["save_summary"].startswith("3 files written: 3 csv, "), st["save_summary"])
         self.assertIn("24 dies with TEM (ground truth filled); 3 unseen wafers", st["save_summary"])
+        self.assertIn("(and %s)" % pj.SUMMARY_NAME, st["save_summary"])
+        # the summary beside the files: one line per csv in the owner's words (W3-ui-tabs-g)
+        with open(os.path.join(folder, pj.SUMMARY_NAME), encoding="utf-8") as fh:
+            text = fh.read()
+        for f in self.e.page.result["files"]:
+            self.assertIn("- %s: %s rows, %d dies, %d with TEM" % (f["name"], "{:,}".format(f["rows"]), f["dies"],
+                                                                   f["tem_dies"]), text)
         import numpy as np
         import pandas as pd
         for path in st["save_paths"]:
+            if os.path.basename(path) == pj.SUMMARY_NAME:
+                continue
             name = os.path.basename(path)[:-len("_pred.csv")]
             back = pd.read_csv(path, encoding="utf-8-sig", dtype=str, keep_default_na=False)
             part = out.loc[out["SOURCE"] == name, out.attrs["columns_by_source"][name]].reset_index(drop=True)
@@ -238,10 +290,17 @@ class _PredictPageCases(object):
         # the toast's action opens the folder; in a test it is only recorded (D-18)
         self.e.test_action("open_folder", folder=folder)
         self.assertEqual(self.e.test_state()["predict"]["opened"], folder)
+        # a new prediction drops the former save's words (walk7: "1 file written ... LOT03_W02" stayed
+        # under All SEM csv)
+        self.e.page.act_predict()
+        self.idle()
+        st = self.e.test_state()["predict"]
+        self.assertEqual((st["save_summary"], st["save_paths"]), ("", []))
 
     def test_cancel_between_files_leaves_whole_files(self):
         self.on_all()
         out = self.e.page.output_frame()
+        files = self.e.page.result["files"]
         from semlab.ui import predict_jobs as pj
 
         class Ctx(object):
@@ -259,10 +318,15 @@ class _PredictPageCases(object):
                 pass
         folder = os.path.join(self.tmp, "cancelled")
         from semlab.data import Cancelled
+        written = []
         with self.assertRaises(Cancelled):
-            pj.save_output_job(Ctx(), out, folder, "source")
+            pj.save_output_job(Ctx(), files, folder, "source", written)
         names = sorted(os.listdir(folder))
         self.assertEqual(names, ["LOT01_grid_pred.csv"])      # one whole file, no part of another
+        self.assertEqual([os.path.basename(p) for p in written], names)   # the page names what was written
+        with self.assertRaises(Cancelled):                     # one file: nothing, not a part of it
+            pj.save_output_job(Ctx(), files, os.path.join(self.tmp, "cancelled_one"), "one")
+        self.assertEqual(os.listdir(os.path.join(self.tmp, "cancelled_one")), [])
         import pandas as pd
         back = pd.read_csv(os.path.join(folder, names[0]), encoding="utf-8-sig", dtype=str)
         self.assertEqual(len(back), int((out["SOURCE"] == "LOT01_grid").sum()))
@@ -273,11 +337,65 @@ class _PredictPageCases(object):
         self.idle()
         st = self.e.test_state()["predict"]
         self.assertFalse(st["saving"])
+        # the words are said at the click; the thread may still be in a file: what is on disk once it has
+        # stopped (no staging folder left) must still be what they name (walk4 P07)
+        import time
+        t0 = time.time()
+        while time.time() - t0 < 20 and os.path.isdir(folder2) and \
+                any(n.startswith(".semlab-saving-") or n.endswith(".tmp") for n in os.listdir(folder2)):
+            time.sleep(0.05)
+        time.sleep(0.3)
+        if st["save_summary"].startswith("Cancelled"):
+            # the words name the whole files written
+            on_disk = sorted(os.listdir(folder2)) if os.path.isdir(folder2) else []
+            self.assertEqual(sorted(os.path.basename(p) for p in st["save_written"]), on_disk)
+            if on_disk:
+                self.assertIn("%d of 3 files written whole (" % len(on_disk), st["save_summary"])
+                self.assertIn(on_disk[0], st["save_summary"])
+            else:
+                self.assertEqual(st["save_summary"], "Cancelled: no file was written.")
         for n in (os.listdir(folder2) if os.path.isdir(folder2) else []):
+            if n == pj.SUMMARY_NAME:        # written after every file: the save was not cancelled in time
+                continue
             self.assertTrue(n.endswith("_pred.csv"), n)
             src = n[:-len("_pred.csv")]
             back = pd.read_csv(os.path.join(folder2, n), encoding="utf-8-sig", dtype=str)
             self.assertEqual(len(back), int((out["SOURCE"] == src).sum()))
+
+    def test_cancel_inside_a_file_puts_nothing_more(self):
+        """Cancel at the click closes the ledger while the job is inside a file: that file is not put in
+        place, so the words said at the click stay true (walk4 P07: "no file was written" and then
+        LOT01_W01_pred.csv appeared)."""
+        self.on_all()
+        files = self.e.page.result["files"]
+        from semlab.ui import predict_jobs as pj
+        from semlab.data import Cancelled
+
+        class Ctx(object):
+            def __init__(self, ledger, at):
+                self.ledger, self.at, self.n = ledger, at, 0
+
+            def cancelled(self):
+                return False                     # the job manager's flag is not seen by the thread in time
+
+            def progress(self, f, m=""):
+                if m.startswith("Writing"):
+                    self.n += 1
+                    if self.n == self.at:
+                        self.said = self.ledger.close()      # the click, while this file is being written
+
+            def check(self):
+                pass
+        for at, split, expect in ((1, "source", []), (2, "source", ["LOT01_grid_pred.csv"]), (1, "one", [])):
+            folder = os.path.join(self.tmp, "inside-%s-%d" % (split, at))
+            ledger = pj.SaveLedger()
+            ctx = Ctx(ledger, at)
+            with self.assertRaises(Cancelled):
+                pj.save_output_job(ctx, files, folder, split, ledger, summary="s\n")
+            on_disk = sorted(os.listdir(folder))
+            self.assertEqual(on_disk, expect, (split, at))                       # no staging folder, no .tmp
+            self.assertEqual(sorted(os.path.basename(p) for p in ctx.said), expect)
+            self.assertEqual(sorted(os.path.basename(p) for p in ledger), expect)
 
     def test_one_file(self):
         self.on_all()
@@ -286,11 +404,94 @@ class _PredictPageCases(object):
         self.assertTrue(self.e.test_action("save_output", folder=folder, split="one"))
         self.idle()
         st = self.e.test_state()["predict"]
-        self.assertEqual([os.path.basename(p) for p in st["save_paths"]], ["predictions.csv"])
+        self.assertEqual([os.path.basename(p) for p in st["save_paths"]], ["predictions.csv", "prediction_summary.txt"])
         import pandas as pd
         back = pd.read_csv(st["save_paths"][0], encoding="utf-8-sig", dtype=str)
         self.assertEqual(len(back), len(out))
         self.e.test_action("save_output", folder=os.path.join(self.tmp, "again"), split="source")
+        self.idle()
+
+    def test_one_csv_at_a_time_equals_the_stack(self):
+        """W3-ui-predict-per-csv: the collection is predicted one csv at a time; each csv's file is the
+        one the stacked collection gave (built here as Predict built it before: one prediction table and
+        one inference output over every csv), byte for byte, and so are the wafers' numbers."""
+        self.on_all()
+        page = self.e.page
+        r = page.result
+        self.assertFalse(r["whole"])
+        ref, rep = _stacked_output(self.app, page.info, page.target)
+        import filecmp
+        from semlab.data import write_inference_csv
+        from semlab.ui import predict_jobs as pj
+        a = os.path.join(self.tmp, "stack_ref")
+        b = os.path.join(self.tmp, "per_csv")
+        write_inference_csv(ref, a, split="source")
+        write_inference_csv(ref, a + "_one", split="one")
+
+        class Ctx(object):
+            def progress(self, f=None, m=""):
+                pass
+
+            def cancelled(self):
+                return False
+        pj.save_output_job(Ctx(), r["files"], b, "source")
+        pj.save_output_job(Ctx(), r["files"], b + "_one", "one")
+        names = sorted(os.listdir(a))
+        self.assertEqual(names, sorted(os.listdir(b)))
+        self.assertEqual(len(names), 3)
+        for n in names:
+            self.assertTrue(filecmp.cmp(os.path.join(a, n), os.path.join(b, n), shallow=False), n)
+        self.assertTrue(filecmp.cmp(os.path.join(a + "_one", "predictions.csv"),
+                                    os.path.join(b + "_one", "predictions.csv"), shallow=False))
+        where = rep["where"]
+        got = {tuple(w["wafer"]): w for w in r["wafers"]}
+        self.assertEqual([tuple(x) for x in where[["LOTID", "WAFERID"]].astype(str).itertuples(index=False)],
+                         [tuple(w["wafer"]) for w in r["wafers"]])
+        for row in where.itertuples(index=False):
+            w = got[(str(row.LOTID), str(row.WAFERID))]
+            self.assertEqual((w["kind"], w["n_dies"], w["n_dies_trained"]),
+                             (str(row.kind), int(row.n_dies), int(row.n_dies_trained)))
+            self.assertAlmostEqual(w["outside"], float(row.outside), places=12)
+        # n_imputed (a field of the result, not shown) differs on purpose: the stack also counted the rows
+        # positions="all" made at its grid's cells that a csv lacks (LOT03_fewer_rows), which no output keeps
+        self.assertLessEqual(r["n_imputed"], int(rep["n_imputed"]))
+        self.assertEqual(r["counts"]["rows"], len(ref))
+
+    def test_the_page_holds_one_csv(self):
+        """What the page shows for a large result is bounded: one line per csv in Files, and one csv's rows
+        in Output, read on demand; the toolbar of Output fits the window."""
+        p = self.on_all()
+        page = self.e.page
+        files = p["files"]
+        self.assertEqual([f["name"] for f in files], ["LOT01_grid", "LOT02_grid", "LOT03_fewer_rows"])
+        self.assertEqual(sum(f["rows"] for f in files), p["counts"]["rows"])
+        self.assertEqual(sum(f["dies"] for f in files), p["counts"]["dies"])
+        self.assertEqual(sum(f["tem_dies"] for f in files), p["counts"]["tem_dies"])
+        lot01 = files[0]
+        self.assertEqual(lot01["tem_dies"], 24)
+        self.assertTrue(lot01["rmse"] == lot01["rmse"] and lot01["rmse_dies"] == 24, lot01)
+        self.assertFalse(files[1]["rmse"] == files[1]["rmse"])          # no TEM on LOT02
+        self.assertLessEqual(lot01["lo"], lot01["hi"])
+        self.e.test_action("set_page", page="files")
+        self.idle()
+        self.assertEqual(page.files_table.view_len(), 3)
+        self.e.test_action("set_page", page="output")
+        self.idle()
+        st = self.e.test_state()["predict"]
+        self.assertEqual(st["shown_csv"], "LOT01_grid")
+        self.assertEqual(st["held_rows"], lot01["rows"])
+        self.assertLess(st["held_rows"], p["counts"]["rows"])
+        page.act_show_csv("LOT02_grid")
+        self.idle()
+        st = self.e.test_state()["predict"]
+        self.assertEqual((st["shown_csv"], st["shown_rows"], st["n_shown"]),
+                         ("LOT02_grid", files[1]["rows"], files[1]["rows"]))
+        out = page.output_frame()
+        self.assertEqual(st["columns"], out.attrs["columns_by_source"]["LOT02_grid"])
+        page.update_idletasks()
+        self.assertLessEqual(page.output_bar.winfo_reqwidth(), page.winfo_width(),
+                             "the Output toolbar is wider than the page")
+        page.act_show_csv("LOT01_grid")
         self.idle()
 
     def test_a_missing_feature_is_named(self):
@@ -310,6 +511,37 @@ class _PredictPageCases(object):
         finally:
             self.e.test_action("predict")
             self.idle()
+
+
+def _stacked_output(app, info, sem_key):
+    """The inference output of `sem_key` as Predict made it before W3-ui-predict-per-csv: the collection
+    stacked (prepare_table), one prediction table at every position, one inference output."""
+    from semlab.data import build_predict_table, inference_output
+    from semlab.ml import FinalModel, predict, predict_report
+    from semlab.ui.project import TableCache, prepare_table, resolved_alignments
+
+    class Ctx(object):
+        def progress(self, f=None, m=""):
+            pass
+
+        def check(self):
+            pass
+
+        def cancelled(self):
+            return False
+    model = FinalModel.from_dict(info["model"])
+    prep = prepare_table(Ctx(), app.ws, TableCache(), sem_key, info["carearea"])
+    resolved, _pair, overrides = resolved_alignments(app.ws, prep, int(info["tem_id"]))
+    aligns = {k: r.spec for k, r in resolved.items()}
+    tem = app.tem_cache.get(app.ws, int(info["tem_id"]), sem_key)      # tem_for of the collection (W5)
+    pdf = build_predict_table(prep.df, list(prep.features), aligns, overrides, positions="all", tem=tem).df
+    pdf = pdf.assign(TEM_PRED=predict(model, pdf))
+    rep = predict_report(model, pdf, level="STR")
+    pdf["SEEN"] = rep["seen"]
+    out = inference_output(prep.table, pdf, tem=tem, alignments=aligns, wafer_alignments=overrides,
+                           extra={"MODEL": info.get("model_label") or "%s (#%d)" % (info["name"], int(info["exp_id"])),
+                                  "LEVEL": "STR"}, carearea=prep.area)
+    return out, rep
 
 
 class _FoldCases(object):
@@ -347,6 +579,12 @@ class _SmallFixCases(object):
         app.set_status("x.csv: 3 notes: first (and 2 more)", "warn", details=["first", "second", "third"],
                        title="Notes of x.csv")
         self.assertIn("click for all", app.status_bar.text)
+        # W3-ui-train-facts: one hint, not "click here to read them   (click for all)"
+        app.set_status("All SEM csv: 7 notes, click here to read them", "warn", details=list("abcdefg"),
+                       title="Notes")
+        self.assertEqual(app.status_bar.text, "All SEM csv: 7 notes, click here to read them")
+        app.set_status("x.csv: 3 notes: first (and 2 more)", "warn", details=["first", "second", "third"],
+                       title="Notes of x.csv")
         top = app.status_bar.open_details()
         try:
             self.assertIsNotNone(top)
@@ -356,6 +594,25 @@ class _SmallFixCases(object):
             self.assertEqual(text, "- first\n- second\n- third")
         finally:
             top.destroy()
+
+
+class FilesWordsTest(unittest.TestCase):
+    """W3-ui-align-large look faults 4 and 5: a csv without predictions shows no Dies count and says why."""
+
+    def test_a_csv_without_prediction_says_why(self):
+        from semlab.ui import predict_jobs as pj
+        off = ("LOT03_W02: G1 (GLR_FSW_L0, GLR_BSW_L0): the alignment Row at y 2.95, forward, first TEM structure "
+               "at x 1.4 (Row 9, forward, offset +2 on the grid it was found on) is not on this csv's grid: No row.")
+        none = {"name": "LOT03_W02", "rows": 32100, "dies": 0, "lo": float("nan"), "notes": [off, "x LOT03_W02"]}
+        done = {"name": "LOT01_W01", "rows": 100, "dies": 5, "lo": 9.1, "notes": []}
+        self.assertFalse(pj.has_prediction(none))
+        self.assertTrue(pj.has_prediction(done))
+        note = pj.file_note(none)
+        self.assertTrue(note.startswith("No prediction: no SEM position of this csv is where the TEM was measured "
+                                        "for G1"), note)
+        self.assertTrue(note.endswith("(+1 more in Notes)"), note)
+        self.assertEqual(pj.file_note(done), "")
+        self.assertEqual(pj.file_note({"name": "a", "rows": 5, "lo": None}), "No row of this csv was predicted.")
 
 
 class PredictTest(_PredictPageCases, _FoldCases, _SmallFixCases, PredictApp):

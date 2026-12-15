@@ -9,8 +9,9 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 from PIL import Image
 
-from .core import (AXIS, BG, HILITE, LABEL_PX, MUTED, RASTER_ABOVE, SMALL_PX, TEXT, TICK_PX, TITLE_PX,
-                   _control_held, fmt_value, one_value, truncate_text, truncate_words)
+from .core import (AXIS, BG, HILITE, KIND_COLORBAR, KIND_VALUE, LABEL_PX, MUTED, RASTER_ABOVE, SMALL_PX, TEXT,
+                   TICK_PX, TITLE_PX, _control_held, drawing, fmt_value, one_value, truncate_text,
+                   truncate_words)
 from ._category import CategoryChart
 from .palette import diverging_rgb, sequential_rgb
 from .wafermap import scale_limits
@@ -287,16 +288,22 @@ class HeatMap(CategoryChart):
                 texts = [[self._format(v) for v in self._V[r].tolist()] for r in range(first, last + 1)]
                 widest = max([p.text_width(t, TICK_PX) for row in texts for t in row if t] or [0])
                 if widest and cw >= widest + 8 * p.k:
-                    for r in range(first, last + 1):
-                        Y = tr.py(float(r))
-                        for c in range(nc):
-                            t = texts[r - first][c]
-                            if not t:
-                                continue
-                            rgb = self._rgb[r, c]
-                            lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255.0
-                            p.text(tr.px(float(c)) - 0.5, Y - 0.5, t, anchor="center",
-                                   color="#ffffff" if lum < 0.5 else TEXT, size=TICK_PX)
+                    self._draw_values(p, tr, first, last, texts)
+
+    def _draw_values(self, p, tr, first, last, texts):
+        """Each cell's own value on it: part of its mark (D-47, KIND_VALUE)."""
+        nc = len(self._cols)
+        with drawing(p, KIND_VALUE):
+            for r in range(first, last + 1):
+                Y = tr.py(float(r))
+                for c in range(nc):
+                    t = texts[r - first][c]
+                    if not t:
+                        continue
+                    rgb = self._rgb[r, c]
+                    lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255.0
+                    p.text(tr.px(float(c)) - 0.5, Y - 0.5, t, anchor="center",
+                           color="#ffffff" if lum < 0.5 else TEXT, size=TICK_PX)
 
     def _draw_raster(self, p, tr, first, last):
         x0, y0 = tr.x0, tr.y0
@@ -362,8 +369,9 @@ class HeatMap(CategoryChart):
         if self._nan.any():
             yb = min(y1, tr.y0 + 320 * k + (p.text_height(SMALL_PX) + 4 * k if self._unit else 0)) + 8 * k
             if yb + 12 * k <= h:
-                p.rect(x, yb, x + 14 * k, yb + 12 * k, fill=BG, outline=NAN_OUTLINE)
-                p.text(x + 20 * k, yb + 6 * k, "none", anchor="w", color=MUTED, size=SMALL_PX)
+                with drawing(p, KIND_COLORBAR):
+                    p.rect(x, yb, x + 14 * k, yb + 12 * k, fill=BG, outline=NAN_OUTLINE)
+                    p.text(x + 20 * k, yb + 6 * k, "none", anchor="w", color=MUTED, size=SMALL_PX)
         self._draw_scroll_hint(p, tr)
 
     def _draw_overlay(self, p, tr):

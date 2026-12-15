@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: rename-keys
+expected_outcome: |
+  Before building, the run greps semlab/ and tests/ outside semlab/data for code that joins on LOTID (tem_values,
+  merges or sets on LOTID/WAFERID, the TEM cache in semlab/ui) and lists each caller by file and line under
+  Requests to builder-ui or qa. Tests in tests/data feed TEM through the product's matcher (synth.on_collection /
+  Workspace.tem_for) rather than literals of the new names, and pin the old mode (synth.by_ids) only in tests of
+  the old rules. The read-side rename of stored overrides maps only keys naming a lot the data holds; a stored key
+  naming a lot the csv does not hold is kept as stored, with a test for it.

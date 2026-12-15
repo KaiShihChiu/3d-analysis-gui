@@ -32,6 +32,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   A withdrawn canvas is never painted, so timing a withdrawn window under-measures by up to 3x.
   Cloaked and off-screen times are the same (median ratio 0.94 over 66 cases, W3-plot-cap).
 - Probes go in the scratch folder as files (the guard refuses inline `python -c` code with imports).
+  A probe's own window: `tests.plot.paint_probe.background_root` (cloaked, foreground locked) and
+  `capture`; run it under `checks/_watch.Watcher` and count "[background] ... took the foreground".
+- The guard does not expand `$VAR` in a Bash command: write scratch paths out, or put the commands
+  in a scratch `.sh` file.
 
 ## Conventions
 - Size factor (D-17, contracts 3.1): every size that is not data geometry is a reference size (chart
@@ -67,9 +71,20 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   needs min(n, 3) bars in view (`bar.MIN_BARS`), else it falls back. Whole-number data tick whole numbers.
 - Marks outside the plot are hidden by four background rectangles drawn after `_draw_plot`
   (the canvas cannot clip); anything that must show in a margin goes in `_draw_decor`.
+- The plot rectangle holds the data only (D-47, W5-plot-outside). Every canvas item has a kind tag
+  `kind:<name>` (`core.KIND_*`, set with `with drawing(p, KIND_X):`); inside the plot only
+  `PLOT_KINDS` (data, grid, axis, result, select, value). Legend and caption are the base's
+  (`_legend_all`, `_caption_text`: right of the plot, or under it below `LEGEND_RIGHT_MIN` k);
+  names at the frame outside. What gives way when even the display's factor leaves no plot:
+  `_give_way()` (legend entries, legend, caption, then `_give_way_own`), level `_room`; say it
+  in `shown.outside` / `shown.left_out` (`_said_outside`). tests/plot/test_outside.py walks it.
 - Point marks: `core.PointLayer` (ovals up to `POINTS_VECTOR_MAX` = 1,000 visible, outlined only up
   to `OUTLINE_MAX` = 300, else one opaque raster; nearest point by a numpy scan of drawn pixel
-  positions, 1-2 ms at 200,000).
+  positions, 1-2 ms at 200,000). `draw(image_max=, underlay=)`: on the canvas those ovals and what
+  lies under them become one image drawn with Tk's own GDI calls (`_tklook`, Windows; same pixels);
+  DieMap uses it for 1 to 1,000 points (`POINTS_IMAGE_MAX`): a tab switch paints 1 image, not 600 ovals.
+  A GDI failure falls back to the ovals (said once on stderr, retried each render); every new GDI call
+  in `_tklook` checks its result and is freed by `_free` (tests/plot/test_image_fallback.py `GdiStub`).
 - Density shading in the raster (`shade=True`) only for group/default colours, never for value-coded
   colours (it would no longer match the colour bar).
 - Many labels (guides, structures, category ticks): thin to a round stride (1,2,5,10,20,25,50...),
@@ -90,7 +105,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Never show a sparse RGBA photo: Tk builds a clip region per transparent run (1.2 s for 5,000
   points). Rasters are opaque RGB with the plot background and grid painted in (`rasterize_points`).
 - Tk paint cost, mapped window: outlined oval about 0.034 ms, rectangle about 0.013 ms; a line
-  across thousands of ovals doubles their repaint.
+  across thousands of ovals doubles their repaint. A tab switch re-renders nothing but repaints every
+  item: fewer items is the only fix (`tests/plot/paint_probe.py` times it, cloaked, no semlab.ui).
+- Tk on Windows ignores a dash list: PS_DOT when dash[0] <= 4 x pen width, else PS_DASH; widths
+  round to int(w + 0.5). The PNG (`_PilPainter`) draws real dashes, so screen and PNG differ there.
 - A withdrawn root sends no `<Configure>`: `Chart.__init__` schedules one idle draw; the first real
   `<Configure>` draws at once, later ones are debounced 30 ms.
 - `scipy` import is 110 ms: keep it out of hover paths and module import.

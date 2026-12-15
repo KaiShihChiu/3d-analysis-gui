@@ -56,6 +56,14 @@ driven through its widgets and its `after` loop, with no real mouse.
   `truth.json` every file is matched to the site and channel of the truth, no folder is walked again,
   and `images_by_folder` takes lot and wafer from its folders. A template without `{site}` is refused
   with the reason.
+- B13. **Where a file is (the owner, 2026-12-15; decision D-44).** Two csv of the same name in two
+  folders are two lines of the Files table that differ in the Path column, and in the Group dialog;
+  the path is whole in the tooltip. Sorting and filtering by the path work.
+- B14. **Roles picked in place (D-44).** In the details of a SEM csv the role of a line is changed
+  in its own drop-down, three lines at once take Metadata, the lines are marked until Apply roles,
+  and Revert brings the stored roles back. On a collection one pick makes a column Metadata in
+  every member that has it; the Features and Model tabs then do not list it. Until the four
+  required roles are set, Apply is disabled and names the missing ones.
 
 ## C. Features
 
@@ -109,6 +117,26 @@ driven through its widgets and its `after` loop, with no real mouse.
   Images and Experiments on `sample_data` with the windows in the background, saves a screenshot of
   real pixels of every step at 1280 by 775 and at 2048 by 1100, and main reads every one: no text cut
   while space is free, no control clipped by the window, no chart text in a fallback font.
+- D15. **Nothing lies over a plot (the owner, 2026-12-15; decision D-47).** On every chart of every
+  tab, at 1280 by 775 and at 2048 by 1152 at 125 %, with the data of `sample_data` and of
+  `by_dataset`: no legend, statistics text, label, colour bar, note or message of the window lies
+  inside the plot area; only the data, the grid, the axes, result lines and the selection do.
+  The hover tip is the one thing that appears there, at the pointer, and goes with it.
+- D13. **Rows only, columns only (the owner, 2026-12-15; decision D-43).** With `tem/grid_row.csv`
+  and Series = Rows only the best candidate is the row found by Auto with the same score; with
+  Columns only no row is among the candidates. The choice is stored with the TEM dataset and the
+  care area, is still there after a restart, and the suggestion of a main feature and the check per
+  wafer list no series of the other axis.
+- D14. **TEM names its csv (decision D-42).** On the `by_dataset` set (csv files that all say the
+  same lot and wafer), a TEM file with a Dataset column is matched csv by csv: `tem_coverage`
+  shows every die matched under its csv, and a name that no csv has is said in the note and is
+  matched to nothing. **Or assigned (decision D-46):** a TEM file of the same set that holds only
+  the die and the T columns, read with one csv picked in the dialog, is matched to that csv and
+  to no other; a second file appended with another csv makes one dataset matched to both; Assign
+  to csv... moves the first file's rows to a third csv and the coverage follows. The alignment
+  after it is the flow of D1 to D12: the automatic search over the assigned csv together finds the
+  planted row, direction and offset, the project's alignment is inherited by each csv, and the
+  check per wafer lists each csv with its own R2.
 
 ## E. Model and experiments
 
@@ -254,7 +282,8 @@ driven through its widgets and its `after` loop, with no real mouse.
     coefficient within 4 standard errors; the model predicts every cell of the ERR die;
   - LAYER_CODE set by hand as a column of the file stays so after a reload, a reopen and a rescan, and
     its `_pred.csv` holds "0500" as written;
-  - every `_pred.csv` holds each non-feature column cell for cell as the file wrote it, and no feature
+  - every `_pred.csv`, written one csv at a time (D-39), holds each non-feature column cell for cell
+    as the file wrote it, and no feature
     with values.
 - E23. **A stored alignment names the same structures on any SEM data of its care area.** On
   `per_wafer_edge` (one member with two more grid rows at the low end, one without the TEM row): the
@@ -268,7 +297,31 @@ driven through its widgets and its `after` loop, with no real mouse.
 - E25. **Auto selection prunes (decision D-34).** On `per_wafer`, LOWO with auto selection, on the six
   wafers with TEM and without the one-die wafer LOT03-W01: the final model holds exactly
   GLR_FSW_L0, GLR_BSW_L0 and SITE_AVG_CD, each coefficient within 4 standard errors of `truth.json`,
-  and no fold keeps a feature `truth.json` calls zero.
+  and no fold misses one of the three. With the six wafers no fold keeps a feature `truth.json`
+  calls zero. Without LOT03-W01 (four training wafers in a fold, where the prune margin is the 2 %
+  floor alone) a fold may keep at most one such feature, and `result.folds` shows it as selected
+  (decision D-38; contracts 2.3 "What a fold may still keep").
+- E26. **A few dies of many large csv (the owner, 2026-12-15; contracts 1.8).** 20 csv of about
+  238,000 rows (about 30 MB each) with TEM on 3 to 5 dies of each, one care area: from warm caches,
+  `load_sem_collection(dies=<the TEM dies>)` and the STR and DIE tables are built in under 10 s with
+  a process peak under 0.5 GB, and the tables hold the rows of the dies with TEM only. On
+  `per_wafer` and `real` the STR table built that way equals the one built from all rows, value
+  for value. The large case runs with `SEMLAB_SLOW=1` (the set is about 680 MB and is written to a
+  temporary folder and removed); the equality on the small fixtures runs in the check.
+- E27. **A csv is a wafer (the owner, 2026-12-15; decision D-41).** On the `by_dataset` set of N
+  csv that all say the same lot and wafer: a collection made with no choice touched ("A wafer
+  is: Each csv", the default, decision D-45) keeps every row and has N wafers named by the csv; LOWO has N folds, each holding out one csv; LOFO per csv never holds out
+  the same site number of two csv together; the planted relation is recovered (R2 above 0.9).
+  The same collection under Lot + Wafer id keeps one csv's rows of the wafer and says so, with
+  the hint to switch. On `per_wafer` every metric under the default equals the one under Lot +
+  Wafer id. `sample_data` is of the other shape (two csv each holding W01 and W02): a csv of it
+  gives "name:id" wafers, never one; TEM that says only lot and wafer is matched to neither csv
+  under the default, with the note that names both and offers Assign to csv; and under Lot +
+  Wafer id every metric on it equals the one before D-45.
+- E28. **Training rows kept by metadata (decision D-44).** With a metadata column of two values
+  planted in the csv, the Model tab's Rows line lists the values with their row counts without
+  loading the rows, a run on one value trains on that value's rows only, and the experiment's
+  details name the condition.
 
 ## F. Images
 
@@ -281,6 +334,14 @@ driven through its widgets and its `after` loop, with no real mouse.
 - F4. With the project's own image patterns (B11), the Images tab shows the project's channels,
   feature extraction names its columns `IMG_<channel>_<feature>` from them, and the join of F3 works
   on the renamed images.
+- F4b. **One channel whatever its case (decision D-37).** With the project pattern
+  `S{site}_{channel}`, `renamed/images/` `S012_TOPO2.tif` beside the built-in
+  `Topography2_Site_12.tiff` of the same wafer give one channel `topo2` (SE) holding both folders'
+  sites; the Image names preview counts it as one channel; image feature columns are
+  `IMG_topo2_*` for both folders; `S012_INT.tif` stays channel `INT` unless the pattern's Channel
+  name says `internal`. Test: `tests/e2e/test_f_image_names.py`,
+  `test_F4_D37_a_project_channel_is_the_built_in_whatever_its_case` (package level; the Images
+  tab and the dialogs are not walked yet).
 
 ## G. Latency (the owner's first requirement)
 

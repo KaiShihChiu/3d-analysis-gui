@@ -1,92 +1,79 @@
 ## as of
-- run 20261215-072304-5787ee (written by the hook at the hand-back)
+- run 20261215-190159-18a0ca (written by the hook at the hand-back)
 - 2026-12-15
 ## did
-- W3-plot-fit-b: both parts are done. No public name, signature or default changed.
-  - 1, one cut for titles:
-    - `core.truncate_words` is now the only cut for the chart title, both axis titles and the colour bar's title. A title is whole; else cut at a word with "..."; else, when not even its first word fits, left out. The middle cut is gone: "Pre...m)" and "standa...icient" can no longer be drawn.
-    - It is now used in these places:
-      - `Chart._title_display`
-      - `Chart._draw_axes`
-      - the heat map's axis titles (these used `truncate_text`, an end cut inside a word)
-      - `ImageView._title_display`
-      - `Chart._draw_colorbar`, which takes a new private argument `right=w` from the die map, wafer map and heat map. The colour bar's title may take at most `COLORBAR_TITLE_MAX` = 120 k of the layout.
-    - No widget has a legend title. Legend entries and category ticks still use `truncate_text` (an end cut), which now never ends inside a parenthesis: "die 7 (cu..." becomes "die 7...".
-    - Histogram marker label: a part wider than the plot is now left out instead of being cut. It is a text beside a mark, so it is whole or absent.
-    - Found by the new walk: at 320x260 the heat map's colour bar ticks lay over one another ("-0.5" over "0.0"). `_draw_colorbar` now keeps every s-th tick when the gap is under one line height.
-    - Single-word titles (e.g. the line chart's y title "GLR_FSW_L0") are now left out where they used to be cut in the middle. This follows the main's rule as written. It conflicts with approved rule R-30 for titles; heat map column names keep their middle cut.
-  - 2, a bar chart needs min(n, 3) bars in view:
-    - `BarChart._min_plot` asks for `min(n, MIN_BARS) * SLOT_MIN * k` along the category axis (`MIN_BARS = 3`), so `_fit_scale` falls back exactly as for a plot that is too small.
-    - `CategoryChart._n_visible` has a 1e-6 tolerance, so a plot exactly 3 slots long holds 3 bars.
-    - Grid, display 1.25 (texts.txt; the test walk prints the same for display 1.0):
-      - 320x260: 5 bars at 100 %; 3 bars at 150 % (wanted k 1.90, drawn 1.60, `shown_scale` 1.30); 3 bars at 250 % (wanted 3.15, drawn 1.60, shown 1.30).
-      - 480x360: 6 bars at 100 %; 4 bars at 150 %; 3 bars at 250 % (drawn 2.20, shown 1.75).
-      - 640x480: 6 bars at 100 % and 150 %; 3 bars at 250 % (drawn 2.95, shown 2.40).
-      - Before this run, 250 % showed 1 bar of 6 at 320 and 480.
-    - Cost: still one render. The redraw does 5-6 layouts (bars 320x260 and 480x360 at 250 %; at most 8, tested).
-      - With warm caches the search takes 0.13-0.22 ms.
-      - In a fresh process (fonts never made) it takes 11.3-16.7 ms. Parity, whose code path did not change, takes 13.0 ms before and 15.9 ms after in the same probe, so the rule adds nothing per search.
-      - The new cost is only where a bar chart now falls back and did not before: bars 480x360 at 250 % went from 2.4 ms (no search) to 16.0 ms on the first draw in a fresh process, and about 0.15 ms after that.
-      - The 1.7-4.3 ms "cold" figure from the last run was measured with Tk fonts partly made already. It was not a fresh process.
-  - Tests:
-    - New `tests/plot/test_title_rule.py`:
-      - `TitleRuleTest`: all 9 widget classes (the 4 test_fit charts plus box, wafer, heat, histogram and image) with long titles that hold parentheses. Sizes 320x260, 480x360 and 640x480; 100, 150 and 250 %; displays 1.0 and 1.25. No "..." except at a text's end (heat map column names excepted, as R-30 middle cuts), no cut inside a parenthesis, no title cut inside a word, `text_faults` empty. 1049 and 882 texts were drawn; 68 and 97 of them were cut at their end.
-      - `TitleCodeScanTest`: an AST scan of semlab/plot. A middle ellipsis (`a + "..." + b`) is allowed only in `heatmap.truncate_middle`, and `_title_text`/`_xlabel`/`_ylabel`/`unit` must not be passed to `truncate_text`/`truncate_middle`. It has a self-test showing it catches both.
-    - `test_fit.py`:
-      - `ellipsis_faults` and `bars_in_view` were added to the FitScaleTest walk.
-      - The search-cost test now covers bars at 320x260 and 480x360.
-    - `test_ticks_labels.py`: the new expectations for `truncate_words` and `truncate_text`.
-    - Against the pre-run code (scratch `before/`), the new tests fail as they should: the scan flags `core.py:190 truncate_words builds a middle ellipsis`; the walks flag "Pre...m)" and "Pre...nm)"; and bars at 250 % do not fall back.
-  - Captures: cloaked, DPI-aware, display 1.25 (scratch `cap/` and `cap_b/sheet_{parity,bars,diemap,line}.png`; texts in `cap_b/texts.txt`). I read every case:
-    - parity:
-      - y title: whole at 100 % for every size, and at 150 % for 480 and 640. Absent at 150 %/320 and at 250 %/320 and /480. "Predicted..." at 250 %/640.
-      - x title: "TEM..." where narrow.
-      - Chart title: "Predicted against..." or "Predicted against TEM..."; at 150 %/640 it is "Predicted against TEM (DIE, LOWO); 66...".
-      - No middle cut anywhere.
-    - bars:
-      - x title: "standardised..." or whole.
-      - Bars in view are as listed above. At 150 % and 250 % every chart shows at least 3 bars.
-      - Value labels are absent where the bars need the room. Bar names are end-cut ("GLR_FSW_L0_L...").
-    - die map:
-      - y title "YLOCAL..." at 320 for 150 % and 250 %. At 250 %/480 and /640 the axis titles are absent (their first word does not fit beside the plot).
-      - Chart title "Positions in die (3,-1)...". The colour bar title "nm" is whole.
-    - line:
-      - Chart title "GLR_FSW_L0 across..." where narrow.
-      - The single-word y title "GLR_FSW_L0" is absent at 320 for 150 % and 250 %, and at 250 %/480. It is whole elsewhere. The legend shows at 480/640 at 100 %.
-  - Gallery exports (scratch `png_small_b`, `png_large_b`, `png_large2_b`, `png_small25_b`; contact sheets `cs_*.png`; R-12, R-4):
-    - At 480x320 and 100 % (`png_small_b`): all 24 are unchanged from the first export of this run.
-    - At 1440x960 with scale 2.0 (`png_large2_b`): all 24 draw, unchanged.
-    - At 480x320 with scale 2.5 (`png_small25_b`):
-      - bars shows 3 of 10; vbars 5 of 24.
-      - The wafer colour bars now read "41.25 / 40.75" (the first export of this run showed only "41.0").
-      - No title is cut in the middle.
+- W5-plot-outside (D-47, contracts 3.1 "The plot area holds the data only", acceptance D15), all 3 parts done:
+  - W5-plot-outside.1, the audit: done. The audit probe (scratch audit.py) runs every gallery widget plus real-shaped extras (align_row29 = the Alignment diagram with 30 rows and T1..T16, align_col5, scatter_12/scatter_30 with long group names, line_long, image_untitled). It runs at 320x260, 480x360, 640x480 and 1000x600, at user factors 100/150/250 %. Before = the old source (scratch before_src), classed by render phase; after = the kind tags. Results are in before/audit/audit.txt and after/audit/audit.txt. The after audit lists no item inside the plot rect other than the allowed kinds.
+  - W5-plot-outside.2, move them out: done. The table is below. `set_busy` puts no text over data, and `export_png` follows. Give-way order: first the factor drops to the display floor; then legend entries, then the legend, then the caption, then the widget's own items (labels / marker label / note). What does not fit is cut or left out and never moves back inside.
+  - W5-plot-outside.3, shown + test: done. `Shown` keeps its six fields and adds `outside` and `left_out`. tests/plot/test_outside.py checks that no item tagged outside `PLOT_KINDS` lies inside the plot rect. It covers 30 charts x 4 sizes x 3 user factors at display 1.0 and 1.25 (720 renders), plus busy, give-way, shown and export cases.
+- Audit table (widget | item | where it was | where it goes now). Captures for each kind are `<scratch>/before/audit/<name>.png` against `<scratch>/after/audit/<name>.png`:
+  - scatter, parity, parity30k, scatter_12, scatter_30 | stats annotation (R2 / RMSE / n) in a white box | inside the plot, top-left | caption line under the x title, left-aligned to the plot (kind caption). Capture: parity_480x360_100 (before: the box over the points; after: "R2 .. RMSE .. n" under "TEM").
+  - scatter / line | legend | right margin, drawn by each widget | shared core legend in the right margin. On a canvas under 360 k px it goes under the plot (2 rows, "+N more"). Capture: scatter_12_320x260_100 (after: legend under the plot, caption above it).
+  - diemap, diemap_grid, diemap_line, align_row29, align_col5 | TEM structure names T1..Tn with white bg rects, and the "TEM order" caption | inside the plot next to each structure | a band outside the frame: on top (row-wise alignment) or at the right (column-wise), with a tick at the frame at each structure's x/y, thinned when crowded. "TEM order" (or "TEM") goes at the first free place left/right of the band. Captures: align_row29_480x360_100 (before: T1..T16 and "Row 29" over the points; after: frame, T band above, Row labels right), align_col5_640x480_100.
+  - die maps | Row n / Col n labels | already outside, but with no frame they looked inside | unchanged, plus a frame line on the top and right (axis). Col and band names are clamped to x >= x0 so "Col 0" no longer overlaps the y tick label (found at display 1.25).
+  - hist_far, hist_inside, hist_edge | marker label "observed R2 .. p = .." with a bg rect | inside, top of the plot | above the frame, centred on the marker x and clamped to the canvas; the marker line reaches 3 k past the frame to it. Capture: hist_far_480x360_100.
+  - image_untitled | zoom "31%" | over the image when there was no title | its own row above the image (kind note); left out first when there is no room.
+  - box, bars, vbars, heat_* | scroll hint "1-6 of 30 (drag or wheel to scroll)" | above the plot already | unchanged place, tagged note. On heat maps its width is now limited to the plot width (before, it overlapped "Fold 1" at display 1.25).
+  - bars | share column (100 %, 90 % ...) | right margin | unchanged, tagged note.
+  - bars, vbars | value labels (+0.82) | inside, at the bar end | kept inside as kind value (see contract differences).
+  - wafer_w01/w02 | die values | inside each die | kept, kind value.
+  - heat_2x3 / heat_24x12 | cell values | inside each cell | kept, kind value. The "none" swatch is tagged colorbar. In the before audit the heat axis labels counted as inside only because the bbox of their rotated text overlapped the frame corner; they are axis.
+  - colour bars (die map, wafer, wpoints, heat) | right margin | unchanged, tagged colorbar, and listed in `shown.outside`.
+  - every chart with `set_busy` | "Updating..." box | over the plot when there was no title | a 3 px amber line just above the frame. The text is drawn only if it fits in the title row right of the title; with no plot, top-right as before.
+- Contract differences (main to edit contracts.md 3.1):
+  - Value labels that belong to one mark (bar values, die values, heat cell values) stay on their mark. They are data read at the mark (kind "value"); moving them out would cut the link. `PLOT_KINDS` = data, grid, axis, result (fit / identity / marker lines), select, value.
+  - Die-map row/col guides and their dashed leaders are grid. The TEM arrow is data.
+  - The histogram marker line goes 3 k past the frame up to its label.
+  - Busy: a bar at the frame, with text only in the title row.
+  - Under 360 k px of canvas width the legend sits under the plot rather than in the right margin. Below the legend sits the caption line, under the x title.
+  - Give-way order as above. `chart.shown.outside` / `left_out` use the names "legend", "legend entries", "caption", "colour bar", "labels", "marker label" and "note".
+  - Proposed text: "`chart.shown.outside`: what the last render drew outside the plot area. `chart.shown.left_out`: what it left out for room (a legend's further entries, the legend, the caption, the widget's own labels), in the order they give way."
+- Paint budgets, before -> after, with the CPU baseline of each run (scratch before/, after/):
+  - Die map switch paint, probe grid 700x500 k 1.55: median 8.59 -> 8.31 ms, p95 10.88 -> 12.35 ms (baseline CPU 19-44 % / 24-49 %). Probe line layout: 11.75 -> 10.01 ms (10-55 % / 16-28 %).
+  - test_timing at 900x600: die map tab switch 8.5 -> 7.9 ms median (budget 25); scatter 5,000 redraw 25.3 -> 22.6 ms (budget 100; baseline CPU 26/48 % -> 13/16 %).
+  - At f1.8: switch 14.0 -> 13.6 ms; scatter 5,000 redraw 58.8 -> 55.4 ms (19/21 % -> 9/9 %).
+  - At user3: switch 12.2 -> 12.2 ms; scatter 5,000 redraw 46.4 -> 46.8 ms (13/9 % -> 5/9 %).
+- At 1280x775 (builder-ui's AlignmentRoomTest, run read-only under the watcher; log after/ui_room.log): exit 0, 0 violations. All charts are "data": wmap (431,173), diagram (315,184), fit (315,143); none is Too small.
+  - Probe room1280.py at display 1.0: diagram outside=(labels, colour bar), left_out=(); fit outside=(caption,).
+  - At display 1.25 the 315x184 diagram is "too small". The old source gives the same result (room1280_ab.py before/after); I did not cause it. It is under Requests.
+- Gallery export: `--export png` (24 files) and `--scale 2.0 --size 1440x960 --export png2x` (24 files). I read all 48.
+  - Legends are right of the plot (scatter, parity, raster, line, line600, parity30k with "+38 more").
+  - Captions sit under the x title (scatter, parity, parity30k).
+  - The die maps have a frame, the T band above it with ticks, "TEM order" left of the band (diemap) or right of it (scale_diemap_grid and scale_diemap_line), and Row labels at the right.
+  - Histogram labels are above the frame.
+  - Bar/wafer/heat values are on their marks. Scroll hints sit above the plot; the image zoom sits in the title row.
+  - Nothing overlaps.
 ## checks
-- `py -3.12 -I checks\builder-plot.py`: exit 0. It scanned 29 files with Python 3.8.20, ran 198 tests OK, `[background] 356 window poll(s), 0 violation(s)`, `OK (builder-plot)`, `OK text scan: 16 file(s)`. Log: scratch `check1.log`.
-- `tests.plot.test_timing` was run 3 more times alone: OK every time. The worst hover over the die map 600 line was 6.9, 6.5 and 7.6 ms at f1.8, and 13.3, 12.2 and 16.3 ms at user 3 (limit 60). Selection move on 8 maps: 0.42 ms median, 1.35 ms worst.
-- The work was done in a scratch copy (`work/`) and copied in at once: 8 files under semlab/plot and 3 under tests/plot. One later edit, the colour bar tick stride, was a single Edit in place.
+- `.venv/Scripts/python.exe checks/builder-plot.py`: exit 0, 235 tests OK (1 skipped), `[background] 2178 window poll(s), 0 violation(s)`, the text scan OK (scratch check.log).
+  - The first run (check1_flake.log) failed once: test_point_image SamePixelsTest, "line at 150 %", 19586 px differed. It passed 3 times in isolation, in module order (93 tests) and in the rerun of the whole check. dbg_same.py shows image and ovals identical (0 px).
+- The skill script `text_scan.py --repo .` (python -I): OK, 17 files.
+- test_outside alone: 6 tests OK at display 1.0 and 1.25.
 ## left
-- Rule R-30 ("cut long labels in the middle") now applies only to heat map column names. For titles it is replaced by "whole, else at a word, else left out". The steward should reword R-30 and the chart-text-and-labels skill, and its example of `truncate_words` ("GLR_...SW_L0").
-- A single-word axis title, such as a feature name used as the y title, disappears on small charts at large factors. If the main wants it kept, the y title could get its own line budget, or the hover could name it.
-- The text scan in the skill (`text_scan.py`) does not check for a middle ellipsis. The check lives in `tests/plot/test_title_rule.py` `TitleCodeScanTest`, which runs in the check (Request to the steward).
-- Box charts keep a 1-slot minimum. The 3-bar rule was asked for bar charts only.
-- From the last handoff, still open: builder-ui's 1280x775 walk should confirm the Model tab parity size; a histogram at 480x320 and 250 % shows only "0" on its count axis.
+- The flaky SamePixelsTest "line 150 %" diff came once, under load. I did not find the cause; it may be a capture taken while another agent's process painted.
+- The die-map diagram at 315x184 on a 125 % display is "too small", both before and after this change (Request below).
+- At user 1.5 the alignment diagram's factor drops one step (e.g. 1.2 -> 1.1 at 315x184) because the band takes room above or at the right.
+- When the band thins names, `shown` may list "labels" under both outside and left_out (some drawn, some left out).
+- contracts.md is not edited (main's); the text is above.
 ## Discovered
-- `semlab/plot/core.py`:
-  - `truncate_words` is the one title cut, with no middle fallback.
-  - `truncate_text` is the end cut, and it never ends inside a parenthesis (`_outside_parens`).
-  - `COLORBAR_TITLE_MAX`, and `_draw_colorbar(..., right=None)` with the tick stride.
-- `semlab/plot/bar.py`: `MIN_BARS`, `BarChart._min_plot`.
-- `semlab/plot/_category.py`: the tolerance in `_n_visible`.
-- `semlab/plot/histogram.py`: the marker label drops a part that is too wide.
-- `semlab/plot/heatmap.py` and `imageview.py`: titles go through `truncate_words`.
-- `tests/plot/test_title_rule.py`: `make_more(kind, ...)` covers box, wafer, heat, histogram and image; `scan_source(name, src)`.
-- `tests/plot/test_fit.py`: `ellipsis_faults(c, titles)`, `titles_of(c)`, `bars_in_view(c)`.
-- Scratch scripts: `capture.py <repo> <out> [kinds]` makes the cloaked contact sheets and `texts.txt`; `sheet.py <folder> <out>` makes a contact sheet of the exports; `probe_cost.py` measures the cold and warm cost of the fit search in a fresh process.
+- semlab/plot/core.py:
+  - Constants and tuple: OUT_* names; `Shown.outside` / `Shown.left_out`; KIND_* tags ("kind:<name>" on every canvas item); `PLOT_KINDS`; the `drawing(p, kind)` context manager; `_Painter.set_kind`.
+  - Give-way: `Chart._room`, `_fit_scale` -> `_fit_at` per give-way level, `_give_way()` / `_give_way_own()`, `_gave`, `_said_outside`, `_said_left_out`.
+  - Legend and caption: the shared legend (`_legend_all`, `_legend_kind`, `MAX_LEGEND`, `_legend_x0`, `_legend_plan`, `LEGEND_RIGHT_MIN`, `_draw_legend_under`, `_draw_swatch`); the caption (`_caption_text`, `_caption_lines`, `_under_height`); `_draw_outside`.
+  - Busy: `BUSY_LINE` and the new `_paint_busy`.
+- Per widget:
+  - semlab/plot/diemap.py: `_band`, `_band_sizes`, `_al_across`, `_draw_guide_lines`, `_draw_alignment_labels(p, tr, w, boxes)`, `BAND_NAME_MAX`.
+  - histogram.py: `_marker_lines`. imageview.py: `_zoom_row`.
+  - bar.py: `_draw_values`, `_draw_share`. heatmap.py: `_draw_values`. _category.py: `_draw_scroll_items`.
+  - scatter.py and line.py: the legend comes from core through `_legend_all` / `_caption_text`.
+- tests/plot/test_outside.py:
+  - `real_shaped`, `every_chart`, `inside_faults`, `moved_text_faults`, `tolerance(k) = 2 + 1.5 k`.
+  - `_RecordingPil` (the export test).
 ## Requests
-- to main: a contracts 3.3 sentence => done when: contracts.md has it, or the main says otherwise. Proposed: "A chart's title, its axis titles and its colour bar's title are drawn whole, else cut after a whole word with "...", else left out; never cut inside a word or a parenthesis, never in the middle. Legend entries and category names are cut at their end, never inside a parenthesis; only a heat map's column names are cut in the middle (their ends tell them apart). A bar chart counts as drawn when min(n, 3) bars stand in view; below that it draws at a smaller factor (`drawn_scale`, `shown_scale`) and says "Too small" only when three bars do not fit at 100 %."
-- to steward: R-30 and the chart-text-and-labels skill still say a title whose first word does not fit is cut in the middle ("GLR_...SW_L0") => done when: R-30 is limited to heat map column names, the skill names `truncate_words` as the one title cut (whole, at a word, or left out), and `text_scan.py` gets a middle-ellipsis step like `tests/plot/test_title_rule.py` `scan_source`, or the main says the test is enough.
-- to builder-ui: a single-word axis title (a feature name) is now left out on a small chart at a large factor, where before it was cut in the middle => done when: builder-ui has checked that no tab depends on the y title for the only name of the plotted feature, or names it elsewhere (the chart title or the hover).
+- to builder-ui: at 125 % display the Alignment tab's position diagram at 315x184 says "Too small", before and after W5-plot-outside (scratch room1280_ab.py; it is data from 315x200 up). AlignmentRoomTest runs at display 1.0 and does not see it => done when: AlignmentRoomTest also runs at tk scaling 1.25 and every chart's `shown.what == "data"` there (give the diagram at least 200 px of height, or let it grow).
+- to builder-ui: charts with `set_busy` and no title now show only an amber line at the frame, with no "Updating..." text => done when: the window either gives busy charts a title or shows the busy state itself, and a test asserts it.
+- to builder-ui: scatter annotations now take a caption row under the plot; the fit card shows the same R2/RMSE/n => done when: the window decides per chart whether to drop `annotation` where the card already shows it, so the plot keeps its height.
+- to qa: D15 can be asserted without pictures => done when: the walks assert that no canvas item tagged `kind:` outside `semlab.plot.PLOT_KINDS` overlaps the chart's plot rect (`chart._tr`), and log `chart.shown.outside` / `left_out` per shown chart.
 ## Lessons
-- The last run read its own contact sheets and wrote down "Pre...m)" as following rule R-30, but the contract said titles end at a word; the main caught it => rule: before calling a cut text right, check it against the contract sentence for that kind of text, not against a rule for another kind.
-- The new all-widget walk found overlapping colour bar ticks on a 320x260 heat map that no earlier test covered => rule: a text rule gets a walk over every widget class, not only the charts the bug was seen in.
-- The last run gave the fit search a "cold" cost of 1.7-4.3 ms, but in a fresh process it is 11-17 ms => rule: say what "cold" means (a fresh process, or fonts already made) next to every cold timing.
+- At display 1.25 the walk found two overlaps the 1.0 walk missed: the heat scroll hint over "Fold 1" and "Col 0" over a y tick label => rule: every layout test of text placement runs at tk scaling 1.0 and 1.25.
+- The first audit counted the histogram marker line and the die-map band ticks as "inside" because they touch the frame => rule: give each item crossing the frame a kind (axis/result) on purpose, and check bboxes with a tolerance of 2 + 1.5 k px.
+- A whole-check run failed one pixel test that passed 3 times alone => rule: rerun a failed pixel test alone and in module order before changing code, and report the flake with its log.

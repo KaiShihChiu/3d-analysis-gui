@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: carried-local-frame
+expected_outcome: |
+  The run traces what is derived from the die pitch and local numbers downstream (the grid origin in
+  die_origin / _axis_origin, position_grid), not only XLOCAL/YLOCAL, and makes the one-die-row case resolve its
+  anchors; a value carried in df.attrs has a test on the real builder path that fails without it, including a
+  merged or attrs-cleared frame, or the builders take the facts as an explicit argument.

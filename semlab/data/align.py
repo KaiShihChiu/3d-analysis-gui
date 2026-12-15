@@ -529,19 +529,32 @@ def chance_r2(n_pairs, n_dies, n_candidates: int) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------ search
 
+def check_only(only) -> Optional[Tuple[str, Optional[int]]]:
+    """`only` of search_alignment as (axis, index) with index an int or None (D-43: every series of the axis);
+    AlignmentError for anything else. None stays None (Auto)."""
+    if only is None:
+        return None
+    try:
+        axis, index = only
+        axis = str(axis)
+        index = None if index is None else int(index)
+    except (TypeError, ValueError):
+        raise AlignmentError("only must be ('row', r), ('col', c), ('row', None) or ('col', None), not %r." % (only,))
+    if axis not in ("row", "col"):
+        raise AlignmentError("Axis must be 'row' or 'col', not %r." % (axis,))
+    return axis, index
+
+
 def search_alignment(points: pd.DataFrame, tem: pd.DataFrame, grid: PositionGrid, feature: str = "",
                      min_pairs: int = 3, allow_partial: bool = False,
                      die: Optional[Tuple[str, str, int, int]] = None,
                      slope_sign: int = 0,
-                     only: Optional[Tuple[str, int]] = None) -> AlignmentResult:
+                     only: Optional[Tuple[str, Optional[int]]] = None) -> AlignmentResult:
     check_one_carearea(points, [feature] if feature else [], "The alignment search")  # D-27
     if slope_sign not in (-1, 0, 1):
         raise AlignmentError("slope_sign must be -1, 0 or +1.")
-    if only is not None:
-        try:
-            only = (str(only[0]), int(only[1]))
-        except (TypeError, ValueError, IndexError):
-            raise AlignmentError("only must be ('row', r) or ('col', c), not %r." % (only,))
+    only = check_only(only)
+    if only is not None and only[1] is not None:
         grid.series_cells(only[0], only[1])  # raises AlignmentError for a series the grid does not have
     min_pairs = max(int(min_pairs), 1)
     prep = _Prepared(points, tem, grid, die)
@@ -566,14 +579,23 @@ def search_alignment(points: pd.DataFrame, tem: pd.DataFrame, grid: PositionGrid
         return _search_per_die_value(prep, feature, min_pairs, slope_sign, messages, result)
 
     series = grid.all_series(2)
-    if only is not None:
+    multi = D > 1
+    min_overlap = max(min_pairs, MIN_OVERLAP)
+    if only is not None and only[1] is None:
+        # D-43: every series of one axis, none of the other
+        series = [t for t in series if t[0] == only[0]]
+        if not any(len(t[2]) >= min_overlap for t in series):
+            messages.append("Rows only: no row of the position grid has %d or more positions to align to."
+                            % min_overlap if only[0] == "row" else
+                            "Columns only: no column of the position grid has %d or more positions to align to."
+                            % min_overlap)
+            return result([], _empty_by_die())
+    elif only is not None:
         series = [t for t in series if (t[0], t[1]) == only]
     if not series:
         messages.append("No row or column of the position grid has two or more positions to align to.")
         return result([], _empty_by_die())
 
-    multi = D > 1
-    min_overlap = max(min_pairs, MIN_OVERLAP)
     T = prep.T
     shift_a = float(np.nanmean(T)) if np.isfinite(T).any() else 0.0
     finite_m = np.isfinite(prep.M)
@@ -863,7 +885,8 @@ ONE_CELL = 1e18  # a tolerance that puts every point of a site-average group in 
 
 
 def suggest_main_feature(df: pd.DataFrame, features: Sequence[str], tem: pd.DataFrame, top: Optional[int] = 5,
-                         cancel=None, progress=None) -> pd.DataFrame:
+                         cancel=None, progress=None, facts=None,
+                         only: Optional[Tuple[str, Optional[int]]] = None) -> pd.DataFrame:
     """The features of one care area ranked as the main feature of a TEM dataset (decision D-32).
 
     Runs `search_alignment` once per feature (each group's grid is built once) and ranks by the margin of
@@ -871,14 +894,30 @@ def suggest_main_feature(df: pd.DataFrame, features: Sequence[str], tem: pd.Data
     candidate comes last with NaN. A site-average group (layout 'site': one point per site) is scored as
     kind 'die', one value per die against the die's TEM mean, its points taken as one cell whatever the
     number of sites; `level` 'DIE' marks it: it can be a main feature only at the DIE level.
-    Columns SUGGEST_COLUMNS; `top` rows (None: all)."""
+    Columns SUGGEST_COLUMNS; `top` rows (None: all).
+
+    `facts` (W3-data-align-facts): the collection's facts (`Workspace.collection_facts`); `df` is then any rows
+    of that collection holding every row of the dies with TEM (a `dies=` load will do). The features with a
+    value, the groups, XLOCAL / YLOCAL and every grid come from the facts (the whole collection), the values from
+    `df`: the result equals the one on every row when `features` is the facts' feature list (`facts.filled`,
+    what the Alignment tab passes); another list keeps the collection's groups, restricted to it.
+
+    `only` (D-43): as search_alignment's, passed to every search (`Workspace.alignment_series` is the stored
+    choice); a fixed series a group's grid lacks gives its features no candidate."""
     check_one_carearea(df, features, "suggest_main_feature")  # D-27
+    only = check_only(only)
     report = ProgressThrottle(progress)
-    feats = features_in_carearea(df, [f for f in features if f in df.columns])
-    sem = df
-    if len(sem) and (XLOCAL not in sem.columns or YLOCAL not in sem.columns):
-        sem, _ = add_local_coords(sem)
-    groups = location_groups(sem, feats) if len(sem) and feats else []
+    if facts is not None:
+        filled = set(facts.filled)
+        feats = [f for f in features if f in df.columns and f in filled]
+        sem = facts.local(df) if len(df) else df
+        groups = facts.groups_for(feats) if len(sem) and feats else []
+    else:
+        feats = features_in_carearea(df, [f for f in features if f in df.columns])
+        sem = df
+        if len(sem) and (XLOCAL not in sem.columns or YLOCAL not in sem.columns):
+            sem, _ = add_local_coords(sem)
+        groups = location_groups(sem, feats) if len(sem) and feats else []
     rows = []
     done, total = 0, max(sum(len(g.features) for g in groups), 1)
     report(0.0, "Scoring %d feature(s)" % total, force=True)
@@ -887,7 +926,9 @@ def suggest_main_feature(df: pd.DataFrame, features: Sequence[str], tem: pd.Data
         mask = sem[list(g.features)].notna().any(axis=1).to_numpy()
         wcols = [c for c in (WAFERXREL, WAFERYREL) if c in sem.columns]  # the grid's origin (E-140)
         base = sem.loc[mask, DIE_KEYS + wcols + [XLOCAL, YLOCAL] + list(g.features)]
-        if g.layout == "site":
+        if facts is not None:
+            pts, grid = facts.group_points(base, g.key, site=g.layout == "site")
+        elif g.layout == "site":
             pts, grid = position_grid(base, ONE_CELL, ONE_CELL)
         else:
             pts, grid = position_grid(base)
@@ -895,7 +936,14 @@ def suggest_main_feature(df: pd.DataFrame, features: Sequence[str], tem: pd.Data
             check_cancel(cancel)
             p = pts.loc[pts[f].notna(), DIE_KEYS + [ROW, COL]].copy()
             p["value"] = pts.loc[pts[f].notna(), f].to_numpy(dtype=np.float64)
-            res = search_alignment(p, tem, grid, feature=f)
+            try:
+                res = search_alignment(p, tem, grid, feature=f, only=only)
+            except AlignmentError:
+                if only is None or only[1] is None:
+                    raise
+                # D-43: a fixed series this group's grid does not have gives the feature no candidate
+                res = AlignmentResult(feature=f, candidates=[], best=None, by_die=_empty_by_die(), grid=grid,
+                                      n_dies_with_tem=0, n_candidates=0, messages=[])
             b = res.best
             if b is None:
                 rows.append((f, g.name, np.nan, np.nan, np.nan, None, int(res.n_dies_with_tem), 0, "", "",

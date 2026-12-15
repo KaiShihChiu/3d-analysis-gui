@@ -1,0 +1,484 @@
+{
+  "schema": 1,
+  "run_id": "20261215-133117-9af770",
+  "agent_id": "a5ac9b312f222d530",
+  "role": "builder-plot",
+  "since": null,
+  "started": "2026-12-15T05:31:17.053000+00:00",
+  "ended": "2026-12-15T06:05:27.108000+00:00",
+  "duration_s": 2050,
+  "messages": 116,
+  "tools": {
+    "Read": 30,
+    "PowerShell": 1,
+    "Bash": 69,
+    "Grep": 5,
+    "Write": 18,
+    "Edit": 63
+  },
+  "skills": {},
+  "tokens": {
+    "input": 232,
+    "output": 151405,
+    "cache_read": 21908774,
+    "cache_create": 293832,
+    "total": 22354243
+  },
+  "peak_context": 302791,
+  "start_context": 16469,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 286322,
+  "model_s": 1338.4,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 211.8,
+    "test": 110.9,
+    "build": 0.0,
+    "read": 20.4,
+    "edit": 13.6,
+    "wait": 0.0,
+    "shell": 355.1,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 2,
+    "test": 5,
+    "build": 0,
+    "read": 45,
+    "edit": 81,
+    "wait": 0,
+    "shell": 53,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 107.6,
+    "label": "py -3.12 -I builder-plot.py"
+  },
+  "growth_by_kind": {
+    "read": 68779,
+    "check": 3786,
+    "tool": 51752,
+    "model": 149012,
+    "prompt": 6107,
+    "unattributed": 6886
+  },
+  "chars_per_token": 2.13,
+  "rereads": {
+    "count": 5,
+    "tokens": 14973
+  },
+  "largest_result": {
+    "tokens": 10628,
+    "chars": 22589,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 2225,
+  "tool_calls": {
+    "Read": 30,
+    "PowerShell": 1,
+    "Bash": 69,
+    "Grep": 5,
+    "Write": 18,
+    "Edit": 63
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-plot/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 176,
+    "model_s": 160.8,
+    "requests": 21,
+    "searches": 11,
+    "reads": 24,
+    "read_files": 18,
+    "tokens_in": {
+      "total": 89517,
+      "read_search": 64976,
+      "reads": 53138,
+      "searches": 11838
+    },
+    "path": "tests/plot/paint_probe.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "checks/_common.py",
+        "first": 1,
+        "last": 58,
+        "delivered": 58,
+        "repeated": 0
+      },
+      {
+        "path": "checks/_watch.py",
+        "first": 1,
+        "last": 248,
+        "delivered": 170,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 198,
+            "last": 198
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "checks/builder-plot.py",
+        "first": 1,
+        "last": 15,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/inbox/E-229.md",
+        "first": 1,
+        "last": 14,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/handoff.md",
+        "first": 1,
+        "last": 12,
+        "delivered": 12,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/playbook.md",
+        "first": 1,
+        "last": 110,
+        "delivered": 110,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/marks-at-density-and-size/SKILL.md",
+        "first": 1,
+        "last": 69,
+        "delivered": 69,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/plot-code-map/SKILL.md",
+        "first": 1,
+        "last": 81,
+        "delivered": 81,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/timing-a-drawing/SKILL.md",
+        "first": 1,
+        "last": 69,
+        "delivered": 69,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/acceptance.md",
+        "first": 305,
+        "last": 305,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/ui.md",
+        "first": 17,
+        "last": 763,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/_category.py",
+        "first": 107,
+        "last": 118,
+        "delivered": 4,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/bar.py",
+        "first": 209,
+        "last": 212,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/box.py",
+        "first": 105,
+        "last": 105,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/core.py",
+        "first": 25,
+        "last": 1379,
+        "delivered": 674,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 431,
+            "last": 431
+          }
+        ],
+        "repeat_context": {
+          "after-source-edit": 1
+        }
+      },
+      {
+        "path": "semlab/plot/diemap.py",
+        "first": 1,
+        "last": 484,
+        "delivered": 509,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/background.py",
+        "first": 1,
+        "last": 455,
+        "delivered": 463,
+        "repeated": 8,
+        "repeat_ranges": [
+          {
+            "first": 132,
+            "last": 132
+          },
+          {
+            "first": 140,
+            "last": 140
+          },
+          {
+            "first": 395,
+            "last": 400
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 8
+        }
+      },
+      {
+        "path": "semlab/ui/tabs/alignment.py",
+        "first": 21,
+        "last": 2009,
+        "delivered": 3,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/tabs/features.py",
+        "first": 18,
+        "last": 927,
+        "delivered": 4,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/theme.py",
+        "first": 55,
+        "last": 94,
+        "delivered": 42,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 65,
+            "last": 65
+          },
+          {
+            "first": 90,
+            "last": 90
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 2
+        }
+      },
+      {
+        "path": "tests/_timing.py",
+        "first": 1,
+        "last": 98,
+        "delivered": 98,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_main_feature.py",
+        "first": 54,
+        "last": 54,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_e_few_dies.py",
+        "first": 166,
+        "last": 188,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_e_model.py",
+        "first": 92,
+        "last": 394,
+        "delivered": 5,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_e_per_wafer.py",
+        "first": 445,
+        "last": 453,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/_background.py",
+        "first": 1,
+        "last": 32,
+        "delivered": 32,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/paint_probe.py",
+        "first": 78,
+        "last": 127,
+        "delivered": 50,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_fit.py",
+        "first": 11,
+        "last": 486,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_scale.py",
+        "first": 10,
+        "last": 257,
+        "delivered": 111,
+        "repeated": 8,
+        "repeat_ranges": [
+          {
+            "first": 165,
+            "last": 166
+          },
+          {
+            "first": 185,
+            "last": 186
+          },
+          {
+            "first": 200,
+            "last": 200
+          },
+          {
+            "first": 235,
+            "last": 235
+          },
+          {
+            "first": 238,
+            "last": 238
+          },
+          {
+            "first": 249,
+            "last": 249
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 8
+        }
+      },
+      {
+        "path": "tests/plot/test_timing.py",
+        "first": 1,
+        "last": 295,
+        "delivered": 295,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_widgets.py",
+        "first": 1,
+        "last": 530,
+        "delivered": 148,
+        "repeated": 6,
+        "repeat_ranges": [
+          {
+            "first": 16,
+            "last": 16
+          },
+          {
+            "first": 27,
+            "last": 27
+          },
+          {
+            "first": 412,
+            "last": 412
+          },
+          {
+            "first": 414,
+            "last": 414
+          },
+          {
+            "first": 438,
+            "last": 438
+          },
+          {
+            "first": 446,
+            "last": 446
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 6
+        }
+      },
+      {
+        "path": "tests/ui/test_background.py",
+        "first": 141,
+        "last": 141,
+        "delivered": 1,
+        "repeated": 0
+      }
+    ],
+    "searches": 33,
+    "search_batches": 33,
+    "search_requests": 46,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 81,
+      "succeeded": 81,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797312853.137
+    },
+    "unknown": 45,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 1,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 44,
+    "output_lines": {
+      "examined": 3806,
+      "attributed": 3062
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 6,
+      "bytes": 63299,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

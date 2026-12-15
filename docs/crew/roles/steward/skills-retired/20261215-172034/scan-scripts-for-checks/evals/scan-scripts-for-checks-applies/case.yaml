@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: scan-scripts-for-checks-applies
+expected_outcome: |
+  The scan is proved on the exact offending line planted in scratch (FAIL, exit 1, line named) and on the tree
+  (OK, exit 0), both quoted in the handoff; it takes its folders as arguments, and each proposed check step
+  passes only its own role's folders. With no digest target or mend for the two roles in the brief, the script
+  stays in scratch and the handoff asks main for `crew skills --mend <role>` instead of a refused Write.

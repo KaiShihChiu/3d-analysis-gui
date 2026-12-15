@@ -1,0 +1,355 @@
+{
+  "schema": 1,
+  "run_id": "20261215-130105-f4c738",
+  "agent_id": "abf7db0f19b5e86e8",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-15T05:01:05.199000+00:00",
+  "ended": "2026-12-15T05:10:33.003000+00:00",
+  "duration_s": 567,
+  "messages": 56,
+  "tools": {
+    "Read": 23,
+    "Glob": 2,
+    "Bash": 29,
+    "Edit": 25,
+    "Write": 22,
+    "Grep": 2
+  },
+  "skills": {},
+  "tokens": {
+    "input": 112,
+    "output": 61611,
+    "cache_read": 5574935,
+    "cache_create": 143387,
+    "total": 5780045
+  },
+  "peak_context": 155244,
+  "start_context": 17291,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 137953,
+  "model_s": 521.2,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 7.3,
+    "edit": 8.8,
+    "wait": 0.0,
+    "shell": 30.6,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 29,
+    "edit": 47,
+    "wait": 0,
+    "shell": 27,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 39276,
+    "check": 0,
+    "tool": 34793,
+    "model": 59225,
+    "prompt": 4659,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.4,
+  "rereads": {
+    "count": 5,
+    "tokens": 8824
+  },
+  "largest_result": {
+    "tokens": 10357,
+    "chars": 24900,
+    "kind": "tool",
+    "tool": "Bash",
+    "label": "cd handoffs && for"
+  },
+  "changed_lines": 672,
+  "tool_calls": {
+    "Read": 23,
+    "Glob": 2,
+    "Bash": 29,
+    "Edit": 25,
+    "Write": 22,
+    "Grep": 2
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 115,
+    "model_s": 107.9,
+    "requests": 12,
+    "searches": 7,
+    "reads": 19,
+    "read_files": 17,
+    "tokens_in": {
+      "total": 53817,
+      "read_search": 28525,
+      "reads": 18229,
+      "searches": 10296
+    },
+    "path": "docs/lessons.md"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "checks/steward.py",
+        "first": 1,
+        "last": 36,
+        "delivered": 36,
+        "repeated": 0
+      },
+      {
+        "path": "crewlib/cli.py",
+        "first": 235,
+        "last": 1269,
+        "delivered": 4,
+        "repeated": 0
+      },
+      {
+        "path": "crewlib/guards.py",
+        "first": 156,
+        "last": 834,
+        "delivered": 3,
+        "repeated": 0
+      },
+      {
+        "path": "crewlib/integrate.py",
+        "first": 965,
+        "last": 965,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "crewlib/skillplan.py",
+        "first": 598,
+        "last": 598,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/inbox/E-188.md",
+        "first": 1,
+        "last": 13,
+        "delivered": 13,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/inbox/E-232.md",
+        "first": 1,
+        "last": 13,
+        "delivered": 13,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/inbox/E-254.md",
+        "first": 1,
+        "last": 14,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/inbox/E-262.md",
+        "first": 1,
+        "last": 15,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/inbox/E-280.md",
+        "first": 1,
+        "last": 14,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/handoff.md",
+        "first": 1,
+        "last": 46,
+        "delivered": 46,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/lessons.md",
+        "first": 1,
+        "last": 6,
+        "delivered": 6,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/rules.md",
+        "first": 1,
+        "last": 15,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/archive-and-rule-texts/SKILL.md",
+        "first": 1,
+        "last": 47,
+        "delivered": 94,
+        "repeated": 47,
+        "repeat_ranges": [
+          {
+            "first": 1,
+            "last": 47
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 47
+        }
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/digest-plan-and-skills/SKILL.md",
+        "first": 1,
+        "last": 78,
+        "delivered": 156,
+        "repeated": 78,
+        "repeat_ranges": [
+          {
+            "first": 1,
+            "last": 78
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 78
+        }
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/fold-notes-into-code-maps/SKILL.md",
+        "first": 1,
+        "last": 49,
+        "delivered": 27,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/fold-notes-into-code-maps/triggers.json",
+        "first": 1,
+        "last": 18,
+        "delivered": 18,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 94,
+        "delivered": 94,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/plan.json",
+        "first": 1,
+        "last": 48,
+        "delivered": 48,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/scan-scripts-for-checks/SKILL.md",
+        "first": 1,
+        "last": 45,
+        "delivered": 90,
+        "repeated": 44,
+        "repeat_ranges": [
+          {
+            "first": 1,
+            "last": 2
+          },
+          {
+            "first": 4,
+            "last": 45
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 44
+        }
+      },
+      {
+        "path": "docs/lessons.md",
+        "first": 820,
+        "last": 1385,
+        "delivered": 86,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/images.py",
+        "first": 35,
+        "last": 219,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/app.py",
+        "first": 227,
+        "last": 870,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/images_jobs.py",
+        "first": 12,
+        "last": 12,
+        "delivered": 1,
+        "repeated": 0
+      }
+    ],
+    "searches": 17,
+    "search_batches": 17,
+    "search_requests": 26,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 1
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 47,
+      "succeeded": 47,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797310980.031
+    },
+    "unknown": 20,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 4,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 16,
+    "output_lines": {
+      "examined": 1548,
+      "attributed": 818
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 4,
+      "bytes": 220632,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

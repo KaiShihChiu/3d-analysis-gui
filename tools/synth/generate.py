@@ -36,6 +36,8 @@ PRESETS = {
     "per_wafer": {"kind": "per_wafer", "image_size": None, "image_bits": None},
     # per_wafer with text and code columns, ERR cells, and member grids that differ (D-33; contracts 1.5)
     "per_wafer_edge": {"kind": "per_wafer", "variant": "edge", "image_size": None, "image_bits": None},
+    # csv that all say the same lot and wafer, TEM naming its csv three ways (tools/synth/by_dataset.py; D-41..D-46)
+    "by_dataset": {"kind": "by_dataset", "image_size": None, "image_bits": None},
 }
 
 
@@ -502,6 +504,9 @@ def make_fixtures(out, preset="small", seed=7):
     if cfg["kind"] == "per_wafer":
         from tools.synth import per_wafer
         return per_wafer.make(out, seed=seed, variant=cfg.get("variant"))
+    if cfg["kind"] == "by_dataset":
+        from tools.synth import by_dataset
+        return by_dataset.make(out, seed=seed)
     rng = np.random.RandomState(seed)
     out = os.path.abspath(out)
     for sub in ("sem", "tem", "images", "awkward"):
@@ -566,6 +571,7 @@ def make_fixtures(out, preset="small", seed=7):
     awkward_truth = awkward.write_awkward(out, aw_df, FEATURES, record)
     ms_df, awkward_truth["multi_site"] = _multi_site(out, aw_rng, record)
     renamed_truth = renamed.write_renamed(out, aw_df, FEATURES, record)
+    renamed_truth["images"] = renamed.write_renamed_images(out, image_truth, record)
     ms = awkward_truth["multi_site"]["tem"]
     ms["check"] = verify.check_tem(verify.group_a_cells(ms_df, "GLR_FSW_L0", "LE500", verify.SMALL_LAYOUT),
                                    verify.read_tem(os.path.join(out, ms["path"]), ms), ms["expected"])

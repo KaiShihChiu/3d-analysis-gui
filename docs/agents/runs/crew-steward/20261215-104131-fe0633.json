@@ -1,0 +1,401 @@
+{
+  "schema": 1,
+  "run_id": "20261215-104131-fe0633",
+  "agent_id": "a84376bb2b56edc7c",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-15T02:41:30.927000+00:00",
+  "ended": "2026-12-15T02:52:10.429000+00:00",
+  "duration_s": 639,
+  "messages": 74,
+  "tools": {
+    "Read": 37,
+    "Glob": 2,
+    "Grep": 28,
+    "Write": 19,
+    "Bash": 12,
+    "Edit": 46,
+    "PowerShell": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 148,
+    "output": 72021,
+    "cache_read": 11292930,
+    "cache_create": 199766,
+    "total": 11564865
+  },
+  "peak_context": 208725,
+  "start_context": 18369,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 190356,
+  "model_s": 594.5,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 18.4,
+    "edit": 13.1,
+    "wait": 0.0,
+    "shell": 13.5,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 67,
+    "edit": 65,
+    "wait": 0,
+    "shell": 13,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 103346,
+    "check": 0,
+    "tool": 11269,
+    "model": 70062,
+    "prompt": 5679,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.32,
+  "rereads": {
+    "count": 4,
+    "tokens": 2096
+  },
+  "largest_result": {
+    "tokens": 11881,
+    "chars": 27589,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 700,
+  "tool_calls": {
+    "Read": 37,
+    "Glob": 2,
+    "Grep": 28,
+    "Write": 19,
+    "Bash": 12,
+    "Edit": 46,
+    "PowerShell": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 152,
+    "model_s": 143.8,
+    "requests": 16,
+    "searches": 11,
+    "reads": 24,
+    "read_files": 24,
+    "tokens_in": {
+      "total": 109115,
+      "read_search": 90892,
+      "reads": 81812,
+      "searches": 9080
+    },
+    "path": "docs/lessons.md"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": ".claude/crew/.state/handoffs/20261215-071635-d0fd7f.md",
+        "first": 1,
+        "last": 119,
+        "delivered": 119,
+        "repeated": 0
+      },
+      {
+        "path": ".claude/crew/.state/handoffs/20261215-090353-0f41d7.md",
+        "first": 1,
+        "last": 112,
+        "delivered": 112,
+        "repeated": 0
+      },
+      {
+        "path": ".claude/crew/.state/handoffs/20261215-093510-23bb8b.md",
+        "first": 1,
+        "last": 127,
+        "delivered": 127,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/escalations/E-228.md",
+        "first": 1,
+        "last": 27,
+        "delivered": 27,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/escalations/E-240.md",
+        "first": 1,
+        "last": 23,
+        "delivered": 23,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/escalations/E-249.md",
+        "first": 1,
+        "last": 32,
+        "delivered": 32,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/rules.md",
+        "first": 1,
+        "last": 30,
+        "delivered": 30,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/config-and-columns-sent-to-ml/SKILL.md",
+        "first": 1,
+        "last": 46,
+        "delivered": 46,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/SKILL.md",
+        "first": 1,
+        "last": 98,
+        "delivered": 98,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 242,
+        "delivered": 242,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/plan.json",
+        "first": 1,
+        "last": 131,
+        "delivered": 131,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/process-pool-and-os-calls/SKILL.md",
+        "first": 1,
+        "last": 48,
+        "delivered": 48,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/process-pool-and-os-calls/evals/process-pool-and-os-calls-applies/case.yaml",
+        "first": 1,
+        "last": 7,
+        "delivered": 7,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/process-pool-and-os-calls/evals/process-pool-and-os-calls-applies/prompt.md",
+        "first": 1,
+        "last": 9,
+        "delivered": 9,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/process-pool-and-os-calls/triggers.json",
+        "first": 1,
+        "last": 29,
+        "delivered": 29,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tables-and-results-from-data-and-ml/SKILL.md",
+        "first": 1,
+        "last": 71,
+        "delivered": 71,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tables-and-results-from-data-and-ml/evals/config-and-columns-sent-to-ml-applies/case.yaml",
+        "first": 1,
+        "last": 8,
+        "delivered": 8,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tables-and-results-from-data-and-ml/evals/config-and-columns-sent-to-ml-applies/graders/02-readiness-says-the-drop.md",
+        "first": 1,
+        "last": 8,
+        "delivered": 8,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tables-and-results-from-data-and-ml/evals/config-and-columns-sent-to-ml-applies/prompt.md",
+        "first": 1,
+        "last": 9,
+        "delivered": 9,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tk-stays-responsive-under-jobs/SKILL.md",
+        "first": 1,
+        "last": 91,
+        "delivered": 96,
+        "repeated": 4,
+        "repeat_ranges": [
+          {
+            "first": 1,
+            "last": 2
+          },
+          {
+            "first": 4,
+            "last": 5
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 4
+        }
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tk-stays-responsive-under-jobs/evals/tk-stays-responsive-under-jobs-applies/case.yaml",
+        "first": 1,
+        "last": 7,
+        "delivered": 7,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tk-stays-responsive-under-jobs/evals/tk-stays-responsive-under-jobs-applies/prompt.md",
+        "first": 1,
+        "last": 9,
+        "delivered": 9,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/ui-code-map/SKILL.md",
+        "first": 1,
+        "last": 125,
+        "delivered": 145,
+        "repeated": 19,
+        "repeat_ranges": [
+          {
+            "first": 1,
+            "last": 15
+          },
+          {
+            "first": 17,
+            "last": 20
+          }
+        ],
+        "repeat_context": {
+          "after-source-edit": 19
+        }
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/widget-subclass-and-close/SKILL.md",
+        "first": 26,
+        "last": 39,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/handoff.md",
+        "first": 1,
+        "last": 55,
+        "delivered": 55,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/rules.md",
+        "first": 1,
+        "last": 15,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/archive-and-rule-texts/SKILL.md",
+        "first": 1,
+        "last": 47,
+        "delivered": 47,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/digest-plan-and-skills/SKILL.md",
+        "first": 1,
+        "last": 78,
+        "delivered": 78,
+        "repeated": 0
+      },
+      {
+        "path": "docs/lessons.md",
+        "first": 1043,
+        "last": 1259,
+        "delivered": 217,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/app.py",
+        "first": 509,
+        "last": 855,
+        "delivered": 29,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/predict_jobs.py",
+        "first": 630,
+        "last": 719,
+        "delivered": 50,
+        "repeated": 0
+      }
+    ],
+    "searches": 30,
+    "search_batches": 30,
+    "search_requests": 30,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 65,
+      "succeeded": 65,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797302588.657
+    },
+    "unknown": 31,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 31,
+    "output_lines": {
+      "examined": 2396,
+      "attributed": 1957
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

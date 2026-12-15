@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-data-new-fixture-or-csv-layout
-description: Use when you add a case to tests/data/synth.py or a test fixture with positions, or support a new csv layout, name map or file kind that the scan must classify.
+description: "Use when you add a fixture, a csv layout or a test that writes a generated tree: open it first, since a fixture that sniffs as another kind or is written per test sends tests down the wrong path or past the check's time."
 ---
 
 # new-fixture-or-csv-layout
@@ -14,6 +14,7 @@ The scan guesses a csv's kind (sem_csv, tem_csv, other_csv) from its header and 
 - Build fixtures from `tests/data/synth.py` helpers (`Real`, `renamed_sem`, `renamed_name_map`, `project_csvs`) rather than new writers.
 - When qa ships the same case under tools/synth, sniff qa's file too; note in the handoff whether it was run.
 - A position fixture gets seeded jitter and enough dies (or die-relative positions); assert its grid shape first.
+- A tools.synth tree comes from `synth.fixture_tree(preset)` (once a process, read only); time the suite before a heavy test.
 
 ## Rules
 
@@ -37,11 +38,22 @@ Example: tests/data/test_enters.py writes the owner's site-average shape with di
 
 Lessons: L-81
 
+### Share read-only generated fixtures once a process and time the suite before adding a heavy test
+
+Read a tools.synth tree through `synth.fixture_tree(preset, seed)`: it writes each (preset, seed) once a test process and removes it at exit, and gives a copy of the truth. Treat the tree as read only; a test that changes a file writes a tree of its own. Before adding a test that writes a fixture of seconds, time the suite per test (a timing script in scratch, written again each run) and quote the total against `test_seconds` in checks/builder-data.py.
+
+Why: in W5-data-wafer-by the data suite reached 233 s, close to the check's limit then (240 s; `test_seconds=300` since), because six tests each wrote a per_wafer qa tree of about 7 s. With `fixture_tree` and one test on care area 1000 for the flow, the suite ran 202 s for 310 tests.
+
+Example: tests/data/test_single_csv.py `ByDatasetPresetTest` reads `synth.fixture_tree("by_dataset")`; tests/data/test_wafer_by.py reads the per_wafer trees the same way.
+
+Lessons: L-241
+
 ## Before hand-back
 
 - Each new position fixture asserts its grid shape before its values.
+- A test that reads a tools.synth tree takes it from `synth.fixture_tree`; the suite's time is quoted against `test_seconds`.
 - Each new fixture has a kind assert; the handoff says whether qa's version of the case (tools/synth) was sniffed too.
-- `.venv/Scripts/python.exe checks/builder-data.py` is OK.
+- `py -3.12 -I checks/builder-data.py` is OK, and tests/data under `.venv` too.
 
 ## References
 

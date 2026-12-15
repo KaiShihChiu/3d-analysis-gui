@@ -31,6 +31,7 @@ def tearDownModule():
 
 class ProjectApp(unittest.TestCase):
     app = None
+    DPI = None       # a display factor of its own (96: 100 %, 120: 125 %), whatever this machine's is
 
     @classmethod
     def setUpClass(cls):
@@ -39,6 +40,12 @@ class ProjectApp(unittest.TestCase):
         os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
         cls.data = _DATA["data"]
         from semlab.ui.app import App
+        cls._fpixels = None
+        if cls.DPI:
+            import tkinter as tk
+            cls._fpixels = orig = tk.Misc.winfo_fpixels
+            dpi = float(cls.DPI)
+            tk.Misc.winfo_fpixels = lambda self, n: dpi if str(n) == "1i" else orig(self, n)
         cls.app = App(workspace=os.path.join(cls.tmp, "ws"), test_mode=True)
         app = cls.app
         from semlab.ui import background
@@ -61,6 +68,9 @@ class ProjectApp(unittest.TestCase):
         if cls.app is not None:
             cls.app.close()
             cls.app.jobs.shutdown(wait=True)
+        if getattr(cls, "_fpixels", None) is not None:
+            import tkinter as tk
+            tk.Misc.winfo_fpixels = cls._fpixels
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)
         else:
@@ -308,7 +318,7 @@ class FeaturesTest(ProjectApp):
         app = self.app
         app.select_tab("features")
         f = app.tab("features")
-        self.ctx(wafer="W02")
+        self.ctx(wafer="LOT01_grid:W02")          # D-45: a collection names LOT01_grid's W02 by its csv
         self.assertEqual(f.test_state()["chart"]["n"], 25)
         self.ctx(wafer=None)
         # D-27: never a pivoted name; the care area is remembered per project
@@ -352,6 +362,132 @@ class FeaturesTest(ProjectApp):
 class AlignmentTest(ProjectApp):
     def state(self):
         return self.app.tab("alignment").test_state()
+
+    def test_the_model_trains_a_collection_on_its_dies_with_tem(self):
+        """W3-ui-few-dies (E-226): on a collection the Model tab reads the rows of the TEM dataset's dies only
+        (load_sem_collection(dies=)); its readiness, Training dies and STR table are the whole load's, the
+        DIE table holds the whole load's rows with TEM, also with a wafer unticked."""
+        import pandas as pd
+        from semlab.ui.project import prepare_table
+        from semlab.ui.tabs import model_jobs as mj
+        app = self.app
+
+        class Ctx(object):
+            def progress(self, *a):
+                pass
+
+            def check(self):
+                pass
+
+            def cancelled(self):
+                return False
+        self.ctx(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_project")
+        app.select_tab("alignment")
+        self.idle()
+        self.assertTrue(app.tab("alignment").test_action("use_alignment", scope="Project", confirm=True))
+        self.idle()
+        self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project")
+        app.select_tab("model")
+        self.idle(120)
+        m = app.tab("model")
+        prep, st = m.prep, app.state
+        whole = prepare_table(Ctx(), app.ws, app.tables, st.sem_dataset, st.carearea)
+        self.assertTrue(prep.few)
+        self.assertLess(len(prep.df), len(whole.df) / 10)        # 5 dies of 250
+        self.assertEqual([(g.key, g.name, g.kind, g.layout) for g in prep.groups],
+                         [(g.key, g.name, g.kind, g.layout) for g in whole.groups])
+        facts = mj.readiness(Ctx(), app.ws, app.tem_cache, app.store, whole, st.sem_dataset, st.tem_dataset)
+        for k in ("dies_with_tem", "wafers_with_tem", "sites", "max_sites_per_die", "per_wafer", "groups", "features",
+                  "labels", "one_per_die", "n_tem_values"):
+            self.assertEqual(m.facts[k], facts[k], k)
+        self.assertEqual(len(m.facts["per_wafer"]), 5)
+        m.test_action("set_level", level="STR")
+        m.test_action("set_schemes", names=["LOWO"])
+        m.test_action("set_selection", method="none")
+        m.test_action("pool_all")
+        self.idle()
+        self.assertTrue(m.test_action("run"))
+        self.idle(180)
+        self.assertTrue(m.test_state()["runs"], m.test_state()["message"])
+        self.assertTrue(m.tables["few"])
+        self.assertEqual(m.tables["sem_rows"], len(prep.df))
+        for excluded in ((), [("LOT02", "LOT02_grid:W01")]):      # D-45: the collection names it by its csv
+            args = (st.sem_dataset, st.tem_dataset, "STR", "all", ["LOWO"], "wafer", excluded)
+            few = mj.build_tables(Ctx(), app.ws, app.tem_cache, prep, *args)
+            ref = mj.build_tables(Ctx(), app.ws, app.tem_cache, whole, *args)
+            pd.testing.assert_frame_equal(few["str"].df, ref["str"].df, check_exact=True)
+            keys = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
+            want = ref["die"].df.loc[ref["die"].df["TEM"].notna()].reset_index(drop=True)
+            got = few["die"].df.loc[few["die"].df["TEM"].notna()].reset_index(drop=True)
+            pd.testing.assert_frame_equal(got, want, check_exact=True)
+            self.assertEqual(few["training_wafers"], ref["training_wafers"])
+            self.assertEqual((few["n_rows_str"], few["n_rows_die"], few["plan"]),
+                             (ref["n_rows_str"], ref["n_rows_die"], ref["plan"]))
+            self.assertLess(len(few["die"].df), len(ref["die"].df))
+            self.assertFalse(set(map(tuple, got[keys[:2]].values)) & set(excluded))
+            if not excluded:            # the run's own table is this one
+                pd.testing.assert_frame_equal(m.tables["str"].df, few["str"].df, check_exact=True)
+        # a single csv trains on its whole table, the one the other tabs share
+        self.ctx(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_project")
+        self.idle(120)
+        self.assertFalse(m.prep.few)
+        self.assertIs(m.prep, app.tables.get((app.state.sem_dataset, "LE500")))
+        self.assertEqual(app.errors, [])
+
+    def test_alignment_on_a_collection_reads_the_facts(self):
+        """W3-ui-align-large (contracts 1.8): on a collection the Alignment tab holds the facts and the rows of the
+        dies with TEM, never every row; the grid labels, the search and a die without TEM equal those of every row."""
+        import pandas as pd
+        from semlab.ui.project import FactsPrepared, prepare_table
+        app = self.app
+
+        class Ctx(object):
+            def progress(self, *a):
+                pass
+
+            def check(self):
+                pass
+
+            def cancelled(self):
+                return False
+        self.ctx(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_project")
+        app.select_tab("alignment")
+        self.idle()
+        a = app.tab("alignment")
+        self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project")
+        self.idle(120)
+        prep, st = a.prep, app.state
+        self.assertIsInstance(prep, FactsPrepared)
+        best = a.test_state()["best"]
+        self.assertTrue(best, a.test_state()["message"])
+        whole = prepare_table(Ctx(), app.ws, app.tables, st.sem_dataset, st.carearea)
+        self.assertLess(len(prep.df), len(whole.df) / 10)
+        self.assertEqual(sorted(prep.dies), sorted(whole.dies))
+        self.assertEqual(sorted(prep.features), sorted(whole.features))
+        keys = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
+        got, _ = prep.grid(MAIN)
+        ref, _ = whole.grid(MAIN)
+        cols = [c for c in got.columns if c in ref.columns]
+        for c in keys + ["ROW", "COL"]:
+            self.assertIn(c, cols)
+        self.assertGreater(len(cols), 6, cols)
+        tem_dies = got[keys].drop_duplicates()
+        ref = ref.merge(tem_dies, on=keys)
+        order = keys + ["ROW", "COL"]
+        pd.testing.assert_frame_equal(got[cols].sort_values(order).reset_index(drop=True),
+                                      ref[cols].sort_values(order).reset_index(drop=True), check_dtype=False)
+        # a die without TEM: read when shown, labelled as on every row
+        held = set(map(tuple, tem_dies.astype(str).values))
+        die = next(d for d in whole.dies if tuple(map(str, d)) not in held)
+        pts = prep.die_points(app.ws, die, MAIN)
+        whole_pts, _ = whole.grid(MAIN)
+        want = whole_pts.loc[(whole_pts["LOTID"] == die[0]) & (whole_pts["WAFERID"] == die[1])
+                             & (whole_pts["XINDEX"] == die[2]) & (whole_pts["YINDEX"] == die[3])]
+        pd.testing.assert_frame_equal(pts[cols].sort_values(order).reset_index(drop=True),
+                                      want[cols].sort_values(order).reset_index(drop=True), check_dtype=False)
+        # tem_project is row 7 whole (T1..T20) on one die of each wafer: the fixture's truth
+        self.assertEqual(best, "Row 7, forward, offset 0")
+        self.assertEqual(app.errors, [])
 
     def test_project_alignment_is_inherited_and_checked(self):
         app = self.app
@@ -494,23 +630,30 @@ class AlignmentTest(ProjectApp):
         _pts, grid = a.prep.grid(a.status_data["anchor"]["feature"])
         wrong = anchor_spec(AlignmentSpec(kind="series", axis="row", index=0, offset=0), grid)
         from semlab.ui.tabs.alignment import csv_of
-        did = csv_of(a.prep, ("LOT02", "W01"))
+        # D-45: the collection names LOT02_grid's wafer W01 by its csv; the alignment of that wafer is stored
+        # for the csv under the csv's own lot and wafer
+        coll = ("LOT02", "LOT02_grid:W01")
+        did = csv_of(a.prep, coll)
+        self.assertEqual(did, int(app.ws.sem_datasets().set_index("name").loc["LOT02_grid", "id"]))
         app.ws.save_alignment(app.state.tem_dataset, did, group["key"], wrong, source="user", wafer=("LOT02", "W01"),
                               carearea="LE500")
         app.bus.publish("project")
         self.idle()
         st = self.state()
-        row = next(r for r in st["status"] if r["wafer"] == ("LOT02", "W01"))
+        row = next(r for r in st["status"] if r["wafer"] == coll)
         self.assertTrue(row["check"], row)
         self.assertTrue(row["own"].startswith("Row 7, forward"), row)            # filled without Align all
-        self.assertEqual(st["own_button"], "Use own best: LOT02 / W01")
+        self.assertEqual(st["own_button"], "Use own best: LOT02 / LOT02_grid:W01")
         self.assertTrue(a.test_action("use_own_best"))
         self.idle()
         st = self.state()
-        row = next(r for r in st["status"] if r["wafer"] == ("LOT02", "W01"))
+        row = next(r for r in st["status"] if r["wafer"] == coll)
         self.assertFalse(row["check"], row)
         self.assertEqual(st["own_button"], "")
-        stored = app.ws.alignments(app.state.tem_dataset, did, carearea="LE500")[1][("LOT02", "W01")][group["key"]]
+        # alignments() spells a csv's wafers as load_sem_dataset does (W5-data-single-csv), stored under its cells
+        stored = app.ws.alignments(app.state.tem_dataset, did, carearea="LE500")[1][coll][group["key"]]
+        rows = app.ws.alignment_rows(app.state.tem_dataset, did, carearea="LE500")
+        self.assertIn("LOT02|W01", set(rows["wafer_key"]), "stored under the csv's own lot and wafer")
         self.assertEqual((stored.axis, stored.reverse), ("row", False))
         self.assertIsNotNone(stored.anchor)
         self.assertTrue(any("Undo" in str(w.cget("text")) for f in app.toasts.live for w in f.winfo_children()
@@ -518,7 +661,7 @@ class AlignmentTest(ProjectApp):
         # Undo puts the wrong one back; then the wafer's row is removed for the other tests
         self.assertTrue(a.test_action("undo_own_best"))
         self.idle()
-        back = app.ws.alignments(app.state.tem_dataset, did, carearea="LE500")[1][("LOT02", "W01")][group["key"]]
+        back = app.ws.alignments(app.state.tem_dataset, did, carearea="LE500")[1][coll][group["key"]]
         self.assertEqual(back, wrong)
         app.ws.delete_alignment(app.state.tem_dataset, did, group["key"], wafer=("LOT02", "W01"), carearea="LE500")
         app.bus.publish("project")
@@ -557,6 +700,57 @@ class AlignmentTest(ProjectApp):
         sys.stderr.write("\n[alignment] search to screen after a change: %.0f ms (150 ms of it is the debounce)\n"
                          % (dt * 1000))
         self.assertLess(dt, 2.0)
+
+
+class AlignmentRoomTest(ProjectApp):
+    """Its own workspace: the alignment it puts in use for the whole project reaches no other test. At 100 %
+    here; AlignmentRoom125Test runs it at the owner's 125 % (E-374)."""
+    DPI = 96
+
+    def test_no_chart_says_too_small_at_1280x775_with_or_without_an_alignment_in_use(self):
+        """W3-ui-train-facts (R-74): with no alignment in use the bottom card is one line, the Die card was tall
+        enough for the titles and the fit read "Too small" under its title at 1280x775. Each chart now gives
+        its title line from its own height. E-331: each chart is asked what its last render showed
+        (`chart.shown`, semlab.plot.Shown); no canvas text item is read."""
+        from semlab.plot import SHOWN_TOO_SMALL
+        app = self.app
+        a = app.tab("alignment")
+        old = app.root.winfo_geometry().split("+")[0]
+        try:
+            app.root.geometry("1280x775")
+            self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project")
+            app.select_tab("alignment")
+            self.idle(120)
+            app.state.set(feature=MAIN)
+            self.idle(120)
+            for state in ("none in use", "in use"):
+                if state == "in use":
+                    self.assertTrue(a.test_action("use_alignment", scope="Project", confirm=True))
+                    self.idle(120)
+                st = a.test_state()
+                self.assertEqual(bool(st["in_use"]), state == "in use", st["in_use_text"])
+                self.assertTrue(st["best"], st["message"])
+                for _ in range(3):              # the charts' debounced resizes
+                    app.root.update()
+                    time.sleep(0.15)
+                    self.idle()
+                drawn = {}
+                for key in ("wmap", "diagram", "fit"):
+                    s = getattr(a, key).shown
+                    drawn[key] = (s.size, s.what, s.title, s.pending)
+                sys.stderr.write("[alignment 1280x775] %s: (size, what, title, pending) %s\n" % (state, drawn))
+                self.assertFalse(any(v[1] == SHOWN_TOO_SMALL for v in drawn.values()), "%s: %s" % (state, drawn))
+                self.assertEqual({k: v[1] for k, v in drawn.items()}, {k: "data" for k in drawn}, state)
+                self.assertFalse(any(v[3] for v in drawn.values()), "a render still pending: %s" % drawn)
+        finally:
+            app.root.geometry(old)
+            self.idle()
+        self.assertEqual(app.errors, [])
+
+
+class AlignmentRoom125Test(AlignmentRoomTest):
+    """The same at the owner's display factor, 125 % (E-374: the position diagram said "Too small" at 315x184)."""
+    DPI = 120
 
 
 class MainFeatureTest(ProjectApp):
@@ -735,6 +929,213 @@ class StallWithRealJobsTest(ProjectApp):
         self.assertEqual(app.errors, [])
         check_budget(self, rep["p99_ms"] < 50.0 and rep["max_ms"] < 100.0,
                      "stall budget with real jobs (p99 < 50 ms, max < 100 ms)", [before, after])
+
+
+class RegistryRolesTest(ProjectApp):
+    """W5-ui-registry (D-44): the role of every column picked in place for one csv, then for the members of
+    a collection in one job; the Features and Model tabs follow. Its own workspace: it stores roles."""
+
+    def _lines(self, reg):
+        return dict((d["column"], d) for d in reg.test_state()["role_list"]["lines"])
+
+    def test_one_csv_several_lines_marked_until_apply_or_revert(self):
+        app = self.app
+        reg = app.tab("registry")
+        app.select_tab("registry")
+        reg.test_action("select_file", name="LOT01_grid.csv")
+        self.idle()
+        st = reg.test_state()
+        self.assertEqual(st["details"], "sem_csv")
+        lines = self._lines(reg)
+        self.assertEqual(lines["XINDEX"]["role"], "Die X")
+        self.assertEqual(lines["GLR_TCD_L0"]["role"], "Feature")
+        self.assertFalse(st["apply_enabled"])                       # nothing changed yet
+        self.assertIn("features", st["role_list"]["counts"])
+        reg.test_action("set_roles", columns=["GLR_TCD_L0", "GLR_HGT_L0"], role="Metadata")
+        st = reg.test_state()
+        self.assertEqual(st["role_list"]["changed"], 2)
+        self.assertTrue(st["apply_enabled"])
+        self.assertEqual(self._lines(reg)["GLR_TCD_L0"]["note"], "was Feature")
+        reg.test_action("revert_roles")
+        self.assertEqual(reg.test_state()["role_list"]["changed"], 0)
+        # a key role moves; Apply waits while a required role is held by no line
+        reg.test_action("set_roles", columns=["SITE"], role="Die X")
+        lines = self._lines(reg)
+        self.assertEqual((lines["XINDEX"]["role"], lines["XINDEX"]["note"]), ("Metadata", "was Die X; Die X moved to SITE"))
+        reg.test_action("set_roles", columns=["SITE"], role="Feature")
+        st = reg.test_state()
+        self.assertFalse(st["apply_enabled"])
+        self.assertIn("Apply needs a column for Die X", st["roles_note"])
+        reg.test_action("revert_roles")
+        # the drop-down in place, its pick going to both selected lines
+        reg.test_action("select_role_lines", columns=["GLR_TCD_L0", "GLR_HGT_L0"])
+        self.assertTrue(reg.test_action("open_role_picker", column="GLR_HGT_L0"))
+        self.assertEqual(reg.test_state()["role_list"]["picker"], "GLR_HGT_L0")
+        reg.role_list.pick_in_picker("Metadata")
+        self.assertEqual(reg.test_state()["role_list"]["changed"], 2)
+        self.assertTrue(reg.test_action("apply_roles"))
+        self.idle()
+        lines = self._lines(reg)
+        self.assertEqual((lines["GLR_TCD_L0"]["role"], lines["GLR_TCD_L0"]["changed"]), ("Metadata", False))
+        self.assertEqual(lines["GLR_HGT_L0"]["role"], "Metadata")
+        # back as they were, for the other tests of the class
+        reg.test_action("set_roles", columns=["GLR_TCD_L0", "GLR_HGT_L0"], role="Feature")
+        self.assertTrue(reg.test_action("apply_roles"))
+        self.idle()
+        self.assertEqual(self._lines(reg)["GLR_TCD_L0"]["role"], "Feature")
+        self.assertEqual(app.errors, [])
+
+    def test_a_collection_pick_goes_to_every_member_and_the_tabs_follow(self):
+        """Brief part 3: a feature column made Metadata for every member with one pick and one Apply; the
+        Features tab and the Model tab no longer list it; making it a Feature again brings it back."""
+        app = self.app
+        reg = app.tab("registry")
+        app.select_tab("registry")
+        self.idle()
+        reg.test_action("select_collection", name="All SEM csv")
+        self.idle()
+        st = reg.test_state()
+        self.assertEqual(st["details"], "collection")
+        self.assertTrue(st["collection_details"]["read"])
+        self.assertEqual(sorted(st["collection_details"]["members"]), ["LOT01_grid", "LOT02_grid", "LOT03_fewer_rows"])
+        lines = self._lines(reg)
+        self.assertEqual((lines["GLR_TCD_L0"]["members"], lines["GLR_TCD_L0"]["role"]), ("3 of 3", "Feature"))
+        sys.stderr.write("[registry] the collection list of 3 csv: %.0f ms (first)\n" % st["collection_details"]["ms"])
+
+        def listed(feature):
+            self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project")
+            app.select_tab("features")
+            self.idle(120)
+            f = [n for n, _g in app.tab("features").test_state()["features"]]
+            app.select_tab("model")
+            self.idle(120)
+            m = [n for n, _g in app.tab("model").test_state()["candidates"]]
+            app.select_tab("registry")
+            self.idle()
+            return feature in f, feature in m
+
+        self.assertEqual(listed("GLR_TCD_L0"), (True, True))
+        reg.test_action("select_collection", name="All SEM csv")
+        self.idle()
+        reg.test_action("set_roles", columns=["GLR_TCD_L0"], role="Metadata")
+        self.assertTrue(reg.test_state()["apply_enabled"])
+        self.assertTrue(reg.test_action("apply_roles"))
+        self.idle(180)
+        r = reg.test_state()["collection_result"]
+        self.assertEqual(sorted(r["changed"]), ["LOT01_grid", "LOT02_grid", "LOT03_fewer_rows"])
+        self.assertEqual(r["left"], [])
+        self.assertEqual(self._lines(reg)["GLR_TCD_L0"]["role"], "Metadata")
+        self.assertEqual(listed("GLR_TCD_L0"), (False, False))
+        reg.test_action("select_collection", name="All SEM csv")
+        self.idle()
+        warm = reg.test_state()["collection_details"]["ms"]
+        sys.stderr.write("[registry] the collection list of 3 csv again: %.0f ms\n" % warm)
+        reg.test_action("set_roles", columns=["GLR_TCD_L0"], role="Feature")
+        self.assertTrue(reg.test_action("apply_roles"))
+        self.idle(180)
+        self.assertEqual(listed("GLR_TCD_L0"), (True, True))
+        self.assertEqual(app.errors, [])
+
+
+class RegistryMixedRolesTest(ProjectApp):
+    """D-44: a role that differs between members reads `mixed`, and a member where the pick cannot hold is
+    left as it was and named. Its own workspace: it stores roles."""
+
+    def test_mixed_line_and_a_member_left_as_it_was(self):
+        app = self.app
+        reg = app.tab("registry")
+        reg.test_action("select_file", name="LOT01_grid.csv")
+        self.idle()
+        reg.test_action("set_roles", columns=["SITE"], role="Die X")        # LOT01 only: XINDEX -> Metadata
+        self.assertTrue(reg.test_action("apply_roles"))
+        self.idle(120)
+        reg.test_action("select_collection", name="All SEM csv")
+        self.idle(120)
+        lines = dict((d["column"], d) for d in reg.test_state()["role_list"]["lines"])
+        self.assertEqual(lines["XINDEX"]["role"], "mixed")
+        self.assertIn("Metadata in 1 (LOT01_grid)", lines["XINDEX"]["tip"])
+        reg.test_action("set_roles", columns=["XINDEX"], role="Feature")
+        self.assertTrue(reg.test_state()["apply_enabled"])
+        self.assertTrue(reg.test_action("apply_roles"))
+        self.idle(180)
+        r = reg.test_state()["collection_result"]
+        self.assertEqual(r["changed"], ["LOT01_grid"])
+        self.assertEqual(sorted(tuple(x) for x in r["left"]),
+                         [("LOT02_grid", "it would have no Die X column"),
+                          ("LOT03_fewer_rows", "it would have no Die X column")])
+        self.assertIn("left as they were", reg.test_state()["message"])
+        self.assertEqual(app.errors, [])
+
+
+class RegistryPathTest(ProjectApp):
+    """D-44: two csv of one name in two folders are told apart by the Path column and in the Group dialog."""
+
+    @classmethod
+    def setUpClass(cls):
+        super(RegistryPathTest, cls).setUpClass()
+        cls.copies = os.path.join(cls.tmp, "copies")
+        cls.paths = []
+        for sub in ("run_a", "run_b"):
+            folder = os.path.join(cls.copies, "lot01", sub)
+            os.makedirs(folder)
+            shutil.copy(os.path.join(cls.data, "sem", "LOT01_grid.csv"), os.path.join(folder, "LOT01_grid.csv"))
+            cls.paths.append(folder)
+        reg = cls.app.tab("registry")
+        reg.test_action("add_folder", path=cls.copies)
+        assert cls.app.wait_idle(120)
+
+    def test_path_column_sorts_filters_and_the_group_dialog_shows_the_path(self):
+        app = self.app
+        reg = app.tab("registry")
+        app.select_tab("registry")
+        self.idle()
+        reg.test_action("set_kind", kind="sem_csv")
+        cells = reg.path_cells()
+        same = [p for n, p in cells if n == "LOT01_grid.csv"]
+        self.assertEqual(len(same), 3)
+        self.assertEqual(len(set(same)), 3, cells)                  # three folders, three different cells
+        rows = reg.table.rows
+        whole = sorted(rows[i][3] for i in range(len(rows)) if rows[i][1] == "LOT01_grid.csv")
+        self.assertEqual(sorted(os.path.normcase(p) for p in whole[:2] + whole[2:]),
+                         sorted(os.path.normcase(p) for p in self.paths + [os.path.join(self.data, "sem")]))
+        reg.table.sort_by("Path", False)
+        first = [reg.table.rows[reg.table.view_row(k)][3] for k in range(reg.table.view_len())]
+        self.assertEqual(first, sorted(first, key=lambda s: s.lower(), reverse=True))
+        reg.test_action("set_filter", text="run_b")
+        self.assertEqual(reg.test_state()["files"], 1)
+        reg.test_action("set_filter", text="")
+        reg.table.sort_by(None)
+        # a narrow Path column cuts in the middle: the drive and the last folder stay
+        col = reg.table.columns[3]
+        old = col.width
+        col.width = 160
+        k = next(i for i in range(len(rows)) if rows[i][3] == self.paths[1] or
+                 os.path.normcase(rows[i][3]) == os.path.normcase(self.paths[1]))
+        cut = reg.table.cell_text(k, "Path")
+        col.width = old
+        self.assertIn("…", cut)
+        self.assertTrue(cut.endswith("run_b"), cut)
+        self.assertEqual(cut[:2].lower(), self.paths[1][:2].lower())
+        # Group as collection...: the dialog lists both with their paths and groups the two copies
+        ids = [d["id"] for d in reg.sem_csv_list() if d["name"] == "LOT01_grid.csv"]
+        self.assertTrue(reg.test_action("group_collection"))
+        d = reg.group_dialog
+        ps = reg.test_state()["group_dialog"]
+        pairs = [p for p in ps["lines"] if p[0] == "LOT01_grid.csv"]
+        self.assertEqual(len(set(pairs)), 3, ps["lines"])
+        d.act_choose(["LOT01_grid.csv|" + self.paths[0], "LOT01_grid.csv|" + self.paths[1]])
+        self.assertFalse(reg.test_state()["group_dialog"]["ok_enabled"])    # no name yet
+        d.name_var.set("two copies")
+        self.assertTrue(d.act_ok())
+        self.idle()
+        mine = [c for c in reg.test_state()["collections"] if c["name"] == "two copies"]
+        self.assertEqual(len(mine[0]["members"]), 2)
+        self.assertTrue(reg.test_action("set_collection_members", name="two copies"))
+        chosen = reg.test_state()["group_dialog"]["chosen"]
+        self.assertEqual(chosen, ["LOT01_grid.csv", "LOT01_grid.csv"])
+        reg.group_dialog.close()
+        self.assertTrue(set(ids))
+        self.assertEqual(app.errors, [])
 
 
 class CloseEarlyTest(unittest.TestCase):

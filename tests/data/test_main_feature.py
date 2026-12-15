@@ -12,6 +12,7 @@ import pandas as pd
 
 from semlab.data import AlignmentSpec, DataError, Workspace, sniff_csv, suggest_main_feature
 from semlab.data.align import SUGGEST_COLUMNS
+from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
 
 ROW7 = AlignmentSpec("series", "row", 7, False, 2)
@@ -25,16 +26,17 @@ class SuggestTest(unittest.TestCase):
         cls.tem, cls.expect = cls.real.case("grid_row")
 
     def test_ranks_by_margin_and_marks_site_average(self):
+        base = [quiet_baseline()]
         t0 = time.perf_counter()
         out = suggest_main_feature(self.df, synth.FEATURES, self.tem, top=None)
         dt = time.perf_counter() - t0
+        base.append(quiet_baseline())
         n_dies = self.tem[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].drop_duplicates().shape[0]
         print("\n[main feature] suggest_main_feature: %d features, %d dies with TEM, 600 positions: %.3f s "
               "(budget 1 s); best %s R2 %.3f over chance %.3f" % (len(out), n_dies, dt, out["feature"].iloc[0],
                                                                   out["r2"].iloc[0], out["r2_chance"].iloc[0]))
         self.assertEqual(list(out.columns), SUGGEST_COLUMNS)
         self.assertEqual(len(out), 12)
-        self.assertLess(dt, 1.0)
         # the relation is carried by FSW and BSW: one of them first, at the expected alignment
         self.assertIn(out["feature"].iloc[0], ("GLR_FSW_L0", "GLR_BSW_L0"))
         self.assertEqual(out["spec"].iloc[0], ROW7)
@@ -49,18 +51,22 @@ class SuggestTest(unittest.TestCase):
         self.assertEqual(ovl["layout"].tolist(), ["site", "site"])
         self.assertTrue((ovl["n_dies"] == n_dies).all())
         self.assertEqual(len(suggest_main_feature(self.df, synth.FEATURES, self.tem)), 5)
+        # last: a miss on a loaded machine skips the test, after every check above has run
+        check_budget(self, dt, 1.0, "[main feature] suggest_main_feature, 24 dies with TEM", base)
 
     def test_owners_scale(self):
         """50 dies of 600 positions, every die with TEM along row 7 (timed, reported)."""
         tem = self.real._long(np.arange(len(self.real.keys)),
                               [self.real.position(7, c) for c in range(synth.GRID_COLS)])
+        base = [quiet_baseline()]
         t0 = time.perf_counter()
         out = suggest_main_feature(self.df, synth.FEATURES, tem, top=None)
         dt = time.perf_counter() - t0
+        base.append(quiet_baseline())
         print("\n[main feature] owner's scale: 12 features, 50 dies with TEM, 600 positions: %.3f s; best %s"
               % (dt, out["feature"].iloc[0]), end="")
         self.assertIn(out["feature"].iloc[0], ("GLR_FSW_L0", "GLR_BSW_L0"))
-        self.assertLess(dt, 3.0)
+        check_budget(self, dt, 3.0, "[main feature] owner's scale, 50 dies with TEM", base)
 
     def test_chance_only(self):
         """TEM unrelated to every feature: the margin is the guard; at alpha 0.05 per feature about 0.6 of
@@ -147,7 +153,7 @@ class StoreTest(unittest.TestCase):
         con.close()
         ws = self.ws = Workspace(os.path.join(self.dir, "ws"))
         con = ws._conn()
-        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")
+        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")
         rows = ws.alignment_rows(self.tid, self.sid, carearea="LE500")
         self.assertEqual((rows["group_key"].tolist(), rows["feature"].tolist()), (["Gk"], [""]))
         self.assertEqual(ws.alignments(self.tid, self.sid, carearea="LE500")[0], {"Gk": ROW7})

@@ -12,6 +12,7 @@ import numpy as np
 from semlab.ml import (Cancelled, ExperimentStore, MlError, PermutationResult, SelectionConfig, ValidationConfig,
                        make_permutation_batches, observed_r2, permutation_result, permutation_test, prepare_xy,
                        run_permutation_batch, run_validation)
+from tests._timing import check_budget, timed
 from tests.ml.frames import LEVEL_FEATURES, levels_frames, scale_features, scale_frame
 
 
@@ -101,15 +102,17 @@ class PermutationTest(unittest.TestCase):
         cfg = ValidationConfig(scheme="LODO", selection=SelectionConfig("auto"))
         data = prepare_xy(df, scale_features(df), cfg)
         workers = 4
-        t = time.perf_counter()
-        with _pool(workers) as pool:
-            parts = list(pool.map(run_permutation_batch, make_permutation_batches(data, cfg, 200, 0, 4 * workers)))
-        res = permutation_result(observed_r2(data, cfg), np.concatenate(parts))
-        dt = time.perf_counter() - t
+
+        def run():
+            with _pool(workers) as pool:
+                parts = list(pool.map(run_permutation_batch,
+                                      make_permutation_batches(data, cfg, 200, 0, 4 * workers)))
+            return permutation_result(observed_r2(data, cfg), np.concatenate(parts))
+        res, dt, baselines = timed(run)
         print("\n[E17 budget] 1,500 rows x 12 features, auto LODO, 200 permutations over %d workers: %.1f s "
               "(contract 60 s, asserted 30 s), p %.4f" % (workers, dt, res.p_value))
         self.assertEqual(res.n, 200)
-        self.assertLess(dt, 30.0)
+        check_budget(self, dt, 30.0, "[E17 budget] 200 permutations over %d workers" % workers, baselines)
 
 
 if __name__ == "__main__":

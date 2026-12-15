@@ -12,7 +12,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   allowed imports, then `unittest discover -s tests/data -t .`). Must end `OK (builder-data)`.
 - One module while working: `.venv/Scripts/python.exe -B -m unittest tests.data.test_align`
   (also test_semcsv, test_features, test_tem, test_dataset, test_images, test_cache, test_store,
-  test_pipeline, test_scale, test_project, test_levels, test_names).
+  test_pipeline, test_scale, test_project, test_levels, test_names, test_wafer_by: W5's `[wafer_by ...]` lines, test_meta_filter: `[where]`).
 - Names (D-15, D-16): `tests/data/test_names.py` prints `[names]` (save_image_patterns on 5,000 files,
   1 s budget); `synth.renamed_sem(sem)` and `synth.renamed_name_map()` are the `renamed/` case.
 - Project alignment and chance level (D-9, D-10): `tests/data/test_project.py` prints `[W2c only=]`
@@ -29,9 +29,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Scale (D-8: 600 positions x 50 dies): `tests/data/test_scale.py` prints `[scale] ...` lines (search
   per TEM case, frame steps, modelling table, the no-relation R2 by pairs per die) and asserts the
   budgets (search 0.5 s, 600 vs 600 2 s, table 3 s). Quote those lines in the handoff.
-- Speed (brief's Done line): the check prints `[speed] 200,000 rows x 40 columns: csv X s, cache Y s`;
-  set `SEMLAB_ASSERT_SPEED=1` to make the < 5 s / < 1 s limits fail the test.
-- Warnings: `python -B -W always -m unittest discover -s tests/data -t .` then grep "Warning": keep zero.
+- Speed: the check prints `[speed] ...` (`SEMLAB_ASSERT_SPEED=1` asserts). Warnings: `python -B -W always -m unittest discover -s tests/data -t .`, grep "Warning": keep zero.
 - Alignment truth: `tests/data/synth.py` builds frames after data-formats.md section 4 (pitch 10 x 12,
   groups A 2x6 / B column of 4 / C one point, a shaped TEM profile); `tem_variant(tem, kind)` gives the
   forward / reversed / short (+1) / long (-1) cases; `make_data(sites="die"|"multi"|"group")`.
@@ -80,8 +78,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   named or mapped die column reaches it).
 - by_die `determined` is a per-die level over candidates, not over dies: on shuffled TEM about 5 % of
   dies pass by luck; never assert none.
-- Two csv files with one name get dataset names `X` and `X (2)` in walk order (sorted folders).
-- Timings vary 2-3x while other agents run; keep budgets with a margin of at least 2x.
+- Two csv of one name are datasets `X` and `X (2)` (walk order). Timings vary 2-3x while others run: 2x margins.
 - Care areas (D-27, D-29): every alignment method and tem_coverage take `carearea=None` (the only one,
   else DataError); the builders and the search refuse a frame with two care areas or `@` names. Group
   keys are the same on every care area, so the care area must be in each stored key. Spell care areas,
@@ -113,6 +110,35 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   group it covers >= 90 % (<= 10 % outside, every member still >= 90 % of the union) unless the rows it lacks
   or adds are filled by a bucket measured apart (a code column on every row). Then member by member (D-25).
   Holes are said in `LocationGroup.notes`; the builders copy them into report["warnings"].
+- Member facts (W3-data-member-facts): every collection load reads a member summary, and a `dies=` load reads
+  each member's whole groups and grid, from `tables/facts/` (keyed by the table key plus care area, features,
+  wafer-rule drops, GROUP_SHARE and the gap constants). A change to `_MemberFacts`/`_WholeFacts` or their
+  meaning bumps `store.FACTS_VERSION` (not LOADER_VERSION); prove it with tests/data/test_few_dies.py and an
+  old-vs-new comparison of the loads on every fixture (a scratch copy of the old semlab).
+- Keys files (W3-data-status-time): `facts/<table key>.keys.pkl` (`_MemberKeys`, own `KEYS_VERSION`) = a member's first row per
+  (die, care area), KEY_COLUMNS + SRCROW; tem_coverage reads only these. Other loads write a missing one; tem_coverage rebuilds a bad one.
+  So are `.meta.pkl` (`_MemberMeta`, META_VERSION; meta_values). `where=` runs after the wafer rules; D-31/facts stay whole.
+- Collection facts (W3-data-align-facts, `collfacts.py`, `Workspace.collection_facts`): the stack's pitch, shift,
+  groups and every grid with its clusters' lower bounds; `facts/collection.<hash>.pkl`, own
+  `COLLECTION_FACTS_VERSION`. The `dies=` guard checks the kept stack against them exactly, anchors included
+  (`_anchors_resolve_alike`): kept dies on one die row cannot measure the pitch, so anchored specs miss there.
+  Test fixtures with anchored specs (`aligns_for` anchors them); an unanchored spec hides that class.
+- Carried local frame (W3-data-collection-plan, E-260): a few-row `dies=` frame carries the facts' pitch and shift in
+  `df.attrs[features.LOCAL_FRAME]`; add_local_coords and die_origin (the grid's origin) read it, so one die row
+  resolves anchors. pandas drops attrs on `merge`: never merge a frame before its grid; `inference._own_cells` pops it.
+- Builders with facts (W3-data-facts-grid): `build_model_table/die/predict(..., facts=)` take XLOCAL/YLOCAL, groups
+  (`groups_for`, copies) and automatic grids from CollectionFacts, nothing from attrs; `load_sem_collection(dies=, facts=)`
+  then keeps the dies' rows only (no guard). The facts build's group grids come from `_location_groups(grids=)`.
+- Plan (D-39): `Workspace.collection_plan` = CollectionPlan over CollectionFacts (v2: union, roles, files, n_dropped,
+  drop_wafers); `load_sem_member` = one member as the stack holds it. members.py's private names stay until builder-ui switches.
+- Predict path (W3-data-predict-time): `build_predict_table` leaves `table._placed` (not a field) for its own frame;
+  `inference_output(predict_table=)` reads it only for that frame object. Joins there go on die numbers (`inference._die_ids`).
+- Wafers (D-41, D-45, W5): a collection is `wafer_by` 'dataset' (default; WAFERID = csv name, `name:id` for a csv of
+  several, WAFERID_CSV kept) or 'ids' (today's rules). TEM reaches a collection only through `Workspace.tem_for`; tests
+  of the ids rules pin `synth.by_ids(ws)`, others pass raw TEM through `synth.on_collection(ws, tem)`. The data suite
+  runs near the check's 300 s (202 s at W5): qa presets come from `synth.fixture_tree(preset)` (one tree a process).
+  One csv alone (W5-data-single-csv) is the collection id `-dataset_id` (`one_csv_collection`, ALL_SEM's rule):
+  `load_sem_dataset`, `tem_for/tem_coverage(dataset_id=)` and `alignments()` spell wafers so; `load_sem` keeps cells.
 - D-31: every feature of the care area enters the tables (`report["enters"]`: structure, site,
   site_mean); the STR builders raise DataError without an aligned group. Model rows ==
   predict rows with TEM is held for the site joins too (test_enters).

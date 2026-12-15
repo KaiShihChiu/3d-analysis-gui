@@ -1,17 +1,14 @@
 {
   "layout": 2,
   "paths": [
-    "docs/crew/roles/*/skills/*/scripts/*.py",
-    "checks/*.py"
+    "docs/crew/roles/*/skills/*/scripts/*.py"
   ],
   "tools": [],
   "keywords": [
-    "scan",
     "_scan.py",
     "run_steps",
     "planted",
     "check step",
-    "--repo",
-    "-ok:"
+    "--record"
   ]
 }

@@ -21,6 +21,12 @@
     "COL",
     "spec_at",
     "coords_of",
-    "candidates"
+    "candidates",
+    "LOCAL_FRAME",
+    "known_local_frame",
+    "die_origin",
+    "_axis_origin",
+    "attrs",
+    "facts.local"
   ]
 }

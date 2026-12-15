@@ -3,10 +3,30 @@
 Die pitch 10 x 12, lower-left corner of die (xi, yi) at (10 xi, 12 yi). Group A: 2 rows x 6 columns at
 x = 1 + 0.8 c, y = 2 + 1.5 r. Group B: one column of 4 at x = 7.5, y = 1 + 2 k. Group C: one point (5, 9).
 TEM follows row 0 of group A through a profile that is neither monotonic nor symmetric."""
+import atexit
+import copy
 import os
+import shutil
+import tempfile
 
 import numpy as np
 import pandas as pd
+
+_TREES = {}     # (preset, seed) -> (root, truth): one fixture tree a process
+
+
+def fixture_tree(preset, seed=7):
+    """(root, truth) of `tools.synth.make_fixtures(preset, seed)`, written once a test process and shared (each
+    per_wafer tree took 7 s and five tests wrote one: the suite's 240 s budget). The tree is read only: a test that
+    changes a file writes a tree of its own."""
+    hit = _TREES.get((preset, seed))
+    if hit is None:
+        from tools.synth import make_fixtures
+        top = tempfile.mkdtemp(prefix="semlab_tree_")
+        atexit.register(shutil.rmtree, top, True)
+        root = os.path.join(top, preset)
+        hit = _TREES[(preset, seed)] = (root, make_fixtures(root, preset=preset, seed=seed))
+    return hit[0], copy.deepcopy(hit[1])
 
 A_FEATURES = ["GLR_FSW_L0", "GLR_BSW_L0", "GLR_TCD_L0", "GLR_BCD_L0", "GLR_HGT_L0", "GLR_SWA_L0"]
 B_FEATURES = ["EDGE_RGH_L1", "EDGE_LWR_L1", "EDGE_LER_L1", "EDGE_CDU_L1"]
@@ -139,6 +159,30 @@ def write_csv(df, path, sep=","):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     df.to_csv(path, index=False, sep=sep)
     return path
+
+
+def on_collection(ws, tem, collection_id=0, name=None):
+    """A TEM long form as the collection spells its wafers (W5, D-41..D-45): the values stored as a TEM dataset
+    of their own and read back through `Workspace.tem_for` (by dataset a wafer is the csv's name)."""
+    names = set(ws.tem_datasets()["name"]) if len(ws.tem_datasets()) else set()
+    k = 0
+    while (name or "tem %d" % k) in names:
+        k += 1
+    structs = list(tem.attrs.get("structures") or [])
+    if not structs:
+        structs = (tem.sort_values("ORD", kind="mergesort")["STRUCTURE"].drop_duplicates().tolist() if "ORD" in tem
+                   else sorted(tem["STRUCTURE"].unique()))
+    tid = ws.create_tem_dataset(name or "tem %d" % k, tem, structs)
+    return ws.tem_for(tid, collection_id)
+
+
+def by_ids(ws, *collection_ids):
+    """Pin a workspace's ALL_SEM (and the collections named) to wafer_by 'ids': a test of the lot + wafer id rules
+    (the rule of a wafer held twice, an empty lot and wafer) as they were before W5."""
+    ws.set_sem_collection(0, wafer_by="ids")
+    for c in collection_ids:
+        ws.set_sem_collection(c, wafer_by="ids")
+    return ws
 
 
 def tiny_tiff(path, size=(16, 12), mode="L", value=None):

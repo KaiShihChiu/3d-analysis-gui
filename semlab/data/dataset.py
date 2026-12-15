@@ -186,6 +186,55 @@ def _need_anchor(groups, aligned, what: str) -> None:
                         "rows are the positions TEM is paired with, decision D-31)." % what)
 
 
+def _check_facts(df: pd.DataFrame, facts) -> None:
+    """`facts` (W3-data-facts-grid): the CollectionFacts of the collection `df`'s rows come from."""
+    if facts is None:
+        return
+    from .collfacts import CollectionFacts
+    if not isinstance(facts, CollectionFacts):
+        raise DataError("facts is a CollectionFacts (Workspace.collection_facts), not %s." % type(facts).__name__)
+    from .schema import SOURCEID
+    if SOURCEID in df.columns and len(df):
+        mine = {int(d) for d, _n in facts.sources}
+        other = sorted({int(s) for s in pd.unique(df[SOURCEID]) if pd.notna(s)} - mine)
+        if other:
+            raise DataError("The rows come from csv %s, which the collection's facts do not hold: pass the facts "
+                            "of the collection the rows were read from." % ", ".join(str(s) for s in other[:5]))
+
+
+def _local_of(df: pd.DataFrame, facts) -> pd.DataFrame:
+    """`df` with XLOCAL / YLOCAL: the whole collection's (`facts.local`, replacing any the frame holds) when
+    `facts` is given, else add_local_coords' unless the frame has them."""
+    if facts is not None:
+        for c in (WAFERXREL, WAFERYREL, XINDEX, YINDEX):
+            if c not in df.columns:
+                raise DataError("The rows have no %s column." % c)
+        return facts.local(df)
+    if XLOCAL not in df.columns or YLOCAL not in df.columns:
+        return add_local_coords(df)[0]
+    return df
+
+
+def _groups_of(sem: pd.DataFrame, features: Sequence[str], facts) -> list:
+    """location_groups of `sem`, or with `facts` the whole collection's groups restricted to `features`
+    (copies: label_groups writes into them)."""
+    if not len(sem):
+        return []
+    if facts is None:
+        return location_groups(sem, features)
+    import copy
+    return [copy.copy(g) for g in facts.groups_for(features)]
+
+
+def _grid_of(sem: pd.DataFrame, g, extra: Sequence[str], tol_x: Optional[float], tol_y: Optional[float], facts):
+    """(the group's points with ROW and COL, its PositionGrid): position_grid of the rows given, or with `facts`
+    and automatic tolerances the whole collection's grid and each point's cell in it (W3-data-facts-grid)."""
+    pts = _sem_points(sem, g, extra)
+    if facts is not None and tol_x is None and tol_y is None:
+        return facts.group_points(pts, g.key)
+    return position_grid(pts, tol_x, tol_y)
+
+
 def _norm(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     out[LOTID] = out[LOTID].astype(str)
@@ -199,8 +248,13 @@ def build_model_table(df: pd.DataFrame, features: Sequence[str], tem: pd.DataFra
                       alignments: Dict[str, AlignmentSpec],
                       wafer_alignments: Optional[Dict[Tuple[str, str], Dict[str, AlignmentSpec]]] = None,
                       tol_x: Optional[float] = None, tol_y: Optional[float] = None,
-                      single_how: str = "mean") -> ModelTable:
+                      single_how: str = "mean", facts=None) -> ModelTable:
+    """STR level (contracts 1.6). `facts` (W3-data-facts-grid): the CollectionFacts of the collection the rows
+    come from (Workspace.collection_facts); the local coordinates, the location groups and, with automatic
+    tolerances, every grid are then the whole collection's, so the rows of a few dies give the table of
+    every row."""
     check_one_carearea(df, features, "build_model_table")  # D-27
+    _check_facts(df, facts)
     for c in DIE_KEYS + [ORD, TEM]:
         if c not in tem.columns:
             raise DataError("The TEM values have no %s column." % c)
@@ -219,13 +273,13 @@ def build_model_table(df: pd.DataFrame, features: Sequence[str], tem: pd.DataFra
     values = {}
 
     sem = df
-    if len(sem) and (XLOCAL not in sem.columns or YLOCAL not in sem.columns):
-        sem, _ = add_local_coords(sem)
+    if len(sem):
+        sem = _local_of(sem, facts)
     if len(sem):
         sem = _norm(sem)
         if SITE not in sem.columns:
             sem[SITE] = -1
-    groups = location_groups(sem, features) if len(sem) else []
+    groups = _groups_of(sem, features, facts)
     warnings.extend(n for g in groups for n in g.notes)   # D-35: a feature's empty cells in its group
     aligned, unaligned = [], []
     for g in groups:
@@ -243,8 +297,7 @@ def build_model_table(df: pd.DataFrame, features: Sequence[str], tem: pd.DataFra
     for g in aligned:
         gsite = np.full(N, -1, dtype=np.int64)
         # any of the group's features: in a collection a member may lack some of them (D-25)
-        pts = _sem_points(sem, g, [SITE])
-        pts, grid = position_grid(pts, tol_x, tol_y)
+        pts, grid = _grid_of(sem, g, [SITE], tol_x, tol_y, facts)
         cell_means = None
         die_means = None
         # which spec each TEM row uses: the wafer's override, else the default
@@ -369,9 +422,9 @@ def join_site_features(table: pd.DataFrame, site_features: pd.DataFrame) -> pd.D
 class _GroupData(object):
     """One location group's points on its own grid; cell means and die aggregates computed once."""
 
-    def __init__(self, sem: pd.DataFrame, g, tol_x: Optional[float], tol_y: Optional[float]):
+    def __init__(self, sem: pd.DataFrame, g, tol_x: Optional[float], tol_y: Optional[float], facts=None):
         self.g = g
-        self.pts, self.grid = position_grid(_sem_points(sem, g, [SITE]), tol_x, tol_y)
+        self.pts, self.grid = _grid_of(sem, g, [SITE], tol_x, tol_y, facts)
         self._cells = None
         self._dies = {}
 
@@ -392,17 +445,24 @@ class _GroupData(object):
         return self._dies[how]
 
 
-def _prep_sem(df: pd.DataFrame, features: Sequence[str]):
+def _prep_sem(df: pd.DataFrame, features: Sequence[str], facts=None, groups=None):
+    """(the rows with XLOCAL / YLOCAL and the die keys as text and integers, the features of df, its location
+    groups). `groups`: the caller's location_groups(df, features), copied (label_groups writes into them)."""
+    _check_facts(df, facts)
     features = [f for f in features if f in df.columns]
     sem = df
-    if len(sem) and (XLOCAL not in sem.columns or YLOCAL not in sem.columns):
-        sem, _ = add_local_coords(sem)
+    if len(sem):
+        sem = _local_of(sem, facts)
     if len(sem):
         sem = _norm(sem)
         if SITE not in sem.columns:
             sem[SITE] = -1
         sem[SITE] = pd.to_numeric(sem[SITE], errors="coerce").fillna(-1).astype(np.int64)
-    groups = location_groups(sem, features) if len(sem) else []
+    if groups is not None and facts is None:
+        import copy
+        groups = [copy.copy(g) for g in groups] if len(sem) else []
+    else:
+        groups = _groups_of(sem, features, facts)
     return sem, features, groups
 
 
@@ -463,8 +523,17 @@ def _ordinal(sp: AlignmentSpec, p: np.ndarray, n: int) -> np.ndarray:
 
 
 def _wafer_mask(frame: pd.DataFrame, wafers) -> np.ndarray:
-    lab = (frame[LOTID].astype(str) + "|" + frame[WAFERID].astype(str)).to_numpy()
-    return np.isin(lab, ["%s|%s" % w for w in wafers])
+    """The rows of `frame` on a (lot, wafer) of `wafers`, as their text "lot|wafer" reads (one text per distinct
+    pair of values, W3-data-predict-time: the text of every row held the GIL 70 ms on 238,000 rows)."""
+    if not len(frame):
+        return np.zeros(0, dtype=bool)
+    kl, ul = pd.factorize(frame[LOTID])
+    kw, uw = pd.factorize(frame[WAFERID])
+    code = (np.asarray(kl, dtype=np.int64) + 1) * (len(uw) + 1) + (np.asarray(kw, dtype=np.int64) + 1)
+    _u, first, inv = np.unique(code, return_index=True, return_inverse=True)
+    pairs = frame[[LOTID, WAFERID]].iloc[first]
+    lab = (pairs[LOTID].astype(str) + "|" + pairs[WAFERID].astype(str)).to_numpy()
+    return np.isin(lab, ["%s|%s" % w for w in wafers])[inv.reshape(-1)]
 
 
 def _die_sites(sem: pd.DataFrame, dies: pd.DataFrame) -> np.ndarray:
@@ -494,8 +563,9 @@ def build_die_table(df: pd.DataFrame, features: Sequence[str], tem: Optional[pd.
                     alignments: Optional[Dict[str, AlignmentSpec]] = None,
                     wafer_alignments: Optional[Dict[Tuple[str, str], Dict[str, AlignmentSpec]]] = None,
                     how: str = "mean", tol_x: Optional[float] = None,
-                    tol_y: Optional[float] = None) -> ModelTable:
-    """DIE level (contracts 1.6, Two levels): one row per die of `df`, with or without TEM."""
+                    tol_y: Optional[float] = None, facts=None) -> ModelTable:
+    """DIE level (contracts 1.6, Two levels): one row per die of `df`, with or without TEM. `facts`: as in
+    build_model_table (the whole collection's groups and grids)."""
     check_one_carearea(df, features, "build_die_table")  # D-27
     if die_features not in ("all", "aligned"):
         raise DataError("die_features is 'all' or 'aligned', not %r." % (die_features,))
@@ -504,7 +574,7 @@ def build_die_table(df: pd.DataFrame, features: Sequence[str], tem: Optional[pd.
     alignments = dict(alignments or {})
     wafer_alignments = dict(wafer_alignments or {})
     t, n, _names = _prep_tem(tem)
-    sem, features, groups = _prep_sem(df, features)
+    sem, features, groups = _prep_sem(df, features, facts)
     present = [f for f in features if any(f in g.features for g in groups)]
     warnings = [n for g in groups for n in g.notes]   # D-35: a feature's empty cells in its group
     if len(sem):
@@ -532,7 +602,7 @@ def build_die_table(df: pd.DataFrame, features: Sequence[str], tem: Optional[pd.
                 if sp.kind == "die":
                     continue
                 if gd is None:
-                    gd = _GroupData(sem, g, tol_x, tol_y)
+                    gd = _GroupData(sem, g, tol_x, tol_y, facts)
                 rows = np.flatnonzero(_wafer_mask(dies, ws))
                 placed = _on_grid(g, sp, gd.grid, warnings)
                 if placed is None:
@@ -618,15 +688,18 @@ def build_predict_table(df: pd.DataFrame, features: Sequence[str],
                         wafer_alignments: Optional[Dict[Tuple[str, str], Dict[str, AlignmentSpec]]] = None,
                         positions: str = "series", tem: Optional[pd.DataFrame] = None,
                         tol_x: Optional[float] = None, tol_y: Optional[float] = None,
-                        single_how: str = "mean") -> ModelTable:
-    """The STR-level rows of every die, for applying a model (contracts 1.6, Two levels)."""
+                        single_how: str = "mean", facts=None, groups=None) -> ModelTable:
+    """The STR-level rows of every die, for applying a model (contracts 1.6, Two levels). `facts`: as in
+    build_model_table; ROW, COL, XLOCAL and YLOCAL are then the whole collection's grid's. `groups`
+    (W3-data-predict-time): `location_groups(df, features)` as the caller already has it (the member's own
+    groups of D-39); not read with `facts`; None computes them."""
     check_one_carearea(df, features, "build_predict_table")  # D-27
     if positions not in ("series", "all"):
         raise DataError("positions is 'series' or 'all', not %r." % (positions,))
     alignments = dict(alignments or {})
     wafer_alignments = dict(wafer_alignments or {})
     t, n, names = _prep_tem(tem)
-    sem, features, groups = _prep_sem(df, features)
+    sem, features, groups = _prep_sem(df, features, facts, groups=groups)
     warnings = [n for g in groups for n in g.notes]   # D-35: a feature's empty cells in its group
     aligned = [g for g in groups if g.key in alignments or any(g.key in d for d in wafer_alignments.values())]
     akeys = {g.key for g in aligned}
@@ -638,7 +711,7 @@ def build_predict_table(df: pd.DataFrame, features: Sequence[str],
     else:
         dies = pd.DataFrame({c: [] for c in DIE_KEYS})
     wafers = list(dies[[LOTID, WAFERID]].drop_duplicates().itertuples(index=False, name=None))
-    data = {g.key: _GroupData(sem, g, tol_x, tol_y) for g in aligned}
+    data = {g.key: _GroupData(sem, g, tol_x, tol_y, facts) for g in aligned}
 
     parts = []
     anchor = aligned[0] if aligned else None
@@ -710,6 +783,9 @@ def build_predict_table(df: pd.DataFrame, features: Sequence[str],
 
     values = {f: np.full(N, np.nan) for f in out_features}
     group_sites = []
+    # W3-data-predict-time: the joins on the rows' die numbers (a merge on the text keys of every row before)
+    from .inference import _die_ids, _ids_in as _die_ids_in, _match_ids, _take
+    rid_rows, rdies = _die_ids(rows[DIE_KEYS]) if N else (np.zeros(0, dtype=np.int64), None)
     for g in aligned:
         gd = data[g.key]
         gsite = np.full(N, -1, dtype=np.int64)
@@ -718,14 +794,14 @@ def build_predict_table(df: pd.DataFrame, features: Sequence[str],
             if not sel.any():
                 continue
             idx = np.flatnonzero(sel)
-            sub = rows.loc[sel, DIE_KEYS].copy()
-            sub["_r"] = idx
             if g.kind == "single" or sp.kind == "die":
-                mm = sub.merge(gd.die_means(single_how), on=DIE_KEYS, how="left")
+                right = gd.die_means(single_how)
+                at = _match_ids([rid_rows[idx]], _die_ids_in(right, rdies), [])
             elif g is anchor:
-                sub[ROW] = rows[ROW].to_numpy()[idx]
-                sub[COL] = rows[COL].to_numpy()[idx]
-                mm = sub.merge(gd.cell_means(), on=DIE_KEYS + [ROW, COL], how="left")
+                right = gd.cell_means()
+                at = _match_ids([rid_rows[idx], rows[ROW].to_numpy(dtype=np.int64)[idx],
+                                 rows[COL].to_numpy(dtype=np.int64)[idx]], _die_ids_in(right, rdies),
+                                [right[ROW].to_numpy(dtype=np.int64), right[COL].to_numpy(dtype=np.int64)])
             else:
                 placed = _on_grid(g, sp, gd.grid, warnings)
                 if placed is None:
@@ -740,14 +816,14 @@ def build_predict_table(df: pd.DataFrame, features: Sequence[str],
                 p = i + int(sp.offset)
                 ok = on_all[idx] & (j >= 0) & (j < ng) & (p >= 0) & (p < mg)
                 p = np.where(ok, p, -1)
-                sub[ROW] = cr[p]
-                sub[COL] = cc[p]
-                mm = sub.merge(gd.cell_means(), on=DIE_KEYS + [ROW, COL], how="left")
-            r = mm["_r"].to_numpy()
+                right = gd.cell_means()
+                at = _match_ids([rid_rows[idx], cr[p], cc[p]], _die_ids_in(right, rdies),
+                                [right[ROW].to_numpy(dtype=np.int64), right[COL].to_numpy(dtype=np.int64)])
             for f in g.features:
                 if f in values:
-                    values[f][r] = mm[f].to_numpy(dtype=np.float64)
-            gsite[r] = pd.to_numeric(mm[SITE]).fillna(-1).to_numpy().astype(np.int64)
+                    values[f][idx] = _take(right[f].to_numpy(dtype=np.float64), at, np.nan)
+            sv = _take(pd.to_numeric(right[SITE]).to_numpy(dtype=np.float64), at, np.nan)
+            gsite[idx] = np.where(np.isnan(sv), -1, sv).astype(np.int64)
         group_sites.append(gsite)
 
     if group_sites:
@@ -772,12 +848,12 @@ def build_predict_table(df: pd.DataFrame, features: Sequence[str],
     if t is not None and N:
         has = on_all & (ordv >= 0) & (ordv < n)
         if has.any():
-            key = rows.loc[has, DIE_KEYS + [ORD]].copy()
-            key["_r"] = np.flatnonzero(has)
+            hi = np.flatnonzero(has)
             tv = t.groupby(DIE_KEYS + [ORD], as_index=False, observed=True)[TEM].mean()
-            mm = key.merge(tv, on=DIE_KEYS + [ORD], how="left")
-            tem_v[mm["_r"].to_numpy()] = mm[TEM].to_numpy(dtype=np.float64)
-            struct[has] = [names.get(int(o), "") for o in ordv[has]]
+            at = _match_ids([rid_rows[hi], ordv[hi]], _die_ids_in(tv, rdies), [tv[ORD].to_numpy(dtype=np.int64)])
+            tem_v[hi] = _take(tv[TEM].to_numpy(dtype=np.float64), at, np.nan)
+            ou, oinv = np.unique(ordv[hi], return_inverse=True)
+            struct[hi] = np.array([names.get(int(o), "") for o in ou], dtype=object)[oinv.reshape(-1)]
 
     out = pd.DataFrame({LOTID: rows[LOTID].astype(str).to_numpy(), WAFERID: rows[WAFERID].astype(str).to_numpy(),
                         XINDEX: rows[XINDEX].to_numpy(dtype=np.int64), YINDEX: rows[YINDEX].to_numpy(dtype=np.int64),
@@ -802,4 +878,12 @@ def build_predict_table(df: pd.DataFrame, features: Sequence[str],
         "positions": positions,
     }
     _tem_report(out, report, tem_given=tem is not None)
-    return ModelTable(df=out, features=out_features, target=TEM, level="STR", report=report)
+    table = ModelTable(df=out, features=out_features, target=TEM, level="STR", report=report)
+    idx = df.index
+    if facts is None and tol_x is None and tol_y is None and len(sem) == len(df) and len(df) and \
+            isinstance(idx, pd.RangeIndex) and idx.start == 0 and idx.step == 1:
+        # W3-data-predict-time: what inference_output(predict_table=) reads of the same frame instead of
+        # computing it again (not a field: the table's contract is unchanged)
+        from .inference import _Placed
+        table._placed = _Placed(df, features, sem, groups, data)
+    return table

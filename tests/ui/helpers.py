@@ -46,38 +46,28 @@ def background_subprocess_kwargs(env=None):
     return kw
 
 
+# The quiet-machine rule (R-1, W4-ui-budgets): the CPU limit and the CPU reading are those of
+# tests/_timing.py (one place for every package: scaled to the core count, 20.5 % on 16 CPUs). Only the
+# Tk-loop half of the baseline is ours, since only a window can take it.
+from tests import _timing                       # noqa: E402
+
 IDLE_P95_LOADED_MS = 15.0     # an idle Tk loop on a quiet machine: p95 about 6-7 ms (timer granularity)
-
-
-CPU_LOADED_PCT = 30.0         # whole-machine CPU use over this during the baseline: not quiet
-
-
-def _system_times():
-    """(idle, total) CPU time of the machine, Windows only; None elsewhere."""
-    import sys
-    if sys.platform != "win32":
-        return None
-    import ctypes
-    from ctypes import wintypes
-    i, k, u = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
-    if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(i), ctypes.byref(k), ctypes.byref(u)):
-        return None
-    v = lambda f: (f.dwHighDateTime << 32) | f.dwLowDateTime  # noqa: E731
-    return v(i), v(k) + v(u)
+CPU_LOADED_PCT = _timing.CPU_LOADED_PCT          # read from tests/_timing.py, never set here
 
 
 def idle_lateness(root, seconds=0.5):
     """Stall report of an idle Tk loop (no jobs of ours): how loaded the machine is right now. Also
     `cpu_pct`, the whole machine's CPU use meanwhile (W3: other programs held it at 45-70 % while the
-    idle Tk loop still looked quiet, and a repaint budget then failed as if the code were slow)."""
+    idle Tk loop still looked quiet, and a repaint budget then failed as if the code were slow), read
+    as tests/_timing.py reads it (NaN where it cannot be read, which counts as loaded)."""
     from semlab.runtime import StallMonitor
     mon = StallMonitor(root.after, interval_ms=10, cancel=root.after_cancel)
-    t0 = _system_times()
+    t0 = _timing._system_times()
     mon.start()
     root.after(int(seconds * 1000), root.quit)
     root.mainloop()
     mon.stop()
-    t1 = _system_times()
+    t1 = _timing._system_times()
     rep = mon.report()
     rep["cpu_pct"] = float("nan")
     if t0 and t1 and t1[1] > t0[1]:
@@ -85,23 +75,33 @@ def idle_lateness(root, seconds=0.5):
     return rep
 
 
+def is_loaded(baseline):
+    """True when an idle-Tk baseline does not show a quiet machine: the Tk loop late (p95 over
+    IDLE_P95_LOADED_MS) or the machine's CPU not under tests/_timing.py's limit (NaN counts as loaded)."""
+    cpu = baseline.get("cpu_pct", float("nan"))
+    return baseline["p95_ms"] > IDLE_P95_LOADED_MS or not (cpu <= _timing.CPU_LOADED_PCT)
+
+
+def baseline_text(baselines):
+    """'idle Tk loop p95 6.1/7.0 ms (quiet under 15), CPU 12/14 % (quiet under 20.5)'."""
+    return "idle Tk loop p95 %s ms (quiet under %.0f), CPU %s %% (quiet under %.1f)" % (
+        "/".join("%.1f" % b["p95_ms"] for b in baselines), IDLE_P95_LOADED_MS,
+        "/".join("%.0f" % b.get("cpu_pct", float("nan")) for b in baselines), _timing.CPU_LOADED_PCT)
+
+
 def check_budget(testcase, ok, what, baselines):
-    """Fail when a timing budget is missed on a quiet machine; skip, naming the load, when the idle
-    baseline taken around the measurement shows the machine was busy with other work (a late idle
-    Tk loop, or the machine's CPU over CPU_LOADED_PCT)."""
+    """A met budget passes. A missed one fails only when every baseline taken around the measurement
+    was quiet; on a loaded machine it is a budget not shown: skipped with the measured load named (a
+    failure under SEMLAB_E2E_STRICT, as in tests/_timing.py). The verdict and the baselines are
+    printed either way, so no outcome is silent."""
+    text = baseline_text(baselines)
     if ok:
+        print("\n  [budget met] %s; %s" % (what, text), end="")
         return
-    loaded = [b for b in baselines if b["p95_ms"] > IDLE_P95_LOADED_MS]
-    if loaded:
-        testcase.skipTest("%s missed, but the machine was loaded by other work (idle Tk loop p95 %.1f ms, "
-                          "quiet is under %.0f ms): measurement not valid" % (what, loaded[0]["p95_ms"],
-                                                                             IDLE_P95_LOADED_MS))
-    busy = [b for b in baselines if b.get("cpu_pct", 0.0) > CPU_LOADED_PCT]
-    if busy:
-        testcase.skipTest("%s missed, but other programs held the machine's CPU at %.0f %% (quiet is under "
-                          "%.0f %%): measurement not valid" % (what, busy[0]["cpu_pct"], CPU_LOADED_PCT))
-    testcase.fail("%s missed on a quiet machine (idle p95 %s ms)"
-                  % (what, ", ".join("%.1f" % b["p95_ms"] for b in baselines)))
+    if any(is_loaded(b) for b in baselines):
+        print("\n  [budget not shown] %s; %s" % (what, text), end="")
+        _timing._skip("budget not shown: %s missed on a loaded machine (%s)" % (what, text))
+    testcase.fail("%s missed on a quiet machine (%s)" % (what, text))
 
 
 def split_at_switches(timed, windows, after_s=0.03):

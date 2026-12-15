@@ -48,7 +48,7 @@ class WorkspaceTest(unittest.TestCase):
         con = ws._conn()
         self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
         self.assertEqual(con.execute("PRAGMA foreign_keys").fetchone()[0], 1)
-        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")  # W3 (D-25, D-32, D-33)
+        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")  # W3 (D-25, D-32, D-33), W5 (D-41..D-46)
         cols = [r[1] for r in con.execute("PRAGMA table_info(sem_dataset)").fetchall()]
         self.assertIn("roles_source", cols)
         Workspace(ws.root).close()  # reopening is fine
@@ -161,8 +161,12 @@ class WorkspaceTest(unittest.TestCase):
         tid = ws.create_tem_dataset("TEM A", long, long.attrs["structures"], origin="file", file_id=fid,
                                     mapping=mapping)
         back = ws.tem_values(tid)
-        self.assertEqual(list(back.columns), ["LOTID", "WAFERID", "XINDEX", "YINDEX", "STRUCTURE", "ORD", "TEM"])
-        pd.testing.assert_frame_equal(back.reset_index(drop=True), long.reset_index(drop=True), check_dtype=False)
+        # D-42: the stored rows carry DATASET ('' for a file without the column)
+        self.assertEqual(list(back.columns), ["LOTID", "WAFERID", "XINDEX", "YINDEX", "STRUCTURE", "ORD", "TEM",
+                                              "DATASET"])
+        self.assertEqual(set(back["DATASET"]), {""})
+        pd.testing.assert_frame_equal(back.drop(columns="DATASET").reset_index(drop=True), long.reset_index(drop=True),
+                                      check_dtype=False)
         info = ws.tem_datasets().set_index("id").loc[tid]
         self.assertEqual(info["structures"], ["T1", "T2", "T3", "T4", "T5", "T6"])
         self.assertEqual(info["n_values"], len(long))

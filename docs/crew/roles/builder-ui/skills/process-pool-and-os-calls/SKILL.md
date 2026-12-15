@@ -1,11 +1,11 @@
 ---
 name: lessons-builder-ui-process-pool-and-os-calls
-description: "Use when you change JobManager's pool or its worker initializer, write a probe that can start the pool, or call Win32 through ctypes: mistakes there hang or fail with no error."
+description: "Use when you change JobManager's pool, write a probe that can start it, call Win32 through ctypes or name a %TEMP% folder the product cleans up: open it first, a slip there hangs the machine or deletes files and no test fails."
 ---
 
 # process-pool-and-os-calls
 
-The pool spawns workers by re-importing the main module, and ctypes assumes every return is a C int. Mistakes in either do not raise: a probe hangs with no output while holding CPU the other roles need, or a Win32 call does nothing and returns as if it worked.
+The pool spawns workers by re-importing the main module. ctypes assumes every return is a C int. A cleanup of `%TEMP%` removes whatever matches its prefix. A mistake in any of these raises no error: a probe hangs with no output while holding CPU the other roles need, a Win32 call does nothing and returns as if it worked, or a cleanup deletes a running test's folder. No test points at the cause, so open this skill before the first run of such code, not after it misbehaves.
 
 ## Do first
 
@@ -14,6 +14,7 @@ The pool spawns workers by re-importing the main module, and ctypes assumes ever
 - BLAS threads at 1 before numpy loads (`BLAS_THREAD_VARS`); `JobManager._get_pool` sets them for workers.
 - Win32 calls go through `win_kernel32()` or declare `restype` and `argtypes` for every handle call.
 - Test an OS side effect by reading the state back, not by the call's return.
+- A temp folder the product cleans up gets a prefix of its own: grep tests/ and semlab/ for it first.
 
 ## Rules
 
@@ -37,10 +38,21 @@ Example: `semlab/runtime/jobs.py` `win_kernel32()` declares `GetCurrentProcess`,
 
 Lessons: L-14
 
+### Give a temp folder the product cleans up a prefix of its own, grepped in the tests first
+
+When the product makes folders in `%TEMP%` and removes stale ones by prefix, the prefix must belong to that product feature alone. Before choosing it, grep tests/ and semlab/ for every `mkdtemp(prefix=...)` and folder name that starts the same way. The cleanup matches only that constant.
+
+Why: the Predict page's keep folders first used "semlab-predict-", the prefix of tests/ui/test_predict.py's class folders, so the 12-hour stale cleanup in `new_keep_dir` could have removed a running test's folder (W3-ui-predict-per-csv).
+
+Example: `semlab/ui/predict_jobs.py` `KEEP_PREFIX = "semlab-kept-predictions-"` with `KEEP_STALE_S = 12 * 3600`; `new_keep_dir` removes only `n.startswith(KEEP_PREFIX)` folders older than that, while tests/ui/test_predict.py uses `mkdtemp(prefix="semlab-predict-")` and `"semlab-predict-data-"`. `grep -rn "semlab-kept" tests semlab` finds only the constant.
+
+Lessons: L-179
+
 ## Before hand-back
 
 - Grep the run's probes and new tests for `ProcessPoolExecutor`, `JobManager(` or `multiprocessing`: each file has a main guard.
 - Each new ctypes function has `restype` and `argtypes`; its test reads the effect back.
+- Each new temp prefix that a cleanup matches appears nowhere in tests/ (`grep -rn "<prefix>" tests`).
 
 ## References
 

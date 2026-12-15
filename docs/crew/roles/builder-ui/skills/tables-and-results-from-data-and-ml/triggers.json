@@ -1,0 +1,38 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/ui/members.py",
+    "semlab/ui/predict_jobs.py",
+    "semlab/ui/tabs/model_jobs.py",
+    "semlab/ui/project.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "ValidationConfig",
+    "from_dict",
+    "max_missing",
+    "MAX_MISSING",
+    "image_readiness",
+    "join_image_set",
+    "nested_rank",
+    "prune",
+    "rec.config",
+    "prepare_training",
+    "load_sem_collection",
+    "collection_facts",
+    "facts_kw",
+    "plan_collection",
+    "member_table",
+    "predict_job",
+    "build_tables",
+    "notes",
+    "notes_of",
+    "file_note",
+    "SaveLedger",
+    "save_output_job",
+    "before_src",
+    "compare_pred",
+    "per member",
+    "per csv"
+  ]
+}

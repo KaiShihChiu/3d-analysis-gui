@@ -6,7 +6,8 @@
     "tests/ml/test_scale.py",
     "tests/ml/test_validate.py",
     "tests/ml/test_prune.py",
-    "tests/ml/test_unseen.py"
+    "tests/ml/test_unseen.py",
+    "tests/ml/test_nested.py"
   ],
   "tools": [],
   "keywords": [
@@ -24,8 +25,14 @@
     "n_dies",
     "MlError",
     "_prune_backward",
+    "_prune_ranked",
+    "_auto_nested",
+    "nested_rank",
     "standard error",
-    "k_ranked"
+    "k_ranked",
+    "E25",
+    "per_wafer",
+    "seeds"
   ],
   "always": true
 }

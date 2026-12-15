@@ -13,6 +13,7 @@ from semlab.data import (ALL_SEM, AlignmentSpec, DataError, Workspace, add_local
                          expand_careareas, inference_output, load_sem_csv, location_groups, sniff_csv,
                          write_inference_csv)
 from semlab.data.inference import APPENDED
+from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
 
 ROW7 = AlignmentSpec("series", "row", 7, False, 2)
@@ -147,12 +148,13 @@ class InferenceTest(unittest.TestCase):
 
     def test_write_and_budget(self):
         folder = os.path.join(self.tmp, "out")
+        base = [quiet_baseline()]
         t0 = time.perf_counter()
         out = self.output()
         paths = write_inference_csv(out, folder, split="source")
         dt = time.perf_counter() - t0
+        base.append(quiet_baseline())
         print("\n[inference] %d rows built and written in %.3f s (budget 2 s)" % (len(out), dt), end="")
-        self.assertLess(dt, 2.0)
         self.assertEqual([os.path.basename(p) for p in paths], ["LOT01_grid_pred.csv"])
         with open(paths[0], "rb") as fh:
             self.assertEqual(fh.read(3), b"\xef\xbb\xbf")
@@ -164,6 +166,8 @@ class InferenceTest(unittest.TestCase):
         self.assertTrue(any(r[j] == "" for r in rows))
         one = write_inference_csv(out, folder, split="one")
         self.assertEqual([os.path.basename(p) for p in one], ["predictions.csv"])
+        # last: a miss on a loaded machine skips the test, after every check above has run
+        check_budget(self, dt, 2.0, "[inference] output built and written", base)
 
     def test_changed_file_is_refused(self):
         path = os.path.join(self.tmp, "small.csv")

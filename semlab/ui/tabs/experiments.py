@@ -149,8 +149,11 @@ class Tab(TabBase):
         lc.add_action("Reload", lambda: self.act_reload())
         self.runs_btn = lc.add_action("Hide runs", lambda: self.act_show_runs(not self._list_shown()))
         lc.body.columnconfigure(0, weight=1)
-        fb = ttk.Frame(lc.body)
+        fb = self.filter_row = ttk.Frame(lc.body)     # folds with the list: it filters the list
         fb.grid(row=0, column=0, sticky="ew", pady=(0, P(4)))
+        # a grid master whose slaves are all removed keeps its old size (walk7: the folded card stayed 250 px
+        # high and empty): one 1 px slave always stays
+        ttk.Frame(lc.body, height=1).grid(row=2, column=0, sticky="ew")
         fb.columnconfigure(1, weight=1)
         ttk.Label(fb, text="Filter").grid(row=0, column=0, padx=(0, P(4)))
         self.filter_var = tk.StringVar(value="")
@@ -329,9 +332,13 @@ class Tab(TabBase):
         shown = self._list_shown()
         self.runs_btn.configure(text="Hide runs" if shown else "Show runs")
         if shown != bool(self.list_host.winfo_manager()):
+            # the filter row folds with the list it filters (walk6 c2: at interface 150 % on 1280x775 the
+            # Predict pages kept no table row under it)
             if shown:
+                self.filter_row.grid()
                 self.list_host.grid()
             else:
+                self.filter_row.grid_remove()
                 self.list_host.grid_remove()
         # the notes and tags stay with the run's text pages on a short tab; a chart page takes their room
         notes = self.mode == "detail" and self.selected is not None and not (self._short() and self._chart_shown())
@@ -476,8 +483,9 @@ class Tab(TabBase):
 
     # ------------------------------------------------------------------ pages
     def act_set_page(self, page: str) -> None:
-        """A detail page; "wafers" / "output" are the Predict page's own panes (shown on the Predict page)."""
-        if page in ("wafers", "output"):
+        """A detail page; "wafers" / "files" / "output" are the Predict page's own panes (shown on the Predict
+        page)."""
+        if page in ("wafers", "files", "output"):
             if self.detail_page != "predict":
                 self.act_set_page("predict")
             self.page.act_set_page(page)

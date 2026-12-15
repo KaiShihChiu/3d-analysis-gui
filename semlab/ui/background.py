@@ -23,9 +23,13 @@ menu bar, a title and `minsize` keep the frame. Nothing here calls focus_force, 
 grab_set.
 
 Tk activates the first frame window a thread creates, at its creation, before any of this is on it
-(probed; `-disabled` does not stop it). `make_background` reads the foreground window first and, if
-it moved to this process meanwhile, gives it back and writes one `[background]` line to stderr
-(`_give_back_foreground`).
+(probed; `-disabled` does not stop it). It reaches the real foreground only when Windows grants this
+process the right at that moment (four probes of W3-ui-align-large; not when the process was started
+by the foreground process, nor by the foreground lock timeout: see W3-ui-train-facts' handoff).
+`make_background` locks the foreground (LockSetForegroundWindow, allowed only to a process that holds
+the right) while the frame is made, and releases it after (`_lock_foreground`); it reads the
+foreground window first and, if it moved to this process anyway, gives it back and writes one
+`[background]` line to stderr (`_give_back_foreground`).
 
 `capture(win)` reads the pixels of the whole frame (menu bar included) without showing it
 (PrintWindow).
@@ -84,6 +88,8 @@ def _user32() -> Any:
     u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     u.SetForegroundWindow.restype = wintypes.BOOL
     u.SetForegroundWindow.argtypes = [wintypes.HWND]
+    u.LockSetForegroundWindow.restype = wintypes.BOOL
+    u.LockSetForegroundWindow.argtypes = [wintypes.UINT]
     return u
 
 
@@ -126,6 +132,44 @@ def _give_back_foreground(before: int, now: Optional[int] = None, pid_of: Any = 
     (log or sys.stderr).write("[background] Tk's first frame window took the foreground from window %#x; "
                               "given back: %s\n" % (before or 0, "yes" if ok else "no"))
     return True
+
+
+LSFW_LOCK, LSFW_UNLOCK = 1, 2
+
+
+def _lock_foreground(before: int, lock: Any = None, pid_of: Any = None, log: Any = None) -> bool:
+    """Stop the take itself, before Tk makes the frame window (W3-ui-train-facts). Windows lets
+    LockSetForegroundWindow(LSFW_LOCK) succeed only for a process that may set the foreground: the
+    same right that lets Tk's first activation reach the real foreground. So the call fails, and
+    changes nothing, in the usual case (no right); when this process holds the right, the lock
+    succeeds and, while it stands, no SetForegroundWindow and no activation that would move the
+    foreground succeeds, ours included (documented: "disable calls to SetForegroundWindow"). The
+    caller releases it right after the frame is made (`_unlock_foreground`); Windows also releases
+    it by itself on the owner's next ALT or click. Returns whether it locked, and says so on stderr
+    (one line, so a run can count the launches that held the right). Not when the foreground is
+    this process's already or there is none: nothing could be taken from anybody."""
+    if sys.platform != "win32" and lock is None:
+        return False
+    pid_of = pid_of or _pid_of
+    if not before or pid_of(before) == os.getpid():
+        return False
+    try:
+        ok = bool((lock or _user32().LockSetForegroundWindow)(LSFW_LOCK))
+    except (OSError, AttributeError):
+        return False
+    if ok:
+        (log or sys.stderr).write("[background] this process could take the foreground from window %#x "
+                                  "when its window was made: locked it meanwhile\n" % before)
+    return ok
+
+
+def _unlock_foreground(locked: bool, lock: Any = None) -> None:
+    if not locked:
+        return
+    try:
+        (lock or _user32().LockSetForegroundWindow)(LSFW_UNLOCK)
+    except (OSError, AttributeError):
+        pass
 
 
 def _dwmapi() -> Any:
@@ -190,19 +234,23 @@ def make_background(win: Any, size: str = "1000x700") -> None:
     # cloaked frame moves inside the screen; then it is mapped.
     dims = size.split("+", 1)[0].split("-", 1)[0]
     before = _foreground()               # read before the frame window exists: see _give_back_foreground
-    master = str(tkinter.Wm.wm_transient(win) or "")
-    if master:
-        tkinter.Wm.wm_transient(win, "")     # a real transient would get a new, uncloaked frame later
-    tkinter.Wm.wm_withdraw(win)
-    tkinter.Wm.wm_overrideredirect(win, True)
-    win.geometry(dims + OFFSCREEN)
-    win.update_idletasks()
-    mode = _treat(win)
-    if mode == CLOAKED:
-        win.geometry(dims + INSIDE)
+    locked = _lock_foreground(before)    # stops the take when this process holds the right
+    try:
+        master = str(tkinter.Wm.wm_transient(win) or "")
+        if master:
+            tkinter.Wm.wm_transient(win, "")     # a real transient would get a new, uncloaked frame later
+        tkinter.Wm.wm_withdraw(win)
+        tkinter.Wm.wm_overrideredirect(win, True)
+        win.geometry(dims + OFFSCREEN)
         win.update_idletasks()
-    tkinter.Wm.wm_deiconify(win)   # cloaked inside the screen (or, without a cloak, outside every monitor)
-    _give_back_foreground(before)
+        mode = _treat(win)
+        if mode == CLOAKED:
+            win.geometry(dims + INSIDE)
+            win.update_idletasks()
+        tkinter.Wm.wm_deiconify(win)   # cloaked inside the screen (or, without a cloak, outside every monitor)
+    finally:
+        _unlock_foreground(locked)
+    _give_back_foreground(before)        # the last line of defence
     win._semlab_background = mode
     _guard(win)
     if master:

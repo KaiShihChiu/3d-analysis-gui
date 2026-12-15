@@ -9,11 +9,24 @@ import pandas as pd
 
 from . import _csvio
 from .errors import TemCsvError
-from .schema import (DIE_KEYS, LOTID, ORD, STRUCTURE, TEM, WAFERID, XINDEX, YINDEX, as_str_series,
+from .schema import (DATASET, DIE_KEYS, LOTID, ORD, STRUCTURE, TEM, WAFERID, XINDEX, YINDEX, as_str_series,
                      map_text, natural_key, normalize_number_text, normalize_wafer_text, to_float)
 
-LONG_COLUMNS = [LOTID, WAFERID, XINDEX, YINDEX, STRUCTURE, ORD, TEM]
+LONG_COLUMNS = [LOTID, WAFERID, XINDEX, YINDEX, STRUCTURE, ORD, TEM]   # + DATASET when a row names its csv
 MISSING = -999.0
+_DATASET_NAMES = {"dataset", "csv", "source", "file"}   # contracts 1.4 (D-42): the sniff proposes these
+
+
+def dataset_cells(values) -> np.ndarray:
+    """A DATASET column as the long form holds it (D-42): the cell's text, stripped; '' where empty or missing."""
+    s = pd.Series(values) if not isinstance(values, pd.Series) else values
+    out = s.astype(object).where(s.notna(), "").astype(str).str.strip()
+    return out.to_numpy(dtype=object)
+
+
+def has_dataset(values: pd.DataFrame) -> bool:
+    """True when a long or grid form names a csv on some row (the column with a cell that is not empty)."""
+    return DATASET in values.columns and bool((pd.Series(dataset_cells(values[DATASET])) != "").any())
 
 _DIE_NAMES = {"die", "dieid", "dielabel", "diename", "dieindex"}
 _X_NAMES = {"x", "diex", "xindex", "xidx", "dieindexx", "xdie", "indexx", "xi"}
@@ -34,6 +47,8 @@ class TemMapping:
     wafer: Optional[str] = None
     default_lot: str = ""
     default_wafer: str = ""
+    dataset: Optional[str] = None      # D-42: the column naming the SEM csv dataset of each row
+    default_dataset: str = ""          # D-46: the csv every row belongs to whose dataset cell is empty
     structures: List[str] = field(default_factory=list)
     structure: Optional[str] = None
     value: Optional[str] = None
@@ -183,7 +198,11 @@ def _guess_tem_mapping(columns: Sequence[str], preview: pd.DataFrame) -> Tuple[O
     elif not (xcol and ycol):
         return None, "no die column (named die, or holding labels such as 3,-2) and no XINDEX/YINDEX pair"
     lot, wafer = find(_LOT_NAMES), find(_WAFER_NAMES)
-    used = {c for c in (die, xcol, ycol, lot, wafer) if c}
+    dataset = find(_DATASET_NAMES)
+    if dataset is not None and dataset in preview.columns and len(preview) and \
+            _numeric_share(preview[dataset])[1] == _numeric_share(preview[dataset])[0] > 0:
+        dataset = None     # a column of numbers named 'file' or 'source' is values, not csv names
+    used = {c for c in (die, xcol, ycol, lot, wafer, dataset) if c}
     scol = None
     vcol = None
     for k, c in keyed:
@@ -193,12 +212,13 @@ def _guess_tem_mapping(columns: Sequence[str], preview: pd.DataFrame) -> Tuple[O
             scol = c
         elif vcol is None and k in _VALUE_NAMES:
             vcol = c
-    mapping = TemMapping(die=die, xindex=xcol, yindex=ycol, lot=lot, wafer=wafer)
+    mapping = TemMapping(die=die, xindex=xcol, yindex=ycol, lot=lot, wafer=wafer, dataset=dataset)
+    named = "; csv dataset column %s" % dataset if dataset else ""
     if scol and vcol:
         mapping.layout = "long"
         mapping.structure = scol
         mapping.value = vcol
-        return mapping, "long layout: structure column %s, value column %s" % (scol, vcol)
+        return mapping, "long layout: structure column %s, value column %s%s" % (scol, vcol, named)
     structs = []
     for c in cols:
         if c in used:
@@ -210,8 +230,8 @@ def _guess_tem_mapping(columns: Sequence[str], preview: pd.DataFrame) -> Tuple[O
         structs.append(c)
     mapping.structures = structs
     if not structs:
-        return mapping, "a die column but no numeric value column"
-    return mapping, "wide layout: %d structure column(s) %s" % (len(structs), ", ".join(structs[:8]))
+        return mapping, "a die column but no numeric value column" + named
+    return mapping, "wide layout: %d structure column(s) %s%s" % (len(structs), ", ".join(structs[:8]), named)
 
 
 def sniff_tem_csv(path: str, n_rows: int = 50) -> TemSniff:
@@ -246,11 +266,13 @@ def _finish(long: pd.DataFrame, structures: List[str], warnings: List[str]) -> p
     """Drop missing values, average dies listed twice, add ORD, sort, set attrs."""
     long = long.loc[np.isfinite(long[TEM].to_numpy(dtype=np.float64))]
     long = long.loc[np.abs(long[TEM].to_numpy(dtype=np.float64) - MISSING) > 1e-9]
-    keys = DIE_KEYS + [STRUCTURE]
+    named = DATASET in long.columns       # D-42: a die of one csv dataset is not a die of another
+    keys = DIE_KEYS + ([DATASET] if named else []) + [STRUCTURE]
     dup = long.duplicated(keys, keep=False)
     if dup.any():
-        d = long.loc[dup, DIE_KEYS].drop_duplicates()
-        labels = ["%s/%s %s" % (r[0], r[1], format_die_label(r[2], r[3])) for r in d.itertuples(index=False)]
+        d = long.loc[dup, DIE_KEYS + ([DATASET] if named else [])].drop_duplicates()
+        labels = ["%s%s/%s %s" % ("%s: " % r[4] if named and r[4] else "", r[0], r[1], format_die_label(r[2], r[3]))
+                  for r in d.itertuples(index=False)]
         warnings.append("Die%s listed more than once, the mean of %s values is kept: %s"
                         % ("s" if len(labels) > 1 else "", "their" if len(labels) > 1 else "its",
                            ", ".join(labels[:20]) + (" ..." if len(labels) > 20 else "")))
@@ -265,7 +287,11 @@ def _finish(long: pd.DataFrame, structures: List[str], warnings: List[str]) -> p
         ORD: long[STRUCTURE].astype(str).map(order).to_numpy(dtype=np.int64),
         TEM: long[TEM].to_numpy(dtype=np.float64),
     })
-    out = out.sort_values(DIE_KEYS + [ORD], kind="mergesort").reset_index(drop=True)
+    if named:
+        out[DATASET] = dataset_cells(long[DATASET]).astype(object)
+        out = out.sort_values([DATASET] + DIE_KEYS + [ORD], kind="mergesort").reset_index(drop=True)
+    else:
+        out = out.sort_values(DIE_KEYS + [ORD], kind="mergesort").reset_index(drop=True)
     out.attrs["warnings"] = list(warnings)
     out.attrs["structures"] = list(structures)
     return out
@@ -280,7 +306,7 @@ def load_tem_csv(path: str, mapping: TemMapping) -> pd.DataFrame:
         if not (mapping.xindex and mapping.yindex):
             raise TemCsvError("The mapping names no die column (one die column, or XINDEX and YINDEX).")
         need += [mapping.xindex, mapping.yindex]
-    need += [c for c in (mapping.lot, mapping.wafer) if c]
+    need += [c for c in (mapping.lot, mapping.wafer, getattr(mapping, "dataset", None)) if c]
     if mapping.layout == "long":
         if not (mapping.structure and mapping.value):
             raise TemCsvError("A long layout needs a structure column and a value column.")
@@ -319,6 +345,13 @@ def load_tem_csv(path: str, mapping: TemMapping) -> pd.DataFrame:
     waf = (map_text(as_str_series(df[mapping.wafer]), normalize_wafer_text).to_numpy() if mapping.wafer
            else np.full(n, normalize_wafer_text(mapping.default_wafer), dtype=object))
     base = pd.DataFrame({LOTID: lot, WAFERID: waf, XINDEX: xi, YINDEX: yi})
+    # D-42 / D-46: the csv dataset of each row, from its column, else the default; no DATASET when neither
+    ds_col, ds_default = getattr(mapping, "dataset", None), str(getattr(mapping, "default_dataset", "") or "").strip()
+    if ds_col or ds_default:
+        ds = dataset_cells(df[ds_col]) if ds_col else np.full(n, "", dtype=object)
+        if ds_default:
+            ds = np.where(ds == "", ds_default, ds).astype(object)
+        base[DATASET] = ds
     if mapping.layout == "wide":
         structures = [str(s) for s in mapping.structures]
         vals = df[list(mapping.structures)].copy()
@@ -356,13 +389,20 @@ def tem_long_to_grid(values: pd.DataFrame, structures: Sequence[str]) -> pd.Data
         for s in cols:
             out[s] = pd.Series([], dtype=np.float64)
         return out
+    # D-42: DATASET is a fifth key column only when a row names a csv
+    keys = DIE_KEYS + ([DATASET] if has_dataset(values) else [])
     v = values[DIE_KEYS + [STRUCTURE, TEM]].copy()
+    if len(keys) > len(DIE_KEYS):
+        v[DATASET] = dataset_cells(values[DATASET])
     v[STRUCTURE] = v[STRUCTURE].astype(str)
-    wide = v.pivot_table(index=DIE_KEYS, columns=STRUCTURE, values=TEM, aggfunc="mean", observed=True)
+    wide = v.pivot_table(index=keys, columns=STRUCTURE, values=TEM, aggfunc="mean", observed=True)
     wide = wide.reindex(columns=cols)
     wide.columns = list(cols)
     out = wide.reset_index()
-    out.columns = DIE_KEYS + cols
+    out.columns = keys + cols
+    if len(keys) > len(DIE_KEYS):
+        out = out[DIE_KEYS + [DATASET] + cols]
+        return out.sort_values([DATASET] + DIE_KEYS, kind="mergesort").reset_index(drop=True)
     return out.sort_values(DIE_KEYS, kind="mergesort").reset_index(drop=True)
 
 
@@ -374,8 +414,11 @@ def tem_grid_to_long(grid: pd.DataFrame, structures: Sequence[str]) -> pd.DataFr
         out.attrs["warnings"] = []
         out.attrs["structures"] = structures
         return out
-    g = grid[DIE_KEYS + present].copy()
-    long = g.melt(id_vars=DIE_KEYS, value_vars=present, var_name=STRUCTURE, value_name=TEM)
+    ids = DIE_KEYS + ([DATASET] if DATASET in grid.columns else [])
+    g = grid[ids + present].copy()
+    if DATASET in g.columns:
+        g[DATASET] = dataset_cells(g[DATASET])
+    long = g.melt(id_vars=ids, value_vars=present, var_name=STRUCTURE, value_name=TEM)
     long[TEM] = to_float(long[TEM])  # text pasted in the editor: U+2212 reads as a minus (D-23)
     long[LOTID] = map_text(as_str_series(long[LOTID]), normalize_wafer_text)
     long[WAFERID] = map_text(as_str_series(long[WAFERID]), normalize_wafer_text)

@@ -50,6 +50,23 @@ class WordsTest(unittest.TestCase):
         self.assertEqual(collection_note_line("x", ["a", "b"]), "x: 2 notes, click here to read them")
         self.assertEqual(collection_note_line("x", ["short note"]), "x: short note")
 
+    def test_the_few_dies_notes_say_what_was_read_and_that_nothing_changes(self):
+        """W3-ui-few-dies: semlab.data's notes of a dies-with-TEM load, in the owner's words (the exact
+        sentences of load_sem_collection, contracts 1.8)."""
+        from semlab.ui.project import few_dies_words, is_few_dies_note
+        kept = ("LOT01_W03, LOT02_W01: the location groups read otherwise on the dies with TEM alone, so every "
+                "row of them is kept.")
+        every = "The dies with TEM alone would read the position grid otherwise than the whole csv files: every row is read."
+        other = "Feature X is left out: LOT02_W01 lacks it."
+        self.assertTrue(is_few_dies_note(kept) and is_few_dies_note(every))
+        self.assertFalse(is_few_dies_note(other))
+        self.assertTrue(few_dies_words(kept).startswith("Training read every row of LOT01_W03, LOT02_W01, not only "
+                                                        "the dies with TEM"))
+        for w in (kept, every):
+            self.assertIn("The tables are the same; only the reading took longer.", few_dies_words(w))
+        self.assertIn("every row of every csv", few_dies_words(every))
+        self.assertEqual(few_dies_words(other), other)
+
 
 class WordCutTest(unittest.TestCase):
     def setUp(self):

@@ -30,8 +30,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   (`[E17]`), `test_scale.SelectionRecordScaleTest` (`[scale k]`, `[scale record]` overhead < 5 %).
 - Combination numbers must equal `run_validation` with selection none to 1e-8: `_check_rows` in
   test_combos reruns rows; keep missing values and fold-constant columns in those tests.
-- The tests in the check take about 179 s of their 240 s limit (`checks/_common.run(test_seconds=240)`).
+- The tests in the check take about 225-230 s of their 300 s limit (`checks/_common.run(test_seconds=300)`).
   A new slow test goes behind SEMLAB_SLOW. Time the modules before hand-back.
+- Every time budget goes through `tests/_timing.py` (E-132): `timed(...)` or one `quiet_baseline()`
+  pair per test (each costs 1 s), `check_budget` / `tests/ml/_budgets.check_budgets` (several budgets) as
+  the test's LAST statement, so a "budget not shown" skip hides no correctness assert. Never `assertLess(dt, ...)`.
 - D-25 (unseen wafers): `test_unseen` (`[D-25 ...]`, `[wafer curve]`), `test_scale.UnseenWaferScaleTest`
   (`[scale D-25]`, `[scale curve]`, `[scale D-30]`); unequal wafers from `frames.wafers_frame((8, 1, 3, ...))`.
 - D-26 registry and formula: `test_registry` (`[E19]`: every style through `evaluate_formula` equals
@@ -46,7 +49,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - [process] functions are module-level, take and return picklable dataclasses; tests run them through
   `ProcessPoolExecutor(mp_context=multiprocessing.get_context("spawn"))`.
 - Frames for tests are built in `tests/ml/frames.py` (no fixture files, no `semlab.data`). One
-  exception: `test_nested.PerWaferTest` reuses `tests.e2e.test_e_per_wafer.project()` and skips without it.
+  exception: `test_nested.per_wafer()` builds qa's per_wafer table the product's way (D-45: default wafer
+  rule, a wafer is its csv, WAFERID = the csv's name; TEM through `Workspace.tem_for`; builder-data's
+  `tests.data.synth.fixture_tree` / `on_collection`). Name a wafer as the collection names it, never
+  "LOT|W" from truth.json; pin `wafer_by="ids"` only in a test about the old rule, and say why.
 - Pandas/numpy: long-standing APIs only (`np.asarray(s.astype("float64"))`, not
   `to_numpy(na_value=...)`); sklearn: `RidgeCV(alphas=...)`, `alpha_`, `coef_`, `intercept_`,
   `best_score_` only.
@@ -86,13 +92,19 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Callers may pass categorical keys (semlab.data's collection frame: LOTID, WAFERID, SOURCE, CAREAREA).
   Every groupby passes `observed=True` (pandas 2.0.3 otherwise yields every category product) and key
   labels go through `validate._label_strings`, which labels a categorical by its categories' values.
+  E-316: labels are made once per distinct value (`_label_codes` -> (codes, labels), `_join_codes`);
+  never a str per row (int64 -> str of 119k rows held the GIL 35 ms; predict_report 164 -> 24 ms).
+  `tests/ml/test_labels.py` pins them against the per-row reference.
   `tests/ml/test_categorical.py` pins it, and the groupby scan
   (`docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/scripts/groupby_scan.py`) must stay clean.
 - D-36: auto ranks again without each held-out unit (`SelectionConfig.nested_rank`, default True; old
   records read back False = one ranking on all training rows). k goes up the grid stepwise (a larger k
-  must lower the error by more than max(paired SE, floor)); pruning is one fixed-order pass, never a
+  must lower the error by more than max(paired SE, floor)); pruning is a fixed-order pass repeated
+  until a pass drops nothing (`select._PRUNE_REPEAT`; one pass left droppable noise), never a
   greedy best-of-candidates (that searched noise subsets: inner 0.305 -> 0.101, fold RMSE 1.59).
-  Tests: `test_nested` (`[D-36 noise]` 20 seeds, `[D-36 real die column]`, `[D-36 per_wafer]`).
+  Tests: `test_nested` (`[D-36 noise]` 20 seeds, `[D-36 real die column]`, `[D-36 per_wafer]`,
+  `[e25 repeat]`, `[e25 seeds]`). E25 (tests/e2e/test_e_edge.py) is a fold-level check my check does
+  not run: run tests/e2e/test_e_edge.py and test_e_per_wafer.py after any selection change.
 - The nested score costs most at few rows x many features (DIE run, 50 dies x 40: auto ~1.2 s vs 0.47
   before; budget raised to 2 s): time that case as well as 30k before building a selection change.
 - `ValidationResult.reference_check` flags a model not better than the main feature (or best single)

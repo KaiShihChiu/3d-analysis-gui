@@ -269,7 +269,8 @@ class ImagesTabTest(ImagesApp):
             img["dies_with"], img["dies_tem"]))
         line = [x["text"] for x in m.test_state()["readiness"] if x["text"].startswith("Image set bse-01")]
         self.assertTrue(line and "would drop them" in line[0], line)      # W02 has no images
-        m.test_action("set_wafer_use", wafer=("LOT01", "W02"), use=False)
+        # W5-data-single-csv: the csv's wafer W02 is named by its csv, as in "All SEM csv"
+        m.test_action("set_wafer_use", wafer=("LOT01", "LOT01_grid:W02"), use=False)
         self.idle()
         line = [x["text"] for x in m.test_state()["readiness"] if x["text"].startswith("Image set bse-01")]
         sys.stderr.write("[images] readiness with W02 unticked: %s\n" % line)

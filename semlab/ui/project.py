@@ -154,6 +154,67 @@ def main_read_job(ctx: Any, ws: Any, tem_id: Optional[int], carearea: Any) -> Op
     return main_feature_of(ws, tem_id, carearea)
 
 
+# ---------------------------------------------------------------- the series every search keeps to (D-43)
+
+SERIES_AUTO = "Auto"
+SERIES_ROWS = "Rows only"
+SERIES_COLS = "Columns only"
+
+
+def series_only(label: Any) -> Optional[Tuple[str, Optional[int]]]:
+    """The Series choice as `search_alignment(only=)` takes it: Auto None, Rows only ('row', None), Columns only
+    ('col', None), "Row 7" ('row', 7), "Col 3" ('col', 3)."""
+    s = str(label or "").strip()
+    if not s or s == SERIES_AUTO:
+        return None
+    if s == SERIES_ROWS:
+        return ("row", None)
+    if s == SERIES_COLS:
+        return ("col", None)
+    parts = s.split()
+    return ("row" if parts[0].lower() == "row" else "col", int(parts[1]))
+
+
+def series_label(only: Any) -> str:
+    """The label of a stored series choice (the inverse of series_only)."""
+    if not only:
+        return SERIES_AUTO
+    axis, idx = only[0], only[1]
+    if idx is None:
+        return SERIES_ROWS if axis == "row" else SERIES_COLS
+    return "%s %d" % ("Row" if axis == "row" else "Col", int(idx))
+
+
+def series_words(only: Any) -> str:
+    """What the status line says when the series is not Auto ("rows only", "row 7 only"), else ""."""
+    if not only:
+        return ""
+    lab = series_label(only)
+    return lab.lower() if only[1] is None else "%s only" % lab.lower()
+
+
+def series_of(ws: Any, tem_id: Optional[int], carearea: Any) -> Optional[Tuple[str, Optional[int]]]:
+    """The stored series choice of the TEM dataset in the care area (`Workspace.alignment_series`), None: Auto."""
+    if tem_id is None or ws is None or not hasattr(ws, "alignment_series"):
+        return None
+    try:
+        got = ws.alignment_series(int(tem_id), carearea=carearea)
+    except Exception:  # noqa: BLE001 - an unknown care area or dataset: Auto
+        return None
+    return (str(got[0]), None if got[1] is None else int(got[1])) if got else None
+
+
+def main_and_series_job(ctx: Any, ws: Any, tem_id: Optional[int], carearea: Any) -> Tuple[Optional[str], Any]:
+    """Thread job: the main feature (D-32) and the series choice (D-43) of the TEM dataset in the care area."""
+    return main_feature_of(ws, tem_id, carearea), series_of(ws, tem_id, carearea)
+
+
+def set_series_job(ctx: Any, ws: Any, tem_id: int, carearea: Any, only: Any) -> Any:
+    """Thread job: store the series choice (D-43) for the TEM dataset and care area."""
+    ws.set_alignment_series(int(tem_id), carearea, tuple(only) if only else None)
+    return only
+
+
 def group_tip(group: Any, prep: Any, aligned: Optional[str] = None) -> str:
     """The tooltip of a location group: what it is and whether it is aligned."""
     if group is None:
@@ -202,6 +263,13 @@ class Prepared(object):
         self.sources = list(getattr(table, "sources", None) or [])   # [(dataset id, name)]
         self.warnings = list(getattr(table, "warnings", None) or [])
         self.member_info = []         # type: List[Dict[str, Any]]   [{"id", "name", "path"}]
+        # W3-ui-few-dies (prepare_training): True when `df` holds the rows of the dies with TEM only;
+        # `few_notes` what that load read whole, in the owner's words
+        self.few = False
+        self.few_notes = []           # type: List[str]
+        # E-279: the collection's facts a `dies=` table was read with; the builders take them (`facts=`)
+        self.facts = None             # type: Any
+        self.where = {}               # type: Dict[str, List[str]]   the Rows line's conditions it was read under
         self.name = name
         self.table = table
         self.df = df
@@ -232,6 +300,10 @@ class Prepared(object):
         elif self.collection is None:
             for wf in self.wafers:
                 self.wafer_source[(str(wf[0]), str(wf[1]))] = (int(dataset_id), name)
+        # D-41, D-45: what a wafer of the collection is, and each collection wafer as its csv spells it (an
+        # alignment of one wafer is stored for the csv under the csv's own lot and wafer); set by _prepared_of
+        self.wafer_by = "ids"
+        self.csv_wafers = {}          # type: Dict[Tuple[str, str], Tuple[str, str]]
         self._grids = {}            # type: Dict[Tuple[str, Any, Any], Tuple[Any, Any]]
         self._lock = threading.Lock()
 
@@ -265,6 +337,19 @@ class TableCache(object):
         with self._lock:
             return list(self._d.keys())
 
+    def follow_names(self, ws: Any) -> None:
+        """Forget every table when the project's name map is not the one they were read with (contracts
+        1.2: a changed map never serves a stale table; the key of these tables is the map's hash too)."""
+        try:
+            digest = ws.name_map().digest()
+        except Exception:  # noqa: BLE001 - a workspace without the names keeps its tables
+            return
+        with self._lock:
+            if getattr(self, "_names", None) != digest:
+                if getattr(self, "_names", None) is not None:
+                    self._d.clear()
+                self._names = digest
+
     def clear(self) -> None:
         with self._lock:
             self._d.clear()
@@ -281,6 +366,14 @@ class TableCache(object):
             if p is not None:
                 self._d.move_to_end(key)
             return p
+
+    def put(self, key: Any, prep: Prepared) -> None:
+        """Keep `prep` under `key` too (a table built under another key that is this one's)."""
+        with self._lock:
+            self._d[key] = prep
+            self._d.move_to_end(key)
+            while len(self._d) > self.size:
+                self._d.popitem(last=False)
 
     def get_or_build(self, key: Any, build: Any, ctx: Any = None) -> Prepared:
         """The cached table or `build()`; two jobs asking for the same table at once build it once."""
@@ -345,6 +438,7 @@ def context_choices(ctx: Any, ws: Any, sem_key: Optional[int]) -> Dict[str, Any]
     files = [(int(r.id), str(r.name)) for r in sem.itertuples()]
     colls = []                                       # type: List[Tuple[Any, str]]
     members = {}                                     # type: Dict[int, List[int]]
+    wafer_by = {}                                    # type: Dict[int, str]
     if files:
         try:
             cl = ws.sem_collections()
@@ -353,6 +447,7 @@ def context_choices(ctx: Any, ws: Any, sem_key: Optional[int]) -> Dict[str, Any]
         if cl is not None:
             for r in cl.itertuples():
                 n_mem = int(r.n_members or 0)
+                wafer_by[collection_key(int(r.id))] = str(getattr(r, "wafer_by", "dataset") or "dataset")
                 if n_mem < 1 or (bool(r.builtin) and len(files) < 2):
                     continue
                 colls.append((collection_key(int(r.id)), _wafer_count_label(str(r.name), r.n_wafers, n_mem)))
@@ -366,10 +461,13 @@ def context_choices(ctx: Any, ws: Any, sem_key: Optional[int]) -> Dict[str, Any]
     ids = [v for v, _ in files]
     if sem_key in ids:
         row = sem.loc[sem["id"] == sem_key].iloc[0]
-        w = ws.wafers(sem_key)
-        out["wafer"] = [(None, ALL_WAFERS_LABEL)] + [((str(r.LOTID), str(r.WAFERID)),
-                                                      wafer_label(str(r.LOTID), str(r.WAFERID)))
-                                                     for r in w.itertuples()]
+        # W5-data-single-csv: one csv is a collection of one under "All SEM csv"'s rule (load_sem_dataset)
+        by = wafer_by.get(collection_key(0), "dataset") if hasattr(ws, "load_sem_dataset") else "ids"
+        out["wafer_by"] = by
+        keys = member_wafer_keys(ws, int(sem_key), str(row["name"]), 1, by)
+        out["wafer"] = [(None, ALL_WAFERS_LABEL)] + [(k, wafer_label(k[0], k[1])) for k in keys]
+        for k in keys:
+            out["wafer_source"][k] = str(row["name"])
         cas = [str(c) for c in (row["careareas"] or [])] or [""]
         out["status"] = str(row.get("status", ""))
     elif sem_key in members:
@@ -377,11 +475,10 @@ def context_choices(ctx: Any, ws: Any, sem_key: Optional[int]) -> Dict[str, Any]
         names = dict(files)
         mem = members[sem_key]
         seen = []                                    # type: List[Tuple[str, str]]
+        out["wafer_by"] = wafer_by.get(sem_key, "dataset")
         for m in mem:
-            for r in ws.wafers(m).itertuples():
-                key = (str(r.LOTID), str(r.WAFERID))
-                if key == ("", "") and len(mem) > 1:
-                    key = ("", names.get(m, str(m)))   # load_sem_collection names a nameless wafer so
+            # as load_sem_collection names them (D-41, D-45): the csv's name under Each csv
+            for key in member_wafer_keys(ws, m, names.get(m, str(m)), len(mem), out["wafer_by"]):
                 if key not in seen:
                     seen.append(key)
                     out["wafer_source"][key] = names.get(m, str(m))
@@ -399,13 +496,10 @@ def prepare_table(ctx: Any, ws: Any, cache: TableCache, sem_key: int, carearea: 
     (through the LRU). Every row of the result has the one care area `Prepared.area` (D-27)."""
 
     def build() -> Prepared:
-        from semlab.data import add_local_coords, expand_careareas, features_in_carearea, location_groups
+        from semlab.data import expand_careareas
         cid = collection_id(sem_key)
         if cid is not None:
-            cl = ws.sem_collections()
-            hit = cl.loc[cl["id"] == cid]
-            name = str(hit["name"].iloc[0]) if len(hit) else "collection %d" % cid
-            n = int(hit["n_members"].iloc[0]) if len(hit) else 0
+            name, n = _collection_name(ws, cid)
             cas = list(ws.collection_careareas(cid)) or [""]
             area = carearea if carearea in cas else cas[0]
             ctx.progress(0.0, "Loading %d csv" % n)
@@ -414,6 +508,18 @@ def prepare_table(ctx: Any, ws: Any, cache: TableCache, sem_key: int, carearea: 
             table = ws.load_sem_collection(cid, features="union", cancel=ctx.cancelled, carearea=area,
                                            progress=lambda f, m="": ctx.progress(0.7 * f, m or "Loading %d csv" % n))
             df, feats = table.df, list(table.features)
+        elif hasattr(ws, "load_sem_dataset"):
+            # W5-data-single-csv (contracts 1.8, D-41, D-45): one csv picked alone is a collection of one under
+            # "All SEM csv"'s wafer rule, its wafers named as tem_for(dataset_id=) and alignments() name them
+            ctx.progress(0.0, "reading the csv")
+            one = ws.one_csv_collection(int(sem_key))
+            cas = list(ws.collection_careareas(one)) or [""]
+            area = carearea if carearea in cas else cas[0]
+            table = ws.load_sem_dataset(int(sem_key), features="union", cancel=ctx.cancelled, carearea=area,
+                                        progress=lambda f, m="": ctx.progress(0.7 * f, m or "reading the csv"))
+            df, feats = table.df, list(table.features)
+            import os
+            name = os.path.splitext(os.path.basename(table.path))[0]
         else:
             ctx.progress(0.0, "reading the csv")
             table = ws.load_sem(sem_key, cancel=ctx.cancelled,
@@ -428,24 +534,456 @@ def prepare_table(ctx: Any, ws: Any, cache: TableCache, sem_key: int, carearea: 
                 df, feats = expand_careareas(table.df, table.features, mode="filter", carearea=area)
             import os
             name = os.path.splitext(os.path.basename(table.path))[0]
-        ctx.check()
+        return _prepared_of(ctx, ws, sem_key, carearea, name, table, df, feats, area)
+
+    cache.follow_names(ws)
+    return cache.get_or_build((int(sem_key), carearea), build, ctx)
+
+
+def _collection_name(ws: Any, cid: int) -> Tuple[str, int]:
+    cl = ws.sem_collections()
+    hit = cl.loc[cl["id"] == cid]
+    name = str(hit["name"].iloc[0]) if len(hit) else "collection %d" % cid
+    return name, int(hit["n_members"].iloc[0]) if len(hit) else 0
+
+
+def _prepared_of(ctx: Any, ws: Any, sem_key: int, carearea: Optional[str], name: str, table: Any, df: Any,
+                 feats: Any, area: Any, facts: Any = None) -> Prepared:
+    """The steps after the load, the same for a whole table and the dies with TEM (prepare_training).
+    With the collection's `facts` (E-279, contracts 1.6 / 1.8) the features, groups and die positions are
+    the whole collection's, read from the facts, not decided again on the rows at hand."""
+    ctx.check()
+    if facts is not None:
+        import copy
+        feats = list(facts.filled)
+        groups = [copy.copy(g) for g in facts.groups]     # label_groups sets `label` in place
+        df, pitch = facts.local(df), facts.pitch
+    else:
+        from semlab.data import add_local_coords, features_in_carearea, location_groups
         feats = features_in_carearea(df, list(feats))     # D-31: a feature empty here is another care area's
         ctx.progress(0.85, "positions in the die")
         df, pitch = add_local_coords(df)
         ctx.progress(0.95, "location groups")
         groups = location_groups(df, feats)
-        prep = Prepared(sem_key, carearea, name, table, df, list(feats), groups, pitch, area=area)
-        if not prep.sources and cid is None:
-            prep.sources = [(int(sem_key), name)]
-        paths = {}
+    prep = Prepared(sem_key, carearea, name, table, df, list(feats), groups, pitch, area=area)
+    prep.facts = facts
+    if not prep.sources and collection_id(sem_key) is None:
+        prep.sources = [(int(sem_key), name)]
+    paths = {}
+    try:
+        paths = {int(r.id): str(r.path) for r in ws.sem_datasets().itertuples()}
+    except Exception:  # noqa: BLE001 - the paths only go into a saved run's record
+        pass
+    prep.member_info = [{"id": int(i), "name": str(n), "path": paths.get(int(i), "")} for i, n in prep.sources]
+    cid = collection_id(sem_key)
+    if cid is not None:
+        prep.wafer_by = str(getattr(facts, "wafer_by", "") or collection_wafer_by(ws, cid))
+        prep.csv_wafers = csv_wafer_map(ws, prep.sources, prep.wafer_by)
+    elif "WAFERID_CSV" in getattr(df, "columns", []):
+        # one csv as a collection of one (load_sem_dataset): "All SEM csv"'s rule names its wafers
+        prep.wafer_by = collection_wafer_by(ws, 0)
+        prep.csv_wafers = csv_wafer_map(ws, [(int(sem_key), name)], prep.wafer_by)
+    return prep
+
+
+def csv_wafer_map(ws: Any, sources: List[Tuple[int, str]], wafer_by: str) -> Dict[Tuple[str, str], Tuple[str, str]]:
+    """Each wafer of a collection (as it names it, `member_wafer_keys`) -> the (lot, wafer) of its csv. The
+    first member holding a wafer keeps it (by 'ids', as the loader does)."""
+    out = {}          # type: Dict[Tuple[str, str], Tuple[str, str]]
+    for did, name in sources:
         try:
-            paths = {int(r.id): str(r.path) for r in ws.sem_datasets().itertuples()}
-        except Exception:  # noqa: BLE001 - the paths only go into a saved run's record
-            pass
-        prep.member_info = [{"id": int(i), "name": str(n), "path": paths.get(int(i), "")} for i, n in prep.sources]
+            own = [(str(r.LOTID), str(r.WAFERID)) for r in ws.wafers(int(did)).itertuples()]
+        except Exception:  # noqa: BLE001 - a member that is gone names no wafer
+            continue
+        names = member_wafer_keys(ws, int(did), str(name), len(sources), wafer_by)
+        for k, o in zip(names, own):
+            out.setdefault(k, o)
+    return out
+
+
+def csv_wafer(prep: Any, wafer: Any) -> Tuple[str, str]:
+    """The csv's own (lot, wafer) of a wafer of the SEM data at hand: a collection's wafer named by its
+    csv (D-41, D-45) goes back to the csv's cells; a single csv's, or one by lot and wafer id, as it is."""
+    w = (str(wafer[0]), str(wafer[1]))
+    return tuple(getattr(prep, "csv_wafers", {}).get(w, w))  # type: ignore
+
+
+def table_wafers(prep: Any, lot: Any, wafer: Any) -> List[Tuple[str, str]]:
+    """The wafers of the SEM data at hand that a csv's own (lot, wafer) names (images, folders): a
+    collection by csv names it once per csv holding it; else the pair itself."""
+    own = (str(lot), str(wafer))
+    hit = [k for k, o in getattr(prep, "csv_wafers", {}).items() if tuple(o) == own]
+    return sorted(hit) or [own]
+
+
+def to_table_spelling(prep: Any, frame: Any) -> Any:
+    """A frame keyed by the csv's own LOTID / WAFERID (an image set's site table) in the spelling of the
+    SEM data at hand: each row once per wafer of the table it names (`table_wafers`)."""
+    m = getattr(prep, "csv_wafers", {}) or {}
+    if not m or frame is None or not len(frame) or "WAFERID" not in frame.columns:
+        return frame
+    back = {}                 # type: Dict[Tuple[str, str], List[Tuple[str, str]]]
+    for k, o in m.items():
+        back.setdefault((str(o[0]), str(o[1])), []).append((str(k[0]), str(k[1])))
+    keys = list(zip(frame["LOTID"].astype(str), frame["WAFERID"].astype(str)))
+    pos, lots, wafs = [], [], []     # type: List[int], List[str], List[str]
+    for i, k in enumerate(keys):
+        for t in back.get(k, [k]):
+            pos.append(i)
+            lots.append(t[0])
+            wafs.append(t[1])
+    out = frame.iloc[pos].copy()
+    out["LOTID"], out["WAFERID"] = lots, wafs
+    return out.reset_index(drop=True)
+
+
+# ---------------------------------------------------------------- training on the dies with TEM (W3-ui-few-dies)
+
+# what semlab.data's load_sem_collection(dies=) says when it keeps more than the dies with TEM (contracts 1.8)
+_KEPT_WHOLE = "the location groups read otherwise on the dies with TEM alone"
+_ALL_ROWS = "every row is read"
+
+
+def few_dies_words(warning: str) -> str:
+    """A note of the dies-with-TEM load as the owner reads it: what was read and that the tables are the
+    same; any other note as it is."""
+    w = str(warning)
+    if _KEPT_WHOLE in w:
+        names = w.split(":", 1)[0]
+        return ("Training read every row of %s, not only the dies with TEM: on those dies alone the features' "
+                "positions would group otherwise. The tables are the same; only the reading took longer." % names)
+    if _ALL_ROWS in w:
+        return ("Training read every row of every csv, not only the dies with TEM: on those dies alone the "
+                "features would group or line up otherwise. The tables are the same; only the reading took longer.")
+    return w
+
+
+def is_few_dies_note(warning: str) -> bool:
+    return _KEPT_WHOLE in str(warning) or _ALL_ROWS in str(warning)
+
+
+def tem_dies(tem: Any) -> Any:
+    """The dies of a long TEM frame (LOTID, WAFERID, XINDEX, YINDEX), once each, in a stable order."""
+    keys = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
+    d = tem[keys].drop_duplicates().astype({"LOTID": str, "WAFERID": str, "XINDEX": "int64", "YINDEX": "int64"})
+    return d.sort_values(keys, kind="mergesort").reset_index(drop=True)
+
+
+def dies_digest(dies: Any) -> str:
+    import hashlib
+    h = hashlib.sha1()
+    for a, b, x, y in dies.itertuples(index=False, name=None):
+        h.update(("%s|%s|%d|%d;" % (a, b, int(x), int(y))).encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
+WAFER_BY_WORDS = {"dataset": "Each csv", "ids": "Lot + Wafer id"}     # D-41, D-45: what a wafer is
+
+
+def member_wafer_keys(ws: Any, did: int, name: str, n_members: int, wafer_by: str = "ids"
+                      ) -> List[Tuple[str, str]]:
+    """One member's wafers as its collection names them (contracts 1.8, D-41, D-45), from its summary:
+    under 'dataset' the csv's name, or `<name>:<wafer id>` for a csv that holds several (the lot stays);
+    under 'ids' the csv's own (lot, wafer), a wafer without either taking the csv's name when the
+    collection has several members."""
+    keys = [(str(r.LOTID), str(r.WAFERID)) for r in ws.wafers(int(did)).itertuples()]
+    if wafer_by == "dataset":
+        one = len(keys) <= 1
+        return [(lot, str(name) if one else "%s:%s" % (name, waf)) for lot, waf in keys]
+    return [("", str(name)) if k == ("", "") and n_members > 1 else k for k in keys]
+
+
+def collection_wafer_by(ws: Any, cid: Optional[int]) -> str:
+    """A collection's rule of what a wafer is ('dataset' or 'ids'; 'dataset' when not said, D-45)."""
+    if cid is None:
+        return "ids"
+    try:
+        cl = ws.sem_collections()
+        hit = cl.loc[cl["id"] == int(cid)]
+        if len(hit) and "wafer_by" in hit.columns:
+            return str(hit["wafer_by"].iloc[0] or "dataset")
+    except Exception:  # noqa: BLE001 - an older workspace: the default
+        pass
+    return "dataset"
+
+
+def _member_wafers(ws: Any, sources: List[Tuple[int, str]], n_members: int, wafer_by: str = "ids"
+                   ) -> Tuple[List[Tuple[str, str]], Dict[Tuple[str, str], Tuple[int, str]]]:
+    """Every wafer of the members and the csv it comes from, from the members' summaries (no row read),
+    named as load_sem_collection names them (`member_wafer_keys`); a wafer two members hold (by 'ids') is
+    the first one's."""
+    wafers, src = [], {}       # type: List[Tuple[str, str]], Dict[Tuple[str, str], Tuple[int, str]]
+    for did, name in sources:
+        for key in member_wafer_keys(ws, int(did), str(name), n_members, wafer_by):
+            if key not in src:
+                src[key] = (int(did), str(name))
+                wafers.append(key)
+    return wafers, src
+
+
+class NoRowKept(Exception):
+    """The Rows line's conditions keep no row (or no die with TEM) of the SEM data at hand (D-44): the Model
+    tab says it in its readiness list with what to do, never as an empty table."""
+
+
+def kept_rows(ctx: Any, prep: Prepared, where: Any) -> Prepared:
+    """`prep` with only the rows the conditions keep (`semlab.data.filter_rows`, D-44, contracts 1.6). The
+    features, groups and die pitch stay the whole table's (a condition keeps rows, not positions); the dies,
+    wafers and sites are those of the kept rows. A table read as the dies with TEM keeps its summaries' wafers."""
+    from semlab.data import filter_rows
+    from semlab.ui.rows import clean_where, where_text
+    w = clean_where(where)
+    ctx.check()
+    df = filter_rows(prep.df, w)
+    if not len(df):
+        raise NoRowKept("No row of %s is kept by %s." % (prep.name, where_text(w)))
+    p = Prepared(prep.dataset_id, prep.carearea, prep.name, prep.table, df, list(prep.features), list(prep.groups),
+                 prep.pitch, area=prep.area)
+    for k in ("sources", "warnings", "member_info", "few", "few_notes", "facts", "wafer_by", "csv_wafers"):
+        setattr(p, k, getattr(prep, k))
+    if prep.few:
+        p.wafers, p.wafer_source = list(prep.wafers), dict(prep.wafer_source)
+    p.where = w
+    return p
+
+
+def prepare_training(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_key: int, carearea: Optional[str],
+                     tem_id: Optional[int], whole: bool = True, where: Any = None) -> Optional[Prepared]:
+    """`where` (the Model tab's Rows line, D-44): {column: values}. The dies-with-TEM load takes it (`where=` on
+    `load_sem_collection`, member by member where the care area is, so the few-row load stays few); the whole
+    table of a single csv, which the other tabs share, is read once and its rows kept by `kept_rows`, so the
+    groups and grids stay the csv's. No row kept raises `NoRowKept`."""
+    from semlab.ui.rows import clean_where, where_key
+    w = clean_where(where)
+    if not w:
+        return _prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, whole)
+    cid = collection_id(sem_key)
+    if cid is not None and tem_id is not None:
+        got = _prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, False, where=w)
+        if got is not None:
+            return got
+    base = _prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, whole)
+    if base is None:
+        return None
+    return cache.get_or_build((int(sem_key), carearea, "where", where_key(w)), lambda: kept_rows(ctx, base, w), ctx)
+
+
+def _prepare_training(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_key: int, carearea: Optional[str],
+                      tem_id: Optional[int], whole: bool = True, where: Any = None) -> Optional[Prepared]:
+    """Thread job: what the Model tab trains on (W3-ui-few-dies; contracts 1.8 "A few dies of many large
+    csv"). For a collection with a TEM dataset, the members' rows of the TEM dataset's dies only
+    (`load_sem_collection(dies=)`): the feature list, the groups and the grids are decided on the whole
+    members by the loader, so the modelling tables are the ones of the whole load. The wafers and the
+    csv of each come from the members' summaries, so Training dies lists the wafers without TEM too.
+    `few` is True on such a table; `few_notes` says in the owner's words what was read whole.
+
+    The whole table (`prepare_table`, shared with the other tabs) for a single csv, without a TEM
+    dataset, when no die with TEM has a SEM row, or when the loader had to read every row (that table
+    is then kept under the whole key too, so it is held once).
+
+    `whole=False` (the Alignment tab, W3-ui-align-large): None instead of the whole table when there is no
+    die with TEM (or no SEM row on one); the caller reads the collection's facts instead."""
+    cid = collection_id(sem_key)
+    if cid is None or tem_id is None:
+        return prepare_table(ctx, ws, cache, sem_key, carearea) if whole else None
+    dies = tem_dies(tem_cache.get(ws, int(tem_id), sem_key))
+    if not len(dies):
+        return prepare_table(ctx, ws, cache, sem_key, carearea) if whole else None
+    from semlab.ui.rows import clean_where, where_key, where_text
+    w = clean_where(where)
+    key = (int(sem_key), carearea, "dies", int(tem_id), dies_digest(dies)) + ((("where", where_key(w)),) if w else ())
+
+    class _NoRow(Exception):
+        pass
+
+    def build() -> Prepared:
+        from semlab.data import WorkspaceError
+        name, n = _collection_name(ws, cid)
+        cas = list(ws.collection_careareas(cid)) or [""]
+        area = carearea if carearea in cas else cas[0]
+        ctx.progress(0.0, "Reading the facts of %d csv" % n)
+        # E-279 (contracts 1.6 / 1.8 "A load given the facts keeps the dies' rows only"): with the collection's
+        # facts the load keeps the dies' rows always, also where members without TEM widen the grid
+        # (sample_data), and the tables take the features, groups and positions from the facts
+        facts = ws.collection_facts(cid, carearea=area, features="union", cancel=ctx.cancelled,
+                                    progress=lambda f, m="": ctx.progress(
+                                        0.3 * (f or 0.0), m or "Reading the facts of %d csv" % n))
+        ctx.check()
+        ctx.progress(0.3, "Reading the dies with TEM of %d csv" % n)
+        more = {"where": w} if w else {}       # D-44: the Rows line's conditions, applied member by member
+        try:
+            table = ws.load_sem_collection(cid, features="union", cancel=ctx.cancelled, carearea=area, dies=dies,
+                                           facts=facts,
+                                           progress=lambda f, m="": ctx.progress(
+                                               0.3 + 0.5 * (f or 0.0), m or "Reading the dies with TEM of %d csv" % n),
+                                           **more)
+        except WorkspaceError as exc:
+            if "on the dies given" in str(exc):        # no csv has a row on a die with TEM
+                raise _NoRow()
+            if w:          # the condition left no row (contracts 1.6: WorkspaceError)
+                raise NoRowKept("No row of %s with TEM is kept by %s." % (name, where_text(w)))
+            raise
+        notes = [x for x in (table.warnings or []) if is_few_dies_note(x)]
+        table.warnings = [x for x in (table.warnings or []) if not is_few_dies_note(x)]
+        prep = _prepared_of(ctx, ws, sem_key, carearea, name, table, table.df, list(table.features), area,
+                            facts=facts)
+        prep.few_notes = [few_dies_words(x) for x in notes]
+        prep.where = w
+        if any(_ALL_ROWS in x for x in notes):
+            if not w:
+                cache.put((int(sem_key), carearea), prep)      # it is the whole table: other tabs take it as it is
+            return prep
+        prep.few = True
+        prep.wafers, prep.wafer_source = _member_wafers(ws, prep.sources, n,
+                                                        str(getattr(facts, "wafer_by", "") or
+                                                            collection_wafer_by(ws, cid)))
         return prep
 
-    return cache.get_or_build((int(sem_key), carearea), build, ctx)
+    try:
+        cache.follow_names(ws)
+        return cache.get_or_build(key, build, ctx)
+    except _NoRow:
+        if w:
+            # the condition left no row on a die with TEM: said, when the dies have rows without it
+            if _prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, False) is not None:
+                raise NoRowKept("The rows kept by %s hold no die with TEM." % where_text(w))
+            return None
+        return prepare_table(ctx, ws, cache, sem_key, carearea) if whole else None
+
+
+# ---------------------------------------------------------------- the Alignment tab on a collection (W3-ui-align-large)
+
+class FactsPrepared(object):
+    """The Alignment tab's table of a collection (W3-ui-align-large; contracts 1.8 "Alignment on a collection
+    reads the grid and its chance level from the facts and the values from the dies with TEM"). It answers
+    what the tab reads of a Prepared:
+
+    - from the collection's facts (`Workspace.collection_facts`, no csv row held): `features` (facts.filled),
+      `groups`, `group_of`, `pitch`, `dies` (every die), `wafers`, `wafer_source`, `n_site_rows`,
+      `sites_per_die`, `rows_per_site`, `sources`, `warnings`;
+    - `df`: the rows of the TEM dataset's dies only (prepare_training's `dies=` table, shared with the Model
+      tab; empty without a TEM dataset or a die with TEM);
+    - `grid(feature)`: `facts.feature_grid(df, feature)`: the points of the dies with TEM on the grid of every
+      die, so the search, its chance level and the suggestions equal those on every row;
+    - `die_points(ws, die, feature)`: one die's points read when that die is shown (`collection_die_rows`).
+
+    A typed tolerance is not in the facts: the tab asks `prepare_table` (every row) for it."""
+
+    few = True
+
+    def __init__(self, sem_key: int, carearea: Optional[str], area: Any, name: str, facts: Any, df: Any) -> None:
+        self.dataset_id = sem_key
+        self.carearea = carearea
+        self.area = area
+        self.collection = collection_id(sem_key)
+        self.name = name
+        self.facts = facts
+        self.df = df
+        self.table = None
+        self.few_notes = []           # type: List[str]
+        self.member_info = []         # type: List[Dict[str, Any]]
+        self.sources = [(int(i), str(n)) for i, n in (facts.sources or [])]
+        self.warnings = list(facts.warnings or [])
+        self.features = list(facts.filled)
+        self.groups = list(facts.groups)
+        self.pitch = facts.pitch
+        self.group_of = {}            # type: Dict[str, Any]
+        for g in self.groups:
+            for f in g.features:
+                self.group_of[f] = g
+        d = facts.dies
+        self.dies = [(str(a), str(b), int(c), int(e)) for a, b, c, e in
+                     d[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].itertuples(index=False)]
+        self.wafers = []              # type: List[Tuple[str, str]]
+        self.wafer_source = {}        # type: Dict[Tuple[str, str], Tuple[int, str]]
+        has_src = "SOURCEID" in d.columns and "SOURCE" in d.columns
+        rows = d[["LOTID", "WAFERID"] + (["SOURCEID", "SOURCE"] if has_src else [])].drop_duplicates(
+            ["LOTID", "WAFERID"])
+        for r in rows.itertuples(index=False):
+            w = (str(r[0]), str(r[1]))
+            self.wafers.append(w)
+            if has_src:
+                self.wafer_source[w] = (int(r[2]), str(r[3]))
+        self.n_site_rows = int(facts.n_site_rows or 0)
+        self.sites_per_die = max(1, int(round(self.n_site_rows / float(max(1, len(self.dies)))))) \
+            if self.n_site_rows else 1
+        self.rows_per_site = int(facts.n_rows) / float(self.n_site_rows) if self.n_site_rows else 1.0
+        self.wafer_by = str(getattr(facts, "wafer_by", "") or "ids")      # set again by prepare_alignment
+        self.csv_wafers = {}          # type: Dict[Tuple[str, str], Tuple[str, str]]
+        self._grids = {}              # type: Dict[str, Tuple[Any, Any]]
+        self._lock = threading.Lock()
+
+    def grid(self, feature: str, tol_x: Optional[float] = None, tol_y: Optional[float] = None) -> Tuple[Any, Any]:
+        """(points of the dies with TEM with ROW and COL, the grid of every die) of `feature`. Thread side."""
+        if tol_x is not None or tol_y is not None:
+            raise ValueError("A typed tolerance needs every row of the collection (prepare_table).")
+        with self._lock:
+            hit = self._grids.get(feature)
+        if hit is not None:
+            return hit
+        out = self.facts.feature_grid(self.df, feature)
+        with self._lock:
+            if len(self._grids) > 64:
+                self._grids.clear()
+            self._grids[feature] = out
+        return out
+
+    def die_points(self, ws: Any, die: Any, feature: str) -> Any:
+        """The points of one die (any die of the collection, with or without TEM) as `grid` labels them, read
+        from the members' table caches when the die is shown (0.07 s at 20 csv of 238,000 rows). Thread side."""
+        import pandas as pd
+        d = tuple(die)
+        if self.df is not None and len(self.df):
+            pts, _ = self.grid(feature)
+            mine = pts.loc[(pts["LOTID"] == d[0]) & (pts["WAFERID"] == d[1]) & (pts["XINDEX"] == d[2])
+                           & (pts["YINDEX"] == d[3])]
+            if len(mine):
+                return pts
+        rows = ws.collection_die_rows(int(self.collection), pd.DataFrame([list(d)], columns=["LOTID", "WAFERID",
+                                                                                             "XINDEX", "YINDEX"]),
+                                      carearea=self.area, features="union", facts=self.facts)
+        return self.facts.feature_grid(rows, feature)[0]
+
+
+def _holds_any(dies: Any, tem: Any) -> bool:
+    """Whether a die of `tem` (LOTID, WAFERID, XINDEX, YINDEX) is among the collection's `dies`: without one
+    the `dies=` load would read every member to find no row (2 s on 20 csv of 238,000 rows)."""
+    keys = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
+    if not len(dies) or not len(tem):
+        return False
+    a = set((str(l), str(w), int(x), int(y)) for l, w, x, y in dies[keys].itertuples(index=False))
+    return any((str(l), str(w), int(x), int(y)) in a for l, w, x, y in tem[keys].itertuples(index=False))
+
+
+def prepare_alignment(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_key: int, carearea: Optional[str],
+                      tem_id: Optional[int], tolerance: bool = False) -> Any:
+    """Thread job: the Alignment tab's table (W3-ui-align-large). A collection without a typed tolerance: a
+    FactsPrepared (the collection's facts and the rows of the TEM dataset's dies, never every row). A single
+    csv, or a typed tolerance: the whole table (`prepare_table`), as before."""
+    cid = collection_id(sem_key)
+    if cid is None or tolerance:
+        return prepare_table(ctx, ws, cache, sem_key, carearea)
+    name, n = _collection_name(ws, cid)
+    cas = list(ws.collection_careareas(cid)) or [""]
+    area = carearea if carearea in cas else cas[0]
+    ctx.progress(0.0, "Reading the facts of %d csv" % n)
+    facts = ws.collection_facts(cid, carearea=area, features="union", cancel=ctx.cancelled,
+                                progress=lambda f, m="": ctx.progress(0.6 * (f or 0.0), m or "Reading the facts of %d csv" % n))
+    ctx.check()
+    df = None
+    if tem_id is not None and _holds_any(facts.dies, tem_dies(tem_cache.get(ws, int(tem_id), sem_key))):
+        ctx.progress(0.6, "Reading the dies with TEM of %d csv" % n)
+        tp = prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, whole=False)
+        if tp is not None:
+            df = tp.df
+    if df is None:
+        import pandas as pd
+        df = ws.collection_die_rows(cid, pd.DataFrame(columns=["LOTID", "WAFERID", "XINDEX", "YINDEX"]),
+                                    carearea=area, features="union", facts=facts)
+    fp = FactsPrepared(sem_key, carearea, area, name, facts, df)
+    fp.wafer_by = str(getattr(facts, "wafer_by", "") or collection_wafer_by(ws, cid))
+    fp.csv_wafers = csv_wafer_map(ws, fp.sources, fp.wafer_by)
+    return fp
 
 
 # ---------------------------------------------------------------- alignments of the table at hand (D-27)
@@ -473,21 +1011,59 @@ def member_ids(prep: Prepared) -> List[int]:
     return [int(i) for i, _ in prep.sources]
 
 
+def tem_side(sem_key: Any) -> Tuple[str, Optional[int]]:
+    """The SEM side TEM is matched to for a context value (contracts 1.8, "TEM finds its wafers through
+    `Workspace.tem_for`"): ("collection", id), ("dataset", id), or ("raw", None) without SEM data."""
+    if sem_key is None:
+        return ("raw", None)
+    cid = collection_id(sem_key)
+    if cid is not None:
+        return ("collection", int(cid))
+    return ("dataset", int(sem_key))
+
+
+def tem_for_side(ws: Any, tem_id: int, sem_key: Any) -> Any:
+    """`Workspace.tem_for` of the side of `sem_key`: the TEM long form with LOTID and WAFERID as that SEM
+    data spells them, the rows that match nothing left out (`attrs["unmatched"]`). [thread]"""
+    kind, sid = tem_side(sem_key)
+    if kind == "collection":
+        return ws.tem_for(int(tem_id), collection_id=sid)
+    if kind == "dataset":
+        return ws.tem_for(int(tem_id), dataset_id=sid)
+    return ws.tem_values(int(tem_id))
+
+
+def tem_match_job(ctx: Any, ws: Any, tem_cache: Any, sem_key: Any, tem_id: int) -> Dict[str, Any]:
+    """Thread job: how the TEM dataset matches the SEM data at hand (`tem_for` through the cache): the dies
+    matched, and `attrs["unmatched"]` as it is, for the line under the context bar (W5-ui-wafer-by)."""
+    t = tem_cache.get(ws, int(tem_id), sem_key)
+    names = ws.tem_datasets()
+    hit = names.loc[names["id"] == int(tem_id)]
+    n = int(len(t[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].drop_duplicates())) if len(t) else 0
+    return {"sem_key": sem_key, "tem_id": tem_id, "tem_name": str(hit["name"].iloc[0]) if len(hit) else str(tem_id),
+            "n_matched": n, "unmatched": list(t.attrs.get("unmatched") or []),
+            "collection": collection_id(sem_key) is not None}
+
+
 class TemCache(object):
-    """The long TEM frames by dataset id, dropped when a dataset is written."""
+    """The TEM long frames by (dataset id, SEM side): `get(ws, tem_id, sem_key)` is `Workspace.tem_for` of
+    that side (W5-ui-wafer-by: every TEM read that is joined to SEM rows goes through it; the raw
+    `tem_values` only without SEM data). Dropped when a TEM dataset is written (`drop(tem_id)`) and, for
+    every side, when the SEM datasets or a collection change (`drop_sides`)."""
 
     def __init__(self) -> None:
-        self._d = {}      # type: Dict[int, Any]
+        self._d = {}      # type: Dict[Tuple[int, Tuple[str, Optional[int]]], Any]
         self._lock = threading.Lock()
 
-    def get(self, ws: Any, tem_id: int) -> Any:
+    def get(self, ws: Any, tem_id: int, sem_key: Any = None) -> Any:
+        key = (int(tem_id), tem_side(sem_key))
         with self._lock:
-            hit = self._d.get(tem_id)
+            hit = self._d.get(key)
         if hit is not None:
             return hit
-        t = ws.tem_values(int(tem_id))
+        t = tem_for_side(ws, int(tem_id), sem_key)
         with self._lock:
-            self._d[tem_id] = t
+            self._d[key] = t
         return t
 
     def drop(self, tem_id: Optional[int] = None) -> None:
@@ -495,4 +1071,12 @@ class TemCache(object):
             if tem_id is None:
                 self._d.clear()
             else:
-                self._d.pop(tem_id, None)
+                for k in [k for k in self._d if k[0] == int(tem_id)]:
+                    self._d.pop(k, None)
+
+    def drop_sides(self) -> None:
+        """A SEM dataset, a collection's members or its wafer rule changed: every matched frame goes (the raw
+        ones stay)."""
+        with self._lock:
+            for k in [k for k in self._d if k[1][0] != "raw"]:
+                self._d.pop(k, None)

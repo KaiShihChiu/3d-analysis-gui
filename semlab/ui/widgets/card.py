@@ -30,6 +30,8 @@ CARD_STYLES = {
 }
 
 
+BUSY_TEXT = "Updating..."
+
 _PAINT_QUEUE = []     # type: list
 _PUMP = {"on": None}  # the card whose timer will paint the next one (None: no timer pending)
 
@@ -101,6 +103,28 @@ class Card(ttk.Frame):
         if text:
             self.head.grid(row=0, column=0, sticky="ew", pady=(0, theme.px(theme.CARD_PAD) // 2))
 
+    def set_busy(self, who: Any, on: bool, text: str = BUSY_TEXT) -> None:
+        """E-375: the card says in its title line that a chart of it is updating; a chart's own busy mark is
+        an amber line at its frame, with words only where its title row has room. `who`: the chart (several
+        charts of one card each count)."""
+        busy = self.__dict__.setdefault("_busy_of", set())
+        (busy.add if on else busy.discard)(str(who))
+        lab = self.__dict__.get("busy_label")
+        if busy:
+            if lab is None:
+                lab = self.busy_label = ttk.Label(self.head, text="", style="CardMuted.TLabel")
+            lab.configure(text=text)
+            if not lab.winfo_manager():
+                # in the title line only (a card without one does not grow a line: the chart would jump)
+                lab.pack(side="left", padx=(theme.px(10), 0), after=self.title_label)
+        elif lab is not None and lab.winfo_manager():
+            lab.pack_forget()
+
+    def busy_text(self) -> str:
+        """What the title line says of a busy chart ("" when none is busy)."""
+        lab = self.__dict__.get("busy_label")
+        return str(lab.cget("text")) if lab is not None and lab.winfo_manager() else ""
+
     def add_action(self, text: str, command: Callable[[], Any], style: str = "Small.TButton") -> Any:
         b = ttk.Button(self.actions, text=text, style=style, command=command, width=-4)   # not 11 chars
         b.pack(side="left", padx=(theme.px(4), 0))
@@ -146,6 +170,25 @@ class Card(ttk.Frame):
                 if twin:
                     w.configure(style=twin)
             stack.extend(w.winfo_children())
+
+
+def card_of(widget: Any) -> Optional[Card]:
+    """The card a widget stands in (None: none)."""
+    w = getattr(widget, "master", None)
+    while w is not None:
+        if isinstance(w, Card):
+            return w
+        w = getattr(w, "master", None)
+    return None
+
+
+def chart_busy(chart: Any, on: bool) -> None:
+    """A chart's busy state (E-375): the chart's own mark (an amber line at its frame, semlab.plot) and the
+    words in its card's title line, which the chart may have no room for (no title, a small chart)."""
+    chart.set_busy(on)
+    card = card_of(chart)
+    if card is not None:
+        card.set_busy(chart, on)
 
 
 def grid_card(card: Card, row: int, column: int = 0, first_row: bool = False, first_col: bool = True,

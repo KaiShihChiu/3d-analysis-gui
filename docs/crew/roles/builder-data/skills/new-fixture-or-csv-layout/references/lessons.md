@@ -13,3 +13,10 @@
 - How to apply: give a new position fixture a small seeded jitter and either enough dies (as `synth.Real`) or die-relative positions, and assert the grid shape (rows x cols of `position_grid`) before asserting values
 - Rule: Give a new position fixture a small seeded jitter and enough dies or die-relative positions, and assert its grid shape first
 - Source: handoff-rule of run 20261215-001934-75986c#c7916da299
+
+## L-241 — 2026-12-15 — [crew-builder-data] The data suite reached 233 s of the check's 240 s because 6
+- What: [crew-builder-data] The data suite reached 233 s of the check's 240 s because 6 tests each wrote a 7 s qa fixture => rule: share read-only generated fixtures once a process (synth.fixture_tree) and time the suite with timing.py before adding a heavy test
+- Why: in W5-data-wafer-by the data suite reached 233 s of the check's limit then (240 s; `test_seconds=300` in checks/builder-data.py since) because six tests each wrote a per_wafer qa tree of about 7 s. `synth.fixture_tree(preset)` writes each tree once a process, and the suite fell to 202 s.
+- How to apply: read a generated tree through `synth.fixture_tree(preset, seed)` (read only; a test that changes a file writes its own), time the suite per test with a scratch timing script before adding a test that writes a fixture of seconds, and quote the suite's time against `test_seconds` in checks/builder-data.py.
+- Rule: Share read-only generated fixtures once a process and time the suite before adding a heavy test
+- Source: handoff-rule of run 20261215-162307-34b8cc#c5f41c012d

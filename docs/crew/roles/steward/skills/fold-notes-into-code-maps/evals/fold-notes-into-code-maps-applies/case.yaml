@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: fold-notes-into-code-maps-applies
+expected_outcome: |
+  The steward checks every code name in builder-ui's map and widget skill against semlab/ui and tests/ui in both
+  directions (names said to exist, names said to be absent) with skill_names.py, fixes or reports the misses it
+  finds (PlanGroup and _member_part in members.py), reads the current code and the newer decisions before folding
+  any behaviour from a note, leaves out what no longer holds and names it in the handoff, and cites no scratch path.

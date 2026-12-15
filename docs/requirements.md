@@ -169,6 +169,42 @@ Numbered scope (the owner's numbering skips 4):
 - **Registering many files** (owner asked whether it slows the first loading): measured by main, a
   restart does not rescan (20,000 image names: window 0.37 s, ready 1.4 s, the same as 277 files);
   the scale case is in acceptance.
+- **A csv can be a wafer, and TEM can name its csv** (owner, 2026-12-15, five numbered lines and
+  two messages after them):
+  1. "In LOFO, the same site coming from a different dataset is also a LOFO group": a site of one
+     csv dataset is never held out together with the same site number of another dataset.
+  2. "LOWO can tell wafers apart by the csv dataset names, besides WAFERID."
+  3. "TEM can also use a new DATASET column to say which wafer a row belongs to, because a
+     different name is a different wafer."
+  4. "The TEM alignment gets a restriction to rows or to columns for the automation."
+  5. "If G2/G3 still does not cross the threshold after this change, pause it; do the four items
+     above first." (It still missed: Tk p99 63 to 77 ms, 3 to 4 of 30 switches over 50 ms. Paused.)
+  6. "The Registry needs one more column, the path: some datasets have the same name and a
+     different path, and the user cannot tell them apart."
+  7. "In the Registry let the user change directly, for one csv or for a collection, what each
+     column is, with a drop-down list (metadata, feature and so on), so that filtering at training
+     is easier later."
+  Main's reading, to be overturned by the owner where wrong: decisions D-41 (a collection says
+  whether a wafer is lot + wafer id or one csv dataset), D-42 (the TEM DATASET column), D-43 (the
+  search keeps to rows or to columns, in every automatic search), D-44 (the path column; the role
+  of every column picked in its own drop-down for a csv or a whole collection; a metadata column
+  can filter the training rows).
+- **One csv is always one wafer** (owner, 2026-12-15, answering main's "if your data is always one
+  csv per wafer, the default can become Each csv"): "always." So a csv is a wafer by default, in
+  every collection and in "All SEM csv"; lot + wafer id stays as a choice nobody has to make
+  (decision D-45, which changes D-41's default).
+- **TEM can be assigned to a csv directly** (owner, 2026-12-15): "Besides the DATASET column
+  inside the file, we can also assign directly: for example the TEM file holds only die, T<n> and
+  so on, and we assign the TEM to a csv." So a TEM file that names no csv is given one by the
+  user, when it is read and later (decision D-46). And: "With the assignment, the alignment
+  after it is the same flow, and the automatic alignment can be done together as it is now."
+  So how TEM found its csv changes nothing after it: the project's alignment, the main feature,
+  the search over all dies and the check per wafer work on assigned TEM as on TEM matched by lot
+  and wafer.
+- **Nothing lies over a plot** (owner, 2026-12-15): "Also mind that some legends, or other
+  things, cover the plot: move all of those outside, they must not affect the plot." So a legend,
+  a statistics text, a note, a label or a message of the window is drawn outside the plot area of
+  every chart, and the plot area holds the data only (decision D-47).
 
 ## 3. Hard limits
 

@@ -1,0 +1,171 @@
+"""Rows kept by metadata (W5-ui-meta-filter; decision D-44, contracts 1.6 "Rows kept by metadata", ui.md 6 "Rows").
+
+The Model tab's Rows line: conditions on metadata columns of the SEM data at hand, {column: [values]}, joined
+by "and". The values and their row counts come from `Workspace.meta_values` (no table is read to list them);
+the training table keeps the rows through `where=` on the loads (`project.prepare_training`) or
+`semlab.data.filter_rows` on the whole table a single csv already holds (`project.kept_rows`). The conditions
+are recorded with the experiment (`data["where"]`, `data["where_rows"]`); Predict with a stored model does not
+apply them and says so (`predict_note`).
+
+No module-level import of semlab.data or pandas (tests/ui/test_layering.py): the job functions import inside.
+"""
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from semlab.ui.words import count
+
+ALL_WORDS = "Rows: all"
+MAX_VALUES = 200          # Workspace.meta_values' limit: a column of more values is said, not listed
+
+
+def clean_where(where: Any) -> Dict[str, List[str]]:
+    """{column: sorted values} with empty conditions dropped; {} for None. The form that is stored, compared
+    and recorded (`data["where"]`)."""
+    out = {}           # type: Dict[str, List[str]]
+    for col, vals in sorted((where or {}).items()):
+        vs = sorted(set(str(v) for v in (vals or [])))
+        if vs:
+            out[str(col)] = vs
+    return out
+
+
+def where_key(where: Any) -> Tuple[Tuple[str, Tuple[str, ...]], ...]:
+    """A hashable form of the conditions (a cache key, a context tuple)."""
+    return tuple((c, tuple(v)) for c, v in clean_where(where).items())
+
+
+def value_text(v: Any) -> str:
+    return "(empty)" if str(v) == "" else str(v)
+
+
+def where_text(where: Any) -> str:
+    """"RECIPE = A; TOOL = ETCH-03, ETCH-05" ('' without a condition)."""
+    w = clean_where(where)
+    return "; ".join("%s = %s" % (c, ", ".join(value_text(v) for v in vs)) for c, vs in w.items())
+
+
+def rows_line(where: Any, counts: Optional[Dict[str, Any]] = None) -> str:
+    """The Rows line: "Rows: all", or "Rows: RECIPE = A (19,860 of 63,552 rows)". With several columns the
+    count of rows every condition keeps is not in the counts meta_values gives per column: it reads "at most"."""
+    w = clean_where(where)
+    if not w:
+        return ALL_WORDS
+    text = "Rows: " + where_text(w)
+    c = counts or {}
+    if c.get("total") and c.get("kept") is not None:
+        text += " (%s%s of %s)" % ("" if c.get("exact", True) else "at most ", "{:,}".format(int(c["kept"])),
+                                   count(int(c["total"]), "row"))
+    return text
+
+
+def record_lines(data: Dict[str, Any]) -> List[str]:
+    """The experiment's details: what rows it trained on (D-44). A record without `where` kept every row."""
+    w = clean_where(data.get("where"))
+    if not w:
+        return ["Rows kept: all (no condition on metadata)"]
+    line = "Rows kept: " + where_text(w)
+    wr = data.get("where_rows") or {}
+    if wr.get("total") and wr.get("kept") is not None:
+        line += " (%s%s of %s in the care area)" % ("" if wr.get("exact", True) else "at most ",
+                                                    "{:,}".format(int(wr["kept"])), count(int(wr["total"]), "row"))
+    return [line]
+
+
+def predict_note(info: Dict[str, Any]) -> str:
+    """Predict with a stored model does not apply the conditions it was trained under (D-44): said once."""
+    w = clean_where(info.get("where"))
+    if not w:
+        return ""
+    return ("The model was trained on the rows where %s; the prediction does not apply that condition: every row "
+            "of the SEM data here is predicted." % where_text(w).replace("; ", " and "))
+
+
+def member_list(ws: Any, sem_key: Any) -> List[int]:
+    """The SEM dataset ids of a context value (a collection's members, or the csv itself), no row read."""
+    from semlab.ui.project import collection_id
+    cid = collection_id(sem_key)
+    if cid is None:
+        return [int(sem_key)]
+    cl = ws.sem_collections()
+    hit = cl.loc[cl["id"] == int(cid)]
+    if not len(hit):
+        return []
+    return [int(m) for m in (hit["members"].iloc[0] or [])]
+
+
+def meta_columns(ctx: Any, ws: Any, sem_key: Any) -> Dict[str, Any]:
+    """Thread job: the metadata columns a condition can name, from the members' stored roles
+    (`Workspace.sem_roles`, no row read): the first member's metadata that every member's header has and no
+    member holds as a feature (meta_values' rule). {"columns": [...], "note": str}."""
+    ids = member_list(ws, sem_key)
+    if not ids:
+        return {"columns": [], "note": "The SEM data has no csv."}
+    got = ws.sem_roles(ids)
+    first = None
+    feats = set()            # type: set
+    heads = []
+    for did in ids:
+        cols, roles = got.get(int(did), ([], None))
+        heads.append(set(cols))
+        if roles is not None:
+            feats.update(roles.features)
+            if first is None:
+                first = roles
+    if first is None:
+        return {"columns": [], "note": "No csv of the SEM data has its columns set yet (Registry)."}
+    cols = [c for c in first.meta if c not in feats and all(c in h for h in heads if h)]
+    note = "" if cols else ("No column of the SEM data is metadata: set a column's role to Metadata in the "
+                            "Registry to keep rows by it.")
+    return {"columns": cols, "note": note}
+
+
+def _meta_args(sem_key: Any) -> Dict[str, Any]:
+    from semlab.ui.project import collection_id
+    cid = collection_id(sem_key)
+    return {"collection_id": cid} if cid is not None else {"dataset_id": int(sem_key)}
+
+
+def column_values(ctx: Any, ws: Any, sem_key: Any, carearea: Any, column: str) -> Dict[str, Any]:
+    """Thread job: one column's values with their row counts in the care area (`Workspace.meta_values`, no
+    table read). {"column", "values": [(value, n_rows)], "total", "note"}; a column of more than MAX_VALUES
+    values gives no value and its note."""
+    t = ws.meta_values(column, carearea=carearea, limit=MAX_VALUES, **_meta_args(sem_key))
+    vals = [(str(v), int(n)) for v, n in zip(t["value"], t["n_rows"])]
+    return {"column": column, "values": vals, "total": int(sum(n for _, n in vals)),
+            "note": str(t.attrs.get("note") or "")}
+
+
+def kept_counts(ctx: Any, ws: Any, sem_key: Any, carearea: Any, where: Any) -> Dict[str, Any]:
+    """Thread job: the rows the conditions keep of the care area's rows, from `meta_values` (no table read).
+    {"kept", "total", "exact"}: one column is exact; several give the least column's sum ("at most")."""
+    w = clean_where(where)
+    kept, total = None, 0
+    for col, vals in w.items():
+        got = column_values(ctx, ws, sem_key, carearea, col)
+        total = max(total, got["total"])
+        n = int(sum(c for v, c in got["values"] if v in set(vals)))
+        kept = n if kept is None else min(kept, n)
+    exact = len(w) <= 1
+    from semlab.ui.project import collection_id
+    if not exact and kept and collection_id(sem_key) is not None:
+        # several columns: csv by csv the count is exact where at most one condition keeps part of the csv's rows
+        # (a column of one value per csv, TOOL, keeps all or none); the sum is then the collection's when the csv's
+        # rows add up to it (a wafer two csv hold, by lot + wafer id, is left out of the collection's)
+        per, all_exact, sum_total = 0, True, 0
+        for did in member_list(ws, sem_key):
+            ctx.check()
+            try:
+                cols = [column_values(ctx, ws, int(did), carearea, col) for col in w]
+            except Exception:  # noqa: BLE001 - a csv without the care area or the column: no exact count
+                all_exact = False
+                continue
+            m_total = max(c["total"] for c in cols)
+            sum_total += m_total
+            ks = [int(sum(n for v, n in c["values"] if v in set(w[c["column"]]))) for c in cols]
+            if min(ks) == 0:
+                continue
+            if sum(1 for k in ks if k < m_total) > 1:
+                all_exact = False
+            per += min(ks)
+        kept = min(kept, per)
+        exact = all_exact and sum_total == total
+    return {"kept": kept, "total": total, "exact": exact, "where": w}

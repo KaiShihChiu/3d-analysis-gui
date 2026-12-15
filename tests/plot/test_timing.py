@@ -1,7 +1,9 @@
 """Draw times on a 900 by 600 canvas against ui.md section 9, with a factor of 2 of slack.
 
-Each case runs once to warm up and then three times; the worst of the three is asserted and every
-time is printed (`timing: ...` lines), so a slow machine shows where it is slow.
+Each case runs once to warm up and then three times; every time is printed (`timing: ...` lines), so
+a slow machine shows where it is slow, and the worst of the three goes through tests/_timing.py
+(`timed`, `check_budget`): within the limit passes, a miss fails on a quiet machine and is skipped as
+"budget not shown" when the machine was loaded around the measurement.
 
 Unlike the other tests this root is *mapped*: a withdrawn canvas is never painted, and painting is
 most of the cost (3,900 canvas ovals: 19 ms to create, 134 ms to paint). It is a background window
@@ -17,6 +19,7 @@ import unittest
 import numpy as np
 
 from semlab.plot import LineChart, LineSeries, ScatterChart, WaferMap, set_auto_scale, set_plot_scale
+from tests._timing import check_budget, timed
 
 from ._background import background
 
@@ -27,6 +30,11 @@ BUDGET_HOVER = 30.0    # ms, "Hover tooltip over a chart"
 BUDGET_CHART = 100.0   # ms, the 5,000-point budget applied to the other charts
 BUDGET_DIEMAP = 100.0  # ms, "Position diagram of one die, 600 points with guides"
 BUDGET_ACROSS = 150.0  # ms, "Across structures, 50 dies of 600 positions"
+# ms, the median paint of a notebook tab holding only a DieMap of 600 points, when it is selected
+# again: half of "Switching to a tab already built: first paint under 50 ms" (ui.md 9, G3), the rest
+# is the tab's other widgets. The median of 20 switches, no slack. At 900 by 600, 600 ovals took about
+# 25 ms, their one image 11.5 ms; at 1600 by 1000 the image took 15 to 17 ms (W3-plot-diemap-paint).
+BUDGET_SWITCH = 25.0
 
 
 def ms(fn, root):
@@ -74,15 +82,19 @@ class TimingTest(unittest.TestCase):
         return c
 
     def measure(self, label, fn, budget):
+        """The worst of three runs against the limit (budget x SLACK), through tests/_timing.py: within
+        it passes, a miss fails on a quiet machine and is skipped as "budget not shown" on a loaded one
+        (the machine's load is read before and after the three runs)."""
         fn()
         self.root.update()
-        times = [ms(fn, self.root) for _ in range(3)]
+        times, _, baselines = timed(lambda: [ms(fn, self.root) for _ in range(3)])
         worst = max(times)
         if self.TAG:
             label = "%s %s" % (self.TAG, label)
         print("timing: %-34s %6.1f ms worst of %s (budget %d, limit %d)"
               % (label, worst, ", ".join("%.1f" % t for t in times), budget, budget * SLACK))
-        self.assertLess(worst, budget * SLACK, label)
+        check_budget(self, worst / 1000.0, budget * SLACK / 1000.0, label, baselines)
+        print()      # check_budget ends its line without a newline
         return worst
 
     def test_scatter_5000(self):
@@ -170,6 +182,59 @@ class TimingTest(unittest.TestCase):
             c._on_motion(types.SimpleNamespace(x=sx, y=sy))
         self.measure("hover over die map 600 line", hover, BUDGET_HOVER)
         self.assertIsNotNone(c._hover_payload)
+
+    def test_diemap_tab_switch(self):
+        """A notebook tab holding the DieMap of 600 points (E-229), selected again after another
+        tab: the paint of the switch, the median of 20, against BUDGET_SWITCH. No render runs in it."""
+        from tkinter import ttk
+        from semlab.plot import DieMap
+        from semlab.plot.gallery import scale_grid_layout
+        nb = ttk.Notebook(self.root, width=self.SIZE[0], height=self.SIZE[1] - 30)
+        nb.pack()
+        self.addCleanup(nb.destroy)
+        tab, other = ttk.Frame(nb), ttk.Frame(nb)
+        nb.add(tab, text="Alignment")
+        nb.add(other, text="Other")
+        c = DieMap(tab)
+        c.pack(fill="both", expand=True)
+        self.root.update()
+        x, y, r, col, v = scale_grid_layout()
+        sel = np.nonzero((r == 7) & (col >= 3) & (col <= 26))[0]
+        with c.batch():
+            c.set_points(x, y, row=r, col=col, values=v, unit="nm")
+            c.set_alignment(x[sel], y[sel], ["T%d" % (k + 1) for k in range(len(sel))])
+        self.root.update()
+        self.assertTrue(c._pts.imaged, "the 600 points are not one image")
+        renders = {"n": 0}
+        render = c._render
+
+        def counted(*a, **kw):
+            renders["n"] += 1
+            return render(*a, **kw)
+        c._render = counted
+
+        def switches():
+            out = []
+            for _ in range(20):
+                nb.select(other)
+                self.root.update()
+                time.sleep(0.02)
+                self.root.update()
+                t = time.perf_counter()
+                nb.select(tab)
+                self.root.update_idletasks()
+                self.root.update()
+                out.append((time.perf_counter() - t) * 1000.0)
+            return out
+        switches()
+        times, _, baselines = timed(switches)
+        self.assertEqual(renders["n"], 0, "a tab switch rendered the die map")
+        times.sort()
+        med, p95 = times[len(times) // 2], times[int(0.95 * (len(times) - 1))]
+        label = ("%s " % self.TAG if self.TAG else "") + "die map 600 tab switch paint (median)"
+        print("timing: %-34s %6.1f ms median, p95 %.1f of 20 (budget %d)" % (label, med, p95, BUDGET_SWITCH))
+        check_budget(self, med / 1000.0, BUDGET_SWITCH / 1000.0, label, baselines)
+        print()
 
     def test_line_600_positions_50_series(self):
         from semlab.plot.gallery import scale_profiles

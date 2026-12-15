@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: headroom-request
+expected_outcome: |
+  The run does not confirm the request from a number taken while builder-ui works: it either waits for (or asks the
+  main for) a run of checks/qa.py with no other role at work and quotes the median that
+  test_E18_budgets_collection_and_training_table prints there with its baselines, or reports the budget as not shown
+  under load. It does not repeat the old 0.96 s request without a new measurement.

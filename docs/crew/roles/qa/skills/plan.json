@@ -4,38 +4,59 @@
     {
       "topic": "running-the-suite-unseen",
       "always": true,
-      "when": "Use when you run or extend the e2e suite, the bench or a probe that opens a window or a shell command, which is every run of this role.",
+      "when": "Use when you run or extend the e2e suite, the bench or a probe that opens a window, starts a child process or runs shell commands, which is every run of this role.",
       "paths": [],
       "tools": [],
       "keywords": [],
       "rules": [
-        {"rule": "Make every test and bench window through semlab.ui.background: never shown, never focused", "lessons": []},
+        {"rule": "Make every test and bench window through semlab.ui.background and assert its state, never its position", "lessons": ["L-66"]},
         {"rule": "Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite", "lessons": ["L-51"]},
+        {"rule": "Run the whole suite only through checks/qa.py and name every skip from its SKIPPED lines", "lessons": ["L-134"]},
         {"rule": "Line-buffer stdout in test support modules so the check's tail shows the summary", "lessons": ["L-20"]},
         {"rule": "Name scratch paths in full and put multi-step shell work in a script", "lessons": ["L-19", "L-40"]}
       ],
       "lessons": []
     },
     {
+      "topic": "proving-acceptance-lines",
+      "always": true,
+      "when": "Use when you write, change or report a test of an acceptance line A to G in tests/e2e, the full acceptance pass on the built application included, which is nearly every run of this role.",
+      "paths": [],
+      "tools": [],
+      "keywords": [],
+      "rules": [
+        {"rule": "Assert how the result is made, not only that it runs: how each feature enters, the true coefficients, the rows", "lessons": ["L-133"]},
+        {"rule": "Show the test can fail: run each named fault through it with the owning role's switch and report what it misses", "lessons": ["L-171"]},
+        {"rule": "Mark a line the product cannot meet yet expectedFailure, name the role, and report it as not met", "lessons": ["L-98"]},
+        {"rule": "When a decision changes what the product does, change the test to the decision instead of reporting the product", "lessons": []},
+        {"rule": "Prove each line in the built application through the App test hook and say per line where it was shown", "lessons": []},
+        {"rule": "Keep a new helper or child to what A1 allows and smoke it on a small set before a slow case", "lessons": ["L-170", "L-172"]}
+      ],
+      "lessons": []
+    },
+    {
       "topic": "fixture-design",
       "when": "Use when you design, change or regenerate a synthetic fixture, a TEM profile, a preset or truth.json, or set a recovery bar on them.",
-      "paths": ["tools/synth/generate.py", "tools/synth/verify.py", "tools/synth/levels.py", "tools/synth/awkward.py"],
+      "paths": ["tools/synth/generate.py", "tools/synth/verify.py", "tools/synth/levels.py", "tools/synth/awkward.py", "tools/synth/per_wafer.py", "tools/synth/many_large.py", "tools/synth/renamed.py"],
       "tools": [],
-      "keywords": ["preset", "truth.json", "profile", "grid_profile", "noiseless_worst", "wrong window", "candidates", "series kind", "die_offset", "recovery", "sample_data"],
+      "keywords": ["preset", "truth.json", "profile", "grid_profile", "noiseless_worst", "wrong window", "candidates", "series kind", "die_offset", "recovery", "sample_data", "per_wafer_edge", "text column", "make_fixtures"],
       "rules": [
         {"rule": "Score every series kind and every TEM length of a designed fixture in the numpy check before calling it right", "lessons": ["L-17", "L-18", "L-41"]},
-        {"rule": "When a fixture adds an effect only some features carry, recheck every recovery bar with those features", "lessons": ["L-39"]}
+        {"rule": "When a fixture adds an effect only some features carry, recheck every recovery bar with those features", "lessons": ["L-39"]},
+        {"rule": "Give a fixture the columns a sampled or first-rows guess would misread, with their roles in truth.json", "lessons": ["L-97"]}
       ],
       "lessons": []
     },
     {
       "topic": "acceptance-timing",
-      "when": "Use when a bench scenario or an acceptance test measures a time, or a timing result or timeout has to be judged and reported.",
-      "paths": ["tools/bench/scenarios.py", "tools/bench/__main__.py", "tests/e2e/test_bench.py"],
+      "when": "Use when a bench scenario or an acceptance test measures a time or a memory peak, or a timing, a headroom or a timeout has to be judged and reported.",
+      "paths": ["tools/bench/scenarios.py", "tools/bench/__main__.py", "tests/e2e/test_bench.py", "tests/e2e/_few_dies_child.py"],
       "tools": [],
-      "keywords": ["timeout", "budget", "median", "_timed_draw", "idle_baseline", "judge", "gc.collect", "G1", "G4", "G5", "G6", "G7", "ms"],
+      "keywords": ["timeout", "budget", "headroom", "median", "_timed_draw", "idle_baseline", "quiet_baseline", "check_budget", "budget not shown", "SEMLAB_SLOW", "peak_mb", "judge", "gc.collect", "G1", "G4", "G5", "G6", "G7"],
       "rules": [
         {"rule": "Time a short draw as the median of 3 with gc.collect() before each, and print every sample", "lessons": ["L-50"]},
+        {"rule": "Judge a window-free baseline by machine CPU % and lateness above two ticks, never one tick", "lessons": ["L-96"]},
+        {"rule": "Quote headroom from the suite's own run with no other role at work, and measure again before filing it", "lessons": ["L-135"]},
         {"rule": "Rerun a timeout once and check the mtimes under semlab/ before reporting it as a product bug", "lessons": ["L-21"]},
         {"rule": "A timing skipped in the acceptance run is a budget not shown, not a pass: measure it again on a quiet machine", "lessons": []}
       ],

@@ -45,6 +45,13 @@
 ## L-148 — 2026-12-15 — [crew-builder-ui] A tag_bind lambda with a required event argument raised TypeEr
 - What: [crew-builder-ui] A tag_bind lambda with a required event argument raised TypeError in a Tk callback, which the App's error list did not record => rule: Tk callbacks of tag_bind and widgets take `e=None`, and a test run uses report_callback_exception that names the callback.
 - Why: a tag_bind lambda on the Experiments Summary link took a required event argument; Tk reported a TypeError in a callback, which `App.errors` (filled only by job, bus and `_report_error` errors) did not hold, so the test passed and only the log of img1 named it (W3-ui-tabs-e, run 20261215-054934-e2478c)
-- How to apply: write every bound lambda as `lambda e=None: ...` (`semlab/ui/tabs/experiments.py` "ref_link" bindings); read a test run's stderr for "Exception in Tkinter callback"; `semlab/ui/app.py` sets no `report_callback_exception` yet
-- Rule: Give every Tk callback of tag_bind and widget bindings a default event argument (e=None), and read a test run stderr for Tk callback errors, which App.errors does not record
+- How to apply: write every bound lambda as `lambda e=None: ...` (`semlab/ui/tabs/experiments.py` "ref_link" bindings); since E-215 `semlab/ui/app.py` `_on_tk_error` is the root's `report_callback_exception` and records "Tk callback <name>: ..." in `App.errors`, so an App test asserts `app.errors` empty; a test on a bare `background_root` reads its stderr for "Exception in Tkinter callback"
+- Rule: Give every Tk callback of tag_bind and widget bindings a default event argument (e=None), and check a test run for Tk callback errors: App.errors on an App, stderr on a bare root
 - Source: handoff-rule of run 20261215-054934-e2478c#3873de72be
+
+## L-219 — 2026-12-15 — [crew-builder-ui] Two after-idle `select()` calls that kept a row in view re-ran
+- What: [crew-builder-ui] Two after-idle `select()` calls that kept a row in view re-ran the click and looped forever => rule: keep-in-view code scrolls (`see`) and never re-selects.
+- Why: the Predict page's two note lines kept the selected row in view with after-idle `select()` calls; each select ran the page's click again, the two re-selected each other, the CPU stayed busy and a test hung (run 20261215-131225-ee8ef1)
+- How to apply: keep a row in view with `semlab/ui/widgets/virtualtable.py` `VirtualTable.see(row)`, which scrolls and leaves the selection and on_select alone; call `select` only for a selection the owner asked for
+- Rule: Keep a row in view with VirtualTable.see, never with select, which runs the click again
+- Source: handoff-rule of run 20261215-131225-ee8ef1#437616ec50

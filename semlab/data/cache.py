@@ -94,15 +94,17 @@ def load_sem_cached(path: str, cache_dir: str, roles: Optional[ColumnRoles] = No
 
 
 def clear_table_cache(cache_dir: str) -> int:
-    """Remove every cached table; returns how many files were removed."""
+    """Remove every cached table, and the members' facts kept beside them (W3-data-member-facts, the folder
+    `facts`); returns how many files were removed."""
     n = 0
-    if not os.path.isdir(cache_dir):
-        return 0
-    for name in os.listdir(cache_dir):
-        if name.endswith(".pkl") or name.endswith(".tmp"):
-            try:
-                os.remove(os.path.join(cache_dir, name))
-                n += 1
-            except OSError:
-                pass
+    for folder in (cache_dir, os.path.join(cache_dir, "facts")):
+        if not os.path.isdir(folder):
+            continue
+        for name in os.listdir(folder):
+            if name.endswith(".pkl") or name.endswith(".tmp"):
+                try:
+                    os.remove(os.path.join(folder, name))
+                    n += 1
+                except OSError:
+                    pass
     return n

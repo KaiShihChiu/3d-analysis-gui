@@ -34,3 +34,45 @@
 - How to apply: when a message gains coordinates, keep the grid numbers the user saw beside them ("(Row 7, forward, offset +2 on the grid it was found on)"), and Grep tests/ (e2e too) for asserts on the old text
 - Rule: A message that adds coordinates keeps the grid numbers the user saw beside them
 - Source: handoff-rule of run 20261215-021324-531f81#842fd42f2a
+
+## L-146 — 2026-12-15 — [crew-builder-data] The new rule changed two old asserts (detector `''` and `TOP
+- What: [crew-builder-data] The new rule changed two old asserts (detector `''` and `TOPO%d` in test_names) that I found by grepping tests/ before running => rule: when a value rule changes (not a column), grep tests/ for literal values of the old rule too, not only names
+- Why: D-37 (an image channel is one name whatever its case) changed values, not columns: `S012_INT` with pattern ("S{site}_INT", "internal") now gives detector 'BSE', not '', and a `{channel}` capture of TOPO1 gives 'topo1'. Two asserts in tests/data/test_names.py (`test_renamed_names` with detector '', `test_suggest` with 'TOPO%d') held the old values; a grep for the function names alone would not have found them, a grep for the literal values did, before the check ran.
+- How to apply: when a rule changes the values a function returns (a spelling, a default, a detector), grep all of tests/ (e2e and ui too) for the old literal values as well as for the function names, and fix those asserts in the same run.
+- Rule: When a rule changes values rather than columns, grep all of tests/ for the old literal values as well as the names
+- Source: handoff-rule of run 20261215-063243-f341f1#ddcca3118c
+
+## L-173 — 2026-12-15 — [crew-builder-data] I changed the facts tuple from 4 to 5 fields while files of
+- What: [crew-builder-data] I changed the facts tuple from 4 to 5 fields while files of the old layout sat under the same FACTS_VERSION; a warm load would have failed to unpack them => rule: a cached structure's layout change bumps its version in the same edit, and the first warm load after it is part of the proof (it rebuilt in 6.41 s here, no error)
+- Why: the member facts tuple went from 4 to 5 fields while files of the old layout sat in cache/tables/facts under the same FACTS_VERSION; a warm load in the owner's workspace would have failed to unpack them. `store.FACTS_VERSION` went to '2' in the same run, and the first warm load after the bump rebuilt every file in 6.41 s with no error; the next one took 1.98 s.
+- How to apply: when a cached structure's layout changes (SemTable or ColumnRoles fields: LOADER_VERSION; member facts: store.FACTS_VERSION; collection facts: collfacts.COLLECTION_FACTS_VERSION), bump that version in the same edit with a comment naming the change, then run one warm load on a workspace holding old files and quote that it rebuilt without an error, and its time.
+- Rule: A cached structure layout change bumps its own version in the same edit, and the first warm load over old files is part of the proof
+- Source: handoff-rule of run 20261215-094742-ad9051#b8deb4a223
+
+## L-212 — 2026-12-15 — [crew-builder-data] A new file kind in `tables/facts` would have broken `test_fe
+- What: [crew-builder-data] A new file kind in `tables/facts` would have broken `test_few_dies`'s exact file count and version check. A Grep for listdir on the folder found it before the run => rule: before adding a file beside a cache, Grep tests/ for listdir/glob/counts of that folder and update them in the same change
+- Why: `test_few_dies.test_facts_files_are_rebuilt_without_an_error` counted the files in `tables/facts` exactly and checked their versions, so the new keys files would have failed it in the check. The Grep found it before the run; the test now counts 10/14 files with 3 keys files and checks `KEYS_VERSION`.
+- How to apply: before writing a new file kind into a cache folder, Grep all of tests/ for `listdir`, `glob`, `scandir` and file counts over that folder, and update each one (and any version it checks) in the same change.
+- Rule: Before adding a file beside a cache, grep tests/ for listings and counts of that folder and update them in the same change
+- Source: handoff-rule of run 20261215-140813-cedab0#91b83eb671
+
+## L-239 — 2026-12-15 — [crew-builder-data] The new default renamed collection wafers, so every test fee
+- What: [crew-builder-data] The new default renamed collection wafers, so every test feeding raw TEM to a collection failed at once => rule: when a default changes keys, route test inputs through the product's matcher (tem_for via synth.on_collection) and pin the old mode only in tests of the old rules
+- Why: W5-data-wafer-by made 'dataset' the default (D-45), so a collection's wafers took the csv names and every test that fed `tem_values` (the file's lot and wafer) to a collection matched nothing at once. `synth.on_collection` (store the TEM, read it back with `Workspace.tem_for`) fixed them; `synth.by_ids` pins 'ids' only in tests of the old lot and wafer rules.
+- How to apply: when a default changes keys, route test inputs through the product's matcher (`synth.on_collection`, `Workspace.tem_for`) instead of rewriting literals; pin the old mode (`synth.by_ids`) only in tests about the old rules, and say so in the test's docstring.
+- Rule: When a default changes keys, route test inputs through the product's matcher and pin the old mode only in tests of the old rules
+- Source: handoff-rule of run 20261215-162307-34b8cc#eef6deef1c
+
+## L-240 — 2026-12-15 — [crew-builder-data] The UI's TEM joins live in UI code, so no data-side rule cou
+- What: [crew-builder-data] The UI's TEM joins live in UI code, so no data-side rule could keep them working after the rename; only `dies=` could be mapped => rule: before a change that renames keys, grep every consumer that joins on those keys outside my area and list them in Requests before building
+- Why: after the wafer rename, 12 tests/ui failures and 1 error came on the finished data tree, most from TEM joins in semlab/ui (TemCache reading `tem_values`, project.py `tem_dies`, model_jobs readiness, features.py `_tem_dies`); semlab.data could map only `dies=` and `collection_die_rows` (`_dies_as_collection`), and the list of UI callers reached builder-ui only at hand-back.
+- How to apply: before building a change that renames keys (a wafer, a lot, a die label), Grep semlab/ and tests/ outside semlab/data for the joins on those keys (`tem_values`, merges on LOTID/WAFERID) and list each caller by file and line under Requests to its owner, so main can plan the move in the same wave.
+- Rule: Before a change that renames keys, grep every consumer that joins on them outside semlab/data and list them under Requests before building
+- Source: handoff-rule of run 20261215-162307-34b8cc#b4f877ba6c
+
+## L-242 — 2026-12-15 — [crew-builder-data] My first `alignments()` renamed every stored override, so a
+- What: [crew-builder-data] My first `alignments()` renamed every stored override, so a key naming a wafer the csv does not hold (test_store's W02 on a csv of W01 alone) became the csv's name => rule: a read-side rename maps only keys that name a wafer the data holds, and keeps every other key as stored
+- Why: W5-data-single-csv's first `alignments()` mapped every stored override key to the csv's dataset spelling, so test_store's override for W02 on a csv holding W01 alone became the csv's name and landed on a wafer it was not stored for. `Workspace._stored_alignments` now maps a key only when it names a wafer the csv holds (in its cells or a collection's spelling) and keeps the others as stored.
+- How to apply: in a read-side rename of stored keys, build the map from the wafers the data holds (each old spelling to the new one) and pass every key not in the map through unchanged; keep a test with a stored key naming a wafer the data does not hold.
+- Rule: A read-side rename maps only keys that name a wafer the data holds and keeps every other key as stored
+- Source: handoff-rule of run 20261215-175909-7013bb#c2eb1b6b5e

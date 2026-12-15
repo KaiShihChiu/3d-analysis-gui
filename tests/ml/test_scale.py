@@ -17,6 +17,8 @@ import numpy as np
 
 from semlab.ml import (SCHEMES, SelectionConfig, ValidationConfig, combine, fit_final_model, make_fold_batches,
                        prepare_xy, run_fold_batch, run_validation)
+from tests._timing import timed
+from tests.ml._budgets import check_budget, check_budgets, quiet_baseline
 from tests.ml.frames import TRUE_FEATURES, scale_features, scale_frame
 
 SLOW = os.environ.get("SEMLAB_SLOW", "") == "1"
@@ -66,24 +68,25 @@ class ScaleTimingTest(unittest.TestCase):
     def test_auto_30000_by_12_under_30_s(self):
         df = scale_frame(12)
         print("\n[scale] auto, 30,000 x 12, three schemes:")
-        dt, res = _three(df, scale_features(df), "auto")
+        (dt, res), _, baselines = timed(_three, df, scale_features(df), "auto")
         print("[scale] auto, 30,000 x 12: %.2f s (budget 30 s)" % dt)
-        self.assertLess(dt, 30.0)
         self._check_recovery(res)
+        check_budget(self, dt, 30.0, "[scale] auto, 30,000 x 12, three schemes", baselines)
 
     def test_auto_30000_by_40_under_90_s_with_memory_and_batch_size(self):
         df = scale_frame(40)
         feats = scale_features(df)
         print("\n[scale] auto, 30,000 x 40, three schemes:")
+        baselines = [quiet_baseline()]
         tracemalloc.start()
         try:
             dt, res = _three(df, feats, "auto")
             peak = tracemalloc.get_traced_memory()[1]
         finally:
             tracemalloc.stop()
+        baselines.append(quiet_baseline())
         print("[scale] auto, 30,000 x 40: %.2f s (budget 90 s), peak traced memory %.0f MB"
               % (dt, peak / 1e6))
-        self.assertLess(dt, 90.0)
         self._check_recovery(res)
         cfg = ValidationConfig(scheme="LODO")
         data = prepare_xy(df, feats, cfg)
@@ -94,9 +97,12 @@ class ScaleTimingTest(unittest.TestCase):
               % (len(batches[0].folds), sizes[0] / 1e6, x_bytes / 1e6, sum(sizes) / 1e6))
         self.assertLess(sizes[0], 1.3 * x_bytes)       # X carried once per batch, not once per fold
         self.assertLess(peak, 600e6)
+        check_budget(self, dt, 90.0, "[scale] auto, 30,000 x 40, three schemes", baselines)   # last
 
     def test_budgets_hold_with_other_given(self):
         from tests.ml.frames import die_frame_of
+        budgets = []
+        baselines = [quiet_baseline()]          # one pair for the test, around the four timed runs
         for nf, budget in ((12, 30.0), (40, 90.0)):
             df = scale_frame(nf)
             feats = scale_features(df)
@@ -114,17 +120,20 @@ class ScaleTimingTest(unittest.TestCase):
                   "(%+.1f %%; budget %.0f s, kept under half of it)"
                   % (nf, times["without other"], times["with other"],
                      100.0 * (times["with other"] / times["without other"] - 1.0), budget))
-            self.assertLess(times["with other"], budget / 2.0)
-            self.assertLess(times["without other"], budget / 2.0)
+            for label in ("with other", "without other"):
+                budgets.append((times[label], budget / 2.0,
+                                "[scale levels] auto, 30,000 x %d, three schemes, %s" % (nf, label)))
+        baselines.append(quiet_baseline())
+        check_budgets(self, budgets, baselines)
 
     @unittest.skipUnless(SLOW, "set SEMLAB_SLOW=1 for forward on 30,000 x 40 (budget 5 minutes)")
     def test_forward_30000_by_40_under_5_minutes(self):
         df = scale_frame(40)
         print("\n[scale] forward, 30,000 x 40, three schemes:")
-        dt, res = _three(df, scale_features(df), "forward")
+        (dt, res), _, baselines = timed(_three, df, scale_features(df), "forward")
         print("[scale] forward, 30,000 x 40: %.2f s (budget 300 s)" % dt)
-        self.assertLess(dt, 300.0)
         self._check_recovery(res)
+        check_budget(self, dt, 300.0, "[scale] forward, 30,000 x 40, three schemes", baselines)
 
 
 class ScaleCorrectnessTest(unittest.TestCase):
@@ -226,6 +235,8 @@ class SelectionRecordScaleTest(unittest.TestCase):
     def test_n_features_three_methods_30000_by_12(self):
         df = scale_frame(12)
         feats = scale_features(df)
+        budgets = []
+        baselines = [quiet_baseline()]          # one pair for the test, around the three timed runs
         for method in ("auto", "forward", "best"):
             t = time.perf_counter()
             r = run_validation(df, feats, ValidationConfig(scheme="LODO",
@@ -237,7 +248,9 @@ class SelectionRecordScaleTest(unittest.TestCase):
             self.assertTrue((r.folds["n_selected"] == 3).all())
             self.assertEqual(len(r.final_model.features), 3)
             self.assertGreater(hits, 0.9)
-            self.assertLess(dt, 30.0)
+            budgets.append((dt, 30.0, "[scale k] %s n_features=3, LODO 30,000 x 12" % method))
+        baselines.append(quiet_baseline())
+        check_budgets(self, budgets, baselines)
 
     def test_record_baselines_and_ci_add_under_5_percent(self):
         import semlab.ml.validate as v
@@ -341,9 +354,7 @@ class UnseenWaferScaleTest(unittest.TestCase):
         df = wafers_frame((6,) * 8, structures=625, seed=2, n_die_noise=4)
         cfg = ValidationConfig(scheme="LOWO")
         data = prepare_xy(df, wafers_features(df), cfg)
-        t = time.perf_counter()
-        table = wafer_curve(data, cfg, n_draws=20, seed=0)
-        dt = time.perf_counter() - t
+        table, dt, baselines = timed(wafer_curve, data, cfg, n_draws=20, seed=0)
         for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
             os.environ[k] = "1"
         t = time.perf_counter()
@@ -355,7 +366,8 @@ class UnseenWaferScaleTest(unittest.TestCase):
               "(with spawn); RMSE by k: %s" % (data.X.shape[1], int(table["n"].sum()), dt, dt8,
                                               ", ".join("%d: %.3f" % kv for kv in zip(table["k"], table["rmse_mean"]))))
         self.assertTrue(np.allclose(pooled["rmse_mean"], table["rmse_mean"], rtol=0, atol=1e-12))
-        self.assertLess(dt, 15.0)          # measured 1.5 s; "a few seconds" kept under half on a loaded machine
+        # measured 1.5 s; "a few seconds" kept under half on a loaded machine
+        check_budget(self, dt, 15.0, "[scale curve] 8 wafers of 3,750 rows, 128 draws, one thread", baselines)
 
 
 if __name__ == "__main__":

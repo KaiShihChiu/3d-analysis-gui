@@ -268,17 +268,23 @@ class HistogramTest(TkCase):
         self.assertEqual(len(items), 1)
         return c.bbox(items[0])
 
-    def test_marker_label_inside_the_plot(self):
+    def test_marker_label_above_the_plot(self):
+        """W5-plot-outside (D-47): the line inside the plot, its label above the frame, on the
+        canvas, near the marker's place."""
         r2 = permutation_r2()
         for marker in (0.9, -0.03, float(r2.max()), float(r2.min()), -2.0):
             c = self.hist(marker, "observed R2 %.2f   p = 0.005" % marker)
             tr = c._tr
+            w, h = c._size()
             x0, y0, x1, y1 = self.label_box(c, "observed R2 %.2f   p = 0.005" % marker)
-            self.assertGreaterEqual(x0, tr.x0, marker)
-            self.assertLessEqual(x1, tr.x1, marker)
-            self.assertGreaterEqual(y0, tr.y0, marker)
+            self.assertGreaterEqual(x0, 0, marker)
+            self.assertLessEqual(x1, w, marker)
+            self.assertLessEqual(y1, tr.y0 + 1, marker)
             X = tr.px(marker)
             self.assertTrue(tr.x0 <= X <= tr.x1, marker)
+            self.assertTrue(x0 - 1 <= min(max(X, tr.x0 + 2), tr.x1 - 2) <= x1 + 1 or x1 >= w - 12 or x0 <= 12,
+                            "the label stands over its marker, or at the canvas edge")
+            self.assertIn("marker label", c.shown.outside)
 
     def test_equal_bins_and_counts(self):
         c = self.hist(None)

@@ -34,7 +34,9 @@ test_state() keys:
 
 test_action(...) names:
     pick_die(die) / set_scope(scope) / set_feature(name)
-    set_option(pool=, tolerance=, min_pairs=, slope=, series=)     ("Auto" | "Row 7" | "Col 3")
+    set_option(pool=, tolerance=, min_pairs=, slope=, series=)     ("Auto" | "Rows only" | "Columns only" | "Row 7"
+                                          | "Col 3"; D-43: the series is stored for the TEM dataset and care area,
+                                          and Suggest, Align all and the check per wafer keep to it)
     select_candidate(index)               Click a row of the candidates table
     use_alignment(scope=None, confirm=None)   "Use this alignment" with the drop-down's scope
                                           ("Project" | "This csv and TEM dataset only" | "This wafer only")
@@ -46,7 +48,9 @@ test_action(...) names:
     align_all() / use_pooled()            Align all in the status card; "Use it for the project"
     pick_status_wafer(index)              A row of the Alignment status card: that wafer for the search
     show_wafers(show)                     Show or fold the status card's wafer table (folded on a short window)
-    assign_tem_wafer(lot=None, wafer=None)    "Assign this TEM file to a wafer..." (guess_tem_wafer)
+    assign_tem_wafer(lot=None, wafer=None)    "Assign this TEM file to a wafer..." (guess_tem_wafer); under Each csv
+                                         "Assign this TEM file to a csv...": the Registry's dialog (temassign),
+                                         test_state "assign_dialog" (its page_state) and "assign_text"
 
 More test_state() keys: main_feature; status_head; status [{"wafer", "source", "n_tem", "n_matched",
 "die_level", "str_level", "r2", "n_pairs", "chance", "check", "note", "own"}] (Alignment status, D-25;
@@ -57,15 +61,19 @@ Y: align again?" or ""); main_note (the request for a main feature, "" when hidd
 
 More actions: suggest() / choose_suggestion(index) (D-32); show_options(show) (the folded search options).
 """
+import contextlib
 import tkinter as tk
 from tkinter import ttk
 from typing import Any, Dict, List, Optional, Tuple
 
 from semlab.ui import theme
-from semlab.ui.project import (carearea_text, die_label, group_labels, group_tip, group_words, main_feature_of,
-                               main_read_job, member_ids, pair_alignments, resolved_alignments, wafer_label)
+from semlab.ui.project import (carearea_text, csv_wafer, die_label, group_labels, group_tip, group_words,
+                               is_collection,
+                               main_and_series_job, main_feature_of, member_ids, pair_alignments,
+                               resolved_alignments, SERIES_AUTO, SERIES_COLS, SERIES_ROWS, series_label,
+                               series_of, series_only, series_words, set_series_job, wafer_label)
 from semlab.ui.tabs.base import TabBase
-from semlab.ui.widgets.card import Card, card_gap
+from semlab.ui.widgets.card import Card, card_gap, chart_busy
 from semlab.ui.widgets.searchlist import SearchList
 from semlab.ui.widgets.virtualtable import Column, VirtualTable
 
@@ -77,6 +85,12 @@ OPTS_OPEN_HEIGHT = 800
 # height was not enough to know, the pooled line under the status table left the die map and the positions
 # "Too small" at 2048x1100 (walk, W3-ui-flow)
 TITLES_HEIGHT = 200
+# a chart's own height (px at 100 %) from which it keeps its title line (W3-ui-train-facts). The plot's
+# layout (semlab.plot.core: 12 above, the title 28, the tick labels about 26, the smallest plot 40, an axis
+# label about 20) gives the fit about 126 with its title and 98 without, the maps (no axis labels) about
+# 106 and 78. Measured at 125 %: the fit read "Too small" under its title at 143 px (1280x775) and drew it at
+# 166 px (2048x1100); the wafer map and the positions drew theirs at 162 to 184 px (walk2 of W3-ui-train-facts).
+CHART_TITLE_HEIGHT = {"fit": 130, "wmap": 120, "diagram": 120}
 # D-32 (ui.md 5): with no main feature stored no search starts on a feature the user did not choose
 MAIN_ASK = "Choose the feature that corresponds to this TEM: the Main feature box above, or Suggest."
 MAIN_WAIT = ("No main feature for this TEM dataset in this care area yet. Choose it above (Main feature, or "
@@ -86,8 +100,10 @@ MAIN_WAIT = ("No main feature for this TEM dataset in this care area yet. Choose
 MAIN_WAIT_SHORT = "No main feature yet: choose it in 2 Feature"
 STATUS_OPEN_HEIGHT = 560    # the tab's height (px at 100 %) from which the status card shows its wafer table
 STATUS_MAX_ROWS = 8         # the wafer table grows with its rows up to this many, then scrolls
+STATUS_ROWS_HEIGHT = 760    # px at 100 %: a tab this high gives the table more than four rows (beside the charts)
 STATUS_DELAY_MS = 400      # the status card waits for a quiet moment after the search and the preview
 BUSY_JOBS = ("Alignment search", "Alignment preview", "Loading the SEM table", "Loading the SEM collection",
+             "Reading the dies with TEM of the SEM collection", "Reading the facts of the SEM collection",
              "Position diagram", "Wafer map", "Across structures", "Scatter", "Distribution")
 SCOPES = ["This die", "All dies with TEM"]
 USE_SCOPES = ["Project (default for every csv)", "This csv and TEM dataset only", "This wafer only"]
@@ -165,7 +181,7 @@ def _search_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_i
                 only: Optional[Tuple[str, int]], wafer: Any) -> Dict[str, Any]:
     import math
     from semlab.data import AlignmentError, resolve_alignments, search_alignment
-    tem = tem_cache.get(ws, tem_id)
+    tem = tem_cache.get(ws, tem_id, prep.dataset_id)
     pts, grid = prep.grid(feature, tol, tol)
     keys = set((str(a), str(b), int(c), int(d)) for a, b, c, d in
                tem[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].drop_duplicates().itertuples(index=False))
@@ -207,7 +223,7 @@ def _search_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_i
         w = tuple(wafer) if wafer is not None else None
         if w is not None and group.key in overrides.get(w, {}):
             in_use = {"spec": overrides[w][group.key], "origin": "this wafer",
-                      "source": src.get(("pair", group.key, "%s/%s" % w), "")}
+                      "source": src.get(("pair", group.key, _wafer_key(csv_wafer(prep, w))), "")}
         elif group.key in resolved:
             ra = resolved[group.key]
             kind = "pair" if ra.origin == "pair" else "project"
@@ -246,7 +262,9 @@ def _search_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_i
         show = tuple(die) if die is not None and tuple(die) in set(prep.dies) else _central_die(prep.dies, wafer)
         out["show_die"] = show
         if show is not None:
-            out["die_points"] = _die_points(pts, grid, show, in_use["spec"] if in_use and in_use["exists"] else None)
+            # W3-ui-align-large: on a collection's facts only this die's rows are read, now that it is shown
+            dpts = prep.die_points(ws, show, feature) if hasattr(prep, "die_points") else pts
+            out["die_points"] = _die_points(dpts, grid, show, in_use["spec"] if in_use and in_use["exists"] else None)
         return out
     if die is None or tuple(die) not in tem_dies:
         die = tem_dies[0]
@@ -340,7 +358,7 @@ def _die_points(pts: Any, grid: Any, die: Any, spec: Any) -> Dict[str, Any]:
 def _preview_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, feature: str, spec: Any,
                  die: Any, all_dies: bool, tol: Optional[float]) -> Dict[str, Any]:
     from semlab.data import alignment_pairs
-    tem = tem_cache.get(ws, tem_id)
+    tem = tem_cache.get(ws, tem_id, prep.dataset_id)
     pts, grid = prep.grid(feature, tol, tol)
     d = tuple(die)
     pairs = alignment_pairs(pts, tem, grid, spec, die=None if all_dies else d)
@@ -378,8 +396,9 @@ def _store_job(ctx: Any, ws: Any, what: str, prep: Any, tem_id: int, group: Dict
         ws.save_alignment(tem_id, csv_of(prep, wafer), group["key"], spec, score=score, source=source, carearea=ca,
                           feature=feature or "")
     elif what == "wafer":
+        # D-41, D-45: stored for the csv under its own lot and wafer; the collection names it by the csv
         ws.save_alignment(tem_id, csv_of(prep, wafer), group["key"], spec, score=score, source=source,
-                          wafer=tuple(wafer), carearea=ca, feature=feature or "")
+                          wafer=csv_wafer(prep, wafer), carearea=ca, feature=feature or "")
     elif what == "delete_csv":
         for mid in ([csv_of(prep, wafer)] if wafer is not None else member_ids(prep)):
             ws.delete_alignment(tem_id, mid, group["key"], carearea=ca)
@@ -389,9 +408,10 @@ def _store_job(ctx: Any, ws: Any, what: str, prep: Any, tem_id: int, group: Dict
 def _align_all_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, min_pairs: int,
                    tol: Optional[float]) -> List[str]:
     from semlab.data import search_alignment
-    tem = tem_cache.get(ws, tem_id)
+    tem = tem_cache.get(ws, tem_id, prep.dataset_id)
     resolved, _pair, _ = resolved_alignments(ws, prep, tem_id)
     main = main_feature_of(ws, tem_id, prep.area)
+    only = series_of(ws, tem_id, prep.area)        # D-43: every automatic search keeps to the stored series
     done = []
     for k, g in enumerate(prep.groups):
         ctx.check()
@@ -400,7 +420,7 @@ def _align_all_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, mi
             continue
         f = main if main in g.features else g.features[0]       # D-32: the main feature leads its group
         pts, grid = prep.grid(f, tol, tol)
-        res = search_alignment(pts, tem, grid, f, min_pairs=min_pairs)
+        res = search_alignment(pts, tem, grid, f, min_pairs=min_pairs, only=only)
         if res.best is None:
             continue
         b = res.best
@@ -419,9 +439,15 @@ def _suggest_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int) -> L
     its chance level over the dies with TEM (`suggest_main_feature`); the first five."""
     import math
     from semlab.data import suggest_main_feature
-    tem = tem_cache.get(ws, tem_id)
+    tem = tem_cache.get(ws, tem_id, prep.dataset_id)
+    # W3-ui-align-large: on a collection's facts `df` holds the dies with TEM and the grids are the facts'
+    facts = getattr(prep, "facts", None)
+    kw = {"facts": facts} if facts is not None else {}
+    only = series_of(ws, tem_id, prep.area)        # D-43: the suggestion keeps to the stored series
+    if only is not None:
+        kw["only"] = only
     res = suggest_main_feature(prep.df, list(prep.features), tem, top=SUGGEST_TOP, cancel=ctx.cancelled,
-                               progress=ctx.progress)
+                               progress=ctx.progress, **kw)
     out = []
     for r in res.itertuples(index=False):
         margin = float(r.margin)
@@ -522,7 +548,7 @@ def _status_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, featu
     if group is None:
         group = next((g for g in prep.groups if g.key in resolved), prep.groups[0] if prep.groups else None)
         anchor_feature = group.features[0] if group is not None else None
-    tem = tem_cache.get(ws, tem_id)
+    tem = tem_cache.get(ws, tem_id, prep.dataset_id)
     pts = grid = None
     if anchor_feature is not None:
         pts, grid = prep.grid(anchor_feature)
@@ -587,9 +613,11 @@ def _status_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, featu
            "group": {"key": group.key, "name": group.name, "features": list(group.features)} if group is not None else None,
            "carearea": ca, "pooled": None,
            "found_with": _found_with(ws, prep, tem_id, group, resolved) if group is not None else ""}
+    only = series_of(ws, tem_id, ca)          # D-43: the check per wafer keeps to the stored series
+    out["series"] = series_words(only)
     if own_best and pts is not None:
         ctx.progress(0.3, "the pooled search over every wafer")
-        res = search_alignment(pts, tem, grid, anchor_feature, min_pairs=min_pairs)
+        res = search_alignment(pts, tem, grid, anchor_feature, min_pairs=min_pairs, only=only)
         if res.best is not None:
             b = res.best
             out["pooled"] = {"spec": b.spec, "label": b.spec.label(), "r2": b.r2, "chance": b.r2_chance,
@@ -599,18 +627,20 @@ def _status_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, featu
         for k, x in enumerate(with_tem):
             ctx.check()
             ctx.progress(0.3 + 0.7 * k / max(1, len(with_tem)), "wafer %s" % wafer_label(*x["wafer"]))
-            ob = _own_best(pts, tem, grid, anchor_feature, x["wafer"], min_pairs)
+            ob = _own_best(pts, tem, grid, anchor_feature, x["wafer"], min_pairs, only)
             x["own"], x["own_best"] = ob["text"], ob["best"]
     return out
 
 
-def _own_best(pts: Any, tem: Any, grid: Any, feature: str, wafer: Any, min_pairs: int) -> Dict[str, Any]:
+def _own_best(pts: Any, tem: Any, grid: Any, feature: str, wafer: Any, min_pairs: int,
+              only: Any = None) -> Dict[str, Any]:
     """One wafer's own best alignment, searched on the grid of every die (the grid the stored spec
-    resolves on): {"text", "best": {"spec", "label", "r2", "chance", "n_pairs", "feature"} or None}."""
+    resolves on), within the stored series (D-43): {"text", "best": {"spec", "label", "r2", "chance", "n_pairs",
+    "feature"} or None}."""
     from semlab.data import search_alignment
     sub = pts.loc[(pts["LOTID"] == wafer[0]) & (pts["WAFERID"] == wafer[1])]
     try:
-        own = search_alignment(sub, tem, grid, feature, min_pairs=min_pairs).best
+        own = search_alignment(sub, tem, grid, feature, min_pairs=min_pairs, only=only).best
     except Exception:  # noqa: BLE001 - too few pairs on one wafer
         own = None
     if own is None:
@@ -624,9 +654,9 @@ def _own_best_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, fea
                   min_pairs: int) -> Dict[str, Any]:
     """The own best of one wafer marked "check" (W3-ui-models: filled as soon as its score is known, one
     wafer at a time after the status)."""
-    tem = tem_cache.get(ws, tem_id)
+    tem = tem_cache.get(ws, tem_id, prep.dataset_id)
     pts, grid = prep.grid(feature)
-    out = _own_best(pts, tem, grid, feature, wafer, min_pairs)
+    out = _own_best(pts, tem, grid, feature, wafer, min_pairs, series_of(ws, tem_id, prep.area))
     out["wafer"] = tuple(wafer)
     return out
 
@@ -641,9 +671,10 @@ def _use_own_job(ctx: Any, ws: Any, prep: Any, tem_id: int, group: Dict[str, Any
     needs: the wafer's alignment row before (None when it had none)."""
     ca = prep.area
     csv = csv_of(prep, wafer)
+    own = csv_wafer(prep, wafer)           # the csv's own lot and wafer (D-41, D-45)
     before = None
     rows = ws.alignment_rows(tem_id, csv, carearea=ca)
-    hit = rows.loc[(rows["group_key"] == group["key"]) & (rows["wafer_key"] == _wafer_key(wafer))
+    hit = rows.loc[(rows["group_key"] == group["key"]) & (rows["wafer_key"] == _wafer_key(own))
                    & (rows["carearea"].astype(str) == str(ca))]
     if len(hit):
         h = hit.iloc[0]
@@ -651,19 +682,21 @@ def _use_own_job(ctx: Any, ws: Any, prep: Any, tem_id: int, group: Dict[str, Any
                   "feature": str(h["feature"] or "")}
     score = {"r2": float(best["r2"]), "n_pairs": int(best["n_pairs"]), "r2_chance": float(best["chance"])}
     ws.save_alignment(tem_id, csv, group["key"], best["spec"], score=score, source="user",
-                      wafer=tuple(wafer), carearea=ca, feature=best.get("feature") or "")
-    return {"before": before, "csv": csv, "wafer": tuple(wafer), "group": group, "carearea": ca, "tem_id": tem_id}
+                      wafer=own, carearea=ca, feature=best.get("feature") or "")
+    return {"before": before, "csv": csv, "wafer": tuple(wafer), "own": own, "group": group, "carearea": ca,
+            "tem_id": tem_id}
 
 
 def _undo_own_job(ctx: Any, ws: Any, done: Dict[str, Any]) -> str:
     """Undo of "Use own best": the wafer's row as it was (deleted when there was none)."""
     b = done["before"]
+    own = tuple(done.get("own") or done["wafer"])
     if b is None:
-        ws.delete_alignment(done["tem_id"], done["csv"], done["group"]["key"], wafer=done["wafer"],
+        ws.delete_alignment(done["tem_id"], done["csv"], done["group"]["key"], wafer=own,
                             carearea=done["carearea"])
     else:
         ws.save_alignment(done["tem_id"], done["csv"], done["group"]["key"], b["spec"], score=b["score"],
-                          source=b["source"] if b["source"] in ("auto", "user") else "user", wafer=done["wafer"],
+                          source=b["source"] if b["source"] in ("auto", "user") else "user", wafer=own,
                           carearea=done["carearea"], feature=b["feature"])
     return wafer_label(*done["wafer"])
 
@@ -677,6 +710,17 @@ def _assign_tem_wafer_job(ctx: Any, ws: Any, tem_cache: Any, tem_id: int, lot: s
     ws.replace_tem_values(int(tem_id), t)
     tem_cache.drop(int(tem_id))
     return int(empty.sum())
+
+
+def _csv_choices_job(ctx: Any, ws: Any, tem_id: int) -> Dict[str, Any]:
+    """The TEM dataset's name and every registered SEM csv with its path (Assign to csv..., W5-ui-meta-filter)."""
+    import os
+    names = ws.tem_datasets()
+    hit = names.loc[names["id"] == int(tem_id)]
+    sem = ws.sem_datasets()
+    csvs = [{"id": int(r.id), "name": os.path.basename(str(r.path)), "path": os.path.dirname(str(r.path))}
+            for r in sem.itertuples()]      # as the Registry's Files table names them (sem_csv_list)
+    return {"tem_id": int(tem_id), "tem_name": str(hit["name"].iloc[0]) if len(hit) else str(tem_id), "csvs": csvs}
 
 
 def _guess_wafer_job(ctx: Any, ws: Any, tem_id: int) -> Dict[str, Any]:
@@ -983,6 +1027,8 @@ class Tab(TabBase):
         self.fit.grid(row=0, column=0, sticky="nsew")
         self.fit.set_empty_message("Select a candidate")
         self.fit.set_axis_labels("TEM", "SEM")
+        for c in (self.wmap, self.diagram, self.fit):       # each chart's title follows its own height
+            c.bind("<Configure>", self._fit_titles, add="+")
         self.charts_ready = True
         if self.visible:
             self.refresh(frozenset(["*"]))
@@ -998,14 +1044,25 @@ class Tab(TabBase):
         if st.sem_dataset is None:
             self._empty("Pick a SEM dataset above")
             return
-        want = (st.sem_dataset, st.carearea)
-        if self.prep is None or (self.prep.dataset_id, self.prep.carearea) != want or "*" in changed:
-            self.app.prepared(self._prepared, key=self.key("table"),
+        want = self._table_for()
+        if self.prep is None or getattr(self, "_prep_for", None) != want or "*" in changed:
+            # W3-ui-align-large: a collection is read as its facts and the dies with TEM (no stack), unless a
+            # tolerance is typed (the facts hold the automatic grid only)
+            self.app.prepared(lambda p, w=want: (setattr(self, "_prep_for", w), self._prepared(p)),
+                              key=self.key("table"), alignment=True, tolerance=want[3],
                               on_error=lambda exc, t: self._empty("Cannot load the dataset: %s" % exc))
             return
         if "tem_dataset" in changed or "alignment" in changed:
             self._read_main()          # the main feature and the status belong to the TEM dataset
         self.schedule_search()
+
+    def _table_for(self) -> Tuple[Any, Any, Any, bool]:
+        """What the tab's table is read for: (SEM, care area, TEM dataset, a typed tolerance). On a single
+        csv the TEM dataset and the tolerance do not change the table (every row is read)."""
+        st = self.app.state
+        coll = is_collection(st.sem_dataset)
+        return (st.sem_dataset, st.carearea, st.tem_dataset if coll else None,
+                bool(coll and self._tolerance() is not None))
 
     def _prepared(self, prep: Any) -> None:
         self.prep = prep
@@ -1055,8 +1112,18 @@ class Tab(TabBase):
         if self.prep is None or st.tem_dataset is None or self.app.ws is None:
             self._main_in(None)
             return
-        self.submit(main_read_job, self.app.ws, st.tem_dataset, self.prep.area, name="Reading the main feature",
-                    view="main", on_done=self._main_in)
+        # D-43: the stored series choice comes with the main feature (both of the TEM dataset and care area)
+        self.submit(main_and_series_job, self.app.ws, st.tem_dataset, self.prep.area, name="Reading the main feature",
+                    view="main", on_done=lambda r: (self._series_in(r[1]), self._main_in(r[0])))
+
+    def _series_in(self, only: Any) -> None:
+        """The stored Series (D-43) shown in its box; every search of the tab passes it."""
+        self.series_stored = only
+        lab = series_label(only)
+        self.opts["series"] = lab
+        var = self.opt_vars.get("series")
+        if var is not None and var.get() != lab:
+            var.set(lab)
 
     def _main_in(self, feature: Optional[str]) -> None:
         self.main_feature = feature
@@ -1229,6 +1296,8 @@ class Tab(TabBase):
         head = "%s   %d of %d wafers with TEM ready at DIE level" % (carearea_text(s["carearea"]), n_ready, n_tem)
         if a.get("group"):
             head += "   STR anchor: %s (%s)" % (a["group"], a["feature"])
+        if s.get("series"):           # D-43: a missing candidate is never a puzzle
+            head += "   series: %s" % s["series"]
         n_check = sum(1 for r in rows if r["check"])
         n_old = sum(1 for r in rows if r.get("old"))
         if n_check:
@@ -1244,6 +1313,10 @@ class Tab(TabBase):
         self.status_head.configure(text=head)
         nameless = any("no lot or wafer" in (r["note"] or "") for r in rows)
         if nameless:
+            # W5-ui-meta-filter: under Each csv the file is given a csv (the Registry's Assign to csv dialog)
+            text = "Assign this TEM file to a csv..." if self._each_csv() else "Assign this TEM file to a wafer..."
+            if str(self.assign_btn.cget("text")) != text:
+                self.assign_btn.configure(text=text)
             self.assign_btn.pack(side="left", padx=(theme.px(4), 0))
         else:
             self.assign_btn.pack_forget()
@@ -1376,7 +1449,9 @@ class Tab(TabBase):
         """The wafer table takes the rows it has, up to STATUS_MAX_ROWS (at 2048 it showed two rows and a
         scroll bar with half the card free); on a short window, opened by hand, at most four."""
         t = self.status_table
-        tall = self.frame.winfo_height() >= theme.px(STATUS_OPEN_HEIGHT) or self._status_over_charts()
+        # W5-ui-wafer-by walk1: at 1280x775 and 100 % (tab 621 px) seven wafers took the charts' room and the
+        # die map and positions read "Too small": more than four rows only on a tab of STATUS_ROWS_HEIGHT
+        tall = self.frame.winfo_height() >= theme.px(STATUS_ROWS_HEIGHT) or self._status_over_charts()
         n = max(2, min(STATUS_MAX_ROWS if tall else 4, len(self.status_rows)))
         h = t._head_h + n * t.row_h + t.hsb.winfo_reqheight() + theme.px(4)
         if int(self.status_host.cget("height")) != int(h):
@@ -1500,18 +1575,35 @@ class Tab(TabBase):
                     on_error=lambda exc, t: self.status("Not stored: %s" % exc, "error"))
         return True
 
+    def _each_csv(self) -> bool:
+        """A wafer of the SEM data at hand is its csv (D-41, D-45: a collection, or one csv, under Each csv)."""
+        return str(getattr(self.prep, "wafer_by", "ids") or "ids") == "dataset"
+
     def act_assign_tem_wafer(self, lot: Optional[str] = None, wafer: Optional[str] = None) -> bool:
         """Assign this TEM file to a wafer...: the wafer is proposed from the file's path
-        (`guess_tem_wafer`); the user's answer is written to every TEM value without lot and wafer."""
+        (`guess_tem_wafer`); the user's answer is written to every TEM value without lot and wafer.
+        Under Each csv (W5-ui-meta-filter) it is Assign this TEM file to a csv...: the Registry's dialog
+        (semlab.ui.widgets.temassign, `ws.assign_tem`) opens here on the TEM dataset at hand (`assign_dialog`)."""
         st = self.app.state
         if st.tem_dataset is None:
             return False
+        if self._each_csv() and (lot is None or wafer is None):
+            self.submit(_csv_choices_job, self.app.ws, st.tem_dataset, name="Listing the SEM csv", view="assign_csv",
+                        on_done=self._open_assign_csv)
+            return True
         if lot is not None and wafer is not None:
             self._assign(st.tem_dataset, lot, wafer)
             return True
         self.submit(_guess_wafer_job, self.app.ws, st.tem_dataset, name="Guessing the wafer", view="guess",
                     on_done=lambda g: self._assign_asked(st.tem_dataset, g))
         return True
+
+    def _open_assign_csv(self, r: Dict[str, Any]) -> None:
+        from semlab.ui.widgets.temassign import TemAssignDialog
+        old = getattr(self, "assign_dialog", None)
+        if old is not None and old.alive():
+            old.close()
+        self.assign_dialog = TemAssignDialog(self.app, r["tem_id"], r["tem_name"], r["csvs"])
 
     def _assign_asked(self, tem_id: int, g: Dict[str, Any]) -> None:
         guess = g.get("guess")
@@ -1550,13 +1642,14 @@ class Tab(TabBase):
             self._empty(MAIN_WAIT)      # D-32: never a search on a feature nobody chose
             return
         tol = self._tolerance()
-        only = None
-        s = self.opts["series"]
-        if s and s != "Auto":
-            parts = s.split()
-            only = ("row" if parts[0].lower() == "row" else "col", int(parts[1]))
+        if tol is not None and hasattr(self.prep, "die_points"):
+            return                      # the collection's every row is being read for the typed tolerance
+        try:
+            only = series_only(self.opts["series"])        # D-43: Auto, Rows only, Columns only, Row r, Col c
+        except (ValueError, IndexError):
+            only = None
         all_dies = (self.scope or SCOPES[1]) == SCOPES[1]
-        self.fit.set_busy(True)
+        chart_busy(self.fit, True)
         self.submit(_search_job, self.app.ws, self.app.tem_cache, self.prep, st.sem_dataset, st.tem_dataset,
                     st.feature, st.die, all_dies, self.opts["pool"], tol, int(self.opts["min_pairs"]),
                     SLOPES.get(self.opts["slope"], 0), only, st.wafer, name="Alignment search", view="search",
@@ -1590,29 +1683,12 @@ class Tab(TabBase):
         self.notice = None
         self.notice_frame.grid_remove()
         if self.charts_ready:
-            self._positions("")
-            self.fit.set_busy(False)
-            self.fit.clear()
-            self._chart_title("fit", "")
-            self.fit_caption.configure(text="")
-            self.fit.show_message(pane)
-            self.wmap.clear()
-            self._chart_title("wmap", "")
-            self.wmap.show_message(text if r is not None and r.get("no_tem") else "No TEM")
-            self.diagram.clear_alignment()
-            self.diagram.clear()
-            dp = (r or {}).get("die_points")
-            if dp is not None and len(dp["px"]):
-                self.diagram.set_points(dp["px"], dp["py"], dp["prow"], dp["pcol"], dp["pval"])
-                iu = r.get("in_use")
-                if dp["labels"] and iu is not None:
-                    self.diagram.set_alignment(dp["lx"], dp["ly"], dp["labels"], direction=True)
-                    self._positions(die_label(r["show_die"]), "%d points, %s marked (no TEM here)" % (
-                        len(dp["px"]), spec_series(iu["spec"])))
-                else:
-                    self._positions(die_label(r["show_die"]), "%d points (no TEM here)" % len(dp["px"]))
-            else:
-                self.diagram.show_message(pane)
+            # W3-ui-train-facts: one render per chart, not one per setter (the die without TEM held the
+            # Tk thread 65 ms in nine renders, align_trace_2)
+            with contextlib.ExitStack() as held:
+                for c in (self.fit, self.wmap, self.diagram):
+                    held.enter_context(c.batch())
+                self._empty_charts(text, pane, r)
         self.msg_label.configure(text=text)
         if r is not None:
             self._bottom_line(r)
@@ -1623,6 +1699,31 @@ class Tab(TabBase):
             self.empty_btn.grid(row=0, column=3, padx=theme.px(6))
         else:
             self.empty_btn.grid_remove()
+
+    def _empty_charts(self, text: str, pane: str, r: Optional[Dict[str, Any]]) -> None:
+        self._positions("")
+        chart_busy(self.fit, False)
+        self.fit.clear()
+        self._chart_title("fit", "")
+        self.fit_caption.configure(text="")
+        self.fit.show_message(pane)
+        self.wmap.clear()
+        self._chart_title("wmap", "")
+        self.wmap.show_message(text if r is not None and r.get("no_tem") else "No TEM")
+        self.diagram.clear_alignment()
+        self.diagram.clear()
+        dp = (r or {}).get("die_points")
+        if dp is not None and len(dp["px"]):
+            self.diagram.set_points(dp["px"], dp["py"], dp["prow"], dp["pcol"], dp["pval"])
+            iu = r.get("in_use")
+            if dp["labels"] and iu is not None:
+                self.diagram.set_alignment(dp["lx"], dp["ly"], dp["labels"], direction=True)
+                self._positions(die_label(r["show_die"]), "%d points, %s marked (no TEM here)" % (
+                    len(dp["px"]), spec_series(iu["spec"])))
+            else:
+                self._positions(die_label(r["show_die"]), "%d points (no TEM here)" % len(dp["px"]))
+        else:
+            self.diagram.show_message(pane)
 
     @staticmethod
     def _caption(frame: Any) -> Any:
@@ -1638,39 +1739,71 @@ class Tab(TabBase):
         self._chart_title("diagram", ("Die %s" % die) if die else "")
         self.pos_caption.configure(text=detail)
 
-    # the charts' titles repeat what the die box and the feature list say: on a short window they give
-    # their line to the plot (1280x775: the die map or the fit read "Too small" under them, walk W3-ui-flow)
+    # the charts' titles repeat what the die box, the feature list and the card heads say: a chart without
+    # the room gives its title line to the plot (1280x775: the die map or the fit read "Too small" under
+    # them, walk W3-ui-flow). W3-ui-train-facts: each chart decides from its own height, not from the Die
+    # card's: with no alignment in use the bottom card is one line, the Die card was tall enough for the
+    # titles and the fit (140 px at 1280x775) read "Too small" under its title.
 
     def _short(self) -> bool:
         return 1 < self.cards["die"].winfo_height() < theme.px(TITLES_HEIGHT)
 
+    def _title_room(self, key: str) -> Optional[bool]:
+        """Whether chart `key` is high enough to keep its title line above a plot; None while it has no
+        size yet (it is decided again on its first <Configure>)."""
+        c = getattr(self, key, None)
+        try:
+            h = int(c.winfo_height()) if c is not None else 0
+        except tk.TclError:
+            return None
+        if h <= 1:
+            return None
+        return h >= theme.px(CHART_TITLE_HEIGHT.get(key, 140))
+
     def _chart_title(self, key: str, text: str) -> None:
         titles = self.__dict__.setdefault("chart_titles", {})
         titles[key] = text
-        self.__dict__["_titles_short"] = short = self._short()
-        getattr(self, key).set_title("" if short else text)
+        shown = self.__dict__.setdefault("_title_shown", {})
+        room = self._title_room(key)
+        if room is None:
+            room = shown.get(key, False)
+        shown[key] = room
+        getattr(self, key).set_title(text if room else "")
         if key == "fit":
             # E-223: the feature stands in the card's head too: a chart that leaves out its one-word title
             # (a small chart at a large plot size) would name it nowhere
             self.cards["fit"].set_title("5 Fit: %s" % text if text else "5 Fit")
         if key == "diagram":
-            # on a short window the positions' caption gives its line to the diagram too (walk2 of
-            # W3-ui-models: 228 x 121 px at 1280x775 read "Too small" under "600 points")
-            if short:
-                self.pos_caption.grid_remove()
-            else:
-                self.pos_caption.grid()
+            self._fit_caption()
 
-    def _fit_titles(self) -> None:
-        titles = self.__dict__.get("chart_titles")
-        if not titles or self.__dict__.get("_titles_short") == self._short():
+    def _fit_caption(self) -> None:
+        # on a short window the positions' caption gives its line to the diagram too (walk2 of
+        # W3-ui-models: 228 x 121 px at 1280x775 read "Too small" under "600 points"); from the Die card's
+        # height: from the diagram's own, hiding the caption would grow the diagram and show it again
+        short = self._short()
+        if self.__dict__.get("_caption_short") == short:
             return
+        self.__dict__["_caption_short"] = short
+        if short:
+            self.pos_caption.grid_remove()
+        else:
+            self.pos_caption.grid()
+
+    def _fit_titles(self, e: Any = None) -> None:
+        titles = self.__dict__.get("chart_titles")
+        if not titles:
+            return
+        shown = self.__dict__.setdefault("_title_shown", {})
         for key, text in list(titles.items()):
-            self._chart_title(key, text)
+            room = self._title_room(key)
+            if room is not None and room != shown.get(key):
+                self._chart_title(key, text)
+        if "diagram" in titles:
+            self._fit_caption()
 
     def _searched(self, r: Dict[str, Any]) -> None:
         self.empty_btn.grid_remove()
-        self.fit.set_busy(False)
+        chart_busy(self.fit, False)
         if "empty" in r:
             self._empty(r["empty"], r=r)
             return
@@ -1716,7 +1849,8 @@ class Tab(TabBase):
                                  if r["undetermined"] else "")
         self.msg_label.configure(text="\n".join(r["messages"][:4]) + ("\nPositions of a die: " + r["grid"]))
         self.grid_tip = r.get("grid_tip", "")
-        s_labels = ["Auto"] + ["Row %d" % i for i in range(r["n_rows"])] + ["Col %d" % i for i in range(r["n_cols"])]
+        s_labels = [SERIES_AUTO, SERIES_ROWS, SERIES_COLS] + ["Row %d" % i for i in range(r["n_rows"])] + \
+            ["Col %d" % i for i in range(r["n_cols"])]
         self.series_combo.configure(values=s_labels)
         self._notice(r)
         # one line when the best is not the one in use (the amber notice says it in full when it shows)
@@ -1816,6 +1950,12 @@ class Tab(TabBase):
                 self.notice = {"kind": "amber", "text": "A search on this csv prefers %s (R2 %s against %s)." % (
                     lab, _fmt(best.r2, 2), _fmt(iu["r2_here"], 2)),
                     "choices": ["Keep the project's", "Use %s for this csv" % short, "Use %s for the project" % short]}
+            elif iu["origin"] == "project-similar":
+                # ui.md 3: why names matter is said where it bites (D-15)
+                self.notice = {"kind": "amber", "choices": ["Open Names..."],
+                               "text": "%s takes the project's alignment because its features are like those of "
+                                       "the project's group, not the same names. If they are the same features "
+                                       "under other names, tell the project in Names..." % g["name"]}
         if self.notice is None:
             self.notice_frame.grid_remove()
             return
@@ -1823,7 +1963,8 @@ class Tab(TabBase):
         self.notice_frame.configure(background=bg)
         self.notice_label.configure(text=self.notice["text"], background=bg,
                                     foreground=theme.COLORS["warn"] if bg == AMBER else theme.COLORS["error"])
-        acts = {"Keep the project's": self.act_keep_project, "Align this csv": self.act_realign_csv}
+        acts = {"Keep the project's": self.act_keep_project, "Align this csv": self.act_realign_csv,
+                "Open Names...": lambda: self.app.open_names(csv=self.app.state.sem_dataset)}
         for i, ch in enumerate(self.notice["choices"]):
             fn = acts.get(ch) or (lambda ch=ch: self.act_use_preferred("csv" if "this csv" in ch else "project"))
             b = ttk.Button(self.notice_frame, text=ch, command=fn, style="Small.TButton")
@@ -1838,7 +1979,7 @@ class Tab(TabBase):
         c = r["candidates"][min(self.sel, len(r["candidates"]) - 1)]
         st = self.app.state
         all_dies = (self.scope or SCOPES[1]) == SCOPES[1]
-        self.fit.set_busy(True)
+        chart_busy(self.fit, True)
         self.submit(_preview_job, self.app.ws, self.app.tem_cache, self.prep, st.tem_dataset, st.feature, c.spec,
                     r["die"], all_dies, self._tolerance(), name="Alignment preview", view="preview",
                     on_done=lambda p: self._previewed(p, c),
@@ -1850,12 +1991,13 @@ class Tab(TabBase):
             return              # the context moved on while the preview ran: never draw another csv's pairs
         self.preview = p
         die = r["die"]
-        self.diagram.set_points(p["px"], p["py"], p["prow"], p["pcol"], p["pval"])
-        if len(p["labels"]):
-            self.diagram.set_alignment(p["lx"], p["ly"], p["labels"], direction=not c.spec.reverse)
-        else:
-            self.diagram.clear_alignment()
-        self._positions(die_label(die), "%d points" % len(p["px"]))
+        with self.diagram.batch():      # points, marks and title in one render (builder-plot's request)
+            self.diagram.set_points(p["px"], p["py"], p["prow"], p["pcol"], p["pval"])
+            if len(p["labels"]):
+                self.diagram.set_alignment(p["lx"], p["ly"], p["labels"], direction=not c.spec.reverse)
+            else:
+                self.diagram.clear_alignment()
+            self._positions(die_label(die), "%d points" % len(p["px"]))
         # the fit in a slice of its own: both charts in one callback held Tk 53 ms with three jobs running
         # (W3-ui-tabs-e)
         self.debounce("fit_draw", 1, lambda: self._draw_fit(p, c))
@@ -1870,7 +2012,7 @@ class Tab(TabBase):
         self.fit.set_data(p["tem"], p["sem"], color=colors, fit=True, annotation=self.fit_text)
         self._chart_title("fit", self.app.state.feature or "")
         self.fit_caption.configure(text="%s   n = %d   slope %+.3g" % (c.spec.label(), c.n_pairs, c.slope))
-        self.fit.set_busy(False)
+        chart_busy(self.fit, False)
 
     # ------------------------------------------------------------------ user input
 
@@ -1933,7 +2075,10 @@ class Tab(TabBase):
                                   row)))
         c = r.get("candidates") or []
         iu = r.get("in_use")
-        return {"message": self.message, "tem_dies": list(r.get("tem_dies", [])), "die": r.get("die"),
+        ad = getattr(self, "assign_dialog", None)
+        return {"assign_dialog": ad.page_state() if ad is not None and ad.alive() else None,
+                "assign_text": str(self.assign_btn.cget("text")),
+                "message": self.message, "tem_dies": list(r.get("tem_dies", [])), "die": r.get("die"),
                 "charts_folded": bool(getattr(self, "_charts_folded", False)),
                 "scope": self.scope or SCOPES[1], "feature": self.app.state.feature, "group": r.get("group"),
                 "options": dict(self.opts), "candidates": cands, "n_candidates": r.get("n_candidates", 0),
@@ -1998,7 +2143,32 @@ class Tab(TabBase):
                 var.set(v)
             if k != "series":
                 self.app.settings.set("alignment.%s" % k, v)
+            else:
+                self._store_series(v)
+        if self.prep is not None and getattr(self, "_prep_for", None) != self._table_for():
+            self.refresh(frozenset(["options"]))     # a typed tolerance on a collection reads every row
+            return
         self.schedule_search()
+
+    def _store_series(self, label: Any) -> None:
+        """Series (D-43): stored with the TEM dataset and care area, as the main feature is; the status line
+        says it when it is not Auto, and the check per wafer follows it."""
+        st = self.app.state
+        try:
+            only = series_only(label)
+        except (ValueError, IndexError):
+            return
+        if self.prep is None or st.tem_dataset is None or self.app.ws is None:
+            return
+        if only == getattr(self, "series_stored", None):
+            return
+        self.series_stored = only
+        self.submit(set_series_job, self.app.ws, st.tem_dataset, self.prep.area, only, name="Storing the series",
+                    view="series_store",
+                    on_done=lambda o: (self.status("Series of this TEM dataset in %s: %s" % (
+                        carearea_text(self.prep.area) if self.prep is not None else "", series_label(o)), "ok"),
+                        self._refresh_status()),
+                    on_error=lambda exc, t: self.status("Series not stored: %s" % exc, "error"))
 
     def act_select_candidate(self, index: int) -> None:
         self.table.select([index])

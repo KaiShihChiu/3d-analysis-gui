@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: fewer-rows-same-tables
+expected_outcome: |
+  The test builds its alignment as the product stores it (anchored on the whole grid, saved and read back),
+  chooses its dies on purpose and asserts the choice, keeps a case whose dies lie on one die row away from
+  YINDEX 0, and the run compares old code against new on every fixture (per_wafer_edge at 500 and 1000
+  included), naming each difference.

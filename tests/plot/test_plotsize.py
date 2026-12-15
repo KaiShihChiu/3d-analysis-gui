@@ -413,12 +413,16 @@ class CaptionTest(TkCase):
                 c.set_alignment(x[sel], y[sel], ["T%d" % (j + 1) for j in range(len(sel))], direction=True)
                 self.root.update()
                 c.redraw()
-                cap = [i for i in text_items(c) if c.itemcget(i, "text") == "TEM order"]
+                # W5-plot-outside: the band of structure names is named outside the frame ("TEM
+                # order", or "TEM" where that has no room), so clear of the arrow inside it
+                cap = [i for i in text_items(c) if c.itemcget(i, "text") in ("TEM order", "TEM")]
                 arrows = [i for i in c.find_all() if c.type(i) == "line" and c.itemcget(i, "arrow") == "last"]
                 self.assertTrue(cap and arrows)
                 a, b = c.bbox(cap[0]), c.bbox(arrows[0])
                 apart = a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1]
                 self.assertTrue(apart, "user %.1f vertical %s: caption %s on arrow %s" % (u, vertical, a, b))
+                x0, y0, x1, y1 = c._tr.rect
+                self.assertTrue(a[2] <= x0 + 1 or a[0] >= x1 - 1 or a[3] <= y0 + 1, "the band's name is outside")
 
 
 if __name__ == "__main__":

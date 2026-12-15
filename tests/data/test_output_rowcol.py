@@ -88,6 +88,7 @@ class TwoExtentsTest(unittest.TestCase):
                             ignore_index=True)
         ws = cls.ws = Workspace(os.path.join(cls.tmp, "ws"))
         ws.scan_source(ws.add_source(os.path.join(cls.tmp, "data")))
+        synth.by_ids(ws)   # E-155's numbers with the TEM of the files' lot and wafer (W5: test_wafer_by by dataset)
         ds = ws.sem_datasets()
         ids = {n: int(i) for n, i in zip(ds["name"], ds["id"])}
         cls.tables = {"both": ws.load_sem_collection(ALL_SEM)}
@@ -154,6 +155,7 @@ class SampleDataTest(unittest.TestCase):
             cls.truth = json.load(fh)
         ws = cls.ws = Workspace(os.path.join(cls.tmp, "ws"))
         ws.scan_source(ws.add_source(SAMPLE))
+        synth.by_ids(ws)   # E-155's 32 x 25 grid is of the stack by lot + wafer ids (W5)
         ds = ws.sem_datasets()
         cls.ids = {n: int(i) for n, i in zip(ds["name"], ds["id"])}
         p = os.path.join(SAMPLE, "tem", "grid_row.csv")

@@ -20,3 +20,10 @@
 - How to apply: follow each `--claim` with `--set-rule L-n` and the rule's text read from its `## R-m:` heading in lessons.md, in the same scratch script
 - Rule: After --claim L-n --rule R-m, run --set-rule L-n with that rule exact text, so the archive, the index and the lessons sheet agree
 - Source: handoff-rule of run 20261214-223904-ba7238#79345ba95c
+
+## L-118 — 2026-12-15 — [crew-steward] An inline Bash call with `--set-rule ... "<role> ..."` was refuse
+- What: [crew-steward] An inline Bash call with `--set-rule ... "<role> ..."` was refused by the owned-path guard, which read `<role>` as a redirect => rule: put rule texts in a scratch script file and run it, never inline.
+- Why: in the steward digest (run 20261215-025701-b7704f) an inline Bash `--set-rule L-n "<role> ..."` was refused: the owned-path guard read the `<role>` inside the quoted rule text as a shell redirect into a file outside the owned paths. The same texts ran from scratch `setrules.sh`.
+- How to apply: write each rule text as a variable in a script file in the run's scratch folder (`R='...'`, then `--set-rule L-n "$R"` per lesson, then `--index`) and run that file with bash; never pass a rule text inline in the tool call
+- Rule: Write a cross-role rule text once in a script variable and set every lesson of that rule from it
+- Source: handoff-rule of run 20261215-025701-b7704f#4a24a14ad6

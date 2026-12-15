@@ -1,47 +1,47 @@
 ---
 name: lessons-builder-data-changing-what-others-read
-description: Use when you change a column, a field, a cached result, its cache key, a guard or a message that tests, other packages or the owner's caches already read, which is most runs of this role.
+description: Use when you change a column, a value rule, a cached structure, its cache key, a guard, a message or a name that tests, other packages or the owner's caches already read, which is every run of this role.
 ---
 
 # changing-what-others-read
 
-builder-data's results are read by tests in other modules, by tests/ml and tests/e2e, by the UI, and by pickles already on the owner's disk. A change that is right in the module under work breaks one of those readers, and the break shows only in the full suite, in qa's run or in the owner's next warm read.
+builder-data's results are read by tests in other modules, by tests/ml and tests/e2e, by semlab/ui, and by pickles already on the owner's disk. A change that is right in the module under work breaks one of those readers, and the break shows only in the full suite, in qa's run, or in the owner's next warm read.
 
 ## Do first
 
-- Grep all of tests/ (e2e too) for the old column, field, guard input or message text.
-- A field on `SemTable`/`ColumnRoles` bumps `LOADER_VERSION`; run `scripts/cache_fields.py`.
-- A load that changes the cache key stores under the new key; bench several warm reads.
+- Grep all of tests/ (e2e, ui too) for the old column, guard input, message text, literal values and cache-folder counts.
+- A cache layout change bumps that cache's own version in the same edit; prove the first warm load over old files.
+- Before renaming keys or a private helper, Grep semlab/ and tests/ outside semlab/data; list the joins under Requests.
 
 ## Rules
 
-### Grep every tests/ folder for the old column list or the old guard and fix those tests in the same run
+### Grep every tests/ folder for the old columns, guard inputs, literal values and cache-folder counts, and fix those tests in the same run
 
-After changing a result's columns or moving a guard, search every tests/ folder for the old names or the old inputs, and update each assert in the same run. Where a test compares against a literal list, make it use the module's constant (`BY_DIE_COLUMNS`, `PAIR_COLUMNS`).
+After changing a result's columns, moving a guard, or changing the values a rule gives, search every tests/ folder for the old names, the old inputs and the old literal values, and update each assert in the same run. Where a test compares against a literal list, make it use the module's constant (`BY_DIE_COLUMNS`, `PAIR_COLUMNS`). Before writing a new file kind into a cache folder, Grep tests/ for `listdir`, `glob` and file counts over that folder too.
 
-Why: two new `by_die` columns broke an exact column-list assertion in another test module; and the contract's "2.5 in a die column is (2, 5)" contradicted the role's own older test `parse_die_label("31.2") is None`. Both surfaced only in the full-suite run, after the change looked done.
+Why: two new `by_die` columns broke an exact column-list assert in another test module, and the contract's "2.5 in a die column is (2, 5)" contradicted the role's own older test; both showed only in the full suite. D-37 changed values, not names: `S012_INT` now gives detector 'BSE' and TOPO1 gives 'topo1', and two asserts in tests/data/test_names.py held '' and 'TOPO%d'. A grep for the literal values found them before the check ran; a grep for names would not have. `test_few_dies.test_facts_files_are_rebuilt_without_an_error` counts the files in `tables/facts` exactly, so the keys files would have failed it.
 
-Example: adding `r2_chance` and `determined` to `BY_DIE_COLUMNS` in `semlab/data/align.py`: Grep tests/ for `'agrees'` finds every literal list. For the guard: the content guess moved from `parse_die_label` into `sniff_tem_csv` (`semlab/data/tem.py`, `_all_die_labels`), so Grep tests/ for `parse_die_label(` and its old decimal inputs.
+Example: adding `r2_chance` and `determined` to `BY_DIE_COLUMNS` (`semlab/data/align.py`): Grep tests/ for `'agrees'` finds every literal list. For D-37: Grep tests/ for `TOPO` and for `detector` next to `''` (`test_renamed_names`, `test_suggest`). For the keys files (W3-data-status-time) a Grep for `listdir` found test_few_dies' count, now 10/14 files with 3 keys files.
 
-Lessons: L-28, L-33
+Lessons: L-28, L-33, L-146, L-212
 
-### Bump LOADER_VERSION in the same change that adds a field to a cached result
+### Bump a cache's own version in the same edit that changes its layout, and prove the first warm load over old files
 
-`load_sem_cached` (`semlab/data/cache.py`) stores pickled `SemTable` results keyed with `LOADER_VERSION` (`semlab/data/semcsv.py`, "6" now). Any field added to or removed from `SemTable` or `ColumnRoles`, or a change in what a cached frame holds, moves the version, with a comment naming why.
+Four caches carry their own version (read each value in its file; numbers here go stale): the table pickle (`LOADER_VERSION` in `semlab/data/semcsv.py`; fields of `SemTable` and `ColumnRoles`), each member's facts (`store.FACTS_VERSION`; `_MemberFacts`, `_WholeFacts`), each member's keys file (`store.KEYS_VERSION`; `_MemberKeys`, whose df `_keys_table` cuts: a change of that cut changes no field, so it bumps `KEYS_VERSION` by hand) and the collection's facts (`collfacts.COLLECTION_FACTS_VERSION`; `CollectionFacts` and the `DiePitch`, `PositionGrid`, `LocationGroup` it holds). A field added, removed or reordered in one of them bumps that version in the same edit, with a comment naming the change; the facts versions move without `LOADER_VERSION` (contracts 1.8). The other way needs no bump: both facts files and the keys file are named from the member's table cache key, which holds `LOADER_VERSION` (`store._whole_facts`, `_member_summary`, `_collection_facts_name`), so a `LOADER_VERSION` bump already sets old facts aside. The sqlite schema has its own `SCHEMA_VERSION` in store.py with a `_migrate*` step per bump. A rule applied when a member is read (W5's wafer names by csv, D-45) changes no cached table: `COLLECTION_FACTS_VERSION` moved to "3" for the new field `CollectionFacts.wafer_by`, and `LOADER_VERSION`, `FACTS_VERSION` and `KEYS_VERSION` stayed. Then run one warm load on a workspace that holds files of the old layout and quote that it rebuilt without an error, and its time.
 
-Why: `SemTable.source_names` (W2f) would have made every older pickle raise AttributeError on first access, in the owner's workspace rather than in a fresh test; later bumps (3: `sources`, 4: `files`/SRCROW, 5 and 6: text columns) each changed what a cached frame means.
+Why: `SemTable.source_names` would have made every older pickle raise AttributeError in the owner's workspace. The member facts tuple went from 4 to 5 fields while old files sat under the same FACTS_VERSION, and a warm load would have failed to unpack them; after the bump to '2' the first warm load rebuilt every file in 6.41 s with no error.
 
-Example: `python docs/crew/roles/builder-data/skills/changing-what-others-read/scripts/cache_fields.py` fails when the fields changed and the version did not; after a bump it says "run with --record", which main does at integration (this folder is read-only for the role).
+Example: `python docs/crew/roles/builder-data/skills/changing-what-others-read/scripts/cache_fields.py` (the check's cache fields step) fails when the fields of one group changed and its version did not: `SemTable`/`ColumnRoles` against `LOADER_VERSION`, `_MemberFacts`/`_WholeFacts` against `FACTS_VERSION`, `_MemberKeys` against `KEYS_VERSION`, `CollectionFacts` and the classes it holds against `COLLECTION_FACTS_VERSION`. After a bump it records the new fields and version itself ("recorded as the new reference"), so the next change is measured from that bump. It reads fields only: the warm load over old files stays the proof that the new layout reads.
 
-Lessons: L-43
+Lessons: L-43, L-173
 
 ### When a load changes anything in the cache key, store the result under the new key too and bench several warm reads
 
-The cache key of a SEM table includes its roles (and name map). If a load decides or corrects something that goes into the key and the Workspace stores it, the next read asks under the new key: store the result there as well, or keep the key independent of what the load decides. Bench with several warm reads in a row, since the first warm read is the one that misses.
+The cache key of a SEM table includes its roles and name map, and the facts files are named by that key plus the care area, the feature list and the gap constants. If a load decides or corrects something that goes into a key and the Workspace stores it, the next read asks under the new key: store the result there as well, or keep the key independent of what the load decides. Bench several warm reads in a row, since the first warm read is the one that misses.
 
 Why: `Workspace.load_sem` stored the corrected roles, so the first warm read after a load parsed every csv again: 2.85 s for 20 members against a 2 s budget. One warm read in the bench would have hidden it.
 
-Example: the E-131 build pickled the table under the corrected roles' key too; under D-33 a 'scan' load passes no roles, so the roles-less key stays the same and the second pickle was dropped. The bench then read "cold 3.32 s, then 0.56, 0.49, 0.46, 0.48 s".
+Example: under D-33 a 'scan' load passes no roles, so the roles-less key stays the same; the bench then read "cold 3.32 s, then 0.56, 0.49, 0.46, 0.48 s".
 
 Lessons: L-99
 
@@ -55,13 +55,42 @@ Example: `resolve_spec`'s refusal in the builders reads "No row at y 2.95 (withi
 
 Lessons: L-107
 
+### Before renaming keys, list every consumer that joins on them outside semlab/data under Requests, and route test inputs through the product's matcher
+
+A change that renames keys (a wafer, a lot, a die label, a new default spelling) breaks every reader that joins on the old spelling. Before building it, Grep semlab/ and tests/ outside semlab/data for the joins on those keys (`tem_values`, merges or sets on LOTID/WAFERID) and list each caller by file and line under `## Requests` to its owner, so main can plan their move in the same wave. In tests/data, feed inputs through the product's own matcher instead of rewriting literals, and pin the old mode only in the tests about the old rules.
+
+Why: W5-data-wafer-by made a wafer the csv's name by default (D-45). Every tests/data test that fed `tem_values` (the file's lot and wafer) to a collection matched nothing at once; and on the finished data tree tests/ui had 12 failures and 1 error, most from TEM joins in semlab/ui (TemCache reading `tem_values`, project.py's die sets, model_jobs readiness) that no data-side rule could reach. Only `dies=` and `collection_die_rows` could be mapped on the data side.
+
+Example: `synth.on_collection(ws, tem)` stores the TEM and reads it back through `Workspace.tem_for`, and `synth.by_ids(ws)` pins `wafer_by="ids"` for tests of the lot and wafer id rules. `Workspace._dies_as_collection` maps `dies=` given in the file's spelling. The UI callers went to builder-ui as a Request with file and line (W5-ui-wafer-by).
+
+Lessons: L-239, L-240
+
+### A read-side rename maps only keys that name a wafer the data holds and keeps every other key as stored
+
+When stored keys are renamed as they are read (overrides, alignments, coverage rows), build the map from the wafers the data holds, each old spelling to the new one, and pass every key that is not in the map through unchanged. Keep a test with a stored key that names a wafer the data does not hold.
+
+Why: the first `alignments()` of W5-data-single-csv renamed every stored override, so test_store's override for W02 on a csv holding only W01 became the csv's name and landed on a wafer it was not stored for.
+
+Example: `Workspace._stored_alignments` and `_overrides_as_cells` read a key stored in the csv's cells or in a collection's dataset spelling (`name`, `name:id`) and give it as `load_sem_dataset` spells the wafer; a key naming no wafer of the csv stays as stored.
+
+Lessons: L-242
+
+### Keep a private name another package imports until it has a public call, and rename only with the old name kept
+
+Before renaming or changing the signature of a private helper, Grep semlab/ and tests/ outside semlab/data for it. A name another package imports stays, with its behaviour, until a public call replaces it in a planned item; a rename keeps the old name as an alias meanwhile.
+
+Why: semlab/ui/members.py imported `_member_labels`, `_combine_members` and `group_key` from `semlab.data.features` so the UI's per-member grouping was the data package's own (D-39); a rename there would have broken the UI's prediction path, which tests/data does not run.
+
+Example: W3-data-collection-plan made the public calls (`Workspace.collection_plan`, `load_sem_member`, `CollectionPlan`), and since W3-ui-align-large members.py imports no private name of semlab.data (contracts 1.6); `_member_labels` and `_combine_members` are now used by features.py and store.py only. A Grep for the name over semlab/ and tests/ is what tells the next case.
+
 ## Before hand-back
 
-- Grep of tests/ for every old column, field, guard input or message text returns only updated asserts.
-- `scripts/cache_fields.py` prints OK (after a bump: ask main for `--record` in Requests).
-- After a load or cache change, the handoff quotes a cold read and at least three warm reads. Name changed columns for builder-ml / builder-ui / qa in Requests.
+- Grep of tests/ for every old column, guard input, message text and old literal value returns only updated asserts.
+- `scripts/cache_fields.py` prints OK for all four versions (a bump prints "recorded as the new reference"; nothing to ask of main); a layout change of any cache quotes the first warm load over old files.
+- A private name renamed: Grep semlab/ and tests/ outside semlab/data for it is empty or the old name is kept. Changed columns or values are named for builder-ml, builder-ui or qa under Requests.
 
 ## References
 
 - `references/lessons.md`: the full lessons, read when a rule's reason is unclear.
-- `scripts/cache_fields.py` and `scripts/cache_fields.json`: the cached classes' fields and the version they were recorded under.
+- `scripts/cache_fields.py` and `scripts/cache_fields.json`: the fields of the four cached groups (table, member facts, member keys, collection facts) and the version each was recorded under.
+- docs/spec/contracts.md 1.8: the facts files and their versions.

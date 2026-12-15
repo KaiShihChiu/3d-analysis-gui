@@ -34,14 +34,37 @@ def _sniff_tem(ctx: Any, path: str) -> Dict[str, Any]:
             "preview_cols": cols, "preview": [list(r) for r in vals]}
 
 
-def _check_mapping(ctx: Any, path: str, mapping: Any) -> Dict[str, Any]:
+def _csv_base(name: str) -> str:
+    n = str(name).strip().lower()
+    return n[:-4] if n.endswith(".csv") else n
+
+
+def csv_names_text(named: List[str], known: List[str]) -> Tuple[str, List[str]]:
+    """The live count's csv part (ui.md 3, D-42): "names 6 csv, 5 of them registered" and the names no registered
+    csv has (compared as `tem_for` compares them: the name, its case, without ".csv")."""
+    base = set(_csv_base(k) for k in known)
+    missing = [n for n in named if _csv_base(n) not in base]
+    if not named:
+        return "", []
+    text = "names %d csv, %d of them registered" % (len(named), len(named) - len(missing))
+    if missing:
+        text += "; not registered: %s" % ", ".join(missing[:4]) + (" ..." if len(missing) > 4 else "")
+    return text, missing
+
+
+def _check_mapping(ctx: Any, path: str, mapping: Any, known: Optional[List[str]] = None) -> Dict[str, Any]:
     from semlab.data import load_tem_csv
     values = load_tem_csv(path, mapping)
     keys = values[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].drop_duplicates()
+    named = []          # type: List[str]
+    if "DATASET" in values.columns:
+        named = sorted(set(str(x).strip() for x in values["DATASET"].astype(str)) - {""})
+    csv_text, missing = csv_names_text(named, list(known or []))
     return {"values": values, "n_values": int(len(values)), "n_dies": int(len(keys)),
             "n_structures": int(values["STRUCTURE"].nunique()),
             "structures": list(values.attrs.get("structures") or sorted(values["STRUCTURE"].unique())),
-            "warnings": list(values.attrs.get("warnings") or [])}
+            "warnings": list(values.attrs.get("warnings") or []), "csv_named": named, "csv_text": csv_text,
+            "csv_missing": missing}
 
 
 def _create_from_file(ctx: Any, ws: Any, name: str, path: str, mapping: Any, file_id: Optional[int]) -> int:
@@ -69,17 +92,23 @@ def _load_tem_grid(ctx: Any, ws: Any, tem_id: int) -> Dict[str, Any]:
     grid = tem_long_to_grid(long, structures)
     keys = [(str(a), str(b), int(c), int(d)) for a, b, c, d in
             grid[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].itertuples(index=False)]
+    # D-42: the csv each die belongs to ("" when the row names none); the grid has DATASET only when one does
+    datasets = [("" if v is None or v != v else str(v)) for v in grid["DATASET"]] if "DATASET" in grid.columns \
+        else [""] * len(keys)
+    structures = [c for c in grid.columns if c not in ("LOTID", "WAFERID", "XINDEX", "YINDEX", "DATASET")]
     vals = grid[structures].astype(float).to_numpy()
     values = [[None if v != v else float(v) for v in r] for r in vals.tolist()]
-    return {"name": str(row["name"]), "keys": keys, "structures": structures, "values": values}
+    return {"name": str(row["name"]), "keys": keys, "datasets": datasets, "structures": structures, "values": values}
 
 
 def _save_tem_grid(ctx: Any, ws: Any, tem_id: Optional[int], name: str, keys: List[Tuple[str, str, int, int]],
-                   structures: List[str], values: List[List[Any]]) -> int:
+                   structures: List[str], values: List[List[Any]], datasets: Optional[List[str]] = None) -> int:
     import numpy as np
     import pandas as pd
     from semlab.data import tem_grid_to_long
     keys_df = pd.DataFrame(keys, columns=["LOTID", "WAFERID", "XINDEX", "YINDEX"])
+    if datasets and any(str(d).strip() for d in datasets):        # D-42: a die of one csv is not one of another
+        keys_df["DATASET"] = [str(d or "") for d in datasets]
     arr = np.array([[np.nan if v is None else float(v) for v in r] for r in values], dtype=float) \
         if values else np.zeros((0, len(structures)))
     grid = pd.concat([keys_df, pd.DataFrame(arr.reshape(len(keys), len(structures)), columns=list(structures))],
@@ -100,11 +129,17 @@ class TemMappingDialog(object):
     """"Create TEM dataset from file": preview on top, the mapping below, a live count, Create."""
 
     def __init__(self, app: Any, path: str, file_id: Optional[int] = None,
-                 on_created: Optional[Callable[[int, str], None]] = None) -> None:
+                 on_created: Optional[Callable[[int, str], None]] = None, name: Optional[str] = None,
+                 csvs: Optional[List[Dict[str, Any]]] = None, proposed: Optional[str] = None) -> None:
         self.app = app
         self.path = path
         self.file_id = file_id
         self.on_created = on_created
+        # D-42, D-46: the registered SEM csv (name, path) a file's rows may belong to; `proposed` the context's csv
+        self.csvs = list(csvs or [])
+        self.proposed = proposed
+        self.csv_labels = {"%s   %s" % (c["name"], c.get("path") or ""): str(c["name"]) for c in self.csvs}
+        self.csv_text = ""
         self.ok = False
         self.count_text = "Reading the file..."
         self.created_id = None      # type: Optional[int]
@@ -133,6 +168,7 @@ class TemMappingDialog(object):
         self.combos = {}            # type: Dict[str, ttk.Combobox]
         rows = [("layout", "Layout"), ("die", "Die column"), ("xindex", "Die X column"),
                 ("yindex", "Die Y column"), ("lot", "Lot column"), ("wafer", "Wafer column"),
+                ("dataset", "Csv: Dataset column"),
                 ("structure", "Structure column (long)"), ("value", "Value column (long)")]
         for i, (key, label) in enumerate(rows):
             ttk.Label(form, text=label).grid(row=i, column=0, sticky="w", pady=1)
@@ -150,8 +186,18 @@ class TemMappingDialog(object):
             ttk.Entry(box, textvariable=var, width=12).grid(row=0, column=1)
             var.trace_add("write", lambda *a: self._changed())
             self.vars[key] = var
+        # D-42 / D-46: the csv every row without a Dataset cell belongs to: one registered SEM csv (its folder's
+        # path beside the name), or none
+        box = ttk.Frame(form)
+        box.grid(row=6, column=2, sticky="w")
+        ttk.Label(box, text="or one csv").grid(row=0, column=0, padx=(0, theme.px(4)))
+        self.vars["default_dataset"] = tk.StringVar(value=NONE)
+        self.csv_combo = ttk.Combobox(box, textvariable=self.vars["default_dataset"], state="readonly", width=24,
+                                      values=[NONE] + list(self.csv_labels))
+        self.csv_combo.grid(row=0, column=1)
+        self.csv_combo.bind("<<ComboboxSelected>>", lambda e: self._changed())
         sf = ttk.Frame(form)
-        sf.grid(row=0, column=3, rowspan=8, sticky="nsew", padx=(theme.px(12), 0))
+        sf.grid(row=0, column=3, rowspan=9, sticky="nsew", padx=(theme.px(12), 0))
         sf.columnconfigure(0, weight=1)
         ttk.Label(sf, text="Structures, in order (wide)").grid(row=0, column=0, sticky="w")
         self.structs = SearchList(sf, checkable=True, height=7, on_checked=lambda keys: self._changed())
@@ -166,17 +212,19 @@ class TemMappingDialog(object):
         bottom.grid(row=3, column=0, sticky="ew", pady=(theme.px(10), 0))
         bottom.columnconfigure(2, weight=1)
         ttk.Label(bottom, text="Name").grid(row=0, column=0)
-        self.name_var = tk.StringVar(value=os.path.splitext(os.path.basename(path))[0])
+        self.name_var = tk.StringVar(value=name or os.path.splitext(os.path.basename(path))[0])
         names = [str(n) for n in getattr(app, "tem_names", lambda: [])()]
         # a combobox: type a new name, or pick an existing dataset to add this file to it (D-25)
         ttk.Combobox(bottom, textvariable=self.name_var, values=names, width=24).grid(
             row=0, column=1, padx=(theme.px(6), theme.px(12)))
         self.name_var.trace_add("write", lambda *a: self._name_changed(names))
-        self.count = ttk.Label(bottom, text=self.count_text)
+        # wraps: "names 7 csv, 6 of them registered; not registered: ..." ran under Create at 1280 (walk1)
+        self.count = ttk.Label(bottom, text=self.count_text, wraplength=theme.px(380), justify="left")
         self.count.grid(row=0, column=2, sticky="w")
         self.create_btn = ttk.Button(bottom, text="Create", style="Accent.TButton", command=self.create,
                                      state="disabled")
         self.create_btn.grid(row=0, column=3, padx=(theme.px(8), 0))
+        self._name_changed(names)          # Add file... opens on the dataset's own name: "Add to dataset"
         ttk.Button(bottom, text="Cancel", command=self.close).grid(row=0, column=4, padx=(theme.px(8), 0))
         self._loading = True
         app.jobs.submit(_sniff_tem, path, name="Reading %s" % os.path.basename(path), key="dialog.tem.sniff",
@@ -189,29 +237,39 @@ class TemMappingDialog(object):
         self.columns = s["columns"]
         self.preview.set_data([str(i + 1) for i in range(len(s["preview"]))], s["preview_cols"], s["preview"])
         cols = [NONE] + self.columns
-        for key in ("die", "xindex", "yindex", "lot", "wafer", "structure", "value"):
+        for key in ("die", "xindex", "yindex", "lot", "wafer", "dataset", "structure", "value"):
             self.combos[key].configure(values=([TWO_COLUMNS] + self.columns) if key == "die" else cols)
         m = s["mapping"]
         if m is None:
             self.vars["layout"].set("Wide")
             self.vars["die"].set(TWO_COLUMNS)
-            for key in ("xindex", "yindex", "lot", "wafer", "structure", "value"):
+            for key in ("xindex", "yindex", "lot", "wafer", "dataset", "structure", "value"):
                 self.vars[key].set(NONE)
             self._order = list(self.columns)
             self.structs.set_items([(c, c) for c in self._order], keep_state=False)
         else:
             self.apply_mapping(m)
+            # ui.md 3 (D-46): a file of die and value columns only, with the context bar on one csv: that csv
+            if not (getattr(m, "dataset", None) or m.lot or m.wafer) and self.proposed:
+                self.vars["default_dataset"].set(self._csv_label(self.proposed))
         self._loading = False
         self._changed()
+
+    def _csv_label(self, name: Optional[str]) -> str:
+        """The csv drop-down's line of a csv name (the first of that name), or "(none)"."""
+        if not name:
+            return NONE
+        return next((lab for lab, n in self.csv_labels.items() if n == name), NONE)
 
     def apply_mapping(self, m: Any) -> None:
         self.vars["layout"].set("Long" if m.layout == "long" else "Wide")
         self.vars["die"].set(m.die or TWO_COLUMNS)
-        for key in ("xindex", "yindex", "lot", "wafer", "structure", "value"):
-            self.vars[key].set(getattr(m, key) or NONE)
+        for key in ("xindex", "yindex", "lot", "wafer", "dataset", "structure", "value"):
+            self.vars[key].set(getattr(m, key, None) or NONE)
         self.vars["default_lot"].set(m.default_lot or "")
         self.vars["default_wafer"].set(m.default_wafer or "")
-        used = {m.die, m.xindex, m.yindex, m.lot, m.wafer, m.structure, m.value}
+        self.vars["default_dataset"].set(self._csv_label(getattr(m, "default_dataset", "") or ""))
+        used = {m.die, m.xindex, m.yindex, m.lot, m.wafer, getattr(m, "dataset", None), m.structure, m.value}
         rest = [c for c in self.columns if c not in used and c not in m.structures]
         self._order = list(m.structures) + rest
         self.structs.set_items([(c, c) for c in self._order], keep_state=False)
@@ -223,6 +281,8 @@ class TemMappingDialog(object):
         for key, value in kw.items():
             if key == "structures":
                 self.structs.set_checked(value, notify=False)
+            elif key == "default_dataset":           # a csv name (or its line), or None
+                self.vars[key].set(value if value in self.csv_labels else self._csv_label(value))
             else:
                 self.vars[key].set(NONE if value is None else value)
         self._changed()
@@ -251,6 +311,8 @@ class TemMappingDialog(object):
                           yindex=col("yindex"), lot=col("lot"), wafer=col("wafer"),
                           default_lot=self.vars["default_lot"].get().strip(),
                           default_wafer=self.vars["default_wafer"].get().strip(),
+                          dataset=col("dataset"),
+                          default_dataset=self.csv_labels.get(self.vars["default_dataset"].get(), ""),
                           structures=[] if long else [c for c in self._order if c in checked],
                           structure=col("structure") if long else None, value=col("value") if long else None)
 
@@ -276,7 +338,8 @@ class TemMappingDialog(object):
         except Exception as exc:  # noqa: BLE001
             self._bad(str(exc))
             return
-        self.app.jobs.submit(_check_mapping, self.path, m, name="Checking the TEM mapping", key="dialog.tem.check",
+        self.app.jobs.submit(_check_mapping, self.path, m, [str(c["name"]) for c in self.csvs],
+                             name="Checking the TEM mapping", key="dialog.tem.check",
                              on_done=self._checked, on_error=lambda exc, t: self._bad(str(exc)))
 
     def _checked(self, r: Dict[str, Any]) -> None:
@@ -284,6 +347,9 @@ class TemMappingDialog(object):
             return
         self.ok = True
         self.count_text = "%d values, %d dies, %d structures" % (r["n_values"], r["n_dies"], r["n_structures"])
+        self.csv_text = r.get("csv_text") or ""
+        if self.csv_text:              # D-42: "names 6 csv, 5 of them registered; not registered: ..."
+            self.count_text += "; " + self.csv_text
         if r["warnings"]:
             self.count_text += "  (%d dies listed twice: their mean is kept)" % len(r["warnings"])
         self.count.configure(text=self.count_text, foreground=theme.COLORS["ok"])
@@ -324,7 +390,10 @@ class TemMappingDialog(object):
         self.close()
 
     def state(self) -> Dict[str, Any]:
-        return {"ok": self.ok, "count": self.count_text, "n_structures_listed": len(self._order),
+        return {"ok": self.ok, "count": self.count_text, "csv_text": self.csv_text,
+                "dataset": self.vars["dataset"].get(), "default_dataset": self.vars["default_dataset"].get(),
+                "csv_choices": list(self.csv_labels), "name": self.name_var.get(),
+                "n_structures_listed": len(self._order),
                 "checked": len(self.structs.checked()) if self.alive() else 0,
                 "preview_cells_drawn": self.preview.visible_cells() if self.alive() else (0, 0)}
 
@@ -351,13 +420,16 @@ class TemMappingDialog(object):
 class TemEditor(object):
     """New by hand / Edit: one row per die, one column per structure; Save writes in a thread job."""
 
-    def __init__(self, app: Any, tem_id: Optional[int] = None, seed_dies: Optional[List[Tuple[str, str, int, int]]] = None,
-                 on_saved: Optional[Callable[[int], None]] = None) -> None:
+    def __init__(self, app: Any, tem_id: Optional[int] = None, seed_dies: Optional[List[Tuple[Any, ...]]] = None,
+                 on_saved: Optional[Callable[[int], None]] = None, csvs: Optional[List[str]] = None) -> None:
         self.app = app
         self.tem_id = tem_id
         self.on_saved = on_saved
         self.keys = []              # type: List[Tuple[str, str, int, int]]
-        self.seed = list(seed_dies or [])
+        self.datasets = []          # type: List[str]   D-42: the csv of each die ("" none), beside self.keys
+        self.csvs = [str(c) for c in (csvs or [])]
+        # (lot, wafer, x, y) or (lot, wafer, x, y, csv): the current wafer's dies as TEM writes them
+        self.seed = [tuple(d) + ("",) * (5 - len(d)) for d in (seed_dies or [])]
         self.message = ""
         self.top = top = tk.Toplevel(app.root)
         top.title("TEM editor")
@@ -380,7 +452,13 @@ class TemEditor(object):
         for i, (lab, var) in enumerate(zip(("Lot", "Wafer", "X", "Y"), self.die_vars)):
             ttk.Label(bar, text=lab).grid(row=0, column=2 + 2 * i, padx=(theme.px(4), 2))
             ttk.Entry(bar, textvariable=var, width=7 if i < 2 else 4).grid(row=0, column=3 + 2 * i)
-        ttk.Button(bar, text="Add die", command=self.add_die).grid(row=0, column=10, padx=(theme.px(6), 0))
+        # D-42: DATASET, the csv of the dies, as a drop-down of the registered SEM csv (for Add die and the selection)
+        ttk.Label(bar, text="Csv").grid(row=0, column=10, padx=(theme.px(8), 2))
+        self.csv_var = tk.StringVar(value=NONE)
+        self.csv_combo = ttk.Combobox(bar, textvariable=self.csv_var, state="readonly", width=16,
+                                      values=[NONE] + self.csvs)
+        self.csv_combo.grid(row=0, column=11)
+        ttk.Button(bar, text="Add die", command=self.add_die).grid(row=0, column=12, padx=(theme.px(6), 0))
         self.struct_var = tk.StringVar()
         bar2 = ttk.Frame(f)
         bar2.grid(row=1, column=0, sticky="ew", pady=(theme.px(6), theme.px(6)))
@@ -389,6 +467,8 @@ class TemEditor(object):
         ttk.Button(bar2, text="Seed dies from the current wafer", command=self.seed_dies,
                    state="normal" if self.seed else "disabled").grid(row=0, column=2, padx=(theme.px(12), 0))
         ttk.Button(bar2, text="Delete selected dies", command=self.delete_dies).grid(row=0, column=3, padx=(theme.px(12), 0))
+        ttk.Button(bar2, text="Csv of selected dies", command=lambda: self.set_csv_of_selected()).grid(
+            row=0, column=4, padx=(theme.px(12), 0))
         # the hint has its own line: beside the buttons it was cut by the window's edge (walk, 2048x1100)
         ttk.Label(f, text="Ctrl+V pastes a block from a spreadsheet at the current cell; Ctrl+C copies.",
                   style="Muted.TLabel").grid(row=4, column=0, sticky="w", pady=(theme.px(4), 0))
@@ -414,12 +494,42 @@ class TemEditor(object):
             return
         self.name_var.set(d["name"])
         self.keys = list(d["keys"])
-        self.grid.set_data([self._label(k) for k in self.keys], d["structures"], d["values"])
+        self.datasets = list(d.get("datasets") or [""] * len(self.keys))
+        named = [x for x in self.datasets if x and x not in self.csvs]
+        if named:                  # a csv the file names that is not registered stays offered for its rows
+            self.csvs += sorted(set(named))
+            self.csv_combo.configure(values=[NONE] + self.csvs)
+        self.grid.set_data([self._label(k, s) for k, s in zip(self.keys, self.datasets)], d["structures"],
+                           d["values"])
         self._say("%d dies, %d structures" % (len(self.keys), len(d["structures"])))
 
     @staticmethod
-    def _label(k: Tuple[str, str, int, int]) -> str:
-        return die_label(k)                  # "LOT01 / W01 (3, -1)" (D-23)
+    def _label(k: Tuple[str, str, int, int], csv: str = "") -> str:
+        # "LOT01 / W01 (3, -1)" (D-23); "LOT01_grid: LOT01 / W01 (3, -1)" when the die names its csv (D-42)
+        return ("%s: %s" % (csv, die_label(k))) if csv else die_label(k)
+
+    def _csv(self) -> str:
+        v = self.csv_var.get()
+        return "" if v in ("", NONE) else v
+
+    def set_csv_of_selected(self, csv: Optional[str] = None) -> int:
+        """The dies of the selected rows take the csv of the drop-down (or `csv`; "" or "(none)": none)."""
+        if csv is not None:
+            self.csv_var.set(csv or NONE)
+        name = self._csv()
+        r0, _, r1, _ = self.grid.block()
+        rows = [r for r in range(r0, r1 + 1) if 0 <= r < len(self.keys)]
+        for r in rows:
+            k = (self.keys[r], name)
+            if any((self.keys[i], self.datasets[i]) == k for i in range(len(self.keys)) if i != r):
+                self._say("Die %s is already listed" % self._label(*k), "error")
+                return 0
+        for r in rows:
+            self.datasets[r] = name
+            self.grid.rows[r] = self._label(self.keys[r], name)
+        if rows:
+            self.grid._changed()
+        return len(rows)
 
     def _say(self, text: str, kind: str = "muted") -> None:
         self.message = text
@@ -431,7 +541,7 @@ class TemEditor(object):
         self.grid.message = ""
 
     def add_die(self, lot: Optional[str] = None, wafer: Optional[str] = None, x: Optional[int] = None,
-                y: Optional[int] = None) -> bool:
+                y: Optional[int] = None, csv: Optional[str] = None) -> bool:
         vals = [lot, wafer, x, y]
         got = [v.get().strip() if vals[i] is None else str(vals[i]) for i, v in enumerate(self.die_vars)]
         try:
@@ -439,11 +549,13 @@ class TemEditor(object):
         except ValueError:
             self._say("Die X and Die Y must be whole numbers", "error")
             return False
-        if key in self.keys:
-            self._say("Die %s is already listed" % self._label(key), "error")
+        name = self._csv() if csv is None else str(csv or "")
+        if any(k == key and s == name for k, s in zip(self.keys, self.datasets)):
+            self._say("Die %s is already listed" % self._label(key, name), "error")
             return False
         self.keys.append(key)
-        self.grid.add_row(self._label(key))
+        self.datasets.append(name)
+        self.grid.add_row(self._label(key, name))
         return True
 
     def add_structure(self, name: Optional[str] = None) -> bool:
@@ -457,10 +569,14 @@ class TemEditor(object):
 
     def seed_dies(self) -> int:
         n = 0
-        for k in self.seed:
-            if k not in self.keys:
+        have = set(zip(self.keys, self.datasets))
+        for s in self.seed:
+            k, name = tuple(s[:4]), str(s[4] or "")
+            if (k, name) not in have:
+                have.add((k, name))
                 self.keys.append(k)
-                self.grid.rows.append(self._label(k))
+                self.datasets.append(name)
+                self.grid.rows.append(self._label(k, name))
                 self.grid.values.append([None] * len(self.grid.cols))
                 n += 1
         self.grid._changed()
@@ -470,6 +586,7 @@ class TemEditor(object):
         r0, _, r1, _ = self.grid.block()
         rows = list(range(r0, r1 + 1))
         self.keys = [k for i, k in enumerate(self.keys) if i not in rows]
+        self.datasets = [k for i, k in enumerate(self.datasets) if i not in rows]
         self.grid.delete_rows(rows)
 
     def save(self) -> None:
@@ -483,7 +600,7 @@ class TemEditor(object):
         self._say("Saving...")
         values = [list(r) for r in self.grid.values]
         self.app.jobs.submit(_save_tem_grid, self.app.ws, self.tem_id, name, list(self.keys), list(self.grid.cols),
-                             values, name="Saving TEM dataset %s" % name, key="dialog.tem.save",
+                             values, list(self.datasets), name="Saving TEM dataset %s" % name, key="dialog.tem.save",
                              on_done=self._saved, on_error=self._save_failed)
 
     def _saved(self, tem_id: int) -> None:
@@ -504,6 +621,7 @@ class TemEditor(object):
 
     def state(self) -> Dict[str, Any]:
         return {"name": self.name_var.get(), "dies": len(self.grid.rows), "structures": len(self.grid.cols),
+                "datasets": sorted(set(self.datasets)), "csv_choices": [NONE] + list(self.csvs),
                 "dirty": self.grid.dirty, "message": self.message, "cells_drawn": self.grid.visible_cells()}
 
     def alive(self) -> bool:

@@ -1,0 +1,291 @@
+{
+  "schema": 1,
+  "run_id": "20261215-170105-08ca01",
+  "agent_id": "a1945d1ca3f5133d7",
+  "role": "qa",
+  "since": null,
+  "started": "2026-12-15T09:01:05.428000+00:00",
+  "ended": "2026-12-15T09:16:57.307000+00:00",
+  "duration_s": 951,
+  "messages": 67,
+  "tools": {
+    "Read": 29,
+    "Glob": 2,
+    "Grep": 15,
+    "Bash": 19,
+    "Write": 6,
+    "Edit": 20
+  },
+  "skills": {},
+  "tokens": {
+    "input": 134,
+    "output": 72465,
+    "cache_read": 9381114,
+    "cache_create": 212085,
+    "total": 9665798
+  },
+  "peak_context": 221044,
+  "start_context": 16211,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 204833,
+  "model_s": 634.3,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 200.4,
+    "test": 64.2,
+    "build": 0.0,
+    "read": 17.6,
+    "edit": 8.6,
+    "wait": 0.0,
+    "shell": 26.8,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 4,
+    "build": 0,
+    "read": 48,
+    "edit": 26,
+    "wait": 0,
+    "shell": 12,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 200.4,
+    "label": "py -3.12 -I qa.py"
+  },
+  "growth_by_kind": {
+    "read": 114455,
+    "check": 5615,
+    "tool": 8827,
+    "model": 70262,
+    "prompt": 5674,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.23,
+  "rereads": {
+    "count": 12,
+    "tokens": 43007
+  },
+  "largest_result": {
+    "tokens": 13066,
+    "chars": 29093,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 1215,
+  "tool_calls": {
+    "Read": 29,
+    "Glob": 2,
+    "Grep": 15,
+    "Bash": 19,
+    "Write": 6,
+    "Edit": 20
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/qa/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 249,
+    "model_s": 233.5,
+    "requests": 24,
+    "searches": 11,
+    "reads": 19,
+    "read_files": 13,
+    "tokens_in": {
+      "total": 112610,
+      "read_search": 89561,
+      "reads": 80774,
+      "searches": 8787
+    },
+    "path": "tools/synth/by_dataset.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/briefs/W5-qa-by-dataset.md",
+        "first": 1,
+        "last": 51,
+        "delivered": 51,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/handoff.md",
+        "first": 100,
+        "last": 164,
+        "delivered": 65,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/playbook.md",
+        "first": 1,
+        "last": 63,
+        "delivered": 63,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/fixture-design/SKILL.md",
+        "first": 1,
+        "last": 59,
+        "delivered": 59,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/acceptance.md",
+        "first": 55,
+        "last": 319,
+        "delivered": 100,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/contracts.md",
+        "first": 389,
+        "last": 1349,
+        "delivered": 270,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/align.py",
+        "first": 532,
+        "last": 970,
+        "delivered": 104,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/store.py",
+        "first": 340,
+        "last": 2746,
+        "delivered": 398,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/validate.py",
+        "first": 70,
+        "last": 109,
+        "delivered": 40,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/_support.py",
+        "first": 1,
+        "last": 208,
+        "delivered": 208,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_d_alignment.py",
+        "first": 1,
+        "last": 294,
+        "delivered": 228,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_e_per_wafer.py",
+        "first": 1,
+        "last": 699,
+        "delivered": 700,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 260,
+            "last": 260
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/e2e/test_fixtures.py",
+        "first": 1,
+        "last": 444,
+        "delivered": 280,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 60,
+            "last": 60
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tools/synth/generate.py",
+        "first": 20,
+        "last": 617,
+        "delivered": 363,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/make_fixtures.py",
+        "first": 1,
+        "last": 37,
+        "delivered": 37,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/per_wafer.py",
+        "first": 1,
+        "last": 514,
+        "delivered": 514,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/verify.py",
+        "first": 26,
+        "last": 275,
+        "delivered": 250,
+        "repeated": 0
+      }
+    ],
+    "searches": 21,
+    "search_batches": 21,
+    "search_requests": 22,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 26,
+      "succeeded": 26,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797325367.216
+    },
+    "unknown": 24,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 24,
+    "output_lines": {
+      "examined": 4261,
+      "attributed": 3730
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

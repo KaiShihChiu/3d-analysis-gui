@@ -9,11 +9,11 @@ A widget subclass shares its namespace with tkinter, Tk calls a callback with ar
 
 ## Do first
 
-- Name a subclass's attributes and test hook after their purpose (`_view_state`, `page_state`), never `_options`, `state`, `_w`, `_name`, `tk`, `children`, `master`; then `scripts/shadow_scan.py`.
-- Every bound callback is `lambda e=None: ...`; read the test's stderr for "Exception in Tkinter callback".
+- Name a subclass's attributes and test hook after their purpose (`_buttons`, `page_state`), never `_options`, `state`, `_w`, `_name`, `tk`, `children`, `master`; then `scripts/shadow_scan.py`.
+- Every bound callback is `lambda e=None: ...`; an App test asserts `app.errors` empty, a bare-root test reads stderr.
 - A canvas image slot gets `image=""` when hidden, and its new image before it is shown.
 - A tab that reads the store or project at build does it through `app.when_ready`.
-- In a handler that calls a table's `select`, set the state the handler compares first.
+- In a handler that calls a table's `select`, set the state the handler compares first; keep a row in view with `see`, never `select`.
 - Close: cancel afters through Tcl, every step in its own try, `root.destroy` last.
 
 ## Rules
@@ -30,11 +30,11 @@ Lessons: L-9, L-113
 
 ### Give every bound Tk callback e=None and read the test's stderr for callback errors
 
-Tk passes an event to a `bind` or `tag_bind` callback, and some paths call the same function with none. Write every bound lambda and handler with a default event argument (`lambda e=None: ...`, `def _on_x(self, e=None)`). An exception inside a Tk callback goes to Tk's `report_callback_exception`, which prints "Exception in Tkinter callback" to stderr and lets the test go on: `App.errors` holds job, bus and `_report_error` errors only, so read the test log for that line before calling a run clean.
+Tk passes an event to a `bind` or `tag_bind` callback, and some paths call the same function with none. Write every bound lambda and handler with a default event argument (`lambda e=None: ...`, `def _on_x(self, e=None)`). An exception inside a Tk callback does not stop the test. Since E-215 the App's root sends it to `App._on_tk_error`, which records "Tk callback <name>: <traceback>" in `App.errors`, writes "semlab: Exception in Tkinter callback" to stderr and shows "Internal error (...)" in the status. A test on an App can therefore assert that `app.errors` is empty. A root made without the App (`background_root` in a widget test) has no such hook, so read that test's stderr for "Exception in Tkinter callback" before calling a run clean.
 
-Why: a `tag_bind` lambda on the Experiments Summary link took a required event argument and raised `TypeError` in a Tk callback; `App.errors` did not record it and the tests passed; only the log of the img1 run named it.
+Why: a `tag_bind` lambda on the Experiments Summary link took a required event argument and raised `TypeError` in a Tk callback. `App.errors` did not record it then, so the tests passed and only the img1 run's log named it. After the hook was added, check1 of W3-ui-tabs-f caught "Tk callback ?: TypeError: <lambda>() missing 1 required positional argument: 'e'", and the name now gives the wrapped function's file and line.
 
-Example: `semlab/ui/tabs/experiments.py` binds the "ref_link" tag with `lambda e=None: self.act_use_reference()` and `lambda e=None: t.configure(cursor="hand2")`. `semlab/ui/app.py` sets no `report_callback_exception` yet; until one records into `App.errors`, `grep -n "Exception in Tkinter callback" <scratch>/check.log` is the check.
+Example: `semlab/ui/tabs/experiments.py` binds the "ref_link" tag with `lambda e=None: self.act_use_reference()` and `lambda e=None: t.configure(cursor="hand2")`; `semlab/ui/app.py` sets `root.report_callback_exception = self._on_tk_error`; tests/ui/test_app.py `test_an_exception_in_a_tk_callback_is_recorded` raises in a binding and in an `after` and reads both back. For a widget test, `grep -n "Exception in Tkinter callback" <scratch>/check.log`.
 
 Lessons: L-148
 
@@ -58,15 +58,15 @@ Example: `semlab/ui/tabs/experiments.py` `self.app.when_ready(self.act_reload)`;
 
 Lessons: L-130
 
-### Set the state a handler compares before calling select from inside it
+### Set the state a handler compares before calling select from inside it, and keep a row in view with see, never select
 
-`VirtualTable.select` fires the table's on_select. When a tab's action selects a row and on_select leads back to that action, set the state the handler compares (the selected name) before `select`, and let the click handler return when nothing changed.
+`VirtualTable.select` fires the table's on_select. When a tab's action selects a row and on_select leads back to that action, set the state the handler compares (the selected name) before `select`, and let the click handler return when nothing changed. Code that only keeps a row in view (after a resize, after a note line appears) calls `VirtualTable.see(row)`, which scrolls and leaves the selection and on_select alone; `select` is for a selection the owner asked for.
 
-Why: in W3-ui-models `act_select` of the Models tab called `list_table.select`, whose on_select called `act_select` again: infinite recursion on the first test run.
+Why: in W3-ui-models `act_select` of the Models tab called `list_table.select`, whose on_select called `act_select` again: infinite recursion on the first test run. In W3-ui-train-facts two after-idle `select()` calls that kept the Predict page's row in view under its note lines re-ran the click and re-selected each other: the CPU stayed busy and a test hung.
 
-Example: `semlab/ui/tabs/models.py` `act_select` sets `self.sel_name = name` ("before select(): its on_select comes back here otherwise") and then calls `self.list_table.select([...])`; `_list_clicked` returns when the row's name equals `self.sel_name`.
+Example: `semlab/ui/tabs/models.py` `act_select` sets `self.sel_name = name` ("before select(): its on_select comes back here otherwise") and then calls `self.list_table.select([...])`; `_list_clicked` returns when the row's name equals `self.sel_name`. `semlab/ui/widgets/virtualtable.py` `see(row)` ("a re-select would run the page's click again"), and `_layout` keeps the cursor row in view when the table loses lines.
 
-Lessons: L-122
+Lessons: L-122, L-219
 
 ### Cancel pending afters at the Tcl level and run each close step in its own try
 

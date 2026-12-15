@@ -300,6 +300,17 @@ or when the slope moves a point by less than the tolerance over the whole index 
 and `die_relative` is true. Finally `XLOCAL` and `YLOCAL` are shifted so their minimum is 0. Pass `pitch`
 to reuse a known one. An empty `df` returns the two columns empty and `DiePitch(0.0, 0.0, True)`.
 
+A frame taken from a larger one may carry the larger frame's local numbers in
+`df.attrs['semlab_local_frame']` = (pitch_x, pitch_y, shift_x, shift_y) (`features.LOCAL_FRAME`; a
+`load_sem_collection(dies=)` frame does, 1.8). Without `pitch`, `add_local_coords` then uses that pitch
+and shift (the larger frame's `XLOCAL` and `YLOCAL`, the same numbers), and `position_grid`'s origin
+uses that pitch, also with one distinct `XINDEX` or `YINDEX`. pandas keeps attrs through copy, loc,
+astype and concat, not through merge: a caller that merges such a frame and then builds a grid from
+the result reads the frame's own pitch again (W3-data-collection-plan).
+The builders do not need it when they are given the collection's facts (`facts=`, 1.6): they then
+take `XLOCAL` and `YLOCAL` from `facts.local` and read nothing from attrs, so a merged or attrs-free
+frame gives the same tables (W3-data-facts-grid).
+
 ```python
 @dataclass
 class PositionGrid:
@@ -388,6 +399,8 @@ class TemMapping:
     wafer: Optional[str] = None
     default_lot: str = ""                  # used when there is no lot column
     default_wafer: str = ""
+    dataset: Optional[str] = None          # column naming the SEM csv dataset of the row (D-42), or None
+    default_dataset: str = ""              # the csv every row belongs to when there is no such column (D-46)
     structures: List[str] = field(default_factory=list)   # wide: the value columns, in order
     structure: Optional[str] = None        # long: the column of structure names
     value: Optional[str] = None            # long: the column of values
@@ -413,6 +426,25 @@ def tem_grid_to_long(grid: pd.DataFrame, structures: Sequence[str]) -> pd.DataFr
 - The long form is the only form the rest of the program sees: columns `LOTID, WAFERID, XINDEX, YINDEX,
   STRUCTURE, ORD, TEM`, one row per measured value, no `NaN` in `TEM`. `ORD` is the 0-based index of
   `STRUCTURE` in the dataset's structure order.
+  - **A TEM row may name its csv (decision D-42; the owner, 2026-12-15: "a different name is a
+    different wafer").** With `mapping.dataset` the long form has one more column, `DATASET`: the
+    cell's text, stripped, `""` where empty. A TEM dataset stored before this, or read with no such
+    column, has `DATASET == ""` on every row, and every reader takes a frame without the column as
+    that. `sniff_tem_csv` proposes a column named `dataset`, `csv`, `source` or `file` (any case).
+    The grid form gains `DATASET` as a fifth key column only when a value is not empty. How a name
+    finds its csv is in 1.8 (the wafers of a collection).
+  - **Or the user assigns the TEM to a csv (decision D-46; the owner, 2026-12-15: "the TEM file
+    holds only die, T<n> and so on, and we assign the TEM to a csv").** `mapping.default_dataset`
+    is the dataset name given to every row whose `DATASET` would be empty, as `default_lot` and
+    `default_wafer` are for lot and wafer; a file with a column and a default takes the column's
+    cell where it is not empty. After the dataset exists:
+    `Workspace.assign_tem(tem_dataset_id, sem_dataset_id, rows=None) -> int  # rows changed` sets
+    `DATASET` to that csv's name on every row, or on the rows of the dies in `rows` (a frame with
+    LOTID, WAFERID, XINDEX, YINDEX, or with DATASET for "the rows that now say this name");
+    `sem_dataset_id=None` clears it. A csv that is renamed or registered again under another
+    name: `tem_for` says the old name finds no csv, and `assign_tem` is how it is mended.
+    `append_tem_values` takes each file with its own mapping, so one TEM file per csv, each
+    assigned to its csv, makes one TEM dataset.
 - Structure order: wide layout, the order of `mapping.structures`; long layout, natural order of the
   names (`T2` before `T10`), which the user can reorder in the UI.
 - `parse_die_label` takes the first two signed integers in the text; `None` when there are not two.
@@ -556,6 +588,22 @@ for every die of interest; `tem` is the long form; the structure count `n` is `t
 10. *A fixed series.* `only=("row", 7)` scores only the candidates of that row (or `("col", c)` of that
     column): the user knows which row TEM cuts and the search settles the direction and the offset.
     A series that does not exist raises `AlignmentError`.
+    **Rows only, columns only (decision D-43; the owner, 2026-12-15).** `only=("row", None)` scores
+    the candidates of every row and of no column, `("col", None)` the reverse: the user knows that
+    TEM cuts along a row without knowing which one. The type is
+    `Optional[Tuple[str, Optional[int]]]`. An axis with no series of `max(min_pairs, 3)` positions
+    gives a result with no candidate and a `reason` that names the axis, as an empty search does.
+    The choice belongs to the TEM dataset and the care area, as the main feature does (D-32):
+    `Workspace.set_alignment_series(tem_dataset_id, carearea, only)` and
+    `alignment_series(tem_dataset_id, carearea) -> Optional[Tuple[str, Optional[int]]]`, and every
+    automatic search (the suggestion of a main feature, the search after one is picked, the check
+    per wafer) passes it.
+    As built (W5-data-wafer-by): the reason of an empty axis is a line in the result's
+    `messages`; `suggest_main_feature(..., only=None)` is the one automatic search inside
+    `semlab.data` and takes it; the others are the window's and pass
+    `only=ws.alignment_series(tem_id, carearea)`. On `grid_row`: Auto finds Row 7, forward, +2,
+    R2 0.9426 among 1,020 candidates in 0.040 s; Rows only the same row and score among 300 in
+    0.026 s; Columns only no row (best Column 18, R2 0.4666).
 
 **The project's alignment** (owner, 2026-12-14): TEM cuts one row or one column of the grid, the same
 one throughout a project, so an alignment is found once and reused by every csv of the project **by
@@ -632,7 +680,10 @@ pairs with the die's mean feature value, and `r2 = r2_raw` is the squared correl
 - **The grid is the feature's grid over every die.** An `AlignmentSpec`'s row and column index refer
   to `position_grid` over the feature's points of all dies; `build_model_table` rebuilds it that way.
   A caller that wants one die builds the grid from all dies and passes `die=` to the search, never a
-  grid built from one die's points (it could number rows differently).
+  grid built from one die's points (it could number rows differently). On a collection the grid of
+  every die can come from the collection's facts without holding every row
+  (`Workspace.collection_facts`, `facts.feature_grid(df, feature)`, `suggest_main_feature(...,
+  facts=)`; section 1.8, "Alignment on a collection reads the grid..."): the results are the same.
 
 `alignment_pairs` returns the pairs of one candidate: `LOTID, WAFERID, XINDEX, YINDEX, STRUCTURE, ORD,
 ROW, COL, XLOCAL, YLOCAL, TEM, SEM`, one row per pair, ordered by die and `ORD`. The UI draws the paired
@@ -699,6 +750,69 @@ def build_model_table(df: pd.DataFrame, features: Sequence[str], tem: pd.DataFra
 
 def join_site_features(table: pd.DataFrame, site_features: pd.DataFrame) -> pd.DataFrame   # [thread]
 ```
+- **Rows kept by metadata (decision D-44; the owner, 2026-12-15: the roles are set in the Registry
+  "so that filtering at training is easier").** To be built in W5-data-meta-filter; the names are
+  main's proposal and the builder says what it built.
+  `filter_rows(df, where: Mapping[str, Sequence[str]]) -> pd.DataFrame` keeps the rows whose cell in
+  every named metadata column is one of the values given for it; cells and values are compared as
+  text, a whole number written `3.0` being `3` as for lot and wafer; a column the frame lacks
+  raises `DataError` naming it; an empty mapping returns the frame. It is applied where the care
+  area is: before `build_model_table`, `build_die_table` and the alignment's points, never after.
+  `load_sem_collection(..., where=None)` and `load_sem_member(..., where=None)` apply it member by
+  member, so the few-row load stays a few-row load.
+  `Workspace.meta_values(column, collection_id=None, dataset_id=None, carearea=None, limit=200)
+  -> pd.DataFrame` (`value`, `n_rows`; most rows first; `attrs["more"]` the count of values left
+  out) answers from the facts, never by loading the rows: the facts keep, per member and care
+  area, the counts of each metadata column that has at most `limit` different values, and say
+  "more than 200 values" of one that has more (such a column cannot be a condition).
+  The conditions go into the experiment's record (`data["where"]`, 2.5).
+  Two things settled before the build (builder-data's questions, W5-data-single-csv):
+  - **`where` does not change what the facts say.** The groups, the grids and the die pitch
+    describe where a csv measures, and a condition on a metadata column keeps rows, not
+    positions: with `where=` and `facts=` together the loads and the builders keep the whole
+    collection's groups and grids, as a load with `dies=` does, and `where` is not in the facts'
+    key. A feature whose every row a condition removes is reported as the missing-value rule
+    reports it. The row counts of the report are those of the kept rows.
+  - **The counts live beside the member facts, in a file of their own**
+    (`cache/tables/facts/<table key>.meta.pkl`, its own `META_VERSION`), as the keys file does:
+    `FACTS_VERSION` does not move and no stored facts are thrown away; the cache-field check
+    gains this group. `Workspace.sem_roles(dataset_ids) -> Dict[int, Tuple[List[str],
+    ColumnRoles]]` (E-337: each csv's header columns and stored roles, no row read) may read the
+    same file or the database, whichever needs no load.
+  **Accepted as built (2026-12-15, builder-data W5-data-meta-filter; logs read by main).**
+  - `filter_rows` is in `semlab/data/rows.py`, exported from `semlab.data`. A missing cell is
+    `''`. It keeps the index and `df.attrs`, so a few-row frame keeps its carried frame of
+    reference. `where=` is the last keyword of `load_sem_collection`, `load_sem_dataset` and
+    `load_sem_member`, applied member by member after the care area and the wafer rule.
+    `None` or `{}` returns the frame; one value alone is taken as a value; any column of the
+    frame may be named, not only metadata. A member with no row left stays in `sources`; no row
+    at all raises `WorkspaceError`; a column no member has raises `DataError`. D-31's feature
+    list is decided on the whole members.
+  - `meta_values` reads `<table key>.meta.pkl` (`_MemberMeta`, `META_VERSION` "1"; 0.7 KB a csv
+    at most on the 20 set); every collection load writes it, and a missing or older one is built
+    again. It also returns `attrs["note"]`, the sentence that says a column has too many values.
+    `carearea=None` counts every care area; under `"ids"` the counts are the load's rows; the
+    columns offered are the stack's metadata, with `WAFERID_CSV` under `"dataset"`. A column of
+    more than `limit` values (or more than 1,000 in one csv) is said with no row.
+    No other cache version moved.
+  - `sem_roles(dataset_ids)` gives `None` for the roles of a csv that has none stored and `[]`
+    for the header of a file that cannot be read. **Before a csv's first load it can only give
+    the roles the scan proposed** (on `by_dataset`, `NOTE` shows as a feature, which the load
+    then makes metadata, D-33); after a load it equals `load_sem(...).roles`. The window shows
+    such a csv's roles as proposed until a load has settled them.
+  - Measured. On `by_dataset`, care area 500: `meta_values` gives `truth.json`'s counts (RECIPE
+    B 43,692 and A 19,860; TOOL 10,592 a csv) with 0 csv tables read, equal to the load's own
+    counts under both wafer rules. `where={"RECIPE": ["A"]}` keeps 19,860 of 63,552 rows; its
+    STR and DIE tables equal those of a frame filtered by hand (8,340 cells). A few-row load
+    with facts reads 5,958 rows with the condition against 16,550 without. Without `where`,
+    code before against code after on every fixture, both wafer rules and every care area: 490
+    items, 455,060,197 cells, 0 different (44 listed differences are the paths and times of the
+    csv each run wrote to its own folder). `sem_roles` on 20 csv of 237,780 rows: 0.019 to
+    0.021 s (the path through `load_sem(...).roles` 0.57 to 0.66 s on the same machine, CPU
+    baseline 16 to 18 %).
+  - Open edge: with `dies=` and `where=` and no `facts=`, the load checks the kept rows against
+    the whole collection's facts; when a condition removes positions it falls back to the full
+    `where=` load (correct, slower). It did not fall back on `by_dataset`.
 - `df` is a SEM frame after `expand_careareas` and `add_local_coords`; `features` its feature names;
   `alignments` maps `LocationGroup.key` to the spec for all wafers; `wafer_alignments` holds one wafer's
   overrides, keyed `(lot, wafer)`.
@@ -808,6 +922,19 @@ def build_predict_table(df: pd.DataFrame, features: Sequence[str],
                         tol_x: Optional[float] = None, tol_y: Optional[float] = None,
                         single_how: str = "mean") -> ModelTable                           # [thread]
 ```
+- **`facts=`** (W3-data-facts-grid). `build_model_table`, `build_die_table` and
+  `build_predict_table` also take `facts: Optional[CollectionFacts] = None`, last. With the facts
+  of the collection the rows come from (1.8):
+  - `XLOCAL` and `YLOCAL` are the whole collection's (`facts.local`, replacing any the frame
+    holds);
+  - the location groups are `facts.groups_for(features)`;
+  - with automatic tolerances, every aligned group's grid is the whole collection's, with each
+    point's ROW and COL in it (with typed tolerances, the grid of the rows given);
+  - with `features` = `facts.filled`, the STR table of any rows of the collection that hold the
+    dies with TEM equals the every-row table value for value, and the DIE and predict tables'
+    rows of the dies given equal the every-row tables' rows;
+  - DataError when the rows hold a SOURCEID the facts do not.
+  Without `facts` the three builders do what they did.
 - `build_die_table`: **one row per die of `df`**, with or without TEM. Columns
   `LOTID, WAFERID, XINDEX, YINDEX, STRUCTURE ("")`, `ORD (-1)`, `SITE` (the die's site when it has
   one, else -1), `TEM`, `N_TEM`, then the features. `TEM` is the die's TEM: the mean of its TEM values
@@ -884,6 +1011,54 @@ def write_inference_csv(frame: pd.DataFrame, folder: str, split: str = "source",
   `split="one"` writes `predictions.csv`. utf-8 with BOM (the file is opened in a spreadsheet),
   missing as empty cells, never `-999`. Returns the paths. Budget: a csv of 30,000 rows built and
   written under 2 s; 20 of them under 30 s with progress per file and cancel between files.
+- **A csv predicted in a collection gets what it gets alone (decision D-39).** Prediction on a
+  collection goes one member at a time and never holds the stack of every member's rows. What is
+  decided on the whole collection stays decided there, from small facts of each member: the
+  feature list and the words for a missing feature, the name map, the care area filter (D-27),
+  the wafer rules of 1.8, the location groups. Each member's `_pred.csv` then equals the one
+  written from that csv alone. Three things differ from the stacked output of before, on purpose:
+  - a member whose own grid lacks the anchored TEM row gets empty predictions and a note naming
+    it (acceptance E23), where the stack predicted it from features filled in on the other
+    members' grid cells;
+  - rows at grid cells a member does not have are no longer made, so they are in no count;
+  - a DIE-level prediction can differ in the last digit (seen: at most 4.3e-14) and equals the
+    member's own prediction exactly.
+  Measured in the window (builder-ui, 20 csv of 237,780 rows, STR): click to result 65 s cold and
+  56 s warm (69.5 s and 49.5 s stacked), process peak 0.52 GB (5.2 GB stacked), the longest gap on
+  the Tk thread 93 ms (886 to 1,311 ms stacked); Save output of 20 files (350 MB) 14.9 s at
+  0.29 GB. A single csv of 238,000 rows: 2.4 s. In those numbers each csv was read twice (once for
+  the plan, once to predict). Since W3-data-collection-plan the plan comes from the collection's
+  facts (1.8, `collection_plan`): warm, it reads no csv row (data level, 20 csv of 237,780 rows:
+  0.01 s and 60 MB, against 1.65 s and 250 MB before); each member is then read once from its
+  table cache (`load_sem_member`, 1.7 s for the 20). A collection's first plan builds the facts
+  once (20.4 s and 0.92 GB at that size when it was built, about 16 s and 0.77 GB since
+  W3-data-facts-grid, the csv parse included; 12.8 s and 0.26 GB when the plan parsed each csv); a
+  training `dies=` load of the same care area leaves the same facts. The inference output still
+  reads each csv's text once for its own columns (D-28). The window uses these calls since
+  W3-ui-align-large (`semlab/ui/members.py` holds no private name of `semlab.data`; saved files
+  byte-equal on per_wafer, 9 of 9, and sample_data, 4 of 4). Measured again in the window, old
+  tree against new on the 20 csv: click to result 51 to 54 s before and 49 to 54 s after, peak
+  0.55 GB, longest Tk gap 105 to 112 ms: the plan was never where Predict's time goes. Where one
+  csv's time goes was split in W3-ui-train-facts and cut in W3-data-predict-time:
+  - Before, per csv of 237,780 rows: `inference_output` 1.15 s (the csv's text read again 0.44 to
+    0.46 s; placing the predictions on the rows 0.38 s, of which the local coordinates, the groups
+    and the grids were computed a second time; seven merges on text keys 0.16 s) and
+    `build_predict_table` 0.49 s. The member's own groups were computed three times a csv.
+  - `build_predict_table(..., groups=None)`: the member's own `location_groups(df, features)` when
+    the caller has them; the same table. It leaves its local coordinates, groups and grids on the
+    table it returns. `inference_output(..., predict_table=None)`: the `ModelTable` that
+    `build_predict_table` returned for `sem.df` itself; those are then read instead of computed
+    again (the same output; a table built from any other frame object is not read). The file is
+    read again for the written columns only, in blocks of 65,536 rows (D-28: the file is the only
+    place the untouched cells are; a file with ragged rows takes the whole read as before). Joins
+    are on die numbers, not on text keys.
+  - Measured on the 20 csv (CPU baseline 12 to 20 %, writes left out): `inference_output` 0.38 to
+    0.41 s a csv with `predict_table` (0.61 to 0.63 s without it), `build_predict_table` 0.36 to
+    0.39 s with `groups` (0.42 s without); the 20 csv 37.1 to 37.3 s before, 24.8 to 25.5 s with
+    no new argument, 19.2 to 20.5 s with both; peak 815 to 854 MB before, 560 to 630 MB after.
+    600 output files of the fixtures and 40 of the 20 set equal byte for byte, 309 tables and
+    group lists equal value for value. `build_predict_table` did not reach half its time: what
+    is left is the die pitch fit and the grids themselves.
 
 Accepted as built (2026-12-14, builder-data W2d-data-levels):
 
@@ -1131,11 +1306,13 @@ ALL_SEM = 0          # the built-in collection: every SEM csv of the project tha
 
 class Workspace:
     def sem_collections(self) -> pd.DataFrame
-        # id, name, members (list of sem dataset ids), n_members, n_wafers, n_dies, n_rows, builtin
-        # ALL_SEM is always the first row
-    def create_sem_collection(self, name: str, dataset_ids: Sequence[int]) -> int
+        # id, name, members (list of sem dataset ids), n_members, n_wafers, n_dies, n_rows, builtin,
+        # wafer_by ('dataset' | 'ids', D-41, D-45); ALL_SEM is always the first row
+    def create_sem_collection(self, name: str, dataset_ids: Sequence[int],
+                              wafer_by: str = "dataset") -> int
     def set_sem_collection(self, collection_id: int, name: Optional[str] = None,
-                           dataset_ids: Optional[Sequence[int]] = None) -> None
+                           dataset_ids: Optional[Sequence[int]] = None,
+                           wafer_by: Optional[str] = None) -> None      # ALL_SEM takes wafer_by only
     def delete_sem_collection(self, collection_id: int) -> None
     def load_sem_collection(self, collection_id: int, features: str = "common",
                             cancel=None, progress=None) -> SemTable          # [thread]
@@ -1154,12 +1331,143 @@ class Workspace:
     `features="union"`: every feature, `NaN` where a member has none.
   - A member that fails to load does not fail the collection: it is left out and named in `warnings`;
     no usable member raises `WorkspaceError`.
-  - **A wafer is (LOTID, WAFERID), and a wafer is never doubled without a word.** A member whose lot
+  - **Under `wafer_by="ids"`, a wafer is (LOTID, WAFERID), and a wafer is never doubled without a
+    word.** (This was the only rule until 2026-12-15; the default is now the next bullet.) A member whose lot
     and wafer are both empty takes its dataset name as `WAFERID` (warning). Two members holding the
     same (LOTID, WAFERID): the rows of both are kept only when their sets of dies do not overlap (one
     wafer split over two files); when they overlap, the later member's rows of that wafer are left
     out and the warning names both files. Joining the columns of two files of the same wafer
     (different recipes as more features) is not in version 1.
+  - **Or a wafer is one csv dataset (decision D-41; the owner, 2026-12-15: "LOWO can tell wafers
+    apart by the csv dataset names, besides WAFERID", "the same site coming from a different
+    dataset is also a LOFO group"; and asked whether that is always so: "always", decision D-45).**
+    A collection has `wafer_by`: `"dataset"` is the default, for a new collection, for ALL_SEM and
+    for a collection stored before this; `"ids"` is the rule above, kept for the one who has a
+    wafer split over two files. Under `"dataset"` every member is one wafer and its dataset name is
+    the wafer's name: the stacked table has `WAFERID` = the member's dataset name on every row of
+    the member, `LOTID` stays the csv's own cell, the csv's own wafer cell is kept in `WAFERID_CSV`
+    (listed in `meta`), and the rule that leaves out a later member's rows of a wafer already held
+    does not apply: dataset names are unique in a project, so no two members are one wafer. **A
+    csv that does hold several (LOTID, WAFERID) is not folded into one wafer**, which would lay
+    the same die of two wafers on top of each other: each of them is a wafer named
+    `<dataset name>:<the csv's wafer id>`, and the warning says how many the csv held. Nothing
+    downstream has a rule of its own for this. `group_labels` gives one LOWO group per csv, LODO
+    one per die of a csv, LOFO one per site of a csv (`site_scope="wafer"`); the alignment of one
+    wafer, `tem_coverage`, the predictions and every list of wafers name the csv. The plan, the
+    facts, the keys files and a load with `dies=` follow the same rule (a die of `dies` is then
+    `(lot, dataset name, x, y)`), and `wafer_by` is part of the collection facts' key. Under
+    `"ids"`, the warning about rows left out now ends with "set the collection's wafers to one per
+    csv if these are different wafers".
+    **One csv picked alone is a collection of one (W5-data-single-csv, as built).** The owner's
+    rule is one csv, one wafer, whether one csv or twenty are on screen; with the file's own cells
+    a model trained on a collection called the same csv, picked alone, a wafer it had not seen.
+    - `Workspace.one_csv_collection(dataset_id) -> int` (it is `-dataset_id`): every collection
+      method takes that id and reads that one csv under ALL_SEM's rule: the loads, the facts and
+      the plan, the die rows, the care areas, the alignments, `tem_for`, `tem_coverage`.
+      `sem_collections()` does not list it; `set_sem_collection` and `delete_sem_collection`
+      refuse it.
+    - `Workspace.load_sem_dataset(dataset_id, features="common", cancel=None, progress=None,
+      carearea=None, dies=None, facts=None) -> SemTable  # [thread]` loads through it: the rename
+      and `WAFERID_CSV`; `path` is the csv's; a csv that fails raises what `load_sem` raises.
+      `load_sem`, `load_sem_csv(path)` and the table cache keep the file's cells (the Registry
+      shows those).
+    - `tem_for(dataset_id=)` and `tem_coverage(dataset_id=)` spell the wafers as
+      `load_sem_dataset` does; under the default a TEM die with no lot and no wafer goes to the
+      csv's only wafer, as it did in ALL_SEM. `alignments()` returns one csv's wafer overrides in
+      that spelling and reads keys stored either way; a key that names a wafer the csv does not
+      hold is kept as stored. (Found on the way and mended: an override saved from a collection
+      for a csv of several wafers was read back under `name:name:W02`, a wafer no row has.)
+    - `predict_report` needed no change. Tested on qa's `by_dataset`: read csv by csv, 6
+      different wafer names, each csv alone equal to its rows inside ALL_SEM cell for cell; a
+      model trained on ALL_SEM calls each csv `trained` through `load_sem_dataset` (6, 5, 4, 4, 3
+      and 3 training dies) and `unseen` through `load_sem`. Before against after on the 8
+      fixtures under both rules and every care area: under `"ids"` every `tem_for`,
+      `tem_coverage` and collection item equal; `load_sem_dataset` against `load_sem`'s rows of
+      the care area, 0 cells different on every csv.
+    - The open point of W5-data-wafer-by is settled: on per_wafer_edge at care area 500 the two
+      rules differ in a wafer name inside one group's note ("LOT01 LOT01_W03" against "LOT01
+      W03"), in nothing else.
+    What the default changes for data that was right under `"ids"`: the wafers are the same sets
+    of rows and carry the csv's name in place of the wafer id, so every metric is the same and
+    every label and stored per-wafer alignment key differs. No workspace with real data exists
+    yet; an alignment stored for one wafer under its old name is not found under the new one and
+    is set again.
+    **A `_pred.csv` keeps the csv's own cells (D-28).** It is the csv's rows with the prediction
+    columns beside them, written one csv at a time, so its LOTID and WAFERID cells are what the
+    file says, under either rule; the file's name says which csv, and the report's wafer column
+    (`predict_report`) names the wafer as the collection does.
+    **Data of the other shape.** `sample_data` (the `real` preset) was made on main's earlier
+    reading: `LOT01_grid.csv` and `LOT01_line.csv` each hold wafers W01 and W02, the same two
+    wafers measured twice. Under the default these are four wafers, `LOT01_grid:W01` and so on,
+    and a TEM file that says only lot LOT01, wafer W01 is in two csv and is matched to neither
+    (measured by qa: `grid_row.csv` on "All SEM csv" 0 of 24 dies; 24 of 24 under
+    `wafer_by="ids"`). That is the rule working, not a fault: such TEM is assigned to its csv, or
+    the collection is set to lot + wafer id, which is what that choice is kept for. The tests on
+    `sample_data` that mean the old shape say `wafer_by="ids"`.
+  - **TEM finds its wafers through `Workspace.tem_for`.**
+    `tem_for(tem_dataset_id, collection_id=None, dataset_id=None) -> pd.DataFrame  # [thread]` is
+    the long form with `LOTID` and `WAFERID` spelled as the SEM side spells them, and is what
+    `tem_coverage`, the Alignment tab, training and Predict use instead of `tem_values` (which
+    stays the stored rows, for the editor). Row by row:
+    - `DATASET` not empty (D-42): the member of that name (the exact text, else the same text
+      without regard to case, else with or without `.csv`; two members answering is no match).
+      A member that holds one wafer gives it, whatever the row's lot and wafer say; a member that
+      holds several is told apart by the row's own lot and wafer, and a row that names none of
+      them is not matched.
+    - `DATASET` empty: under `"dataset"` the row's lot and wafer find the one member whose csv
+      holds that (LOTID, WAFERID_CSV); none is no match, and several is no match with the note
+      "lot LOT01 wafer W01 is in 2 csv: LOT01_grid, LOT01_line" (the csv are named, so that the
+      window can offer them). A TEM file with no lot and no
+      wafer at all goes to the collection's only wafer, as before. Under `"ids"`, by lot and wafer
+      as before.
+    - A row that is not matched is kept out of the result and counted in `attrs["unmatched"]`
+      (list of (dataset, lot, wafer, x, y) and why); `tem_coverage` says the same in `note`:
+      "TEM names the csv 'W07_LE500' and no member has that name". Nothing is matched by guess.
+    - For one csv (`dataset_id=`), the rows whose `DATASET` names it, and the rows with none that
+      match its lot and wafer.
+    - **After `tem_for` there is one flow (the owner, 2026-12-15: "with the assignment, the
+      alignment after it is the same flow, and the automatic alignment can be done together as it
+      is now").** Its result is an ordinary long form whose lot and wafer are the SEM side's, so
+      `search_alignment` over all dies, the project's alignment and its inheritance by every csv,
+      the main feature, `collection_alignments`, the check per wafer and both builders take TEM
+      matched by a Dataset column, by assignment or by lot and wafer alike, with no branch of
+      their own. Tested as equality: the same TEM values given once with lot and wafer and once
+      with only an assigned csv give the same candidates, scores and tables.
+  - **Accepted as built (2026-12-15, builder-data W5-data-wafer-by; logs read by main).**
+    - Stored: `sem_collection.wafer_by` (default `'dataset'`), ALL_SEM's rule in the meta key
+      `all_sem_wafer_by`; `set_sem_collection` on ALL_SEM raises for a name or members.
+      `SCHEMA_VERSION` 5 to 6 (the TEM values rebuilt with `dataset` in their key, old rows read
+      as `""`; `wafer_by`; the stored series choice) and `COLLECTION_FACTS_VERSION` 2 to 3
+      (`CollectionFacts.wafer_by`, also in the facts' key). `LOADER_VERSION`, `FACTS_VERSION` and
+      `KEYS_VERSION` stay: the rename is applied when a member is read, never written into its
+      cached table.
+    - `WAFERID_CSV` is in the stack's `meta` and the plan's, not in a member's `roles.meta`.
+      `tem_values` always carries `DATASET` as its last column; `tem_for` returns the long form
+      without it. Coverage rows matched through a csv name show the SEM side's key. Under
+      `"ids"`, a TEM row that names a csv whose rows were all left out gets "no member has that
+      name".
+    - `load_sem_collection(dies=)` and `collection_die_rows` take the dies in either spelling
+      (TEM as stored, or as `tem_for` gives it) and map them through `tem_for`'s matching; a die
+      that matches nothing is left out. This keeps a caller that still passes `tem_values`
+      working; the window reads TEM through `tem_for` (W5-ui-wafer-by).
+    - Measured. A set of 4 csv that all say lot A, wafer 1 on the same 16 dies (272 rows each):
+      default 1,088 rows, 4 wafers, LOWO 4 groups, LOFO 64 (one per site of each csv); `"ids"`
+      272 rows and 1 LOWO group. TEM on it, matched / not matched: default without `DATASET`
+      0 / 64, with 64 / 0; `"ids"` without 16 / 0, with 16 / 48. `sample_data` with
+      `grid_row.csv`: default 0 / 24, with a Dataset column 24 / 0 (also written
+      `lot01_GRID.csv`), `"ids"` 24 / 0.
+    - Equal. `"ids"` on the tree before against the tree after, on small, medium, real,
+      sample_data, per_wafer, per_wafer_edge and project_csvs: every frame, STR and DIE table,
+      coverage, facts, plan, member and few-dies load equal, but for the new ending of the
+      overlap warning. Default against `"ids"` on per_wafer, per_wafer_edge and project_csvs:
+      the same rows, 0 wafer cells different once mapped back, STR 0 and DIE 0 cells different.
+      On per_wafer, TEM by lot and wafer against TEM assigned csv by csv: the same frames, 230
+      candidates with the same scores, the same STR and DIE tables and coverage (qa, with its
+      own fixture: 900 candidates equal). On the fixtures of the other shape the default keeps
+      the rows `"ids"` leaves out (sample_data LE500: 116,169 rows against 82,645).
+    - Not settled: per_wafer_edge at care area 500 reports different group lists under the two
+      rules with equal rows and tables (the builder believes the group notes name wafers; not
+      checked).
   - Budget: 20 members of 30,000 rows from warm caches under 2 s; never on the Tk thread.
   - **A few dies of many large csv (the owner, 2026-12-15: training takes a few dies of each csv).**
     `load_sem_collection(..., dies=None)`: `dies` is a frame with LOTID, WAFERID, XINDEX, YINDEX (the
@@ -1178,13 +1486,109 @@ class Workspace:
       (the gap tolerances of 1.3 come from the points), and 251 of 256 STR rows differed.
     - With `dies` the STR table equals the one built on all rows value for value, and the DIE table's
       rows are the all-rows table's rows with TEM. The builders' notes count the kept rows only.
-    - The alignment search is not narrowed: its grid and its chance level are read from every die.
-    - Measured (builder-data, 20 csv of 237,780 rows and 33.8 MB each, TEM on 4 dies of each, one
-      care area): all rows: cold load 12.7 s, warm 1.84 s with a traced peak of 2.0 GB, the two
-      builders 7.2 s and 5.2 s. With `dies`: cold 15.9 s, warm 5.5 s with a peak of 162 MB (3.2 s of
-      it the guard, which reads each whole member's groups and grid), the builders 0.15 s and 0.10 s.
-      The cold read is the csv parse and no filter removes it. Not built: the members' grids kept in
-      the cache, which would remove most of the guard's 3.2 s.
+    - The alignment search itself is not narrowed by `dies`: its grid and its chance level are
+      those of every die, taken from the collection's facts (below).
+    - **Each member's facts are kept beside its table cache** (`cache/tables/facts`, W3-data-member-
+      facts): its location groups and grids (the D-35 labels, the medians per die and per site, the
+      grid cell for cell, the die pitch and the local shift), about 0.5 MB a member. They are named
+      by the table's key (path, size, mtime, loader version, name map, roles), the care area, the
+      feature list, the wafers the wafer rules left out, the name a nameless wafer took, the row
+      count, `GROUP_SHARE` and the gap constants of 1.3, and they carry a format version of their
+      own (`LOADER_VERSION` is unchanged). A warm `dies=` load reads them instead of the whole
+      member. A facts file that does not read, or is of another format, is built again without an
+      error; `clear_table_cache` empties them too. Every collection load, with or without `dies`,
+      reads its members one at a time.
+    - **The check of the stack is exact** (W3-data-align-facts). The kept stack must read the whole
+      collection's feature list, groups (features, kind, layout), every 'series' group's grid size
+      and the cell of every kept point, and resolve every alignment anchored on the whole
+      collection's grids to the same row or column and offset; else every row is read and the
+      warning says so. The kept rows carry the whole collection's die pitch and shift (`df.attrs`,
+      1.3): a kept stack whose dies lie on one die row reads the collection's die-relative numbers
+      and resolves anchors as every row does, and stays a few-row load (main's answer to E-260,
+      built in W3-data-collection-plan; it read every row from W3-data-align-facts, and before
+      that its aligned STR features were empty: `real` LE500, the first 3 dies of each wafer, 0 of
+      240 rows, with only the builder's "not on this csv's grid" warning). Every row is still read
+      when the kept stack would read another grid (members without TEM add rows or columns to the
+      pooled grid, or fewer points give other gap tolerances: sample_data's TEM on LOT01 only
+      reads 30 x 20 where the collection reads 32 x 25) or other groups. Measured, TEM dies on one
+      die row (20 csv, 79 dies): every row 3.7 s and 1.04 GB warm before; 52,219 rows, 2.0 s and
+      0.19 GB after.
+    - **A load given the facts keeps the dies' rows only** (W3-data-facts-grid).
+      `load_sem_collection(..., dies, facts=None)`: with `facts` (this collection's
+      `collection_facts` for the same care area and feature rule; WorkspaceError when they are
+      of another state of it) only the rows of the dies are kept, always: no member is kept
+      whole, no check runs, every row is never read. Build the tables with the same `facts`
+      (1.6). Code before against code after on sample_data, real, extents, per_wafer and
+      per_wafer_edge (both care areas) and the 20 csv set: 48,272,148 every-row cells and
+      3,570,570 few-row-with-facts cells, 0 different (the 20 set's predict table was not
+      built). Rows read with facts: sample_data with TEM on LOT01 only 15,864 of 82,645, where
+      the load without facts read every row. Every row is still read by a load without `facts`
+      in the cases above, by a caller with typed tolerances (a fixed-tolerance grid depends on
+      the points present) and for a single csv (it has no collection facts). Measured (20 csv
+      of 237,780 rows, 79 TEM dies, CPU baseline 8 to 44 %): warm 1.6 to 1.85 s, the two tables
+      0.14 s, 0.19 GB (without facts 2.1 to 2.2 s and 0.21 s); cold, parse included, 17.2 s and
+      0.76 GB (without facts 21.0 s and 0.80 GB; 24.2 to 24.8 s and 0.99 GB before the run).
+      The first build of the collection's facts takes 15.7 s and 0.77 GB at that size (18.5 to
+      18.9 s and 0.96 GB before, measured the same way; the csv parse is 10 s of it). The
+      Model tab's training path passes `facts` since W3-ui-train-facts (builder-ui): sample_data
+      with grid_row TEM reads 15,864 of 81,625 rows (7,452 with the TEM of LOT03 only) with no
+      "Training read every row" note, the STR and DIE tables equal the whole table's, 48 metric
+      texts on four fixtures and two window sizes equal the ones before; the warm training load
+      on the 20 csv, care area LE500, 2.06 to 2.17 s before, 1.58 to 1.59 s after (LE1000: 2.14 s and
+      1.51 to 1.52 s; CPU baseline 8 to 10 %).
+    - **The collection's plan** (W3-data-collection-plan). `Workspace.collection_plan(
+      collection_id, carearea=None, features='union', cancel=None, progress=None) ->
+      CollectionPlan` [thread]: what the collection decides on its whole members, read from its
+      facts (`plan.facts`). Fields: `collection_id`, `carearea` (None: the only one, else
+      DataError), `n_members`, `features` (after D-31), `union`, `columns`, `meta`, `roles`,
+      `groups` (LocationGroup), `group_of`, `sources`, `drop_wafers` ({dataset id: set of (LOTID,
+      WAFERID)} the wafer rules leave out), `files`, `n_dropped`, `source_names`, `warnings` (the
+      load's). A changed csv, name map or roles gives new facts and a new plan.
+      `Workspace.load_sem_member(plan, dataset_id, cancel=None, progress=None) ->
+      Optional[SemTable]` [thread]: that member's rows as `load_sem_collection(collection_id,
+      features, carearea=plan.carearea).df` holds them (index from 0; its categorical keys of its
+      own categories), with the plan's features, roles and source names, its own `sources` and
+      `files`, no warnings; None when it gives no row. When no member loads, `collection_plan`
+      raises WorkspaceError. The collection facts' format version is '2'.
+    - **The collection's facts.** `Workspace.collection_facts(collection_id, carearea=None,
+      features='union', cancel=None, progress=None) -> CollectionFacts` [thread]
+      (`semlab/data/collfacts.py`): the stack's die pitch and local shift, its location groups,
+      every feature's and group's grid with its clusters' lower bounds, every die (`dies`: LOTID,
+      WAFERID, XINDEX, YINDEX, SOURCEID, SOURCE), `filled`, `n_rows`, `n_site_rows`, `warnings`,
+      `sources`. Kept in `cache/tables/facts` (0.4 MB at 20 csv of 238,000 rows), named by the
+      members (id, name, table key), the feature rule, the care area and the constants of 1.3, with
+      a format version of its own; built again without an error when it does not read.
+      `Workspace.collection_die_rows(collection_id, dies, carearea=None, features='union',
+      facts=None) -> DataFrame`: the rows of those dies as `load_sem_collection(...).df` holds
+      them, read from their members' table caches only (0.07 s for one die at that size).
+    - **Alignment on a collection reads the grid and its chance level from the facts and the
+      values from the dies with TEM.** `facts.feature_grid(df, feature)` gives the points of the
+      rows `df` (any rows of the collection, such as a `dies=` load) with the XLOCAL, YLOCAL, ROW
+      and COL the whole collection gives them, and the grid of every die; `search_alignment` and
+      `alignment_pairs` on them give what they give on every row: the same candidates in the same
+      order, chance level and number of candidates, `by_die`, messages.
+      `suggest_main_feature(..., facts=None)`: with `facts`, `df` holds the rows of the dies with
+      TEM and the result equals the result on every row. Old code against new: 1,797 items on 15
+      fixture cases, 0 differences. A typed tolerance and a single csv keep the path on every row.
+      Measured at data level on 20 csv of 237,780 rows: every row 18.3 s warm and 2.0 GB; with the
+      facts and a `dies=` load 4.3 s warm and 0.22 GB, 26.7 s cold and 0.96 GB (once). A cold
+      `dies=` load now also builds the facts: 23.8 s and 1.0 GB; warm 2.1 s and 0.21 GB. The
+      The Alignment tab uses this since W3-ui-align-large. In the window (builder-ui, same 20 csv,
+      old tree against new, CPU baseline 8 to 31 %): the application open with the collection to
+      idle 12.6 to 13.2 s at a 1.70 GB peak before, 4.0 to 4.4 s at 0.23 GB after; Suggest 10.4 to
+      11.6 s with a longest Tk gap of 248 to 269 ms before, 0.62 to 0.64 s and 16 to 17 ms after;
+      the search 1.6 s to idle before, 0.4 s after; the process peak of the whole walk 2.47 GB
+      before, 0.37 to 0.41 GB after. A die without TEM is read when it is shown (0.52 s; one Tk
+      gap of 96 to 98 ms there, not traced yet). Values shown compared with the old path:
+      773,490 on per_wafer and 13,251,239 on real, 0 different. A single csv and a typed
+      tolerance keep the every-row path.
+    - Measured (20 csv of 237,780 rows, about 31 to 34 MB each, TEM on 3 to 5 dies of each, one care
+      area). All rows: cold load 12.7 s, warm 1.9 s with a process peak of 1.06 GB, the two builders
+      7.2 s and 5.2 s. With `dies`: cold 16.1 s (the csv parse, which no filter removes, and each
+      member's facts built once), warm 1.9 s with a peak of 0.21 GB (builder-data; 5.5 s before the
+      facts were kept, when the guard read each whole member), the builders 0.15 s and 0.10 s. qa's
+      E26 before the facts: 5.84 s and 230 MB. In the window (builder-ui, before the facts): Run to
+      result 0.9 s instead of 9.9 s, process peak 0.3 GB instead of 3.1 GB.
 - `collection_alignments` returns what `alignments()` returns, for the whole collection, so
   `resolve_alignments` and the three builders take it unchanged: the first dictionary is empty (the
   project's alignment is the default of every csv), and an alignment a member stored for itself
@@ -1195,6 +1599,15 @@ class Workspace:
   unmatched (list of (x, y)), n_sem_dies, note`. A TEM die is matched when a member has that lot,
   wafer and die. `note` says why not when it is not: "no csv has this wafer", "wafer found, die
   (3, -1) is not in it", "TEM has no lot or wafer and the collection has N wafers".
+  It reads each member's keys file (`cache/tables/facts/<table key>.keys.pkl`, its own
+  `KEYS_VERSION` "1"; W3-data-status-time): the first row of each lot, wafer, die and care area,
+  with the key columns only (360 rows of 237,780 at the owner's size). A missing or older file, or
+  one of a changed csv, is built again from the member's table, and any collection load that reads
+  a member writes a missing one. Code before against code after, every call on sample_data, real,
+  extents, per_wafer, per_wafer_edge and the 20 csv set: 1,254 calls, 75,000 cells, 0 different.
+  Measured on 20 csv of 237,780 rows (CPU baseline 35 to 52 %): the Alignment status job 1.61 to
+  1.70 s warm before, 0.06 to 0.11 s after; about 1.0 s with no keys file (1.6 s before); a first
+  collection load writing the 20 files takes about 0.4 s more, once.
 - A TEM dataset may be built from several files (one TEM csv per wafer is as usual as one for all):
   `append_tem_values` adds the long-form rows of another file to an existing dataset (same structure
   names, or `WorkspaceError` naming the difference; a die already present is replaced and counted in
@@ -1290,6 +1703,10 @@ String labels, one per row: `LOWO` is `LOTID|WAFERID`; `LODO` is `LOTID|WAFERID|
 (Leave-One-Site(FoV)-Out) is `LOTID|WAFERID|SITE` with `site_scope="wafer"` (one field of view) and
 `SITE` alone with `site_scope="number"` (the same site number on every wafer is one group). Rows with
 `SITE == -1` under `LOFO` each get their own group (`"?<row position>"`). Unknown scheme: `MlError`.
+Under a collection whose wafers are its csv datasets (the default; decisions D-41 and D-45, 1.8) the
+frame arrives with `WAFERID` = the dataset name, so the same labels are one LOWO group per csv and,
+with `site_scope="wafer"`, one LOFO group per site of a csv (the owner, 2026-12-15: "the same site
+coming from a different dataset is also a LOFO group"). `group_labels` has no rule of its own for it.
 
 ```python
 @dataclass
@@ -1774,11 +2191,23 @@ validated 0.819, worse than the main feature alone (0.742). Now:
   which is right because nothing it reports is scored on those rows.
 - k goes up the grid from the smallest; a larger k replaces the current one only when it lowers the
   inner error by more than max(paired SE, `prune_floor` x current), the floor alone under 10 units.
-- Pruning (`prune=True`) is one backward pass in a fixed order over the chosen top k, `keep`
-  excepted; a feature is dropped when removing it from every unit's set leaves the inner error
-  within the same margin of the reference. (A greedy best-of-candidates search on the nested score
-  was tried and searched noise subsets; "the smallest k within one SE of the lowest" was tried and
-  chose k = 1 wrongly.)
+- Pruning (`prune=True`) passes backward in a fixed order over the chosen top k, `keep` excepted,
+  and repeats the pass until a whole pass drops nothing (decision D-38: D-34 says a feature goes
+  *while* the smaller set stays within the margin); a feature is dropped when removing it from
+  every unit's set leaves the inner error within the same margin of the lowest inner error seen.
+  Each test accepts or refuses one drop: the inner error never chooses the best of several
+  candidates. (A greedy best-of-candidates search on the nested score was tried and searched noise
+  subsets; "the smallest k within one SE of the lowest" was tried and chose k = 1 wrongly. One pass
+  alone, as first built, left a noise feature that had been tested while other noise was still in
+  the set: over 40 seeds of `per_wafer`, a fold kept a feature the truth calls zero in 53 of 200
+  folds with five wafers and 27 of 240 with six; with the repeated pass 19 of 200 and 15 of 240;
+  before D-36 26 of 200 and 8 of 240. No fold lost a true feature in any of them.)
+- **What a fold may still keep.** With fewer than 10 selection units the margin is the 2 % floor
+  alone, and on four training wafers a column whose true coefficient is 0 can lower the inner
+  error by more than that by chance (seen: `per_wafer` without LOT03-W01, the fold holding out
+  LOT01-W01 keeps EDGE_RGH_L1, whose removal raises the inner error by 2.9 to 4.4 % under every
+  order tried). The final model there is the true three. The fold table (`result.folds`:
+  selected, pruned) shows it; no rule is tuned to remove it.
 - `nested_rank=False` is the auto of D-34 (one ranking on all training rows); a record stored
   before D-36 reads back False, and the window sends the field explicitly.
 - `ValidationResult.reference_check` (`semlab.ml.ReferenceCheck`) says whether the selected model
@@ -2218,6 +2647,70 @@ Accepted as built (2026-12-14, builder-plot W2g-plot-scale), with one change sti
   and a line chart with a legend at 320x260, 480x360 and 640x480, at 100, 150 and 250 %, on
   displays at 100 % and 125 %: 72 cases draw a plot with no text leaving the canvas or overlapping
   (before: 11 of 72 read "Too small").
+- **The plot area holds the data only (decision D-47; the owner, 2026-12-15: "some legends, or
+  other things, cover the plot: move all of those outside, they must not affect the plot").** To
+  be built in W5-plot-outside; the builder says what it built.
+  - Inside the plot rectangle: the marks of the data, the grid lines and the axes, a line that is
+    itself a result (a fit, the identity line of a parity plot, a limit), and the mark of the
+    current selection. Nothing else: no legend, no statistics text (R2, RMSE, n, slope), no
+    series or structure name, no row or column label, no note ("+N more", "shown at 115 %"), no
+    colour bar, no busy text.
+  - Where they go: the legend and the colour bar in the right margin, or under the plot when the
+    canvas is narrow; statistics in a caption line under the plot (or the window shows them in
+    the card, which it already does for the fit); names that point at places on the plot (a row,
+    a column, a structure) at the frame, on the outside, at the tick they belong to. What does
+    not fit outside is cut or left out by the title rule's order, and never moves back in.
+  - Two things may be over the plot because the user asked for them at that moment: the hover
+    tip at the pointer, gone when the pointer leaves, and a rubber band while dragging.
+    `set_busy` marks a chart that is being redrawn without text over the data (a line at the
+    frame or in the title row).
+  - **Accepted as built (2026-12-15, builder-plot W5-plot-outside; captures before and after
+    read by main).** Where each thing went:
+    - scatter and parity: the R2 / RMSE / n box, which lay over the points at the top left, is
+      a caption line under the x title; the legend is in the right margin, and under the plot,
+      with "+N more", on a canvas narrower than 360 px times the chart's factor;
+    - die maps and the Alignment tab's position diagram: the structure names T1..Tn, which lay
+      beside and over the points in white boxes, and "TEM order" are in a band above (or right
+      of) the frame with a tick at each structure; row and column names at the frame's outside;
+    - histograms: the "observed R2 .. p = .." label above the frame; its marker line reaches
+      3 px times the factor past the frame to the label;
+    - an image with no title: the zoom "31%" in a row of its own above the image;
+    - `set_busy`: an amber line at the frame; the text only where it fits in the title row.
+    - Kept inside, as the data's own: a value written on its mark (bar values, die values, heat
+      map cells) and the die map's row and column guide lines (grid).
+    - When room runs out, in this order: the size factor falls to the display's floor, legend
+      entries go, the legend, the caption, then the widget's own labels. What is left out stays
+      out. `export_png` follows the same layout.
+    - `chart.shown` keeps its six fields and gains `outside` (what the last render drew outside
+      the plot area) and `left_out` (what it left out for room, in the order they give way),
+      with the names `"legend"`, `"legend entries"`, `"caption"`, `"colour bar"`, `"labels"`,
+      `"marker label"`, `"note"`; `"labels"` may be in both when a band thins its names. Every
+      canvas item carries a tag `kind:<name>`; `semlab.plot.PLOT_KINDS` are the kinds allowed
+      inside the plot rectangle.
+    - Tested: `tests/plot/test_outside.py`, 30 charts at 320x260, 480x360, 640x480 and 1000x600,
+      at 100, 150 and 250 %, on displays at 100 % and 125 % (720 renders), plus busy, give-way
+      and export: no item of another kind inside the plot rectangle. Paint, before and after:
+      die map switch 8.5 and 7.9 ms (budget 25), a 5,000-point scatter 25.3 and 22.6 ms at
+      900x600 and 58.8 and 55.4 ms at factor 1.8 (budget 100).
+    - Known: at plots at 150 % the die maps draw one step smaller (1.2 to 1.1) for the name
+      band; on a display at 125 % the position diagram at 315x184 says "Too small", as it did
+      before this change; one pixel test (die map "line at 150 %") differed once in a full run
+      and in no rerun, cause not found.
+- **What a chart shows can be asked (W3-plot-drew; builder-ui and qa found "Too small" only by a
+  picture or the canvas text).** `chart.shown -> semlab.plot.Shown`, read-only: a named tuple
+  `(what, text, title, size, k, pending)` of the chart's last render on its canvas.
+  - `what`: `"data"` (the plot and its marks), `"too small"` (the plot did not fit even at the
+    display's factor), `"empty"` (the empty text), `"message"` or `"error"` (`show_message` of that
+    kind), `"none"` before the first render. `text`: the centre text drawn, `""` with data.
+  - `title`: `"whole"`, `"cut"` (cut at a word with "..."), `"left out"`, or `""` with no title set.
+    `size`: the canvas (w, h) it rendered at. `k`: the factor it drew at (`drawn_scale()`).
+  - `pending`: True while a render is asked for and has not run (inside `batch()`, the resize
+    debounce, a factor change waiting for the chart to be shown); the other fields then still say
+    what is on screen. A test pumps Tk until `not chart.shown.pending` before it reads the rest.
+  - Set by the render itself, after every setter, at the end of a batch, after a resize or
+    `set_scale` once the debounce has run, and when a hidden chart is shown again. `export_png`
+    does not change it, and `set_busy`'s overlay and hover tips are not part of it. A canvas under
+    the minimum size is not rendered and keeps its last `shown`. Constants: `SHOWN_*`, `TITLE_*`.
 - `Chart.batch()` is a context manager: setters called inside it render the chart once, when the
   outermost block ends, and only if one of them asked for a redraw (every widget; the window uses
   it where title, labels and data change together). `set_selected` of WaferMap, HeatMap and

@@ -70,6 +70,12 @@ notes_shown (how many of the run's notes show: the first only below NOTES_OPEN_H
 D-34: prune ("drop features that do not lower the error", on), prune_beside (the tick beside the keep tick),
 prune_note / prune_note_shown (FinalModel.prune_note, one line under the selected features); the fold
 table gains k_ranked ("ranked in"), pruned, inner_before / inner_after (inner MSE). Action set_prune(on).
+D-44 (W5-ui-meta-filter), the Rows line in the Level card: rows_line ("Rows: all" / "Rows: RECIPE = A (19,860 of
+63,552 rows)"), where {column: [values]} in use for the SEM data at hand, rows_open, rows_columns, rows_column,
+rows_values [(value, n_rows)] (Workspace.meta_values, no table read), rows_checked, rows_note, rows_draft,
+rows_error (the readiness line's words when the conditions keep nothing), rows_counts, table_rows (rows of the
+training table). Actions open_rows(show) / rows_column(column) / rows_check(values) / rows_apply(where=None)
+({} keeps every row). The record keeps data["where"] and data["where_rows"] {"kept", "total", "exact"}.
 """
 import math
 import time
@@ -77,9 +83,10 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from semlab.ui import rows as rows_words
 from semlab.ui import theme
 from semlab.ui.coefwords import COEF_BARS_TITLE, coef_bars_tip
-from semlab.ui.project import carearea_text, group_tip, group_words
+from semlab.ui.project import carearea_text, group_tip, group_words, is_collection
 from semlab.ui.tabs import model_jobs as mj
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.widgets.card import Card, card_gap, grid_card
@@ -151,6 +158,9 @@ class Tab(TabBase):
     def __init__(self, app: Any, frame: Any) -> None:
         super(Tab, self).__init__(app, frame)
         self.prep = None             # type: Any
+        # (SEM data, care area, TEM dataset for a collection) the table was asked for / is for (W3-ui-few-dies)
+        self._asked_for = None       # type: Any
+        self._prep_for = None        # type: Any
         self.facts = None            # type: Optional[Dict[str, Any]]
         self.tables = None           # type: Optional[Dict[str, Any]]
         self.runs = []               # type: List[Dict[str, Any]]
@@ -194,6 +204,18 @@ class Tab(TabBase):
                       "nested_rank": True}    # type: Dict[str, Any]
         self._main_seen = {}         # type: Dict[str, Optional[str]]   sem key -> the main feature last ticked
         self.pools = dict(app.settings.get("model.pools") or {})     # dataset id -> ticked features
+        # D-44: the Rows line's conditions per SEM data (context key -> {column: [values]})
+        self.wheres = dict(app.settings.get("model.where") or {})    # type: Dict[str, Dict[str, List[str]]]
+        self.rows_counts = None      # type: Optional[Dict[str, Any]]   kept_counts of the line, for _rows_for
+        self._rows_for = None        # type: Any
+        self.rows_error = ""         # why the table under the conditions could not be read (readiness line)
+        self.rows_draft = {}         # type: Dict[str, List[str]]   the conditions being edited in the list
+        self.rows_columns = []       # type: List[str]
+        self.rows_columns_note = ""
+        self._rows_cols_for = None   # type: Any
+        self.rows_column = None      # type: Optional[str]
+        self.rows_values = []        # type: List[Tuple[str, int]]
+        self.rows_note = ""
         self._loading = None         # type: Optional[Dict[str, Any]]   Load settings into Model, until the pool is in
         self.load_missing = []       # type: List[str]   what the last Load settings could not restore
         self.load_text = ""
@@ -209,7 +231,12 @@ class Tab(TabBase):
         self._build_setup(f)
         self._build_results(f)
         self.subscribe("project", lambda **kw: self.tracker.changed(frozenset(["*"])))
-        self.subscribe("datasets", lambda **kw: self.tracker.changed(frozenset(["alignment"])))
+        # D-44: roles applied in the Registry change the feature list: the training table is read again; so does a
+        # collection's change (its members, "A wafer is": W5-ui-wafer-by, the wafers are named anew)
+        self.subscribe("datasets", lambda **kw: self.tracker.changed(
+            frozenset(["*"] if kw.get("kind") in ("roles", "sem") else ["alignment"])))
+        # the project's names changed: the training table is read again under them (contracts 1.2, D-39)
+        self.subscribe("names", lambda **kw: self.tracker.changed(frozenset(["*"])))
         self.subscribe("alignments", lambda **kw: self.tracker.changed(frozenset(["alignment"])))
         self.subscribe("main_feature", lambda **kw: self.tracker.changed(frozenset(["alignment"])))
         f.bind_all("<Control-r>", lambda e: self.act_run() if self.visible else None, add="+")
@@ -256,9 +283,10 @@ class Tab(TabBase):
         for val, text in (("all", "the whole die"), ("aligned", "the positions TEM cuts")):
             ttk.Radiobutton(self.die_frame, text=text, value=val, variable=self.die_var,
                             command=lambda: self.act_set_die_features(self.die_var.get())).pack(side="left")
+        self._build_rows(b)          # D-44: Rows, the conditions on metadata (row 3)
         # Training dies (D-25): one row per wafer of the SEM data at hand; "use" keeps a wafer in training
         td = ttk.Frame(b)
-        td.grid(row=3, column=0, sticky="ew", pady=(P(4), 0))
+        td.grid(row=4, column=0, sticky="ew", pady=(P(4), 0))
         td.columnconfigure(0, weight=1)
         self.train_tree = ttk.Treeview(td, columns=("csv", "tem", "aligned", "rows", "use"), show="tree headings",
                                        selectmode="none", height=3)
@@ -332,11 +360,11 @@ class Tab(TabBase):
             sf.grid_remove()
         ttk.Label(sf, text="LOFO: a site is unique", style="Muted.TLabel").pack(side="left", padx=(0, P(4)))
         self.scope_var = tk.StringVar(value=dict(SCOPE_LABELS)[self.setup["site_scope"]])
-        cb = ttk.Combobox(sf, textvariable=self.scope_var, values=[t for _, t in SCOPE_LABELS], state="readonly",
-                          width=10)
+        cb = self.scope_combo = ttk.Combobox(sf, textvariable=self.scope_var, values=[t for _, t in SCOPE_LABELS],
+                                             state="readonly", width=10)
         cb.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda e: self.act_set_site_scope(
-            {t: k for k, t in SCOPE_LABELS}[self.scope_var.get()]))
+            {t: k for k, t in self._scope_labels()}[self.scope_var.get()]))
         self.coincide_label = ttk.Label(va, text="", style="Muted.TLabel", justify="left")
         self.coincide_label.grid(row=3, column=0, sticky="ew")
         _wrap(self.coincide_label)
@@ -443,6 +471,176 @@ class Tab(TabBase):
                 self.setup_sb.grid_remove()
                 cv.yview_moveto(0.0)
 
+    # ------------------------------------------------------------------ Rows (D-44)
+    def _build_rows(self, b: Any) -> None:
+        """The Rows line ("Rows: all", or "Rows: RECIPE = A (19,860 of 63,552 rows)") with Change..., and under it
+        the list that edits the conditions: a metadata column, its values with their row counts (from
+        `Workspace.meta_values`, no table read), checked to keep; several columns are joined by "and"."""
+        P = theme.px
+        rf = self.rows_frame = ttk.Frame(b)
+        rf.grid(row=3, column=0, sticky="ew", pady=(P(4), 0))
+        rf.columnconfigure(0, weight=1)
+        self.rows_label = ttk.Label(rf, text=rows_words.ALL_WORDS, justify="left", cursor="hand2")
+        self.rows_label.grid(row=0, column=0, sticky="ew")
+        _wrap(self.rows_label)
+        self.rows_label.bind("<Button-1>", lambda e=None: self.act_open_rows(not self._rows_open()), add="+")
+        self.rows_btn = ttk.Button(rf, text="Change...", width=-4,
+                                   command=lambda: self.act_open_rows(not self._rows_open()))
+        self.rows_btn.grid(row=0, column=1, sticky="e", padx=(P(4), 0))
+        pn = self.rows_panel = ttk.Frame(rf)
+        pn.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(P(2), 0))
+        pn.columnconfigure(1, weight=1)
+        ttk.Label(pn, text="Column").grid(row=0, column=0, sticky="w", padx=(0, P(4)))
+        self.rows_col_var = tk.StringVar(value="")
+        cb = self.rows_col_cb = ttk.Combobox(pn, textvariable=self.rows_col_var, state="readonly", width=18)
+        cb.grid(row=0, column=1, sticky="w")
+        cb.bind("<<ComboboxSelected>>", lambda e=None: self.act_rows_column(self.rows_col_var.get()))
+        self.rows_note_label = ttk.Label(pn, text="", style="CardMuted.TLabel", justify="left")
+        self.rows_note_label.grid(row=1, column=0, columnspan=2, sticky="ew")
+        _wrap(self.rows_note_label)
+        self.rows_note_label.grid_remove()
+        self.rows_list = SearchList(pn, checkable=True, height=4, extra_title="Rows", extra_width=80,
+                                    on_checked=lambda keys: self._rows_checked(keys))
+        self.rows_list.tree.heading("#0", text="Value", anchor="w")
+        self.rows_list.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(P(2), 0))
+        self.rows_draft_label = ttk.Label(pn, text="", style="CardMuted.TLabel", justify="left")
+        self.rows_draft_label.grid(row=3, column=0, columnspan=2, sticky="ew")
+        _wrap(self.rows_draft_label)
+        bt = ttk.Frame(pn)
+        bt.grid(row=4, column=0, columnspan=2, sticky="w", pady=(P(2), 0))
+        self.rows_apply_btn = ttk.Button(bt, text="Apply", width=-4, command=lambda: self.act_rows_apply())
+        self.rows_apply_btn.pack(side="left")
+        ttk.Button(bt, text="Every row", width=-4, command=lambda: self.act_rows_apply({})).pack(
+            side="left", padx=(P(4), 0))
+        ttk.Button(bt, text="Close", width=-4, command=lambda: self.act_open_rows(False)).pack(
+            side="left", padx=(P(4), 0))
+        pn.grid_remove()
+
+    def _rows_open(self) -> bool:
+        return bool(self.rows_panel.winfo_manager())
+
+    def _where(self) -> Dict[str, List[str]]:
+        """The Rows line's conditions of the SEM data at hand ({} keeps every row)."""
+        return rows_words.clean_where(self.wheres.get(str(self.app.state.sem_dataset)))
+
+    def _rows_key(self) -> Any:
+        st = self.app.state
+        return (st.sem_dataset, st.carearea, rows_words.where_key(self._where()))
+
+    def _show_rows_line(self) -> None:
+        """The line's words; the counts come from `kept_counts` (meta_values, no table read) once per change."""
+        w = self._where()
+        key = self._rows_key()
+        if not w:
+            self.rows_counts, self._rows_for = None, key
+        elif key != self._rows_for and self.app.ws is not None and self.app.state.sem_dataset is not None:
+            self._rows_for = key
+            self.rows_counts = None
+            self.submit(rows_words.kept_counts, self.app.ws, key[0], key[1], w, name="Counting the rows kept",
+                        view="rows_count", on_done=lambda c, k=key: self._rows_counted(c, k),
+                        on_error=lambda exc, t: self._rows_counted(None, key))
+        text = rows_words.rows_line(w, self.rows_counts if self._rows_for == key else None)
+        if self.rows_label.cget("text") != text:
+            self.rows_label.configure(text=text)
+
+    def _rows_counted(self, counts: Optional[Dict[str, Any]], key: Any) -> None:
+        if key != self._rows_key():
+            return
+        self.rows_counts = counts
+        self._show_rows_line()
+
+    def act_open_rows(self, show: bool = True) -> None:
+        """Open (or fold) the list under the Rows line; it starts from the conditions in use."""
+        if not show:
+            self.rows_panel.grid_remove()
+            self.rows_btn.configure(text="Change...")
+            return
+        self.rows_draft = dict(self._where())
+        self.rows_panel.grid()
+        self.rows_btn.configure(text="Close")
+        self._draft_words()
+        sem = self.app.state.sem_dataset
+        if sem is None or self.app.ws is None:
+            self._rows_cols_in({"columns": [], "note": "Pick the SEM data first."}, None)
+            return
+        if self._rows_cols_for == sem and self.rows_columns:
+            self._rows_cols_in({"columns": self.rows_columns, "note": self.rows_columns_note}, sem)
+            return
+        self.submit(rows_words.meta_columns, self.app.ws, sem, name="Reading the metadata columns",
+                    view="rows_cols", on_done=lambda r, s=sem: self._rows_cols_in(r, s),
+                    on_error=lambda exc, t: self._rows_cols_in({"columns": [], "note": str(exc)}, None))
+
+    def _rows_cols_in(self, r: Dict[str, Any], sem: Any) -> None:
+        self._rows_cols_for = sem
+        self.rows_columns = list(r["columns"])
+        self.rows_columns_note = str(r.get("note") or "")
+        self.rows_col_cb.configure(values=self.rows_columns)
+        _note(self.rows_note_label, self.rows_columns_note)
+        if not self.rows_columns:
+            self.rows_list.set_items([], keep_state=False)
+            return
+        col = next((c for c in self.rows_draft if c in self.rows_columns), None) or \
+            (self.rows_column if self.rows_column in self.rows_columns else self.rows_columns[0])
+        self.act_rows_column(col)
+
+    def act_rows_column(self, column: str) -> None:
+        """Show one metadata column's values with their row counts in the care area (no table read)."""
+        self.rows_column = column
+        self.rows_col_var.set(column)
+        self.rows_values = []
+        self.rows_list.set_items([], keep_state=False)
+        st = self.app.state
+        if self.app.ws is None or st.sem_dataset is None:
+            return
+        self.submit(rows_words.column_values, self.app.ws, st.sem_dataset, st.carearea, column,
+                    name="Reading the values of %s" % column, view="rows_vals",
+                    on_done=self._rows_vals_in,
+                    on_error=lambda exc, t: _note(self.rows_note_label, "%s: %s" % (column, exc)))
+
+    def _rows_vals_in(self, r: Dict[str, Any]) -> None:
+        if r["column"] != self.rows_column:
+            return
+        self.rows_values = list(r["values"])
+        self.rows_note = r["note"]
+        _note(self.rows_note_label, r["note"] or self.rows_columns_note)
+        self.rows_list.set_items([(v, rows_words.value_text(v), "{:,}".format(n)) for v, n in self.rows_values],
+                                 keep_state=False)
+        self.rows_list.set_checked([v for v in self.rows_draft.get(r["column"], [])])
+
+    def _rows_checked(self, keys: Sequence[str]) -> None:
+        col = self.rows_column
+        if col is None:
+            return
+        if keys:
+            self.rows_draft[col] = list(keys)
+        else:
+            self.rows_draft.pop(col, None)
+        self._draft_words()
+
+    def act_rows_check(self, values: Sequence[str]) -> None:
+        """Tick these values of the column shown (tests; a click does the same)."""
+        self.rows_list.set_checked([str(v) for v in values], notify=True)
+
+    def _draft_words(self) -> None:
+        w = rows_words.clean_where(self.rows_draft)
+        self.rows_draft_label.configure(text=("Keeps the rows where " + rows_words.where_text(w).replace(
+            "; ", " and ")) if w else "No condition: every row is kept.")
+
+    def act_rows_apply(self, where: Optional[Dict[str, Sequence[str]]] = None) -> None:
+        """Keep the rows of these conditions (None: the list's) for the SEM data at hand; {} keeps every row.
+        The training table is read again under them and the results are cleared (D11)."""
+        w = rows_words.clean_where(self.rows_draft if where is None else where)
+        key = str(self.app.state.sem_dataset)
+        if w:
+            self.wheres[key] = w
+        else:
+            self.wheres.pop(key, None)
+        self.app.settings.set("model.where", dict(self.wheres))
+        self.act_open_rows(False)
+        self.rows_error = ""
+        self._show_rows_line()
+        self.tracker.changed(frozenset(["where"]))
+
     def _setup_wheel(self, e: Any) -> None:
         if self.setup_sb.winfo_manager():
             self.setup_canvas.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
@@ -461,6 +659,7 @@ class Tab(TabBase):
         rs.columnconfigure(0, weight=1)
         rs.rowconfigure(6, weight=1, minsize=P(RESULT_BODY_MIN))
         self.results_frame = rs
+        self._body_min()
         self.runs_host = ttk.Frame(rs)
         self.runs_host.grid(row=0, column=0, sticky="w")
         self.runs_seg = None        # type: Any
@@ -502,20 +701,25 @@ class Tab(TabBase):
         self._build_combo_controls(self.pages["combinations"])
         self._build_perm_controls(self.pages["permutation"])
         self._build_curve_controls(self.pages["wafers"])
-        self.warn_label = ttk.Label(rs, text="", style="Muted.TLabel", justify="left")
-        self.warn_label.grid(row=7, column=0, sticky="ew", pady=(P(4), 0))
+        # the notes and their button in a row of their own: on a short tab the button sits beside the one
+        # note line (W3-ui-align-large fault 2: its own line took the parity plot's room at plot 150 %)
+        nr = self.notes_row = ttk.Frame(rs)
+        nr.grid(row=7, column=0, sticky="ew")
+        nr.columnconfigure(0, weight=1)
+        self.warn_label = ttk.Label(nr, text="", style="Muted.TLabel", justify="left")
+        self.warn_label.grid(row=0, column=0, sticky="ew", pady=(P(4), 0))
         _wrap(self.warn_label)
         self.notes = []             # type: List[str]
         self.notes_open = None      # type: Optional[bool]   None: by the tab's height
         self._notes_full = None     # type: Optional[bool]
-        self.notes_btn = ttk.Button(rs, text="", style="Small.TButton", width=-4,
+        self.notes_btn = ttk.Button(nr, text="", style="Small.TButton", width=-4,
                                     command=lambda: self.act_show_notes(not self._notes_shown()))
-        self.notes_btn.grid(row=8, column=0, sticky="w", pady=(P(2), 0))
+        self.notes_btn.grid(row=1, column=0, sticky="w", pady=(P(2), 0))
         self.notes_btn.grid_remove()
         # On a short tab the baselines and the first note are one line each, cut in the middle (the
         # tooltip has the whole text): at 1280x775 they took five lines and left the parity plot 100 px
         self._line_full = {}        # type: Dict[str, str]
-        for lab in (self.base_label, self.warn_label):
+        for lab in (self.base_label, self.cross_label, self.warn_label):
             lab.bind("<Configure>", lambda e, lab=lab: self._fit_line(lab), add="+")
             Tooltip(lab, lambda e, lab=lab: self._line_tip(lab))
         f.bind("<Configure>", lambda e: self._fit_notes(), add="+")
@@ -705,8 +909,11 @@ class Tab(TabBase):
     # ================================================================== context
     def refresh(self, changed: Any) -> None:
         st = self.app.state
-        ctx = (st.sem_dataset, st.carearea, st.tem_dataset)
+        wk = rows_words.where_key(self._where())     # D-44: other rows are another context (D11)
+        ctx = (st.sem_dataset, st.carearea, st.tem_dataset, wk)
         if ctx != self._ctx:
+            if self._ctx is not None and self._ctx[0] != st.sem_dataset and self._rows_open():
+                self.act_open_rows(False)
             if self._ctx is not None:
                 self._clear_results("")       # D11: never another context's numbers
                 if self.running is None:
@@ -725,17 +932,42 @@ class Tab(TabBase):
             self._update_ready()
             self._show_results()
             return
-        want = (st.sem_dataset, st.carearea)
-        if self.prep is None or (self.prep.dataset_id, self.prep.carearea) != want or "*" in changed:
-            self.app.prepared(self._prepared, key=self.key("table"),
-                              on_error=lambda exc, t: self._set_message("Cannot load the dataset: %s" % exc))
+        # W3-ui-few-dies: a collection trains on the rows of the dies with TEM (project.prepare_training),
+        # so its table follows the TEM dataset too
+        self._show_rows_line()
+        w = self._where()
+        want = (st.sem_dataset, st.carearea, st.tem_dataset if is_collection(st.sem_dataset) or w else None, wk)
+        if self.prep is None or self._prep_for != want or "*" in changed:
+            self._asked_for = want
+            self.app.prepared(self._prepared, key=self.key("table"), training=True, where=w or None,
+                              on_error=self._prepare_failed)
             return
         self._check_ready()
 
     def _prepared(self, prep: Any) -> None:
         self.prep = prep
+        self._prep_for = self._asked_for
+        self.rows_error = ""
         self._fill_pool()
         self._check_ready()
+
+    def _prepare_failed(self, exc: BaseException, text: str) -> None:
+        """A table under the Rows line's conditions that keeps no row, or names a column a csv lacks, is said in
+        the readiness list with what to do (D-44), never as an empty table; any other failure as before."""
+        if self._where():
+            from semlab.ui.project import NoRowKept
+            words = str(exc).strip()
+            if not isinstance(exc, NoRowKept):
+                words = "The rows cannot be kept by %s: %s" % (rows_words.where_text(self._where()), words)
+            self.rows_error = words.rstrip(".") + ". Change the condition, or keep every row."
+            self.prep = None
+            self.facts = None
+            self._prep_for = self._asked_for
+            self._fill_pool()
+            self._fill_train()
+            self._update_ready()
+            return
+        self._set_message("Cannot load the dataset: %s" % exc)
 
     def _check_ready(self) -> None:
         st = self.app.state
@@ -751,6 +983,7 @@ class Tab(TabBase):
         self.facts = facts
         if not self.name_var.get() or self.name_var.get().startswith("ridge-"):
             self.name_var.set(facts["next_name"])
+        self._scope_words()
         self._fill_pool()
         self._update_level_widgets()
         self._update_ready()
@@ -948,6 +1181,16 @@ class Tab(TabBase):
         key = (s.get("context") or {}).get("sem_dataset")
         if key is not None:
             self.pools[str(key)] = list(s.get("pool") or [])
+            # D-44: the run's Rows conditions come back with it (a run without them kept every row)
+            w = rows_words.clean_where(s.get("where"))
+            if w:
+                self.wheres[str(key)] = w
+            else:
+                self.wheres.pop(str(key), None)
+            self.app.settings.set("model.where", dict(self.wheres))
+            if str(self.app.state.sem_dataset) == str(key):
+                self._show_rows_line()
+                self.tracker.changed(frozenset(["where"]))
         self._loading = dict(s, key=key)
         im = s.get("image_set")         # ui.md 7: the run's image set ticked again (a gone one is named)
         if im:
@@ -1183,6 +1426,13 @@ class Tab(TabBase):
             lines.insert(0, {"text": CAREAREA_MISSING, "ok": False, "fix": None})
         else:
             lines.insert(0, {"text": carearea_text(st.carearea), "ok": True, "fix": None})
+        # D-44: the Rows line's conditions that leave nothing to train on are said here, with the list to change
+        w = self._where()
+        if w and self.rows_error:
+            lines.append({"text": "Rows: " + self.rows_error, "ok": False, "fix": "rows"})
+        elif w and self.facts is not None and st.tem_dataset is not None and not self.facts.get("dies_with_tem"):
+            lines.append({"text": "Rows: the rows kept by %s hold no die with TEM. Change the condition, or keep "
+                                  "every row." % rows_words.where_text(w), "ok": False, "fix": "rows"})
         why = mj.level_refusal(self._eff_facts(), self.setup["level"])
         if why and all(l["ok"] for l in lines):       # said once: a failing line may already say it
             lines.append({"text": why, "ok": False, "fix": None})
@@ -1225,7 +1475,10 @@ class Tab(TabBase):
                             style="Card.TLabel" if line["ok"] else "CardError.TLabel", justify="left")
             lab.grid(row=0, column=0, sticky="ew")
             _wrap(lab)
-            if not line["ok"] and line["fix"]:
+            if not line["ok"] and line["fix"] == "rows":        # D-44: the list under the Rows line
+                ttk.Button(row, text="Change rows...", style="Small.TButton",
+                           command=lambda: self.act_open_rows(True)).grid(row=0, column=1, padx=(P(4), 0))
+            elif not line["ok"] and line["fix"]:
                 ttk.Button(row, text="Open %s" % line["fix"].title(), style="Small.TButton",
                            command=lambda t=line["fix"]: self.app.select_tab(t)).grid(row=0, column=1, padx=(P(4), 0))
             self.ready_rows.append(row)
@@ -1251,7 +1504,7 @@ class Tab(TabBase):
             return False
         st = self.app.state
         self._clear_results("")
-        self.running = {"ctx": (st.sem_dataset, st.carearea, st.tem_dataset), "level": self.setup["level"],
+        self.running = {"ctx": self._ctx, "level": self.setup["level"],
                         "pool": self._pool(), "name": self.name_var.get().strip() or self.facts["next_name"],
                         "notes": self.notes_var.get(), "queue": [], "t0": time.perf_counter(), "saved": 0,
                         "die_features": self.setup["die_features"], "main": self._main()}
@@ -1291,6 +1544,16 @@ class Tab(TabBase):
         r["data"]["tem_dataset"]["n_values"] = int((self.facts or {}).get("n_tem_values", 0))
         main = r.get("main")
         r["data"]["main_feature"] = main if main in r["pool"] else None        # D-32, contracts 1.8
+        # D-41, D-45: what a wafer was for this run (LOWO's folds and the training wafers are named so)
+        r["data"]["wafer_by"] = str(getattr(self.prep, "wafer_by", "ids") or "ids")
+        # D-44 (contracts 2.5): the Rows line's conditions the table was read under, and the rows they keep
+        where = rows_words.clean_where(getattr(self.prep, "where", None))
+        if where:
+            r["data"]["where"] = where
+            c = self.rows_counts if self._rows_for == self._rows_key() else None
+            if c and c.get("total"):
+                r["data"]["where_rows"] = {"kept": c.get("kept"), "total": c.get("total"),
+                                           "exact": bool(c.get("exact", True))}
         t["level"] = "DIE" if level == "DIE" else "STR"
         self._fill_pool()                      # "Enters as" now from the table's report["enters"]
         self._next_step()
@@ -1368,6 +1631,11 @@ class Tab(TabBase):
         pkg["table"], pkg["other"], pkg["ctx"] = step["table"], step["other"], r["ctx"]
         if step.get("note"):
             pkg["view"]["warnings"] = list(pkg["view"]["warnings"]) + [step["note"]]
+        # the table's notes (W3-ui-few-dies: what the dies-with-TEM load read whole; a DIE table that could
+        # not be built for the cross score) go with the run's
+        more = [n for n in (r.get("tables") or {}).get("notes") or [] if n not in pkg["view"]["warnings"]]
+        if more:
+            pkg["view"]["warnings"] = list(pkg["view"]["warnings"]) + more
         pkg["tag"] = ("%s %s" % (step["level"], step["label"])) if r["level"] == "Compare" else step["label"]
         r["saved"] += 1
         r.setdefault("ids", []).append(pkg["exp_id"])
@@ -1500,7 +1768,7 @@ class Tab(TabBase):
         v = run["view"] if run else None
         _note(self.summary_label, v["summary"] if v else "")
         self._set_line(self.base_label, v["baselines"] if v else "")
-        _note(self.cross_label, v["cross_note"] if v else "")
+        self._set_line(self.cross_label, v["cross_note"] if v else "")
         self.reference = mj.reference_words(v.get("reference") if v else None)    # D-36 (E-194)
         if self.reference:
             self.ref_label.configure(text=self.reference[0])
@@ -1550,7 +1818,24 @@ class Tab(TabBase):
         self._place_notes_btn()
 
     def _short_tab(self) -> bool:
-        return self.frame.winfo_height() < theme.px(NOTES_OPEN_HEIGHT)
+        # W3-ui-align-large (fault 2): at plot 150 % the parity plot's letters take the room, so the tab
+        # is short sooner (1280x775 with plot 150 % left the plot 60 px tall beside three wrapped notes)
+        scale = max(1.0, float(self.app.plot_scale()) if hasattr(self.app, "plot_scale") else 1.0)
+        return self.frame.winfo_height() < theme.px(NOTES_OPEN_HEIGHT) * scale
+
+    def _body_min(self) -> None:
+        """The pages' least height grows with the plot size (the charts' letters grow with it)."""
+        scale = max(1.0, float(self.app.plot_scale()) if hasattr(self.app, "plot_scale") else 1.0)
+        # walk4 c2p: the full plot factor (300 px at 150 %) pushed the notes line out of the 1280x775 tab
+        self.results_frame.rowconfigure(6, minsize=int(theme.px(RESULT_BODY_MIN) * (1.0 + 0.3 * (scale - 1.0))))
+
+    def on_plot_scale(self) -> None:
+        """The plot size changed (View > Plot size): the lines above the charts fold or unfold."""
+        if self.built:
+            self._body_min()
+            for lab in (self.base_label, self.cross_label):
+                self._fit_line(lab)
+            self._fit_notes()
 
     def _set_line(self, label: Any, text: str) -> None:
         self._line_full[str(label)] = text
@@ -1577,7 +1862,11 @@ class Tab(TabBase):
     def _place_notes_btn(self) -> None:
         if len(self.notes) > 1 and self.page != "combinations":
             self.notes_btn.configure(text="Fewer notes" if self._notes_full else "All %d notes" % len(self.notes))
-            self.notes_btn.grid()
+            P = theme.px
+            if self._notes_full:
+                self.notes_btn.grid(row=1, column=0, sticky="w", padx=0, pady=(P(2), 0))
+            else:                   # one note line: the button beside it
+                self.notes_btn.grid(row=0, column=1, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
         else:
             self.notes_btn.grid_remove()
 
@@ -1587,6 +1876,7 @@ class Tab(TabBase):
         else:
             self._fit_line(self.warn_label)
         self._fit_line(self.base_label)
+        self._fit_line(self.cross_label)
 
     def act_show_notes(self, show: bool) -> None:
         """The run's notes under the summary: all of them, or the first only (a short window)."""
@@ -1795,10 +2085,9 @@ class Tab(TabBase):
         if not p or not p["n"]:
             ch.show_message("Nothing was scored here")
             return
-        m = v["metrics"]
-        ann = "R2 = %s   RMSE %s   n = %d" % (mj._f2(m.get("r2")), mj._fmt(m.get("rmse")), v["n_rows"])
-        if p is not v["parity"]:
-            ann = "n = %d" % p["n"]
+        # E-376: the result line right above the chart says R2, RMSE and n of the run: no caption repeats it
+        # under the plot, which keeps that row's height. A compare cell's parity (other rows) says its own n
+        ann = None if p is v["parity"] else "n = %d" % p["n"]
         groups = p["groups"]
         n_groups = len(set(groups)) if groups is not None else 0
         folded = self._parity_legend_folds(n_groups)
@@ -1810,9 +2099,11 @@ class Tab(TabBase):
             from semlab.plot.scatter import group_codes
             names, code = group_codes(groups)
             cols = categorical(len(names))
-            noun = {"LODO": "dies", "LOWO": "wafers", "LOFO": "sites"}.get(str(run.get("label")), "groups")
-            # the fold line goes with the title: the annotation box is cut to the plot's width (walk 1280)
-            title += "; %d %s, one colour each" % (n_groups, noun)
+            noun = {"LODO": "die", "LOWO": "wafer", "LOFO": "site"}.get(str(run.get("label")), "group")
+            # the fold line goes with the title: the annotation box is cut to the plot's width (walk 1280).
+            # No count in it: a title cut at a word end read "...; 2..." (W3-ui-tabs-g captures), a number
+            # that looks cut; the words cut anywhere still read whole
+            title += "; one colour each %s" % noun
             ch.set_data(p["y"], p["y_pred"], color=[cols[int(c)] for c in code], labels=p["labels"],
                         identity=True, annotation=ann)
         else:
@@ -2428,11 +2719,21 @@ class Tab(TabBase):
             self.scheme_vars[s].set(s in names)
         self._schemes_changed()
 
+    def _scope_labels(self) -> List[Tuple[str, str]]:
+        """LOFO's "a site is unique" words: under Each csv (D-45) a wafer is a csv, so "per csv"."""
+        by_csv = str((self.facts or {}).get("wafer_by", "")) == "dataset"
+        return [("wafer", "per csv" if by_csv else "per wafer"), ("number", "by number")]
+
+    def _scope_words(self) -> None:
+        labels = self._scope_labels()
+        self.scope_combo.configure(values=[t for _, t in labels])
+        self.scope_var.set(dict(labels)[self.setup["site_scope"]])
+
     def act_set_site_scope(self, scope: str) -> None:
         if scope not in dict(SCOPE_LABELS):
             raise KeyError(scope)
         self.setup["site_scope"] = scope
-        self.scope_var.set(dict(SCOPE_LABELS)[scope])
+        self.scope_var.set(dict(self._scope_labels())[scope])
         self._save_setup()
 
     def act_set_selection(self, method: str, n_features: Optional[int] = None) -> None:
@@ -2612,7 +2913,9 @@ class Tab(TabBase):
 
     def act_fix(self, index: int) -> Optional[str]:
         line = self._readiness()[int(index)]
-        if line["fix"]:
+        if line["fix"] == "rows":
+            self.act_open_rows(True)
+        elif line["fix"]:
             self.app.select_tab(line["fix"])
         return line["fix"]
 
@@ -2704,6 +3007,14 @@ class Tab(TabBase):
             "pool_groups": {k: x for k, _, x in self.pool_list._items},
             "fold_columns": list(v["fold_columns"]) if v else [],
             "metrics": dict(v["metrics"]) if v else {},
+            # D-44: the Rows line and its list
+            "rows_line": self.rows_label.cget("text"), "where": self._where(), "rows_open": self._rows_open(),
+            "rows_columns": list(self.rows_columns), "rows_column": self.rows_column,
+            "rows_values": list(self.rows_values), "rows_checked": self.rows_list.checked(),
+            "rows_note": self.rows_note_label.cget("text") if self.rows_note_label.winfo_manager() else "",
+            "rows_draft": self.rows_draft_label.cget("text"), "rows_error": self.rows_error,
+            "rows_counts": dict(self.rows_counts) if self.rows_counts else None,
+            "table_rows": int(len(self.prep.df)) if self.prep is not None else 0,
         })
         return base
 

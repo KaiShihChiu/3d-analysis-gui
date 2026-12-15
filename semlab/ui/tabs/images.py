@@ -42,7 +42,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from semlab.ui import images_jobs as ij
 from semlab.ui import theme
 from semlab.ui.tabs.base import TabBase
-from semlab.ui.widgets.card import Card, card_gap
+from semlab.ui.widgets.card import Card, card_gap, chart_busy
 from semlab.ui.widgets.rangeslider import RangeSlider
 from semlab.ui.widgets.segmented import Segmented
 from semlab.ui.widgets.thumbgrid import ThumbGrid
@@ -662,7 +662,7 @@ class Tab(TabBase):
         self.loaded = None
         self.view_title.configure(text="Site %d  %s  %s" % (int(meta["site"]), ij.channel_label(meta["channel"]),
                                                             ij.folder_label(meta["lot"], meta["wafer"], meta["folder"])))
-        self.view.set_busy(True, "Loading...")
+        chart_busy(self.view, True)       # D-47: no busy words of the window's over the image
         t0 = time.perf_counter()
 
         def loaded(d: Dict[str, Any]) -> None:
@@ -674,7 +674,7 @@ class Tab(TabBase):
 
         def failed(exc: Any, text: str) -> None:
             if path == self.view_path:
-                self.view.set_busy(False)
+                chart_busy(self.view, False)
                 self.view.show_message("This image cannot be read: %s" % exc, "error")
 
         # a newer selection supersedes a pending load (one key): no queue of stale images
@@ -693,7 +693,7 @@ class Tab(TabBase):
             if r["path"] != self.view_path:
                 return
             first = self.view._img is None or getattr(self, "_shown_path", None) != path
-            self.view.set_busy(False)
+            chart_busy(self.view, False)
             if first:
                 self.view.set_image(r["image"])
                 self._shown_path = path

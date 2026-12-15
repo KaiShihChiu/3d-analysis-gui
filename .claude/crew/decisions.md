@@ -186,3 +186,53 @@ Append-only. Written only by `crew decide`; each entry reaches its named roles o
 **Why**: builder-ui W3-ui-tabs-d: a pattern with {channel} keeps the file's word, so renamed files gave channels TOPO1 beside topo1 and columns IMG_TOPO1_* beside IMG_topo1_*; a model trained on one cannot predict on the other. The spelling kept is the built-in's, else the first one registered. Main's decision.
 **Changed**: -
 **Roles**: builder-data, builder-ui, qa
+
+## D-38 — 2026-12-15 — design: D-38: auto's prune pass repeats until a pass drops nothing; E25 allows a fold of four training wafers one feature the truth calls zero
+**Why**: qa's E25 went red after D-36. builder-ml found two things. (1) A defect: the single fixed-order pass left noise features that were tested while other noise was still in the set (a zero feature in 53 of 200 folds over 40 seeds of per_wafer with five wafers; 19 of 200 with the pass repeated; 26 of 200 before D-36). D-34 says a feature goes while the smaller set stays within the margin, so the pass repeats. No margin changed. (2) Chance: in the fold holding out LOT01-W01 without LOT03-W01, removing EDGE_RGH_L1 raises the inner error by 2.9 to 4.4 percent under every order, above the 2 percent floor that is the whole margin under 10 units. No rule is tuned to one fixture, so E25 says what is true: the final model is the true three, no fold misses one, and that fold may keep one more. Known cost left: with six wafers 15 of 240 folds keep a zero feature against 8 of 240 before D-36, because D-36's k rule goes to 8 or 10. Main's decision; the owner may overturn it.
+**Changed**: -
+**Roles**: builder-ml, qa, builder-ui
+
+## D-39 — 2026-12-15 — design: D-39: a csv predicted in a collection gets what it gets alone; prediction goes one csv at a time
+**Why**: Predict on 20 csv of 238,000 rows stacked every member: 5.2 GB and a frozen window for up to 1.3 s. builder-ui made it one member at a time (0.5 GB, no gap over 100 ms). Three outputs differ from the stack and main keeps the new ones: a member whose own grid lacks the anchored TEM row gets empty predictions and a note (what E23 and E24 already say), where the stack predicted it from features filled in on other members' grid cells; rows at grid cells a member does not have are no longer made; DIE predictions differ in the last digit and equal the member's own. A prediction made from values the csv does not hold is not one the owner should get without a word. Main's decision; the owner may overturn it.
+**Changed**: -
+**Roles**: builder-ui, builder-data, qa
+
+## D-40 — 2026-12-15 — design: Interface 150 % is supported in full from 1920 by 1080; at 1280 by 775 it must stay usable, not complete
+**Why**: Main's decision on E-271, the owner may overturn it. The owner's screen is 2048 by 1152 at 125 %. At 150 % on 1280 by 775 every control must be reachable (a folded card gives its room back, a toolbar wraps or scrolls, nothing is cut with no way to it), but a table need not show rows and a chart may say Too small. In full means what the walks check at 1280 by 775 and 100 %.
+**Changed**: -
+**Roles**: builder-ui, builder-plot, qa
+
+## D-41 — 2026-12-15 — design: A collection says what a wafer is: lot + wafer id (default) or one csv dataset
+**Why**: Owner 2026-12-15: LOWO may tell wafers apart by csv dataset name, and the same site of another dataset is another LOFO group. A collection gets wafer_by = ids or dataset. Under dataset every member is one wafer: in the stacked table WAFERID is the member's dataset name and LOTID is empty, the csv's own values stay in LOTID_CSV and WAFERID_CSV, and the rule that drops a later member's rows of a wafer already held does not apply. Group labels, per-wafer alignment, coverage and predictions then follow with no rule of their own. Main's reading; the owner may overturn it.
+**Changed**: -
+**Roles**: builder-data, builder-ml, builder-ui, qa
+
+## D-42 — 2026-12-15 — design: A TEM file may name the csv dataset of each row in a DATASET column
+**Why**: Owner 2026-12-15: a different name is a different wafer. TemMapping gains dataset; the long form gains DATASET (empty when the file has none). A TEM row with a dataset name is matched to the member of that name whatever its lot and wafer say; a member holding several wafers is then told apart by the row's own lot and wafer. A row with no dataset name is matched by lot and wafer as before. A name that no member has is said in tem_coverage's note, never matched by guess. Main's reading.
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa
+
+## D-43 — 2026-12-15 — design: The alignment search can keep to rows or to columns, and every automatic search obeys it
+**Why**: Owner 2026-12-15: restrict the TEM alignment automation to rows or to columns. search_alignment's only takes (axis, None) for every series of that axis beside (axis, n) for one. The Alignment tab's Series option lists Auto, Rows only, Columns only and each series; the choice is stored with the TEM dataset and the care area as the main feature is, and Suggest, the per-wafer check and the search after a main feature is picked all pass it. Main's reading: the owner may have meant one fixed row, which the Series option already offers.
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa
+
+## D-44 — 2026-12-15 — design: Registry: a path column, a role drop-down on every column of a csv or a collection, and metadata columns filter the training rows
+**Why**: Owner 2026-12-15: datasets of the same name and different paths cannot be told apart; the user wants to set what each column is directly, for one csv or a whole collection, so that filtering at training is easier. The files table gains Path (the full folder path). The details pane lists every column with its role in a drop-down of its own, several rows set at once; on a collection the list is the members' columns together and a change goes to every member that has the column. In the Model tab a metadata column can keep or leave out training rows by its values, applied before the table is built as the care area is, and recorded with the experiment. Main's reading of the last part.
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa
+
+## D-45 — 2026-12-15 — design: One csv is one wafer by default, in every collection; lot + wafer id stays a choice
+**Why**: Owner 2026-12-15, asked whether the data is always one csv per wafer: always. This changes D-41's default: wafer_by is dataset for a new collection, for All SEM csv and for a stored one. WAFERID becomes the csv's dataset name, LOTID stays, the csv's own wafer cell is kept in WAFERID_CSV. A csv that does hold several lot and wafer ids is never folded into one wafer: each is a wafer named name:id. The wafers of data that was right before are the same rows under a new name, so metrics stay and labels, per-wafer alignment keys and prediction files change; tests of builder-data, builder-ui and qa that name a collection's wafer follow in their next runs.
+**Changed**: -
+**Roles**: builder-data, builder-ml, builder-ui, qa
+
+## D-46 — 2026-12-15 — design: A TEM file that names no csv is assigned to one by the user
+**Why**: Owner 2026-12-15: besides the DATASET column inside the file, a TEM that holds only the die and the T columns is assigned to a csv directly. TemMapping gains default_dataset, as default_lot and default_wafer are; the TEM dialog offers a Dataset column, one csv picked from the registered ones, or none. Workspace.assign_tem sets or clears the csv of a stored TEM dataset's rows, all or some, and the TEM datasets card shows the assignment with Assign to csv and Add file. One TEM file per csv, each assigned, makes one dataset.
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa
+
+## D-47 — 2026-12-15 — design: The plot area of every chart holds the data only; legends, statistics, labels and notes are outside it
+**Why**: Owner 2026-12-15: some legends or other things cover the plot; move all of those outside, they must not affect the plot. Inside the plot rectangle: data marks, grid, axes, result lines (a fit, the identity line), the selection. Outside: the legend and colour bar in the right margin or under the plot, statistics in a caption or in the window's card, row, column and structure names at the frame. What does not fit outside is cut or left out, never moved back in. The hover tip at the pointer and a drag band are the only things over the plot. The window puts no note, toast or busy text over a chart either.
+**Changed**: -
+**Roles**: builder-plot, builder-ui, qa

@@ -1,20 +1,17 @@
 {
   "layout": 2,
   "paths": [
-    "tests/data/synth.py",
-    "tests/data/test_names.py",
-    "tests/data/test_semcsv.py",
-    "tests/data/test_enters.py"
+    "tests/data/synth.py"
   ],
   "tools": [],
   "keywords": [
-    "sniff_csv",
-    "sniff_tem_csv",
     "_dies_repeat",
-    "renamed_sem",
-    "renamed_name_map",
-    "jitter",
-    "make_data",
-    "Real("
+    "new fixture",
+    "new csv layout",
+    "file kind",
+    "sniffs as",
+    "seeded jitter",
+    "fixture_tree",
+    "make_fixtures"
   ]
 }

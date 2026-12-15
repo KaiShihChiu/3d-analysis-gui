@@ -15,6 +15,7 @@ from semlab.data import (ALL_SEM, AlignmentSpec, DataError, NameMap, Workspace, 
                          location_groups, normalize_carearea, position_grid, resolve_alignments, search_alignment,
                          sniff_csv)
 from semlab.data.schema import normalize_wafer_text
+from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
 
 A_ROW0 = AlignmentSpec("series", "row", 0, False, 0)
@@ -62,7 +63,8 @@ class CollectionTest(_Base):
         ws = self.open()
         cols = ws.sem_collections()
         self.assertEqual(list(cols.columns), ["id", "name", "members", "n_members", "n_wafers", "n_dies", "n_rows",
-                                              "builtin"])
+                                              "builtin", "wafer_by"])
+        self.assertEqual(cols["wafer_by"].iloc[0], "dataset")          # D-45: the default, ALL_SEM too
         self.assertEqual((int(cols["id"].iloc[0]), bool(cols["builtin"].iloc[0]), int(cols["n_members"].iloc[0])),
                          (ALL_SEM, True, 3))
         self.assertIsNone(cols["n_rows"].iloc[0])  # not summarised yet
@@ -136,17 +138,19 @@ class CollectionTest(_Base):
         _, s4, _ = self.csv("D", waf="W05", seed=5, frame=lambda s: s.loc[s["XINDEX"] >= 0])  # split, no overlap
         _, s5, _ = self.csv("E", seed=6, frame=lambda s: s.drop(columns=["LOTID", "WAFERID"]))
         ws = self.open()
-        t = ws.load_sem_collection(ws.create_sem_collection("AB", [self.ids["A"], self.ids["B"]]))
+        # the rules of lot + wafer ids (wafer_by 'ids', W5; by dataset see test_wafer_by)
+        t = ws.load_sem_collection(ws.create_sem_collection("AB", [self.ids["A"], self.ids["B"]], wafer_by="ids"))
         self.assertEqual(len(t.df), len(s1))
         self.assertTrue(any("in both A and B" in w and "left out" in w for w in t.warnings), t.warnings)
+        self.assertTrue(any("set the collection's wafers to one per csv" in w for w in t.warnings), t.warnings)
         self.assertFalse(t.df.duplicated(["WAFERID", "XINDEX", "YINDEX", "RELATIVEID", "CAREAREA"]).any())
-        cd = ws.load_sem_collection(ws.create_sem_collection("CD", [self.ids["C"], self.ids["D"]]))
+        cd = ws.load_sem_collection(ws.create_sem_collection("CD", [self.ids["C"], self.ids["D"]], wafer_by="ids"))
         self.assertEqual(cd.df["SOURCE"].unique().tolist(), ["C", "D"])
         self.assertTrue(any("split over C and D" in w for w in cd.warnings), cd.warnings)
-        ae = ws.load_sem_collection(ws.create_sem_collection("AE", [self.ids["A"], self.ids["E"]]))
+        ae = ws.load_sem_collection(ws.create_sem_collection("AE", [self.ids["A"], self.ids["E"]], wafer_by="ids"))
         self.assertEqual(ae.df.loc[ae.df["SOURCE"] == "E", "WAFERID"].unique().tolist(), ["E"])
         self.assertTrue(any("E has no lot or wafer" in w for w in ae.warnings), ae.warnings)
-        alone = ws.load_sem_collection(ws.create_sem_collection("E only", [self.ids["E"]]))
+        alone = ws.load_sem_collection(ws.create_sem_collection("E only", [self.ids["E"]], wafer_by="ids"))
         self.assertEqual(alone.df["WAFERID"].unique().tolist(), [""])  # one member: kept as it is
         self.assertEqual(len(alone.df), len(s5))
 
@@ -225,8 +229,15 @@ class CollectionAlignmentTest(_Base):
         self.assertEqual(cov.loc["W03", "note"], "no TEM die on this wafer")
         self.assertEqual(cov.loc["W04", "note"], "no csv has this wafer")
         self.assertEqual(cov.loc["", "note"], "TEM has no lot or wafer and the collection has 3 wafers")
+        one = ws.tem_coverage(self.tid, dataset_id=self.ids["W02"])
+        self.assertEqual(set(one.loc[one["WAFERID"] == "W02", "SOURCE"]), {"W02"})
+        # W5-data-single-csv: one csv is a collection of one by dataset, so the TEM die with no lot or wafer goes to
+        # its only wafer, as in ALL_SEM of one csv (under ids: "TEM has no lot or wafer and the csv has 1 wafer")
+        self.assertEqual(sorted(one.loc[one["WAFERID"] == "W02", "n_tem_dies"].tolist()), [1, 5])
+        synth.by_ids(ws)
         one = ws.tem_coverage(self.tid, dataset_id=self.ids["W02"]).set_index("WAFERID")
-        self.assertEqual(one.loc["W02", "SOURCE"], "W02")
+        self.assertEqual((one.loc["W02", "SOURCE"], one.loc["W02", "n_matched"]), ("W02", 5))
+        self.assertEqual(one.loc["", "note"], "TEM has no lot or wafer and the csv has 1 wafer")
         with self.assertRaises(WorkspaceError):
             ws.tem_coverage(self.tid, collection_id=ALL_SEM, dataset_id=self.ids["W02"])
 
@@ -358,7 +369,7 @@ class CareAreaTest(_Base):
         con.close()
         ws = self.ws = Workspace(os.path.join(self.dir, "ws"))
         con = ws._conn()
-        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")
+        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")
         self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(ws.sem_datasets()[["id", "name"]].values.tolist(), ids_before)
         self.assertEqual(ws.alignments(tid, self.ids["ONE"])[0], {"Gk": A_ROW0})          # its one care area
@@ -436,7 +447,7 @@ class SpellingTest(_Base):
         self.csv("A", lot="L", waf="3.0", seed=1)
         self.csv("B", lot="L", waf="7", seed=2)
         self.csv("C", lot="L", waf="07", seed=3)
-        ws = self.open()
+        ws = synth.by_ids(self.open())     # the notes of lot + wafer ids (W5; by dataset: test_wafer_by)
         _, tem = synth.make_data(wafers=(("L", "03"),), seed=1)
         _, tem7 = synth.make_data(wafers=(("L", "007"),), seed=2)
         _, tem3 = synth.make_data(wafers=(("L", "3.00"),), seed=1)
@@ -471,15 +482,17 @@ class BudgetTest(_Base):
         ws = self.open()
         ws.load_sem_collection(ALL_SEM)  # cold: fills the caches
         best = float("inf")
+        base = [quiet_baseline()]
         for _ in range(2):
             t0 = time.perf_counter()
             t = ws.load_sem_collection(ALL_SEM)
             best = min(best, time.perf_counter() - t0)
+        base.append(quiet_baseline())
         mb = t.df.memory_usage(deep=True).sum() / 1e6
         print("\n[collection] 20 members x 30,000 rows x 20 features from warm caches: %.2f s, frame %.0f MB "
               "(%d rows)" % (best, mb, len(t.df)))
         self.assertEqual(len(t.df), 20 * n)
-        self.assertLess(best, 2.0)
+        check_budget(self, best, 2.0, "[collection] 20 members from warm caches", base)
 
 
 if __name__ == "__main__":

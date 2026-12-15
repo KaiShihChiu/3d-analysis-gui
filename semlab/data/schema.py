@@ -34,6 +34,9 @@ SOURCE = "SOURCE"      # a collection's rows: the member's dataset name (contrac
 SOURCEID = "SOURCEID"  # ... and its dataset id
 N_TEM = "N_TEM"  # DIE level: how many TEM values the die's TEM is the mean of (contracts 1.6)
 SRCROW = "SRCROW"  # the 0-based data row of the file a SemTable row came from (contracts 1.6, D-28)
+DATASET = "DATASET"          # TEM long form: the SEM csv dataset a row names ('' for none; contracts 1.4, D-42)
+WAFERID_CSV = "WAFERID_CSV"  # a collection by dataset: the csv's own wafer cell (contracts 1.8, D-41, D-45)
+WAFER_BY = ("dataset", "ids")  # what a wafer of a collection is (D-41, D-45); the first is the default
 
 DIE_KEYS = [LOTID, WAFERID, XINDEX, YINDEX]
 WAFER_KEYS = [LOTID, WAFERID]

@@ -116,7 +116,7 @@ class TitleRuleTest(unittest.TestCase):
 # ------------------------------------------------------------------------------- the code scan
 
 ALLOWED_MIDDLE = {("heatmap.py", "truncate_middle")}     # column names differ at their end (R-30)
-TITLE_ATTRS = {"_title_text", "_xlabel", "_ylabel", "_unit", "unit"}
+TITLE_ATTRS = {"_title_text", "_title_full", "_xlabel", "_ylabel", "_unit", "unit"}
 OTHER_CUTS = {"truncate_text", "truncate_middle"}
 
 

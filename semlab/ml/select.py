@@ -4,7 +4,7 @@
 fold, so the held-out group never influences what is selected.
 """
 from dataclasses import dataclass
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -21,6 +21,9 @@ FORWARD_MIN_GAIN = 0.01     # stop forward selection when the best addition gain
 # PRUNE_FLOOR (relative MSE), and with fewer than PRUNE_MIN_UNITS held-out units the floor alone is used.
 PRUNE_FLOOR = 0.02
 PRUNE_MIN_UNITS = 10       # the one-standard-error rule is read on 10 or more folds; fewer: the floor
+# W3-ml-e25-fold: the nested prune repeats its fixed-order pass until a pass drops nothing. False gives
+# the single pass of D-36 as first built (kept for tests and probes that show the difference).
+_PRUNE_REPEAT = True
 
 
 @dataclass
@@ -1063,13 +1066,17 @@ def _paired_se(units_a: np.ndarray, units_b: np.ndarray, w: np.ndarray) -> float
 
 def _prune_ranked(eng, sets: np.ndarray, chosen: List[int], keep: Sequence[int], lowest: float,
                   base_u: np.ndarray, err_k: float, floor: float, info: Optional[dict]) -> List[int]:
-    """Decision D-34 under D-36: one pass up the chosen top k from its last feature (keep excepted).
-    Feature j is dropped when the inner error of the pipeline without j (every unit's set loses j where
-    it holds it; no other feature takes its place) stays within the margin of the lowest inner error
-    seen: max(paired standard error over the units, floor x lowest), the floor alone under
-    PRUNE_MIN_UNITS units. Each feature gets one test in a fixed order, so the inner error never picks
-    the best of many subsets (a search that finds noise subsets fitting the held-out units by chance:
-    seen in D-36's probe, inner MSE 0.305 -> 0.101 with 16 noise features, fold RMSE 1.59)."""
+    """Decision D-34 under D-36: passes up the chosen top k from its last feature (keep excepted), in
+    that fixed order, repeated until a whole pass drops nothing (D-34: features are dropped WHILE the
+    smaller set stays within the margin). Feature j is dropped when the inner error of the pipeline
+    without j (every unit's set loses j where it holds it; no other feature takes its place) stays
+    within the margin of the lowest inner error seen: max(paired standard error over the units, floor x
+    lowest), the floor alone under PRUNE_MIN_UNITS units. A test only accepts or refuses one drop, in
+    the fixed order: the inner error never picks the best of many subsets (a search that finds noise
+    subsets fitting the held-out units by chance: seen in D-36's probe, inner MSE 0.305 -> 0.101 with
+    16 noise features, fold RMSE 1.59). A single pass left noise features that were tested while other
+    noise was still in the set and became droppable once it was gone (per_wafer seeds, W3-ml-e25-fold:
+    58 of 240 selections kept a zero feature after one pass, 20 after the repeat)."""
     if not np.isfinite(lowest) or not np.isfinite(err_k):
         return chosen
     w = eng.w
@@ -1081,31 +1088,42 @@ def _prune_ranked(eng, sets: np.ndarray, chosen: List[int], keep: Sequence[int],
     dropped = []   # type: List[int]
     margins = []   # type: List[float]
     n_se = 0
-    for j in reversed(list(chosen)):
-        if j in keepset or len(cur) <= 1:
-            continue
-        trial = sets.copy()
-        trial[trial == j] = -1
-        e, u = eng.errors(trial)
-        if not np.isfinite(e):
-            continue
-        floor_m = max(0.0, floor) * abs(lowest)
-        se = _paired_se(u, base_u, w) if use_se else 0.0
-        margin = max(se, floor_m)
-        if e > lowest + margin:
-            continue
-        dropped.append(j)
-        margins.append(margin)
-        n_se += int(use_se and se > floor_m)
-        cur.remove(j)
-        sets = trial
-        cur_err = float(e)
-        if cur_err < lowest:
-            lowest, base_u = cur_err, u
+    passes = 0
+    tested = {}    # type: Dict[int, int]   feature -> the len(dropped) at its last refused test
+    while True:
+        passes += 1
+        n_before = len(dropped)
+        for j in reversed(list(cur)):
+            if j in keepset or len(cur) <= 1:
+                continue
+            if tested.get(j) == len(dropped):        # refused against these very sets: the same answer
+                continue
+            trial = sets.copy()
+            trial[trial == j] = -1
+            e, u = eng.errors(trial)
+            if not np.isfinite(e):
+                tested[j] = len(dropped)
+                continue
+            floor_m = max(0.0, floor) * abs(lowest)
+            se = _paired_se(u, base_u, w) if use_se else 0.0
+            margin = max(se, floor_m)
+            if e > lowest + margin:
+                tested[j] = len(dropped)
+                continue
+            dropped.append(j)
+            margins.append(margin)
+            n_se += int(use_se and se > floor_m)
+            cur.remove(j)
+            sets = trial
+            cur_err = float(e)
+            if cur_err < lowest:
+                lowest, base_u = cur_err, u
+        if not _PRUNE_REPEAT or len(dropped) == n_before or len(cur) <= 1:
+            break
     if info is not None:
         info.update({"pruned": dropped, "inner_after": cur_err, "floor": float(floor), "n_units": U,
                      "margin": float(max(margins)) if margins else float("nan"),
-                     "rule": ("se" if n_se else "floor") if use_se else "floor"})
+                     "rule": ("se" if n_se else "floor") if use_se else "floor", "passes": passes})
     return cur
 
 

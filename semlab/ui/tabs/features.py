@@ -40,7 +40,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from semlab.ui import theme
 from semlab.ui.project import die_label, group_tip, group_words, wafer_label, xy_label
 from semlab.ui.tabs.base import TabBase
-from semlab.ui.widgets.card import Card, card_gap, grid_card
+from semlab.ui.widgets.card import Card, card_gap, chart_busy, grid_card
 from semlab.ui.widgets.onerender import OneRender
 from semlab.ui.widgets.searchlist import SearchList
 from semlab.ui.widgets.segmented import Segmented
@@ -85,10 +85,10 @@ def _in_wafer(df: Any, wafer: Optional[Tuple[str, str]]) -> Any:
     return df.loc[(df["LOTID"] == wafer[0]) & (df["WAFERID"] == wafer[1])]
 
 
-def _tem_dies(app_ws: Any, tem_cache: Any, tem_id: Optional[int]) -> set:
+def _tem_dies(app_ws: Any, tem_cache: Any, tem_id: Optional[int], sem_key: Any = None) -> set:
     if tem_id is None:
         return set()
-    t = tem_cache.get(app_ws, tem_id)
+    t = tem_cache.get(app_ws, tem_id, sem_key)
     return set((str(a), str(b), int(c), int(d)) for a, b, c, d in
                t[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].drop_duplicates().itertuples(index=False))
 
@@ -120,7 +120,7 @@ def _map_job(ctx: Any, prep: Any, feature: str, stat: str, wafer: Any, ws: Any, 
     import numpy as np
     df = _in_wafer(prep.df, wafer)
     agg = _die_means(df, [feature], stat.lower())
-    tem = _tem_dies(ws, tem_cache, tem_id)
+    tem = _tem_dies(ws, tem_cache, tem_id, prep.dataset_id)
     keys = [(str(a), str(b), int(c), int(d)) for a, b, c, d in
             agg[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].itertuples(index=False)]
     wafers = sorted(set((k[0], k[1]) for k in keys))
@@ -222,7 +222,7 @@ def _across_job(ctx: Any, prep: Any, feature: str, series: Optional[Tuple[str, i
     n_tem = 0
     if spec is not None:
         from semlab.data import alignment_pairs
-        pairs = alignment_pairs(pts, tem[1].get(tem[0], tem[2]), grid, spec)
+        pairs = alignment_pairs(pts, tem[1].get(tem[0], tem[2], prep.dataset_id), grid, spec)
         k_of = {cell: k for k, cell in enumerate(cells)}
         pk = np.array([k_of.get((int(r), int(c)), -1) for r, c in zip(pairs["ROW"], pairs["COL"])], dtype=int)
         tv = pairs["TEM"].to_numpy(dtype=float)
@@ -625,7 +625,7 @@ class Tab(TabBase):
 
     def _busy(self, on: bool) -> None:
         for c in self.charts.values():
-            c.set_busy(on)
+            chart_busy(c, on)
 
     def _message(self, text: str, kind: str = "info") -> None:
         self.message = text
@@ -635,7 +635,7 @@ class Tab(TabBase):
             self.multi_titles = []
             self._show_view()
         for c in self.charts.values():
-            c.set_busy(False)
+            chart_busy(c, False)
             c.show_message(text, kind)
 
     def _multiples(self, kind: str, n: int) -> List[Any]:
@@ -667,7 +667,7 @@ class Tab(TabBase):
         st = self.app.state
         p, feat, view = self.prep, st.feature, self.view
         chart = self.charts[view]
-        chart.set_busy(True)
+        chart_busy(chart, True)
         o = self.opts
         err = lambda exc, t: self._message("%s: %s" % (dict(VIEWS)[view], exc), "error")  # noqa: E731
         if view == "map":
@@ -693,7 +693,7 @@ class Tab(TabBase):
             checked = self.flist.checked()
             pair = (checked + [feat])[:2] if len(checked) < 2 else checked[:2]
             if len(pair) < 2 or pair[0] == pair[1]:
-                chart.set_busy(False)
+                chart_busy(chart, False)
                 self._set_info("scatter", 0, "", "Check two features on the left for the scatter")
                 chart.show_message("Check two features on the left for the scatter")
                 return
@@ -738,7 +738,7 @@ class Tab(TabBase):
             return
         self._map_r = r                 # the result the slices of _map_part draw (a newer one stops them)
         c = self.charts["map"]
-        c.set_busy(False)
+        chart_busy(c, False)
         feat = self.app.state.feature
         title = "%s, %s per die" % (feat, r["stat"].lower())
         mark = "   (marked: dies with TEM)" if any(r["marked"]) else ""
@@ -787,7 +787,7 @@ class Tab(TabBase):
             return
         w = r["wafers"][wi]
         idx = [j for j in range(len(r["keys"])) if r["wafer_of"][j] == wi]
-        m.set_busy(False)
+        chart_busy(m, False)
         one = OneRender(m)          # title and dies in one render (W3-ui-tabs-e, chart.batch since E-217)
         one.set_title(wafer_label(*w))
         one.set_dies(r["xi"][idx], r["yi"][idx], r["values"][idx], labels=[r["labels"][j] for j in idx],
@@ -839,7 +839,7 @@ class Tab(TabBase):
 
     def _across_done(self, r: Dict[str, Any]) -> None:
         c = self.charts["across"]
-        c.set_busy(False)
+        chart_busy(c, False)
         if self.multi_n["across"]:
             self._multiples("across", 0)
         self.multi_titles = []
@@ -860,7 +860,7 @@ class Tab(TabBase):
 
     def _across_multi_done(self, res: Dict[str, Any]) -> None:
         """Small multiples sharing the x axis: one chart per checked feature of the group, stacked."""
-        self.charts["across"].set_busy(False)
+        chart_busy(self.charts["across"], False)
         rs = [r for r in res["multi"] if "message" not in r]
         if not rs:
             self._across_done(res["multi"][0])
@@ -870,7 +870,7 @@ class Tab(TabBase):
         self.multi_titles = []
         rows, header = [], None
         for k, (c, r) in enumerate(zip(charts, rs)):
-            c.set_busy(False)
+            chart_busy(c, False)
             t = self._across_title(r, r["feature"])
             with c.batch():             # one render per chart (E-217)
                 c.set_series(self._line_series(r), categories=r["categories"], band=r["band"])
@@ -887,7 +887,7 @@ class Tab(TabBase):
 
     def _dist_done(self, r: Dict[str, Any]) -> None:
         c = self.charts["distribution"]
-        c.set_busy(False)
+        chart_busy(c, False)
         title = "%s by %s" % (self.app.state.feature, self.opts["by"].lower())
         with c.batch():                 # one render (E-217)
             c.set_data(r["categories"], r["samples"])
@@ -899,7 +899,7 @@ class Tab(TabBase):
 
     def _scatter_done(self, r: Dict[str, Any], pair: List[str]) -> None:
         c = self.charts["scatter"]
-        c.set_busy(False)
+        chart_busy(c, False)
         title = "%s against %s (%s)" % (pair[1], pair[0], r["level"])
         with c.batch():                 # data, title and labels in one render (E-217)
             c.set_data(r["x"], r["y"], groups=r["groups"] if self.opts["color_by"] != "Position" else None,
@@ -911,13 +911,13 @@ class Tab(TabBase):
 
     def _update_diagram(self) -> None:
         st = self.app.state
-        self.diagram.set_busy(True)
+        chart_busy(self.diagram, True)
         self.submit(_diagram_job, self.prep, st.feature, st.die, name="Position diagram", view="diagram",
                     on_done=self._diagram_done, on_error=lambda exc, t: self.diagram.show_message(str(exc), "error"))
 
     def _diagram_done(self, r: Dict[str, Any]) -> None:
         d = self.diagram
-        d.set_busy(False)
+        chart_busy(d, False)
         if not r["n"]:
             d.show_message("The feature has no point in this die")
             self.diagram_info = {"n_points": 0, "die": r.get("die")}
