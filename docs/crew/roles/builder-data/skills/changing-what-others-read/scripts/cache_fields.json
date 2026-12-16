@@ -52,7 +52,7 @@
     }
   },
   "COLLECTION_FACTS_VERSION": {
-    "version": "3",
+    "version": "4",
     "fields": {
       "CollectionFacts": [
         "_feature_grids",

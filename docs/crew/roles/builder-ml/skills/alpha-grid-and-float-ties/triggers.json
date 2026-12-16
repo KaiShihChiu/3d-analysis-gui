@@ -17,6 +17,9 @@
     "np.isclose",
     "tolerance",
     "not below",
-    "grid end"
-  ]
+    "grid end",
+    "max |difference|",
+    "two routes"
+  ],
+  "always": true
 }

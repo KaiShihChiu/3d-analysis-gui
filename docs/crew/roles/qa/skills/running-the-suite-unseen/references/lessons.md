@@ -25,7 +25,7 @@
 - What: [crew-qa] Running a probe of a window under the checks' own watcher showed what a check would flag before the check ran => rule: run any new window-opening code under `_watch.Watcher` from a scratch wrapper before running the suite.
 - Why: the check's watcher fails the whole run on one visible or foreground window; a scratch wrapper with the same `Watcher` shows a stray window (the 'tk' windows of two `deiconify()` calls, a resize that moved a root on screen) in seconds, before a 75 s suite run and without disturbing the owner
 - How to apply: a scratch `watched.py` runs the new module with `checks/_watch.background_env(os.environ)`, CREATE_NO_WINDOW and `Watcher` on the child pid, and prints the violations; only then run `checks/qa.py`
-- Rule: Run any new window-opening code under checks/_watch.Watcher from a scratch wrapper before running the suite
+- Rule: Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite, and keep the body of every scratch script that makes an App or a process pool under a main guard
 - Source: handoff-rule of run 20261214-221403-9822ea#cc50a1269c
 
 ## L-66 — 2026-12-14 — [crew-qa] A3 asserted the -32000 position of D-18's first build and went red whe
@@ -39,5 +39,19 @@
 - What: [crew-qa] `qa.py` prints only the tail of unittest's output, so a skip there cannot be named. A verbose rerun outside the check ran without the watcher => rule: name skips from a run of checks/qa.py's own log (ask main for a verbose flag in qa.py) and never run the full e2e suite outside checks/qa.py.
 - Why: the check's tail said `skipped=1` without naming it, and the verbose rerun outside the check had no window watcher and no skip, so the skipped budget (a timing on a loaded machine) was never named; the check has since gained a verbose run and prints one `SKIPPED <test>: <reason>` line per skip (checks/_common.py `skipped_tests`)
 - How to apply: name each skip from the `SKIPPED` lines of `py -3.12 -I checks\qa.py`'s own output; the one skip by design is `LargeFewDiesTest` (SEMLAB_SLOW); any other skip is a line not shown; run single modules under .venv for speed, the whole suite only through the check
-- Rule: Name every skip from the SKIPPED lines that checks/qa.py prints, and never run the whole e2e suite outside checks/qa.py
+- Rule: Run the whole e2e suite only through checks/qa.py, started from the Bash tool, and name every skip from the SKIPPED lines it prints
 - Source: handoff-rule of run 20261215-043442-9c932b#db2d668a57
+
+## L-224 — 2026-12-15 — [crew-qa] My first App probe had no `if __name__ == "__main__":`. The process po
+- What: [crew-qa] My first App probe had no `if __name__ == "__main__":`. The process pool's spawned workers re-ran it, and four extra Apps opened (cloaked, so 0 violations), which broke the run => rule: every scratch script that makes an App or a process pool puts its body under a main guard.
+- Why: in W4-acceptance (run 20261215-150911-5f2353) the first flow probe made an App in a script run by path with no main guard; the App's process pool spawns its workers on Windows, each worker imported the script again and opened its own App: four extra Apps, cloaked, so the watcher saw 0 violations in 2,035 polls, but the probe's numbers were spoilt and it had to run again
+- How to apply: a scratch probe or wrapper that makes an `App`, a `Workspace` whose jobs use a pool, or a `multiprocessing` / `concurrent.futures` pool keeps its body in `main()` under `if __name__ == "__main__":`; e2e modules are safe because unittest imports them, a script run by path is not
+- Rule: Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite, and keep the body of every scratch script that makes an App or a process pool under a main guard
+- Source: handoff-rule of run 20261215-150911-5f2353#b3f42741fe
+
+## L-265 — 2026-12-16 — [crew-qa] The check run from PowerShell crashed in its own reader (cp950 against
+- What: [crew-qa] The check run from PowerShell crashed in its own reader (cp950 against UTF-8 children, PYTHONIOENCODING set there), and the same check from bash ran => rule: run `py -3.12 -I checks/qa.py` from the Bash tool, never from PowerShell.
+- Why: in W6-qa-sample (run 20261216-072931-743d9a) check run 1, started from PowerShell, crashed after the suite in `checks/_common.py`'s reader with `UnicodeDecodeError: 'cp950' codec can't decode byte 0xe2`: PowerShell's environment sets PYTHONIOENCODING, the test children wrote UTF-8 and the `-I` parent read cp950; runs 2 and 3 from the Bash tool read the same output, so a whole suite run of about 450 s was lost
+- How to apply: start `py -3.12 -I checks/qa.py`, and any scratch Watcher wrapper that reads its children's output, from the Bash tool; keep PowerShell for commands whose output no Python reader parses
+- Rule: Run the whole e2e suite only through checks/qa.py, started from the Bash tool, and name every skip from the SKIPPED lines it prints
+- Source: handoff-rule of run 20261216-072931-743d9a#0d2f42d082

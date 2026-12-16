@@ -181,32 +181,36 @@ class ByDatasetPresetTest(_Base):
 
 
 class SeveralWafersTest(_Base):
-    """sample_data's LOT01_grid holds LOT01/W01 and W02: alone as in ALL_SEM, `name:id`; dies= and facts work on the
-    one-csv id."""
+    """sample_data's awkward/two_wafers.csv (W6: the shape of before, one csv of two wafers) holds LOT08/W01 and W02:
+    alone as in ALL_SEM, `name:id`; dies= and facts work on the one-csv id."""
 
-    def test_lot01_grid_alone(self):
-        ws = self.open(os.path.join(SAMPLE, "sem"))
-        did = self.ids["LOT01_grid"]
+    def test_two_wafers_alone(self):
+        folder = os.path.join(self.dir, "two")         # the csv alone in a folder (awkward/ holds other cases)
+        os.makedirs(folder)
+        shutil.copy(os.path.join(SAMPLE, "awkward", "two_wafers.csv"), folder)
+        ws = self.open(folder)
+        did = self.ids["two_wafers"]
         one = ws.load_sem_dataset(did, carearea="LE500")
         self.assertEqual(sorted(set(zip(one.df["WAFERID"].astype(str), one.df[WAFERID_CSV]))),
-                         [("LOT01_grid:W01", "W01"), ("LOT01_grid:W02", "W02")])
-        self.assertEqual(len(one.df), 33050)
-        self.assertTrue(any("LOT01_grid holds 2 wafers" in w for w in one.warnings), one.warnings)
-        p = os.path.join(SAMPLE, "tem", "grid_row.csv")
+                         [("two_wafers:W01", "W01"), ("two_wafers:W02", "W02")])
+        self.assertEqual(len(one.df), 1768)
+        self.assertTrue(any("two_wafers holds 2 wafers" in w for w in one.warnings), one.warnings)
+        p = os.path.join(SAMPLE, "awkward", "two_wafers_tem.csv")
         tem = load_tem_csv(p, sniff_tem_csv(p).mapping)
         tid = ws.create_tem_dataset("plain", tem, tem.attrs["structures"])
         tf = ws.tem_for(tid, dataset_id=did)          # lot + wafer of this csv: its two wafers, 24 dies
         self.assertEqual((sorted(set(tf["WAFERID"])), len(tf[KEYS].drop_duplicates()), tf.attrs["unmatched"]),
-                         (["LOT01_grid:W01", "LOT01_grid:W02"], 24, []))
+                         (["two_wafers:W01", "two_wafers:W02"], 24, []))
         cid = ws.one_csv_collection(did)
         facts = ws.collection_facts(cid, carearea="LE500")
-        self.assertEqual(sorted(set(facts.dies["WAFERID"])), ["LOT01_grid:W01", "LOT01_grid:W02"])
+        self.assertEqual(sorted(set(facts.dies["WAFERID"])), ["two_wafers:W01", "two_wafers:W02"])
         whole = ws.load_sem_dataset(did, features="union", carearea="LE500")
         on = whole.df[KEYS].astype(str).merge(tf[KEYS].drop_duplicates().astype(str).assign(_t=1), on=KEYS,
                                               how="left")["_t"].notna().to_numpy()
         self.assertEqual(len(whole.df.loc[on, KEYS].drop_duplicates()), 24)
         few = ws.load_sem_dataset(did, features="union", carearea="LE500", dies=tf, facts=facts)
         pd.testing.assert_frame_equal(_plain(few.df), _plain(whole.df.loc[on]), check_exact=True)
+        self.assertEqual(len(few.df), 408)
         raw_few = ws.load_sem_dataset(did, features="union", carearea="LE500", dies=ws.tem_values(tid), facts=facts)
         pd.testing.assert_frame_equal(_plain(raw_few.df), _plain(few.df), check_exact=True)   # TEM's own spelling
         two = tf[KEYS].drop_duplicates().iloc[:2]
@@ -218,7 +222,7 @@ class SeveralWafersTest(_Base):
         ref = stack.df.loc[stack.df["SOURCEID"] == did, list(whole.df.columns)]
         pd.testing.assert_frame_equal(_plain(whole.df), _plain(ref), check_exact=True)
         self.assertEqual(sorted(ws.sem_collections()["id"]), [ALL_SEM])     # the one-csv id is not listed
-        print("\n[single csv] LOT01_grid alone: %s; grid_row 24 dies through tem_for(dataset_id=); dies= with facts "
+        print("\n[single csv] two_wafers alone: %s; two_wafers_tem 24 dies through tem_for(dataset_id=); dies= with facts "
               "%d rows" % (", ".join(sorted(set(one.df["WAFERID"].astype(str)))), len(few.df)), end="")
 
 

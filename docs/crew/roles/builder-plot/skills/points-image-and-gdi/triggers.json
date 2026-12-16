@@ -1,0 +1,26 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/plot/_tklook.py",
+    "tests/plot/test_point_image.py",
+    "tests/plot/test_image_fallback.py",
+    "tests/plot/paint_probe.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "TkLookPainter",
+    "_draw_point_image",
+    "TK_LOOK",
+    "image_max",
+    "POINTS_IMAGE_MAX",
+    "GDI",
+    "gdi32",
+    "ctypes",
+    "ExtCreatePen",
+    "CreatePen",
+    "GdiStub",
+    "SamePixelsTest",
+    "PrintWindow",
+    "pixel"
+  ]
+}

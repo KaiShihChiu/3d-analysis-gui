@@ -48,3 +48,10 @@
 - How to apply: a test of a text rule loops over every widget class (tests/plot/test_title_rule.py `make_more` plus test_fit.py `make_chart`) at 320x260, 480x360 and 640x480, 100/150/250 %, displays 1.0 and 1.25, and asserts `text_faults` and `ellipsis_faults` empty
 - Rule: Test a text rule on every widget class and at 240 px wide: each text beside a mark lies whole inside the area that shows it, or is not drawn
 - Source: handoff-rule of run 20261215-072304-5787ee#dba1d18145
+
+## L-251 — 2026-12-15 — [crew-builder-plot] At display 1.25 the walk found two overlaps the 1.0 walk mis
+- What: [crew-builder-plot] At display 1.25 the walk found two overlaps the 1.0 walk missed: the heat scroll hint over "Fold 1" and "Col 0" over a y tick label => rule: every layout test of text placement runs at tk scaling 1.0 and 1.25.
+- Why: in W5-plot-outside (run 20261215-190159-18a0ca) the audit at display 1.25 found the heat map's scroll hint over "Fold 1" and the die map's "Col 0" over the top y tick label; the same audit at 1.0 had found neither, and the owner's display is 125 %
+- How to apply: a test or walk of where text stands runs at tk scaling 1.0 and 1.25 (tests/plot/test_outside.py `GalleryOutsideTest.test_at_the_owners_display`, test_title_rule.py `TitleRuleTest`); a probe of placement does the same
+- Rule: Every layout test of text placement runs at tk scaling 1.0 and 1.25
+- Source: handoff-rule of run 20261215-190159-18a0ca#49c1097456

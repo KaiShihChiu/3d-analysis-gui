@@ -88,10 +88,13 @@ def read_tem(path, info, default_lot="", default_wafer=""):
             if r["value"] != "":
                 out[key][index[r["structure"]]] = float(r["value"])
         return out
+    col, of = info.get("dataset_column"), info.get("dataset_of") or {}
     for r in rows:
         die = die_from_label(r["die"])
         lot = r.get("LOTID", default_lot)
         wafer = r.get("WAFERID", default_wafer)
+        if col and r.get(col, "") in of:          # the csv named in the row says its lot and wafer (D-42)
+            lot, wafer = of[r[col]]
         out[(lot, wafer, die[0], die[1])] = np.array(
             [float(r[s]) if r[s] != "" else np.nan for s in structures])
     return out

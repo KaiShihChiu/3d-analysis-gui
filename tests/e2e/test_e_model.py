@@ -334,7 +334,7 @@ class LevelTest(unittest.TestCase):
     def test_E11_two_dies(self):
         data = S.need(DATA, *(LEVEL_DATA + ("feature_points", "position_grid", "search_alignment")))
         ml = S.need(ML, *(LEVEL_ML + ("group_labels",)))
-        df, _ = S.sem_frame(data, self.root, self.truth, files=["sem/LOT01_grid.csv"])
+        df, _ = S.sem_frame(data, self.root, self.truth, files=S.former_files(self.truth, "LOT01_grid"))
         tem = S.tem_values(data, self.root, self.truth, "grid_row_2dies")
         res = S.search(data, df, tem)
         self.assertTrue(S.same_spec(res.best.spec, self.truth["tem_files"]["grid_row_2dies"]["expected"]))
@@ -361,7 +361,7 @@ class LevelTest(unittest.TestCase):
         ml = S.need(ML, *(LEVEL_ML + ("predict",)))
         mt, dt = self.tables(data)
         s, d, _ = four(ml, mt.df, dt.df, mt.features)
-        df2, f2 = S.sem_frame(data, self.root, self.truth, files=["sem/LOT02_grid.csv"])
+        df2, f2 = S.sem_frame(data, self.root, self.truth, files=S.former_files(self.truth, "LOT02_grid"))
         tem2 = S.tem_values(data, self.root, self.truth, "grid_row_lot02")
         spec2 = S.spec_of(data, self.truth["tem_files"]["grid_row_lot02"]["expected"])
         al = S.group_alignments(data, df2, f2, spec2)

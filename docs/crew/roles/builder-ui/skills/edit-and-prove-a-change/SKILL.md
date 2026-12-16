@@ -12,8 +12,8 @@ There is no git history in this repository: a file a script damages is rebuilt b
 - A script edits a file: copy it to `<scratch>/bak/` first; shell writes name the full scratch path.
 - Pandas results from `.venv` (2.0.3); groupby with `observed=True`.
 - shots.txt first; walk asserts each step's input; read every capture at both sizes.
-- "Too small" at 1280x775 fails the walk in every state of the tab (in use or not, folded or open), not only the state you reached; the test covers each state.
-- Red mid-run: check the other roles' changes before your own code.
+- "Too small" at 1280x775 in any state of a touched tab fails; the test loops over the states.
+- Red mid-run: other roles' changes first (before trees on live and run-start data). No walk beside a suite.
 
 ## Rules
 
@@ -57,7 +57,7 @@ Example: `semlab/ui/tabs/features.py` `_die_means` and `registry.py` group with 
 
 ### Write the expected numbers before the walk, check a fixture's formula against its TEM, walk the collection too, and read each capture against them
 
-After a change to a tab, a dialog, the window or the shape of the data a tab reads, write to `shots.txt` the numbers each step should show (features in the pool, wafers, dies, n, R2, the alignment row), taken from the brief, before the first capture. Then drive an in-process cloaked `App(test_mode=True)` on `sample_data/` under `.venv` with the watcher, on the collection ("All SEM csv") as well as a single csv, capture with `background.capture` at 1280x775 and 2048x1100, Read every PNG and write beside each expected line what was seen. When the walk scores saved predictions against a fixture's formula (truth.json), first compute that formula from the csv values of the dies with TEM and compare it with the fixture's own TEM rows; score against the formula only when the two agree, else against TEM.
+After a change to a tab, a dialog, the window or the shape of the data a tab reads, write to `shots.txt` the numbers each step should show (features in the pool, wafers, dies, n, R2, the alignment row), taken from the brief, before the first capture. Then drive an in-process cloaked `App(test_mode=True)` on `sample_data/` under `.venv` with the watcher, on the collection ("All SEM csv") as well as a single csv, capture with `background.capture` at 1280x775 and 2048x1152 (the owner's screen at 125 %; older walks used 2048x1100), Read every PNG and write beside each expected line what was seen. When the walk scores saved predictions against a fixture's formula (truth.json), first compute that formula from the csv values of the dies with TEM and compare it with the fixture's own TEM rows; score against the formula only when the two agree, else against TEM.
 
 Why: tests assert state on one csv, not pixels on the owner's data. Numbers written first found three real faults that every test passed: the All SEM csv pool listed 3 of 12 features (now `features="union"`); on per_wafer a wafer needed its own alignment (RMSE 1.71 against truth until it had it); and the collection found the TEM at Row 8 where the single csv says Row 7, which went to builder-data as a Request (E-140) and was followed by the anchors the Alignment tab now resolves (`resolve_spec`). Written after the walk, each would have read as "as expected". In W3-ui-tabs-g the formula as read gave RMSE 2.09 on LOT01_W01 and TEM itself was 1.87 from it, so the reading was wrong, not the model.
 
@@ -67,7 +67,7 @@ Lessons: L-64, L-89, L-103, L-189
 
 ### Walk and test every state of each tab you touched at 1280x775: Too small in any state fails
 
-A tab has states a walk does not pass through by itself: an alignment in use or none, options open or folded, a status table shown or hidden, a note line or none. List them for each tab the change touches, walk each at 1280x775 (and 2048x1100), and read every chart in each: "Too small" in any of them fails the walk. The test that holds the fix loops over the same states. At interface 150 % on 1280x775, D-40 allows a chart to say Too small; at 100 % it does not.
+A tab has states a walk does not pass through by itself: an alignment in use or none, options open or folded, a status table shown or hidden, a note line or none. List them for each tab the change touches, walk each at 1280x775 (and 2048x1152), and read every chart in each: "Too small" in any of them fails the walk. The test that holds the fix loops over the same states. At interface 150 % on 1280x775, D-40 allows a chart to say Too small; at 100 % it does not.
 
 Why: the main's finding of 2026-12-15: a regression passed the suite because its test covered one state. In W3-ui-train-facts the old alignment.py drew the fit "Too small" at 1280x775 only with no alignment in use (the Die card was tall enough for the titles, the fit got 140 px), while the state the walks had reached was "in use".
 
@@ -99,19 +99,29 @@ Name every capture by walk, step and size, and leave earlier files in place. The
 
 Why: clearing `shots/` before a re-run deleted the screenshots eight layout fixes were made from, so nobody could check them.
 
-Example: `.../scratchpad/crew/builder-ui/<run>/walk7/1280x775/03-alignment.png`; a re-run writes `walk8/` beside it.
+Example: `<scratch>/crew/builder-ui/<run>/walk7/1280x775/03-alignment.png`; a re-run writes `walk8/` beside it.
 
 Lessons: L-46
 
-### When the check or the watcher goes red, find out whose it is before reading your own code
+### When the check or the watcher goes red, find out whose it is, on before trees with the live and the run-start data, before reading your own code
 
-Five roles change the tree at once. When a step goes red mid-run or at integration, first see whether something outside your files moved: the files of `semlab/data`, `semlab/ml` or `semlab/plot` with a newer mtime than your run's start, the other roles' handoffs' `## Requests` and `## left`, and that role's own test file run alone. A timing test of yours that fails while another role's suite loads the machine is a load question, answered by `check_budget` (skill tk-stays-responsive-under-jobs), not a product bug. For a watcher violation, read the flagged process's start time and parent before suspecting your windows.
+Five roles change the tree at once. When a step goes red mid-run or at integration, first see whether something outside your files moved: the files of `semlab/data`, `semlab/ml` or `semlab/plot` with a newer mtime than your run's start, the other roles' handoffs' `## Requests` and `## left`, and that role's own test file run alone. When tests you did not touch fail, build two trees in scratch, the run-start semlab/ui with the live semlab/data and the run-start semlab/ui with the run-start semlab/data, and run the failing tests on both (and your UI on the run-start data): a red that follows the data is that role's. A timing test of yours that fails while another role's suite loads the machine is a load question, answered by `check_budget` (skill tk-stays-responsive-under-jobs), not a product bug. For a watcher violation, read the flagged process's start time and parent before suspecting your windows.
 
-Why: the check went red at integration twice for reasons outside the role: a stall-timing test under another role's load, and the Predict tests while builder-data was mid-edit. Before that, builder-data's care-area change made `ws.alignments` require `carearea=`, and time went into the role's own code first. A violation that named the owner's Spotify came from the watcher adopting a process whose dead parent's pid a suite worker had reused.
+Why: the check went red at integration twice for reasons outside the role: a stall-timing test under another role's load, and the Predict tests while builder-data was mid-edit. In W5-ui-registry 11 failures and 1 error ("0 dies with TEM", `prep.few` False) came from builder-data's unfinished edits in semlab/data: the run-start UI failed them the same way on the live data and passed them on the earlier data. A violation that named the owner's Spotify came from the watcher adopting a process whose dead parent's pid a suite worker had reused.
 
-Example: `ls -lt semlab/data semlab/ml semlab/plot | head`; `.venv\Scripts\python.exe -m unittest tests.data.test_dataset` for the role that changed; `Get-CimInstance Win32_Process -Filter "ProcessId=13948" | Select CreationDate, ParentProcessId`. A red that is theirs is reported under `## Requests`, not worked around.
+Example: `ls -lt semlab/data semlab/ml semlab/plot | head`; in W5-ui-registry the "mix" tree (run-start UI, live data) failed FeaturesTest and AlignmentTest as the check did and the "before" tree (both run-start) passed them (8 OK), so the red went to builder-data under `## Requests`. `Get-CimInstance Win32_Process -Filter "ProcessId=13948" | Select CreationDate, ParentProcessId` for a violation. A red that is theirs is reported, not worked around.
 
-Lessons: L-75
+Lessons: L-75, L-232
+
+### Run no walk or probe while the suite or the check runs
+
+A walk, a probe or a second suite beside `checks/builder-ui.py` or the tests/ui suite loads the machine the suite times, and its waits time out. Run them before or after, and name in the handoff what else ran beside the suite (other roles' checks included).
+
+Why: in W4-ui-budgets the suite with the role's own walks beside it took 1154.9 s with 1 failure and 1 error (NamesTest setUpClass `wait_idle(60)` timed out; a combo read empty); the same 21 tests passed alone in 88 s.
+
+Example: start the walk script, wait for it to end, then run `.venv\Scripts\python.exe checks\builder-ui.py`; not both in two background shells. The handoff says "suite alone; builder-ml's check ran beside it from 10:12" when that is what happened.
+
+Lessons: L-263
 
 ## Before hand-back
 
@@ -119,7 +129,7 @@ Lessons: L-75
 - The handoff names the interpreter of each result (`.venv` or `py -3.12`), the walk folder at both sizes and, per step, expected against seen from shots.txt.
 - The handoff lists the states walked per touched tab at 1280x775, with no "Too small" in any (D-40 excepted at interface 150 %).
 - Every file you edited by script has its copy under `<scratch>/bak/`, one-line edits included.
-- The role's check (`checks/builder-ui.py`, `test_seconds=420`) passed; a long case is a `SEMLAB_SLOW=1` test or a scratch script, not a new default test.
+- The role's check (`checks/builder-ui.py`, `test_seconds=900`) passed, with no walk or probe beside it; a long case is a `SEMLAB_SLOW=1` test or a scratch script, not a new default test.
 - The walk's log has no step written as failed, or the handoff names each failed step and does not quote its numbers as results.
 
 ## References

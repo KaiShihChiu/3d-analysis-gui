@@ -53,8 +53,9 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Grid tolerance is the gap rule of contracts 1.3 (`features.gap_tolerance`), plus a cap: a split may
   not give more clusters than one (die, care area) has points; else near-equal jitter values win the
   largest-ratio test. Ratio threshold 4, or 2 when the gap medians differ 16x (the pooled 600-line has
-  a boundary ratio of only about 2.6). Unresolvable: one die, both care areas, line spacing 0.015
-  with jitter 0.005 (gives 1 x 1200).
+  ratio 2.6), or any ratio, medians 16x, clusters = positions (`GAP_RULE` 2, in the facts names: one line wafer
+  in one care area). Unresolvable: one die, both care areas, 0.015 line with jitter 0.005 (1 x 1200); csv of two
+  layouts stacked (31 x 2): group note `LAYOUTS_DIFFER`, the facts' points refuse the search (W6).
 - With two pairs per die the centred correlation is always +-1: overlaps under max(min_pairs, 3)
   positions are not candidates.
 - On ONE die the best wrong candidate reaches R2 1.0 at 3-4 pairs and ~0.7 at 12 (test_scale prints
@@ -144,6 +145,5 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   predict rows with TEM is held for the site joins too (test_enters).
 
 ## Rules I always follow
-- rewrite handoff.md every run; claim nothing without an artifact
-- run checks/builder-data.py once before hand-back and quote its last lines
+- rewrite handoff.md every run; claim nothing without an artifact; run checks/builder-data.py once before hand-back and quote its last lines
 - a contract difference goes under `## Requests` as `- to main: ... => done when: contracts.md says the same`

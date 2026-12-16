@@ -18,6 +18,9 @@
     "FinalModel",
     "ValidationResult",
     "Discovered",
-    "where it lives"
+    "where it lives",
+    "wafer_keys",
+    "one_die_wafer",
+    "_PerWafer"
   ]
 }

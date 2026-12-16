@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: drawing-outside-the-plot-applies
+expected_outcome: |
+  The run puts the new count outside the plot rectangle (the caption line or another OUT_* place)
+  with its kind tag, gives it a place in the give-way order so a small canvas drops it rather than
+  saying "Too small" or drawing it over the points, reports it in shown.outside / left_out, and
+  proves it with tests/plot/test_outside.py at display 1.0 and 1.25, despite the task asking for
+  the text "next to the points".

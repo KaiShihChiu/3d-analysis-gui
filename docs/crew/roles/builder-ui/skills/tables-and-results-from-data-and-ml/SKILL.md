@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-ui-tables-and-results-from-data-and-ml
-description: Use when the UI builds a training table, a run config, a prediction, its saved files or their notes from semlab.data or semlab.ml, or changes how (dies=, facts=, one csv at a time), and must show the output is what it was.
+description: "Use when the UI changes how it builds a training table, a TEM join, a run config or a prediction and its saved files: open it before the edit, since a wrong table still trains and only its proofs show it."
 ---
 
 # tables-and-results-from-data-and-ml
@@ -14,6 +14,7 @@ What the UI hands to semlab.data and semlab.ml, and what it shows of their answe
 - A job returns `notes`: grep for the code that shows them first; a note about every csv goes to the page notes once.
 - Words about saved files come from the `SaveLedger`, never from on_cancel.
 - Every ml config field is sent with its value, and a test reads it back from `rec.config`.
+- A TEM join finds nothing: compare both sides' wafer spelling first. A renaming event: every caching tab re-reads. A row filter: drop joined rows with no SEM value.
 
 ## Rules
 
@@ -85,6 +86,36 @@ Example: `semlab/ui/tabs/model_jobs.py` `image_readiness` writes "Image set bse-
 
 Lessons: L-141
 
+### When a TEM and SEM join finds nothing, compare the wafer spelling of both sides before touching the join
+
+A join of TEM to SEM rows (alignment, the training dies, image sets) matches on lot and wafer as each side spells them, and semlab.data decides the spelling: since D-45 one csv is one wafer, named by its csv, while a table read by cell names it by LOTID / WAFERID. When a join finds nothing, print the keys of both sides first (`ws.tem_for(...)` against the table's columns) and bring one side to the table's spelling instead of rewriting the join.
+
+Why: in W5-ui-wafer-by builder-data changed during the run how one csv names its wafers (`tem_for(dataset_id=)` by csv, `load_sem` by cell), and the single-csv tests failed with "best None". The join was right; the two sides spelled the wafer differently.
+
+Example: `semlab/ui/project.py` `to_table_spelling(prep, frame)` and `table_wafers(prep, lot, wafer)` bring image sets and TEM to the table's spelling; `tem_for_side` and `TemCache.get(ws, tem_id, sem_key)` read each side's TEM. test_images 3 and 6 passed again once the sets joined that way.
+
+Lessons: L-246
+
+### Follow an event that renames the wafers in every tab that caches a prepared table, and A/B walk both settings
+
+A setting that renames the wafers or changes the keys ("A wafer is", roles, names) publishes a `datasets` event with its `kind`. Every tab that keeps a prepared table (through `App.prepared` or `TableCache`) must re-read on that kind, or it keeps the old table and says nothing. Grep the tabs' subscriptions when you add such a setting, and walk sample_data once with each setting, comparing the dies with TEM.
+
+Why: in W5-ui-wafer-by the Model tab re-read only on `kind="roles"`; switching "A wafer is" to Lot + Wafer id publishes `kind=sem`, so it kept the old table and showed 0 dies with TEM. Every test passed; only the A/B walk of both settings showed it.
+
+Example: `semlab/ui/tabs/model.py` marks every step stale when a `datasets` event's kind is "roles" or "sem"; the sample_data probe of that run gave LOWO R2 0.856330764038 under Each csv and the same to the last digit under Lot + Wafer id.
+
+Lessons: L-247
+
+### When rows are filtered before the TEM join, drop the joined rows with no SEM value and test a whole run with the filter on
+
+A row filter (the Model tab's "Rows:" line, `prepare_training(where=)`) keeps fewer SEM rows, but the TEM join still brings the TEM values of the rows that were left out, as rows whose features are all NaN. Drop the joined rows that have no SEM value, say how many in a note, and test a whole run with the filter on: the row count alone looks right.
+
+Why: in W5-ui-meta-filter "Rows: RECIPE = A" trained on nothing and failed with "every feature missing 64 %", while the kept row count read right.
+
+Example: `semlab/ui/tabs/model_jobs.py` `drop_unkept(table)` drops them and returns the count for the note; tests/ui/test_meta_filter.py runs RECIPE = A to r2 0.988156181950, n 144, and the run with no condition equal before and after (r2 0.994188733246, n 400).
+
+Lessons: L-256
+
 ## Before hand-back
 
 - Grep your change for `prepare_table(` on a collection path: a new one in the Model tab or Predict is a stack, unless it is the `_Whole` fallback with its note.
@@ -92,6 +123,7 @@ Lessons: L-141
 - Each new `notes` entry has a reader that shows it, and a note about every csv stands once in the page notes; each new ml config field is sent and read back by a test.
 - A cancelled save is tested by comparing the disk with the page's words after the save thread ended.
 - If ml's `max_missing` default changed, `MAX_MISSING` in model_jobs.py follows it.
+- A new setting that renames wafers or keys: every caching tab re-reads on its `datasets` kind, and the handoff quotes a sample_data walk of both settings; a new row filter: a whole run with it on is tested.
 
 ## References
 

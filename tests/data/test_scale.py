@@ -1,13 +1,14 @@
 """semlab.data at the owner's scale (decision D-8): 600 positions per die, 50 dies, the `real` preset of
 data-formats.md section 4. Every timing is printed; the budgets of contracts 1.5 **Scale** and of the
 W2b brief are asserted."""
+import os
 import time
 import unittest
 
 import numpy as np
 
 from semlab.data import (AlignmentSpec, add_local_coords, build_model_table, expand_careareas, feature_points,
-                         location_groups, position_grid, search_alignment)
+                         load_sem_csv, location_groups, position_grid, search_alignment)
 from semlab.data.features import gap_tolerance
 from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
@@ -96,6 +97,49 @@ class GridShapeTest(unittest.TestCase):
         _, g = position_grid(feature_points(df, "GLR_FSW_L0"))
         self.assertLess(g.tol_x, 0.015)
         self.assertGreater(g.tol_x, 0.002)
+
+
+class OneWaferLineTest(unittest.TestCase):
+    """W6-data-sample (GAP_RULE 2): one wafer of the 600-line (25 dies, 0.015 apart, jitter 0.005) reads 1 x 600
+    alone, in each care area and in both. Its boundary ratio is 1.18 to 1.83 in one care area (under the weak 2),
+    its medians 20 times apart; the split is taken because its clusters are positions."""
+
+    def shapes(self, df, label):
+        feats = list(synth.FEATURES)
+        for ca in ("LE500", "LE1000", None):
+            part = df if ca is None else expand_careareas(df, feats, mode="filter", carearea=ca)[0]
+            local, _ = add_local_coords(part)
+            _, g = position_grid(feature_points(local, "GLR_FSW_L0"))
+            self.assertEqual((g.n_rows, g.n_cols), (1, 600), "%s %s (tol %.3g)" % (label, ca, g.tol_x))
+            self.assertLess(g.tol_x, 0.005)
+            if ca is not None:
+                a = [x for x in location_groups(local, feats) if "GLR_FSW_L0" in x.features][0]
+                self.assertEqual((a.positions_per_die, a.kind, a.layout), (600, "series", "line"), (label, ca))
+
+    def test_each_wafer_of_the_line(self):
+        R = synth.Real("line")
+        df = synth.as_loaded(R.sem)
+        for w, part in df.groupby("WAFERID", observed=True):
+            self.assertEqual(len(part[["XINDEX", "YINDEX"]].drop_duplicates()), 25)
+            self.shapes(part, "Real line wafer %s" % w)
+
+    def test_sample_data_line_csv_alone(self):
+        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                              "sample_data", "line")
+        for name in ("LOT04_W01.csv", "LOT04_W02.csv"):     # qa's C2 case is LOT04_W02, both care areas
+            t = load_sem_csv(os.path.join(folder, name))
+            self.shapes(t.df, name)
+
+    def test_jitter_only_axes_do_not_split(self):
+        # the new branch on axes with no true split: a column of k points a die, x jitter only (not flat: the
+        # other span is given as 0). Fixed seeds; over 200 seeds a study split none of them (scratch line_mc.log)
+        for n_dies, k in ((5, 4), (25, 4), (25, 10), (200, 10)):
+            for seed in range(40):
+                rng = np.random.RandomState(seed)
+                v = rng.uniform(-0.005, 0.005, n_dies * k)
+                codes = np.repeat(np.arange(n_dies), k)
+                tol = gap_tolerance(v, 0.0, (codes, n_dies))
+                self.assertGreaterEqual(tol, np.ptp(v), (n_dies, k, seed))
 
 
 class SearchScaleTest(unittest.TestCase):

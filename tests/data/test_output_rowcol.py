@@ -3,7 +3,7 @@
 The saved files are one per original csv (D-28), so the rows of a file describe that file: the same ROW
 and COL per row whatever other csv were selected with it. The structure a row is paired with (ORD,
 STRUCTURE), the predictions and TEM do not change. Cases: a collection of two csv whose extents differ
-(each member's file against the file of that member alone, cell for cell), and sample_data (LOT01_grid in
+(each member's file against the file of that member alone, cell for cell), and sample_data (LOT01_W01 in
 All SEM csv: Row 7 and its own columns for T1..T3 of grid_row, not the collection's Row 8)."""
 import json
 import os
@@ -145,8 +145,8 @@ class TwoExtentsTest(unittest.TestCase):
 
 
 class SampleDataTest(unittest.TestCase):
-    """E-155 on sample_data: LOT01_grid in the All SEM csv collection gives Row 7 and its own columns for
-    T1..T3 of grid_row (the collection's grid calls that row 8)."""
+    """E-155 on sample_data (sem/ and awkward/): LOT01_W01 in the All SEM csv collection gives Row 7 and its own
+    columns for T1..T3 of grid_row (the collection's grid calls that row 8)."""
 
     @classmethod
     def setUpClass(cls):
@@ -154,7 +154,8 @@ class SampleDataTest(unittest.TestCase):
         with open(os.path.join(SAMPLE, "truth.json")) as fh:
             cls.truth = json.load(fh)
         ws = cls.ws = Workspace(os.path.join(cls.tmp, "ws"))
-        ws.scan_source(ws.add_source(SAMPLE))
+        for sub in ("sem", "awkward"):          # W6: line/ (another layout) is not registered
+            ws.scan_source(ws.add_source(os.path.join(SAMPLE, sub)))
         synth.by_ids(ws)   # E-155's 32 x 25 grid is of the stack by lot + wafer ids (W5)
         ds = ws.sem_datasets()
         cls.ids = {n: int(i) for n, i in zip(ds["name"], ds["id"])}
@@ -172,14 +173,14 @@ class SampleDataTest(unittest.TestCase):
         self.assertEqual(spec.index, 8)   # E-155: the collection's 32 x 25 grid calls the row 8
         t0 = time.perf_counter()
         # the collection holds only the features every member has (group A's FSW, BSW, TCD), so groups B and
-        # C exist on LOT01_grid alone only: both sides align group A alone, as a project alignment does
+        # C exist on LOT01_W01 alone only: both sides align group A alone, as a project alignment does
         out_all = _output(coll, coll.df, self.tem, spec, carearea="LE500", others=False)
         t_all = time.perf_counter() - t0
-        t = self.ws.load_sem(self.ids["LOT01_grid"])
+        t = self.ws.load_sem(self.ids["LOT01_W01"])
         df = expand_careareas(t.df, t.features, mode="filter", carearea="LE500")[0]
         out_one = _output(t, df, self.tem, spec, carearea="LE500", others=False)
         exp = self.truth["tem_files"]["grid_row"]["expected"]
-        got = out_all.loc[out_all["SOURCE"] == "LOT01_grid"].reset_index(drop=True)
+        got = out_all.loc[out_all["SOURCE"] == "LOT01_W01"].reset_index(drop=True)
         want = out_one.reset_index(drop=True)
         cells = {}
         for s in ("T1", "T2", "T3"):
@@ -193,7 +194,7 @@ class SampleDataTest(unittest.TestCase):
             pd.testing.assert_series_equal(got[c], want[c], check_exact=True, obj=c)
         for c in ("TEM_PRED", "TEM", "TEM_PRED_DIE", "TEM_DIE"):
             pd.testing.assert_series_equal(got[c], want[c], check_exact=False, rtol=1e-9, obj=c)
-        print("\n[rowcol d] LOT01_grid in All SEM csv: %s (spec %s on the collection); all csv output %.2f s"
+        print("\n[rowcol d] LOT01_W01 in All SEM csv: %s (spec %s on the collection); all csv output %.2f s"
               % (cells, spec.label(), t_all))
 
 

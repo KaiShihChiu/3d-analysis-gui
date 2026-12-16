@@ -9,9 +9,9 @@ The Tk thread shares the GIL with every thread job. Code that is fast when idle 
 
 ## Do first
 
-- Plain worker loops (0.5 ms switch interval), heavy numbers in the pool, per-event redraws incremental.
-- Draw only the shown page, once its charts have a size; hidden results wait for `on_show`; timers via `debounce`.
-- Keep a stall fix only if a probe shows the gap shrink; time through `check_budget`; a quiet miss counts.
+- Plain worker loops, heavy numbers in the pool, incremental redraws; `test_state` fields O(1).
+- Draw only the shown, sized page; hidden results wait for `on_show`; timers via `debounce`.
+- Stall fix or listing change: A/B a probe against before; time via `check_budget`; a quiet miss counts.
 
 ## Rules
 
@@ -79,17 +79,28 @@ Lessons: L-161, L-167
 
 Take an idle baseline around the measurement and pass it to `check_budget`. It fails on a quiet machine and skips under load. Keep the measured time at or under half the budget, and say in the handoff whether the machine was quiet. A miss while the baseline was quiet counts as a miss, even if probes do not reproduce it: report it with its numbers, probe for the cause, and start the five-in-a-row again from zero. Only a run whose baseline shows load is set aside.
 
-Why: other roles' tests drove the machine to 100 % CPU, and timing tests failed for that alone. The idle Tk baseline also misses other programs on spare cores, so `check_budget` also skips when `cpu_pct` is over `CPU_LOADED_PCT = 30`. In W3-ui-tabs-f, test_tabs_e's run e5 had a 226 ms tick on a quiet baseline (idle p95 6.3 / 6.1 ms, CPU 13 / 14 %). Three probe runs did not reproduce it. It was counted, and a fresh five (e6-e10) passed.
+Why: other roles' tests drove the machine to 100 % CPU, and timing tests failed for that alone. The idle Tk baseline also misses other programs on spare cores, so `check_budget` also skips when `cpu_pct` is over `CPU_LOADED_PCT` (since W4-ui-budgets tests/ui/helpers.py reads it from `tests/_timing.py`, 20.5 % on this 16-CPU machine; it was a fixed 30 before, and tests/ui/test_budget_rule.py keeps it from coming back). In W3-ui-tabs-f, test_tabs_e's run e5 had a 226 ms tick on a quiet baseline (idle p95 6.3 / 6.1 ms, CPU 13 / 14 %). Three probe runs did not reproduce it. It was counted, and a fresh five (e6-e10) passed.
 
-Example: the VirtualTable repaint budget (max 32 ms) skipped at 47 % CPU instead of failing. In W3-ui-tabs-e the tab-switch paint sat at its 50 ms limit, passed in the role's last check, then missed at integration on a quiet machine: a number at its limit has no margin.
+Example: the VirtualTable repaint budget (max 32 ms) skipped at 47 % CPU instead of failing; `check_budget` prints `[budget met]` or `[budget not shown]` with both baselines (`baseline_text`) every time, so the log says which it was. In W3-ui-tabs-e the tab-switch paint sat at its 50 ms limit, passed in the role's last check, then missed at integration on a quiet machine: a number at its limit has no margin.
 
 Lessons: L-16, L-162
+
+### Keep test_state to O(1) fields, and A/B the three-jobs stall test against a before tree when a listing path or test_state changes
+
+A tab's `test_state()` is polled by the stall tests every few ms, so each field it builds is paid on the Tk thread under load. Keep it to fields read in O(1); anything that walks the rows or cells is a method of its own that a test calls once. When a listing path, a redraw on select or `test_state` changes, run TabsETest's three-jobs stall test on a before tree and on yours, in alternating rounds with the idle baseline noted, and quote max and the count over 100 ms of both: a single run under shared load does not show a rise of this size.
+
+Why: in W5-ui-registry `test_state()` built the Files table's path cells, 0.3 ms of Python per call, polled twice every 2 ms; the three-jobs max went to 188-204 ms against 104-126 ms on the before tree, and the gaps fell in no Tk callback, so no callback probe pointed at it. Only the A/B showed the rise, and then that moving the field out removed it (after 104/110/103 ms, before 125/113/119 ms).
+
+Example: `semlab/ui/tabs/registry.py` `path_cells()` is a method and not a test_state key; RegistryPathTest calls it once. The A/B ran the run-start tree and the live one for 3 rounds each at CPU 8-20 %, idle p95 6.0-6.6 ms; write the A/B runner again each run.
+
+Lessons: L-231, L-233
 
 ## Before hand-back
 
 - New thread-job work, redraw paths and stall fixes have a number taken while a real job runs (`StallMonitor`), before and after, quoted in the handoff.
 - Every timing test uses `check_budget`. The handoff names any skip with the load it reported, and any quiet miss with its numbers.
-- The suite runs only through `checks/builder-ui.py` (background windows, D-18; `test_seconds=420`). Long timing cases are `SEMLAB_SLOW=1` tests or scratch scripts, not new default tests.
+- The suite runs only through `checks/builder-ui.py` (background windows, D-18; `test_seconds=900`), with no walk or probe beside it.
+- A change to a listing path or `test_state` has the three-jobs A/B against a before tree in the handoff. Long timing cases are `SEMLAB_SLOW=1` tests or scratch scripts, not new default tests.
 
 ## References
 

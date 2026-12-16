@@ -1,75 +1,86 @@
 ## as of
-- run 20261215-170105-08ca01 (written by the hook at the hand-back)
-- 2026-12-15
+- run 20261216-072931-743d9a (written by the hook at the hand-back)
+- 2026-12-16 (run started 07:29)
 
 ## did
-- W5-qa-by-dataset:
-  - part 1 (preset `by_dataset` and truth.json): done.
-  - part 2 (package-level tests of D13, D14, E27): written. They run and pass on the live tree, because builder-data's `wafer_by`, `tem_for`, `assign_tem`, `TemMapping.default_dataset` and `only=(axis, None)` were already there. Main still has to confirm them once builder-data hands back.
-  - part 3 (window tests of B13, B14, E27, E28): not started; it waits for builder-ui.
-- Preset `by_dataset` (`tools/synth/by_dataset.py`, registered in `generate.PRESETS` and `make_fixtures --preset by_dataset`):
-  - 6 csv `sem/W01_LE.csv` .. `W06_LE.csv`. Every one says LOT01/W01 on the same 16 central dies, with care areas 500 and 1000.
-  - The data comes from per_wafer's `_wafer`, so it has per_wafer's features and TEM cut: row 7 forward +2 in 500, row 4 reversed +3 in 1000.
-  - TEM is on 6, 5, 4, 4, 3 and 3 dies. Sites 2, 6, 8, 14 and 16 have TEM in two or more csv.
-  - `W04_LE` has a GLR_FSW_L0 slope of 2.2 instead of 2.5, with the intercept moved so the two relations meet at FSW 40.
-  - Columns: RECIPE is A on dies of index 2, 5, 8, 11 and 14 and B on the rest, so every csv has TEM on both values. TOOL has one value per csv. NOTE is kept from per_wafer.
-  - TEM is written three ways:
-    - `tem/with_dataset.csv`: a `Dataset` column (W05 spelled `W05_LE.csv`, W06 spelled `w06_le`), plus LOTID/WAFERID, plus 2 dies naming `W07_LE`, a name no csv has;
-    - `tem/per_csv/<csv>_tem.csv`: die and T columns only;
-    - `tem/lot_wafer.csv`: 25 rows, 11 distinct dies, 5 of them listed by more than one csv.
-  - `dup/a/SAME.csv` holds 2 dies of W01; `dup/b/SAME.csv` holds 3 dies of W02.
-  - truth.json holds: the alignment, the coefficients per csv, the TEM dies, sites and recipes per csv, the matched counts of each TEM form, the unknown name and its dies, rows per RECIPE and care area, the LOFO group counts, the `ids` expectations, the verify checks and a one-csv-out OLS `model_check`.
-  - Size and time: 13.0 MB, written in 3.1 s. `sample_data` was not regenerated, and no copy was made: sample_data is the `real` preset.
-- Tests:
-  - `tests/e2e/test_fixtures.py` `ByDatasetFixtureTest`, 4 tests: files and size, the three TEM forms hold equal values, identifiability per csv and pooled (rows only and columns only), relation and LOFO sites.
-  - `tests/e2e/test_d_alignment.py` `test_D13_rows_only_columns_only` on real grid_row:
-    - Auto and Rows only both give Row 7 fwd +2 with the same R2, 0.8872 (900 candidates against 300).
-    - Columns only gives Col 17 fwd +8, R2 0.325, the same as qa's numpy (0.325), over 600 candidates.
-    - `set_alignment_series(tid, "LE500", ("col", None))` survives reopening, and LE1000 stays None.
-    - `suggest_main_feature(only=("col", None))` lists no row.
-  - `tests/e2e/test_e_by_dataset.py`:
-    - D14 (5 tests): Dataset column matched csv by csv (coverage 6/6, 5/5, 4/4, 4/4, 3/3, 3/3; note "TEM names the csv 'W07_LE' and no member has that name"); an assigned file matched only to its csv, append, and `assign_tem` moving 96 rows to W03_LE; lot and wafer only giving 0 matched ("lot LOT01 wafer W01 is in 6 csv: name the csv in a Dataset column"); the assigned TEM equal to the Dataset-column TEM (400 rows), with the pooled search finding the truth in both care areas and the project alignment inherited per csv; on per_wafer, lot+wafer TEM and assigned TEM giving equal tem_for, 900 equal candidates and an equal model table (336 rows).
-    - E27 (5 tests): the default collection has wafer_by "dataset", 6 wafers named by the csv and every row (500: 63,552); LOWO 6 folds R2 0.994 and LOFO 25 groups R2 0.994, with site 6 in 6 groups (no LOFO group spans two csv); `wafer_by="ids"` keeps W01_LE (10,592 rows) and warns with "one per csv"; per_wafer LOWO R2 is 0.5751 under both rules, equal to 1e-9; real `LOT01_grid` gives `LOT01_grid:W01` and `:W02`.
-    - E28 (1 test, package half): skipped, "needs semlab.data.filter_rows: not there yet".
-  - `tests/e2e/_support.py` `need_call(owner, name, *params)`: skips only when the call or one of its parameters is not there.
-- Expected before the runs and then measured: every check has best_is_expected True (measured: all 14 True, margins 0.44 to 0.52); size under 15 MB (measured 13.0); LOWO R2 over 0.9 (measured 0.994; qa's OLS gave 0.9944).
+- W6-qa-sample (answers E-134 and E-329 up to main's regeneration):
+  - part 1 (preset `real` writes one csv per wafer, TEM finds its csv): done. Generated into scratch `new_real`, not into `sample_data`.
+  - part 2 (the exact list, test by test, of what tests/data and tests/ui must change): done. Under Requests. Each change was made and run in a scratch copy of the tree with sample_data = the new preset (18 tests OK). The diff is `others_tests.diff` in the scratch folder.
+- The new `real` (tools/synth/generate.py `REAL_CSV`, `_write_dataset_tem`, `_two_wafers`):
+  - `sem/LOT01_W01.csv`, `LOT01_W02`, `LOT02_W01`, `LOT02_W02` (30x20 grid), `LOT03_W01` (rows 2..29). Each csv holds one LOTID/WAFERID and is named by it.
+  - `line/LOT04_W01.csv`, `LOT04_W02` (the 1x600 line). Its own folder: in one collection with the grid csv the product reads a 31x2 grid and finds Column 0 rev +4 (R2 0.463) instead of Row 7 (see Requests). Its lot was LOT01 (the grid's ids); now LOT04.
+  - Every SEM value, every TEM file of before, every image and every awkward file is byte- or value-equal to HEAD's `real` (scratch `compare.log`: 4 former csv SAME, 11 TEM SAME, 250 images 0 different, 11 awkward SAME, profile_check and levels equal; only the line's LOTID differs).
+  - New TEM: `tem/grid_row_by_csv.csv` (columns Dataset, die, T1..T16; no lot or wafer; 12 dies in each of LOT01_W01, LOT01_W02, LOT02_W01, LOT02_W02; numpy best Row 7 fwd +2, R2 0.8965). `tem/per_csv/<csv>_tem.csv` for the same four csv (die and T only; R2 0.904, 0.870, 0.906, 0.907).
+  - The shape of before: `awkward/two_wafers.csv` (every preset; LOT08 W01 and W02, small geometry, 3432 rows, 1768 in LE500) and `awkward/two_wafers_tem.csv` (24 dies, 12 per wafer; numpy Row 0 fwd, R2 0.952, margin 0.811). truth `awkward.two_wafers`: `wafer_names` ["two_wafers:W01", "two_wafers:W02"], `tem_dies_by_wafer` 12 and 12, and a note saying what it is.
+  - truth.json gains `one_wafer_per_csv`, `csv` (per csv: path, lot, wafer, geometry, n_rows, former_csv, TEM dies per file), `former` (LOT01_grid -> its csv, with pooled inheritance numbers equal to before: LOT02 0.9066, LOT01 0.8872, LOT03 0.0001), `collection` (the 5 csv of sem/), `images.csv_of_folder`. Every TEM entry has `matched_dies_by_csv`; `sem` is a list when a file spans several csv.
+  - It generates in the time of before: old 9.8 s and 8.3 s, new 9.5 s and 9.0 s (two runs each, same machine, builder-ui at work). 415 files, 80 MB. `renamed/` with `sem_other_names.csv` and `renamed/images/` (125 files) is in it.
+- My own tests moved to the new shape:
+  - `_support.sem_files_of` returns a list; `S.former_files(truth, "LOT01_grid")`.
+  - test_fixtures: new shape test, all_tem with two_wafers, inheritance per csv and pooled, levels on the list.
+  - test_d_alignment: frames from `former_files`; D6/D7/D8 resolve per csv (D7 now also shows the local alignment of LOT02_W01 leaves LOT02_W02 on the project's); project scans sem/ and line/; Dataset-column files left out of the bare-frame search (they match through a collection only).
+  - test_e_model, test_b_registry (B6 counts a Dataset file's dies by DATASET), test_e_few_dies (E26 real: default rule, collection of the 5 grid csv, TEM through tem_for).
+  - test_c_features: C2 leaves out `line/LOT04_W02.csv` and holds it in its own expectedFailure (builder-data).
+  - test_e_by_dataset: `test_E27_a_csv_of_several_wafers...` on awkward/two_wafers (wafers and its TEM matched 12+12); new `SampleShapeTest` (3 tests).
+  - tools/bench: G2 makes the collection LOT01 (LOT01_W01 + LOT01_W02) and runs on it; G5 times the 11 TEM files of before (15 bench lines OK).
+- New window test `tests/e2e/test_w_sample.py` (E27's sample walk, captures at both sizes). Measured, cloaked, 0 violations:
+  - "sample" (the 5 csv of sem/, nothing touched): wafer_by dataset, 5 wafers; Wafer list LOT01_W01, LOT01_W02, LOT02_W01, LOT02_W02, LOT03_W01.
+  - grid_row.csv (lot and wafer): status LOT01_W01 (12, 12), LOT01_W02 (12, 12); no "Assign to csv", no "is in 2 csv".
+  - grid_row_by_csv.csv: the dialog guessed the Dataset column, "names 4 csv, 4 of them registered"; status 4 x (12, 12).
+  - Align all: pooled Row 7, forward, offset +2, R2 0.8965, 768 pairs (truth 0.8965). Use it: origin project.
+  - LOWO: 4 folds, R2 0.954, n 768, wafer_by dataset ("48 dies on 4 wafers, 768 rows; 1 wafer has no TEM").
+  - Captures (8 png) read by me: registry, alignment grid_row, alignment by_csv, model LOWO, at 1280x775 and 2048x1152. Wafers read "LOT01 / LOT01_W01".
 
 ## checks
-- `.venv python -m unittest tests.e2e.test_fixtures.ByDatasetFixtureTest`: 4 OK, 3.5 s.
-- `test_d_alignment.ProjectReuseTest.test_D13_rows_only_columns_only`: OK, 8.2 s.
-- `tests.e2e.test_e_by_dataset`: `Ran 11 tests in 26.544s`, `OK (skipped=1)` (the E28 skip above).
-- `py -3.12 -I checks\qa.py` once: `Ran 124 tests in 197.985s`, `FAILED (failures=5, errors=23, skipped=2, expected failures=1)`, `[background] 3192 window poll(s), 0 violation(s)`, `OK desktop scan: 45 file(s), 0 finding(s)`.
-  - Skips: E26 large (SEMLAB_SLOW) and E28 (filter_rows).
-  - Every failure is in an older test on per_wafer: test_e_per_wafer E18 to E21 (14), test_e_edge E22 to E25 (9), test_e_few_dies E26 equality (1 test, 3 subtests), and the `PerWaferWindowTest` setUpClass.
-  - Cause, verified on E18 and E21: these tests take TEM from `ws.tem_values` (WAFERID W01) and frames from ALL_SEM, whose WAFERID is now the csv name (LOT01_W01) under D-45. So no TEM row finds its die ("0 != 21", "missing 100 %").
-  - This is the decision, not a product fault. None of the failures is in a test written in this run.
-  - Not chased further, as the brief says. Builder-data's tree was changing during the run.
-- Probe (scratch `probe_real_allsem.py`), expected before the run: grid_row is matched to nothing on ALL_SEM of the real preset under the default. Measured: `dataset matched 0 of 24` ("lot LOT01 wafer W01 is in 2 csv", from LOT01_grid and LOT01_line) and `ids matched 24 of 24`.
-- No timing claimed in this run, so no CPU baseline was taken.
+- `.venv python -m unittest tests.e2e.test_fixtures`: Ran 24 in 60.7 s, OK.
+- tests.e2e test_fixtures, test_d_alignment, test_e_by_dataset, test_e_few_dies, test_c_features, test_b_registry, test_e_model (after the line/ move): Ran 79 in 114.3 s, OK (skipped=1 SEMLAB_SLOW, expected failures=1 C2 line).
+- `tests.e2e.test_bench...test_g5_g7_on_real`: OK, 15 bench lines ok.
+- `tests.e2e.test_w_sample` under a scratch Watcher: Ran 4 in 71.2 s, OK, 1146 polls, 0 violations (`w_sample_2.log`). The first run failed when line/ was still in sem/ (`w_sample_1.log`).
+- Other roles' tests on the copy with the new sample: before my changes 5 failed or errored (`others_new.log` of the first run: test_anchor KeyError, test_single_csv KeyError, test_wafer_by KeyError and (24,0) != (0,24), test_output_rowcol 0 != 8). After: tests.data.test_anchor.SampleDataTest, test_facts_grid.SampleDataTest, test_output_rowcol.SampleDataTest, test_single_csv.SeveralWafersTest, test_wafer_by: Ran 18 in 43.1 s, OK. tests.ui.test_images unchanged: Ran 11 in 148.4 s, OK (skipped=1), 0 violations.
+- `py -3.12 -I checks\qa.py`, three runs; the last counts:
+  - run 1 (from PowerShell): the check itself crashed, `UnicodeDecodeError: 'cp950' codec can't decode byte 0xe2` in `_common.run`'s reader. PowerShell's environment has PYTHONIOENCODING set: the test children wrote UTF-8, and the `-I` parent read cp950. Runs 2 and 3 were started from bash, where it is not set.
+  - run 2: Ran 145 in 473.7 s, 1 failure, G2/G3 `test_G2_G3_run_in_the_application...`: "the model run did not start". My G2 change had put the context on LOT01_W01 alone, one wafer, and LOWO needs two. G2 now makes the collection LOT01 (LOT01_W01 + LOT01_W02, the LOT01_grid of before). Alone: Ran 1 in 68.3 s, OK (its budget lines over budget on a loaded machine; that is the expected-failure test).
+  - run 3 (08:44 to 08:52, `qa_check_3.log`): `Ran 145 tests in 445.053s`, `OK (skipped=1, expected failures=2)`, `[background] 7065 window poll(s), 0 violation(s)`, `OK (qa)`, `OK desktop scan: 51 file(s), 0 finding(s)`. The only skip is E26's large case (SEMLAB_SLOW). The expected failures: G2/G3 budgets (as before) and C2's line csv of one wafer (new, builder-data). Limit 660 s.
+
+- Scratch folder `<scratch>/crew/qa/20261216-072931-743d9a/`:
+  - `new_real/`: the generated preset.
+  - `compare.log`: HEAD's real against the new one.
+  - `caps/`: 8 png captures.
+  - `w_sample_1.log`, `w_sample_2.log`, `pkg_tests.log`, `mix_probe.log`.
+  - `others_new.log`, `ui_images_new.log`, `others_tests.diff`, and `tree/`: the copy with the other roles' tests changed.
+  - `g2.log`, `g2b.log`, `qa_check_1.log` to `qa_check_3.log`.
 
 ## left
-- Part 3: the window tests of B13 (`dup/a|b/SAME.csv`), B14, E27 ("A wafer is:" and its hint) and E28 (the Rows line and the experiment's details), after builder-ui's parts. Find each chart through `chart.shown` (E-332).
-- Move E18 to E26 and `PerWaferWindowTest` to D-45: TEM through `tem_for`, wafer keys spelled as the SEM side spells them (`LOT01_W01`), and per-wafer overrides keyed `(lot, csv name)`. Settle E21's output wafer cell first (see Requests). Do this after builder-data hands back.
-- E28 at package level runs as soon as `filter_rows`, `meta_values` and `load_sem_collection(where=)` exist.
-- R-120 fault probes for the new tests: not run. No builder switch was available.
-- From before: W4-acceptance parts 4, 5, 7, 8 and 11; a `SEMLAB_E2E_STRICT=1` run; D11, D12, G8.
-- integration deferred (20261215-170105-08ca01): its 11 new tests pass; the check fails 28 older per_wafer tests that read TEM by tem_values against a collection now named by csv (D-45), while builder-data is still in W5-data-wafer-by; W5-qa-d45 moves them and its check closes this
+- Main's step: regenerate `sample_data` (`python -m tools.synth.make_fixtures --out sample_data --preset real`, delete the old `sample_data/sem/*.csv` first: the generator does not remove files) once builder-data's test changes are in. That also closes E-134 and E-329.
+- E27's sentence in acceptance.md is main's (proposed under Requests). `test_w_sample` asserts the new sentence.
+- The hand-off `## left` of W5-qa-d45 stays with W4-acceptance (not touched): D12 real pixels on per_wafer and by_dataset, E26 in the window, the strict run, 20,000 images and 50 csv, D13 on grid_row in the window, R-120 fault probes; W4-acceptance parts 4, 5, 7, 8, 11; D11, D12, G8.
+- The check gains about 70 s (test_w_sample); run 3 took 445 s of 660. Selecting the Model tab waited 31.6 s in the first walk and 6.2 s in the check (builder-ui at work); not a measured budget.
+- R-120 fault probes of SampleShapeTest and test_w_sample: not run. test_w_sample did fail for a real cause once (line/ still in sem/).
 
 ## Discovered
-- tools/synth/by_dataset.py:
-  - `make(out, seed)`, `relation(name)`, `_model_check(pairs)`;
-  - constants `NAMES`, `TEM_DIES`, `DIFFERENT_CSV`, `UNKNOWN_CSV`, `SPELLING`, `DUP`;
-  - truth keys `csv_names`, `tem_files["with_dataset"|"per_csv/<csv>_tem"|"lot_wafer"]`, `checks["<csv>@<ca>"|"pooled@<ca>"]` (pooled has `rows_only_*`, `cols_only_*`), `model_check`, `shared_sites`, `tem_sites`, `lofo`, `collection.ids`, `n_rows_by_recipe_carearea`, `n_tem_values_by_recipe`.
-- tests/e2e/test_e_by_dataset.py:
-  - `Project(data, preset)`: one workspace, the sem folder, a collection made with no choice touched; `frame(ca, cid)`, `values(rel, default_dataset, no_lot_wafer)`, `tem(name, frames, structures)`, `struct_group`;
-  - `project()` and `per_wafer_project()`; `coverage_by_csv(cov)`.
-- tests/e2e/_support.py: `need_call(owner, name, *params)`.
-- Product: `tem_coverage` rows of a matched csv have `SOURCE` = the csv and `WAFERID` = the csv name. `tem_for(...).attrs["unmatched"]` is one tuple `(dataset, lot, wafer, x, y, why)` per die. Under `ids`, the warning names every left-out csv and ends with "one per csv".
+- tools/synth/generate.py: `REAL_CSV` (folder, stem, lot, wafer, geometry, former csv), `BY_CSV`, `DATASET_COLUMN`, `sem_rels(sem, all_rels)`, `_join_sems`, `_write_dataset_tem`, `_two_wafers`, `TWO_WAFERS`; tools/synth/verify.py `read_tem` reads a `dataset_column` with `dataset_of`.
+- tests/e2e/_support.py `former_files(truth, name)`; test_e_by_dataset.py `SampleShapeTest`; test_c_features.py `LINE_ONE_WAFER`; tests/e2e/test_w_sample.py (`shots(name)` saves both sizes).
+- Product facts:
+  - A collection of the grid csv and the line csv (same feature names, two layouts) reads one position grid of both (31x2) and the search returns a wrong series with no warning.
+  - line/LOT04_W02.csv alone reads group A as 1x1 (LOT04_W01 alone and both together read 1x600).
+  - The TEM dialog counts dies by lot and wafer: the Dataset file with 48 dies says "768 values, 12 dies".
+  - Under the default rule a raw TEM frame (LOT01/W01) does not meet a collection frame (WAFERID LOT01_W01); tests that search a bare frame pin `ids` or take TEM through `tem_for`.
 
 ## Requests
-- to main: acceptance E27 says "On `sample_data` ... every metric under the default equals the one under Lot + Wafer id", but sample_data's LOT01_grid.csv and LOT01_line.csv both hold LOT01/W01 and W02. Under the default, grid_row.csv (lot and wafer only) matches 0 of 24 dies on ALL_SEM, against 24 of 24 under ids (probe above). D11 and D12 walk sample_data with that TEM. => done when: the line names the collection the equality holds on (for example LOT01_grid + LOT02_grid), or sample_data gains a Dataset column or another wafer id, and D11/D12 say which.
-- to main: after builder-data hands back, plan a qa run that moves E18 to E26 and PerWaferWindowTest to D-45. Say first what E21's `_pred.csv` holds in WAFERID under the default: the csv's own cell (WAFERID_CSV) or the csv name. Contracts 1.8 says "every `_pred.csv` wafer cell differs", and E21 asserts the file's own cells. => done when: the decision on the output wafer cell is written, and checks/qa.py is OK with those tests on the default collection.
+- to builder-data: tests/data/test_anchor.py SampleDataTest reads sample_data's whole folder, `LOT01_grid` and `LOT02_grid` (KeyError on the new sample) => done when: setUpClass scans `sample_data/sem` and `sample_data/awkward` only (not line/), keeps `synth.by_ids(ws)`, and makes the home frames from collections `ws.create_sem_collection(n, [ids of truth["former"][n]["files"]], wafer_by="ids")` for n in LOT01_grid, LOT02_grid, loaded with `load_sem_collection(cid, carearea="LE500")`; every number stays (all grid 32 x 25, all spec Row 8 fwd +2, home Row 7 fwd +2, model_rows_with_sem from truth 384); shown passing on the copy (scratch others_tests.diff).
+- to builder-data: tests/data/test_output_rowcol.py SampleDataTest scans the whole sample (line/ makes the grid 33 x 2 under ids, spec Column 0, "0 != 8") and reads `LOT01_grid` => done when: it scans `sem` and `awkward` only with `synth.by_ids(ws)`, and `LOT01_grid` becomes `LOT01_W01` (ids lookup and `out_all["SOURCE"] == "LOT01_W01"`); numbers: spec Row 8 fwd +2 on the collection, T1..T3 at (7,2), (7,3), (7,4), as before.
+- to builder-data: tests/data/test_single_csv.py SeveralWafersTest.test_lot01_grid_alone needs a csv of two wafers, which sem/ no longer has => done when: it copies `sample_data/awkward/two_wafers.csv` into a folder of its own and opens that; name `two_wafers`; wafers [("two_wafers:W01","W01"), ("two_wafers:W02","W02")]; LE500 rows 1768 (was 33050); warning "two_wafers holds 2 wafers"; TEM `sample_data/awkward/two_wafers_tem.csv`: 24 dies, unmatched []; facts wafers two_wafers:W01/W02; dies= with facts 408 rows (truth `awkward.two_wafers`).
+- to builder-data: tests/data/test_wafer_by.py FourCsvTest.test_several_wafers_in_one_csv uses `LOT01_grid` and `LOT03_fewer_rows` => done when: the collection is [ids["two_wafers"], ids["LOT03_W01"]] and got == [("LOT03","LOT03_W01","W01"), ("LOT08","two_wafers:W01","W01"), ("LOT08","two_wafers:W02","W02")], warning "two_wafers holds 2 wafers", rows equal under ids as before.
+- to builder-data: tests/data/test_wafer_by.py TemForTest.test_four_combinations_on_sample_data expects grid_row unmatched under the default ("is in 2 csv: LOT01_grid, LOT01_line"), which the new sample removes on purpose => done when: plain grid_row under dataset is (24, 0) with WAFERID {LOT01_W01, LOT01_W02}; named uses DATASET = "LOT01_" + WAFERID (same frame as plain), spelled its lower case + ".CSV"; nowhere W07_LE500 stays (0, 24) with its note; `tem/grid_row_by_csv.csv` gives (48, 0) on LOT01_W01, LOT01_W02, LOT02_W01, LOT02_W02; under ids plain and named (24, 0) with W01, W02 (the "is in N csv" note stays covered by by_dataset and the test's own four csv).
+- to builder-data: tests/data/test_facts_grid.py SampleDataTest.test_sample_data_tem_on_lot01 passes unchanged on the new sample, but its comment says LOT01_grid and LOT01_line hold the same wafers => done when: the comment says the test pins ids because grid_row's raw LOT01/W01 keys meet the frame under ids (no number changes).
+- to builder-ui: tests/ui/test_images.py reads sample_data/images/LOT01/W01, awkward/broken.tiff and Internal_Site_x_.tiff, all byte-equal in the new sample => done when: nothing to change (it ran 11 OK, 1 skip, on the copy); tests/ui/test_wafer_by.py names sample_data in a docstring only.
+- to builder-data: `position_grid`'s automatic tolerance reads `line/LOT04_W02.csv` alone (one wafer of the 1x600 line, 25 dies, columns 0.015 apart, jitter 0.005) as 1x1, where LOT04_W01 alone reads 1x600 => done when: `tests.e2e.test_c_features.FeaturesTest.test_C2_a_line_csv_of_one_wafer_reads_its_600_columns` shows as an unexpected success.
+- to builder-data: a collection of csv of two layouts under the same feature names (sem/ plus line/ of the new sample) reads one 31x2 grid and the search returns Column 0 rev +4 (R2 0.463) with no warning => done when: the product says the members' layouts differ (location groups or a note on the collection) instead of a silent wrong alignment; scratch `mix_probe.log` has the case.
+- to builder-ui: the TEM dialog's count for a file with a Dataset column and no lot or wafer counts dies by lot and wafer ("768 values, 12 dies" for tem/grid_row_by_csv.csv, 48 dies) => done when: it counts (dataset, die) and says 48 dies.
+- to main: acceptance.md E27, replace the sentence from "`sample_data` is of the other shape" to its end by: "`sample_data` is of the owner's shape: one csv per wafer, named by it (`sem/LOT01_W01` ... `LOT03_W01`; the line layout in `line/`). A collection of `sem/` made with no choice touched has one wafer per csv, named by the csv; its TEM is matched for every die with TEM with no assignment asked: `tem/grid_row.csv` by lot and wafer, `tem/grid_row_by_csv.csv` by its Dataset column, `tem/per_csv/<csv>_tem.csv` each assigned to its csv; Align all finds Row 7 forward +2 and LOWO holds out one csv a fold. A csv of several wafers (`awkward/two_wafers.csv`) gives "name:id" wafers, never one, and its TEM by lot and wafer is matched to both." => done when: the line reads so (tests: test_w_sample, test_e_by_dataset SampleShapeTest).
+- to main: regenerate sample_data after builder-data's five test changes are in (delete `sample_data/sem/*.csv` and `tem/` first) => done when: `sample_data/sem` lists the 5 csv, `sample_data/line` 2, `sample_data/renamed/images` 125 files, and builder-data's and builder-ui's checks pass on it.
 
 ## Lessons
-- The first RECIPE split (die parity) put the TEM dies of four of six csv all on B, because the TEM picks follow the radius ranking => rule: when a fixture adds a condition column, cross it with the TEM dies per csv in truth.json and assert that every condition value has TEM in every csv that needs it.
-- D-45 turned 25 older per_wafer tests red (28 failure entries with subtests) without touching a line of them: they read `tem_values` against collection frames => rule: when a decision renames the keys a collection produces, list every test that pairs stored values with a collection frame, and plan their move to the new reader in the same item.
+- The first window walk on the new sample, with the line csv in sem/, aligned to Column 0 (R2 0.46) instead of Row 7: a collection of two layouts reads one grid, and the old sample never showed it because its TEM matched nothing => rule: when a fixture's shape changes, walk the default flow (register, collect all, align, run) on it in the window before calling the fixture right.
+- The check run from PowerShell crashed in its own reader (cp950 against UTF-8 children, PYTHONIOENCODING set there), and the same check from bash ran => rule: run `py -3.12 -I checks/qa.py` from the Bash tool, never from PowerShell.
+- G2 on one csv of the new sample did not start its LOWO run: one csv is one wafer => rule: when a fixture splits a csv into one csv per wafer, any scenario that ran on the old csv runs on a collection of the new csv.
+- Every change asked of another role's test was made and run in a scratch copy of the tree with the new data, and five failures turned into exact numbers (1768 rows, 408 rows, (24, 0), Row 8) => rule: write the brief of another role's test change from a run of that change on a copy, never from reading the test.

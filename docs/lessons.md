@@ -35,7 +35,7 @@ Do not renumber; `L-n` ids are referenced from the index.
 ## L-5 — 2026-12-14 — [crew-builder-plot] Draw times measured on a withdrawn root skip the paint; 3,90
 - What: [crew-builder-plot] Draw times measured on a withdrawn root skip the paint; 3,900 ovals were 19 ms withdrawn and 360 ms on screen => rule: time drawing with the window mapped (off screen at -4000,-4000 in tests), never withdrawn.
 - Why: Tk does not paint a withdrawn window, so its draw time leaves out the cost the user sees (19 ms vs 360 ms). The off-screen remedy (E-13) was later found wrong for pixels: Windows paints only what lies on a screen, so captures of an off-screen window are black (E-52, D-18); a cloaked window inside the screen is painted, captured with real pixels, and never seen
-- How to apply: timing and capture tests in tests/plot make their root through `semlab.ui.background` (tests/ui/helpers.py `background_root`, cloaked inside the screen after W3-ui-cloak) and pump idle tasks before reading the clock; never `withdraw()` the measured window and never place it at -4000,-4000 (amended 2026-12-14 for D-18, E-70)
+- How to apply: timing and capture tests in tests/plot make their root through `semlab.ui.background` (`tests/plot/_background.py` `background(win, "WxH")`: cloaked at the primary screen's 0,0 corner, watched by the check's window poller; it goes off screen at -32000 only when cloaking fails) and pump idle tasks before reading the clock; never `withdraw()` the measured window and never place it off screen yourself (amended 2026-12-14 for D-18, E-70; 2026-12-16 for the cloak at 0,0)
 - Rule: Time and capture drawing in a mapped, cloaked background window inside the screen (semlab.ui.background), never withdrawn and never off screen
 - Source: handoff-rule of run 20261214-204514-881727#ece09aba17
 
@@ -358,7 +358,7 @@ Do not renumber; `L-n` ids are referenced from the index.
 - What: [crew-qa] Running a probe of a window under the checks' own watcher showed what a check would flag before the check ran => rule: run any new window-opening code under `_watch.Watcher` from a scratch wrapper before running the suite.
 - Why: the check's watcher fails the whole run on one visible or foreground window; a scratch wrapper with the same `Watcher` shows a stray window (the 'tk' windows of two `deiconify()` calls, a resize that moved a root on screen) in seconds, before a 75 s suite run and without disturbing the owner
 - How to apply: a scratch `watched.py` runs the new module with `checks/_watch.background_env(os.environ)`, CREATE_NO_WINDOW and `Watcher` on the child pid, and prints the violations; only then run `checks/qa.py`
-- Rule: Run any new window-opening code under checks/_watch.Watcher from a scratch wrapper before running the suite
+- Rule: Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite, and keep the body of every scratch script that makes an App or a process pool under a main guard
 - Source: handoff-rule of run 20261214-221403-9822ea#cc50a1269c
 
 ## L-52 — 2026-12-14 — [crew-builder-plot] Chart text was a serif fallback because `nametofont(..., roo
@@ -939,7 +939,7 @@ Do not renumber; `L-n` ids are referenced from the index.
 - What: [crew-qa] `qa.py` prints only the tail of unittest's output, so a skip there cannot be named. A verbose rerun outside the check ran without the watcher => rule: name skips from a run of checks/qa.py's own log (ask main for a verbose flag in qa.py) and never run the full e2e suite outside checks/qa.py.
 - Why: the check's tail said `skipped=1` without naming it, and the verbose rerun outside the check had no window watcher and no skip, so the skipped budget (a timing on a loaded machine) was never named; the check has since gained a verbose run and prints one `SKIPPED <test>: <reason>` line per skip (checks/_common.py `skipped_tests`)
 - How to apply: name each skip from the `SKIPPED` lines of `py -3.12 -I checks\qa.py`'s own output; the one skip by design is `LargeFewDiesTest` (SEMLAB_SLOW); any other skip is a line not shown; run single modules under .venv for speed, the whole suite only through the check
-- Rule: Name every skip from the SKIPPED lines that checks/qa.py prints, and never run the whole e2e suite outside checks/qa.py
+- Rule: Run the whole e2e suite only through checks/qa.py, started from the Bash tool, and name every skip from the SKIPPED lines it prints
 - Source: handoff-rule of run 20261215-043442-9c932b#db2d668a57
 
 ## L-135 — 2026-12-15 — [crew-qa] The STR table took 0.83 s in a fresh process and 0.96 s inside the sui
@@ -1162,7 +1162,7 @@ Do not renumber; `L-n` ids are referenced from the index.
 ## L-166 — 2026-12-15 — [crew-builder-ml] The failing fold was chance, but 40 redraws of the fixture's n
 - What: [crew-builder-ml] The failing fold was chance, but 40 redraws of the fixture's noise from its truth formula showed the one-pass prune keeping zero features twice as often as before D-36 => rule: before calling a fixture's result chance, redraw its noise over 20 to 40 seeds and compare the old and new code on the rate.
 - Why: in W3-ml-e25-fold the fold E25 fails (holding out LOT01-W01, four training wafers) was chance: EDGE_RGH_L1 lowers the inner error by 2.9 to 4.4 %, above the 2 % floor. But 40 redraws of the fixture's TEM noise showed one prune pass keeping a zero feature in 53 of 200 folds against 26 before D-36; repeating the pass gave 19 of 200, which became D-38. One fold alone would have hidden that defect.
-- How to apply: the per_wafer fixture's TEM is truth.json's formula plus N(0, 0.30), so redraw it on `p.table().df` over 20 to 40 seeds in a probe (`test_nested.RepeatPassTest` `[e25 seeds]` keeps 10 of them, `E25_SEEDS`), and count folds keeping a zero feature and folds missing a true one for the old and the new code (a module switch such as `select._PRUNE_REPEAT`, or `nested_rank=False`) in one process; quote both rates.
+- How to apply: the per_wafer fixture's TEM is truth.json's formula plus N(0, 0.30), so redraw it on `per_wafer(test).table.df` (tests/ml/test_nested.py) over 20 to 40 seeds in a probe (`test_nested.RepeatPassTest` `[e25 seeds]` keeps 10 of them, `E25_SEEDS`), and count folds keeping a zero feature and folds missing a true one for the old and the new code (a module switch such as `select._PRUNE_REPEAT`, or `nested_rank=False`) in one process; quote both rates.
 - Rule: Before calling a fixture's result chance, redraw its noise over 20 to 40 seeds and compare the old and new code on the rate
 - Source: handoff-rule of run 20261215-090338-d60b3e#2d7d556a19
 
@@ -1448,30 +1448,30 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-207 — 2026-12-15 — [crew-builder-plot] My first image (Pillow) made the guides visibly heavier than
 - What: [crew-builder-plot] My first image (Pillow) made the guides visibly heavier than on screen, because Tk on Windows turns a dash list into GDI's PS_DOT or PS_DASH and rounds widths => rule: when canvas items become an image, draw it with Tk's own GDI calls and compare captures of both pixel by pixel at display 1.0, 1.25 and 1.5 before keeping it.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W3-plot-diemap-paint (run 20261215-133117-9af770) the DieMap's 600 points and guides became one canvas image; drawn by Pillow the dashed guides looked heavier than Tk's items. Drawn by `semlab/plot/_tklook.py` `TkLookPainter` with Tk's GDI calls, captures of old and new at display 1.0, 1.25 and 1.5, plot factor 1.0, 1.5 and 1.8 and zoomed differed by 0 pixels (150 outlined points: 129 rim pixels)
+- How to apply: draw an image that stands for canvas items through `TkLookPainter` (`core.TK_LOOK` on Windows), then capture the canvas items and the image in a cloaked window (PrintWindow, as `tests/plot/paint_probe.py` `capture`) and count differing pixels at display 1.0, 1.25 and 1.5 before keeping the change; keep a test of it (tests/plot/test_point_image.py)
+- Rule: When canvas items become an image, draw it with Tk's own GDI calls and compare captures of both pixel by pixel at display 1.0, 1.25 and 1.5 before keeping it
 - Source: handoff-rule of run 20261215-133117-9af770#564a611d1b
 
 ## L-208 — 2026-12-15 — [crew-builder-plot] A 1-pixel dashed GDI pen paints its gaps unless the DC is Se
 - What: [crew-builder-plot] A 1-pixel dashed GDI pen paints its gaps unless the DC is SetBkMode(TRANSPARENT). Only display 1.0 showed it (94 pixels), because wider pens are geometric => rule: every pixel-parity test covers display 1.0 too.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W3-plot-diemap-paint (run 20261215-133117-9af770) the guides' 1-pixel dashed pen painted its gaps in the image (94 differing pixels) until the DC was set to SetBkMode(TRANSPARENT); at display 1.25 and 1.5 the pens are wider and geometric, so only display 1.0 showed it
+- How to apply: run every pixel comparison of an image against canvas items at display 1.0 as well as 1.25 and 1.5 (tk scaling), with dashed lines of width 1 among the cases; tests/plot/test_point_image.py compares `TkLookPainter` with Tk for lines of width 1 to 5 and both dash styles
+- Rule: Every pixel-parity test covers display 1.0 too
 - Source: handoff-rule of run 20261215-133117-9af770#8d78c10f5d
 
 ## L-209 — 2026-12-15 — [crew-builder-plot] The probe's own Tk root took the foreground 9 times when sta
 - What: [crew-builder-plot] The probe's own Tk root took the foreground 9 times when started from a shell script, all given back => rule: a probe locks the foreground (LockSetForegroundWindow) before making its Tk root, as semlab.ui.background does.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W3-plot-diemap-paint (run 20261215-133117-9af770) one capture script started from the shell took the foreground 9 times (all given back); after the probe locked the foreground while making its window, 18 later launches took it 0 times
+- How to apply: make a probe's root with `semlab.ui.background.make_background` (it locks the foreground while the frame is made and gives it back if it moved), as `tests/plot/paint_probe.py` `background_root` does; run the probe under the check's window poller (`checks/_watch.py` `Watcher`) and read its violation count
+- Rule: A probe makes its Tk root through semlab.ui.background, which locks the foreground while the window is made
 - Source: handoff-rule of run 20261215-133117-9af770#19a99b4169
 
 ## L-210 — 2026-12-15 — [crew-builder-plot] Moving test_timing to check_budget turned a single 210 ms sp
 - What: [crew-builder-plot] Moving test_timing to check_budget turned a single 210 ms spike in an unchanged case into a failure on a "quiet" baseline; repeats took 25-82 ms => rule: repeat a timing failure in an untouched path before blaming the change, and say in the handoff that it was a spike.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in run 20261215-133117-9af770 the first check failed `[1600x1000 f1.8] scatter 1000 points (ovals), redraw` at 0.21 s against 0.20 s, a path the run had not changed, with builder-ui running beside it; 6 repeats took 25 to 82 ms and the second check passed
+- How to apply: when a timing case fails, ask first whether the change reaches its path; if not, repeat the case alone (several times, CPU baseline beside it) and then the check; report it in the handoff as a spike with the numbers and what else ran, and change no budget or code for it
+- Rule: Repeat a timing failure in an untouched path before blaming the change, and say in the handoff that it was a spike
 - Source: handoff-rule of run 20261215-133117-9af770#6f3bdf36ee
 
 ## L-211 — 2026-12-15 — [crew-builder-data] `tem_coverage` read 20 tables of 237,780 rows to keep 360 ro
@@ -1504,16 +1504,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-215 — 2026-12-15 — [crew-builder-plot] `TkLookPainter` checked no GDI result, so a failing call wou
 - What: [crew-builder-plot] `TkLookPainter` checked no GDI result, so a failing call would have cached a 0 pen and left a half image => rule: every new GDI or ctypes create call checks its result before it is cached or selected, and a stub test forces each one to fail and counts handles made against deleted.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W3-plot-image-fallback (run 20261215-144012-f7f0a1) `TkLookPainter` had cached whatever CreatePen returned, so a 0 pen would have been selected and the image left half drawn; after the checks, 200 renders with CreateDIBSection, CreatePen and Pie failing left the process at 44 GDI objects against 45 before
+- How to apply: in `semlab/plot/_tklook.py` every create, select and draw call that returns 0 raises OSError before its handle is cached or selected, and `_free` is safe in any state; tests/plot/test_image_fallback.py `GdiStub(fail, after)` makes each call fail in turn and asserts `leaked()` is empty and `gui_objects()` does not grow
+- Rule: Every new GDI or ctypes create call checks its result before it is cached or selected, and a stub test forces each one to fail and counts handles made against deleted
 - Source: handoff-rule of run 20261215-144012-f7f0a1#35515ea7b4
 
 ## L-216 — 2026-12-15 — [crew-builder-plot] My first ExtCreatePen case (the line layout) never reached t
 - What: [crew-builder-plot] My first ExtCreatePen case (the line layout) never reached the stubbed call, and only the "forced()" assert showed it => rule: a forced-failure test asserts that the failure was reached, or it proves nothing.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W3-plot-image-fallback (run 20261215-144012-f7f0a1) the ExtCreatePen case built the line layout, which never asked for that pen, so the "fallback" passed without any failure; only the assert on `GdiStub.forced()` failed. The case now uses plot factor 2
+- How to apply: every case of a forced failure asserts that the stub really failed (`GdiStub.forced()` in tests/plot/test_image_fallback.py `ChartFallbackTest`) before it asserts what the code did after the failure
+- Rule: A forced-failure test asserts that the failure was reached
 - Source: handoff-rule of run 20261215-144012-f7f0a1#7af618ef0e
 
 ## L-217 — 2026-12-15 — [crew-builder-ui] A before tree without the new background.py took the foregroun
@@ -1546,16 +1546,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-221 — 2026-12-15 — [crew-builder-ml] Moving the ml budgets meant reordering 4 tests, whose budget a
 - What: [crew-builder-ml] Moving the ml budgets meant reordering 4 tests, whose budget assert stood before their correctness asserts, and 3 tests checked several budgets in a loop => rule: a test with several budgets takes one baseline pair around all of them and checks them together, last (`check_budgets`), so one skip neither hides a correctness assert nor the other budgets' lines.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W4-budgets-data-ml 4 tests of tests/ml checked a budget before their correctness asserts, so a "budget not shown" skip on a loaded machine would have hidden them, and 3 tests checked several budgets in a loop, so the first skip hid the other budgets' lines; a baseline pair per call had made builder-plot's timing tests 8x slower. One pair per test cost the suite about 8 s (222.8 -> 225.5..230.5 s).
+- How to apply: in tests/ml take one `quiet_baseline()` pair around all timed calls of a test and call `tests/ml/_budgets.py` `check_budgets(self, [(seconds, budget, what), ...], baselines)` as its last statement, after every correctness assert, as `test_levels.DieSelectionTest` and `test_labels.PredictReportScaleTest` do.
+- Rule: A test with several budgets takes one baseline pair around all of them and checks them together, last (`check_budgets`), so one skip neither hides a correctness assert nor the other budgets' lines
 - Source: handoff-rule of run 20261215-145022-851e12#664fbe7858
 
 ## L-222 — 2026-12-15 — [crew-builder-ml] A plot budget failed "on a quiet machine" while my suite ran b
 - What: [crew-builder-ml] A plot budget failed "on a quiet machine" while my suite ran beside it at 22-25 % machine CPU on 16 threads => rule: a paired-load run reports the other suite's result too, and a machine-wide CPU threshold is not evidence of quiet on a many-core machine.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: while the ml suite ran beside it, tests/plot `TimingLargeFactorTest.test_oval_path_margin` failed "on a quiet machine" at 0.22 s against 0.20 s with baseline CPU 22/25 %: one single-thread suite is about 6 % of 16 logical CPUs, under the fixed 30 % threshold of the time. tests/_timing.py now sets `CPU_LOADED_PCT` = min(30, 8 + 200 / CPUs), 20.5 % on this machine.
+- How to apply: in a run beside another suite, run both and quote both results with their CPU baselines; do not take a machine CPU share under `CPU_LOADED_PCT` as quiet without the sleep lateness (`SLEEP_LATE_LOADED_MS`); a threshold that misreads load goes to main as a request with the failing line.
+- Rule: Read a timing with its load: quote the CPU baseline beside each total and the other suite's result in a paired run, and on a check timeout time the changed tests' share in one process, old build against new, before cutting anything
 - Source: handoff-rule of run 20261215-145022-851e12#df1ad23df2
 
 ## L-223 — 2026-12-15 — [crew-steward] skill_names.py flagged a name I wrote only to say it was gone (`P
@@ -1567,30 +1567,30 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-224 — 2026-12-15 — [crew-qa] My first App probe had no `if __name__ == "__main__":`. The process po
 - What: [crew-qa] My first App probe had no `if __name__ == "__main__":`. The process pool's spawned workers re-ran it, and four extra Apps opened (cloaked, so 0 violations), which broke the run => rule: every scratch script that makes an App or a process pool puts its body under a main guard.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W4-acceptance (run 20261215-150911-5f2353) the first flow probe made an App in a script run by path with no main guard; the App's process pool spawns its workers on Windows, each worker imported the script again and opened its own App: four extra Apps, cloaked, so the watcher saw 0 violations in 2,035 polls, but the probe's numbers were spoilt and it had to run again
+- How to apply: a scratch probe or wrapper that makes an `App`, a `Workspace` whose jobs use a pool, or a `multiprocessing` / `concurrent.futures` pool keeps its body in `main()` under `if __name__ == "__main__":`; e2e modules are safe because unittest imports them, a script run by path is not
+- Rule: Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite, and keep the body of every scratch script that makes an App or a process pool under a main guard
 - Source: handoff-rule of run 20261215-150911-5f2353#b3f42741fe
 
 ## L-225 — 2026-12-15 — [crew-qa] builder-ui reported an unseen-wafer RMSE of 0.68 and 0.72; qa's own re
 - What: [crew-qa] builder-ui reported an unseen-wafer RMSE of 0.68 and 0.72; qa's own recomputation from the generator's formula gives 0.087 and 0.036 on the 6-wafer run => rule: a number another role quotes is reproduced with its setup written down, never copied into a verdict.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W4-acceptance (run 20261215-150911-5f2353) builder-ui's walk quoted unseen-wafer RMSE 0.68 and 0.72 on per_wafer; qa recomputed the truth of the saved `_pred.csv` from the generator's formula (equal to `truth_by_col` to 2.8e-14) and got 0.087 (LOT02|W02) and 0.036 (LOT03|W02) over 30,000 positions with 6 training wafers, 8 to 20 times smaller; the other setup was never written down, so the two could not be compared
+- How to apply: before another role's number goes into the acceptance table or a request, rerun it in qa's own test or probe (`tests/e2e/test_w_app_flow.py` `recompute(root, truth, saved)` for saved predictions) and write its setup beside it (preset, wafers trained, scheme, care area); a number that does not reproduce is reported with both setups, never as a verdict
+- Rule: Base a verdict or a request to another role on a run of your own: reproduce its number with the setup written down, and run a change to its test on a copy of the tree
 - Source: handoff-rule of run 20261215-150911-5f2353#857241f3d5
 
 ## L-226 — 2026-12-15 — [crew-qa] The bench had stubbed G2 and G3 since W2 ("needs an App test hook"), a
 - What: [crew-qa] The bench had stubbed G2 and G3 since W2 ("needs an App test hook"), and the check stayed green with them => rule: when a hook a stub waited for lands, the stub turns into a measurement in the same run, and a stub line counts as "no test" in the acceptance table.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: tools/bench/scenarios.py had G2 and G3 as `stub(...)` lines ("needs an App test hook") from W2 until W4-acceptance, and the check stayed green on them, so the two lines looked covered while nothing measured them; once the App test hook was used (run 20261215-150911-5f2353) both failed on a quiet machine (G2 p99 63 to 77 ms against 50, max 129 to 136 against 100; 3 to 4 of 30 switches over 50 ms)
+- How to apply: when a dispatch or a decision lands the hook a stub names, replace the stub with the measurement in the same run (`g2_stall_during_work`, `g3_tab_switching`); in the acceptance table a stub line is "no test", and `test_stub_line_says_not_measured` keeps any stub left saying so
+- Rule: When the hook a stub waited for lands, turn the stub into a measurement in the same run; until then a stub line counts as no test
 - Source: handoff-rule of run 20261215-150911-5f2353#3d62f57903
 
 ## L-227 — 2026-12-15 — [crew-builder-plot] My first left-out-title case used one long word at 640 px, w
 - What: [crew-builder-plot] My first left-out-title case used one long word at 640 px, where it fitted, so `title` said "whole"; the cross-check against the canvas showed it at once => rule: a test of a fallback state builds the size where the fallback happens and asserts the state, not only that the query agrees with the canvas.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W3-plot-drew (run 20261215-153858-af9018) the left-out-title case used one long word at 640 px, where it fitted, so `shown.title` said "whole" and the case tested nothing it was named for; the cross-check with the canvas caught it, and the case now resizes to 240 px first
+- How to apply: in tests/plot/test_shown.py and any test of "Too small", a cut or left-out title, or what gives way, first build the size where the fallback happens, then assert the state itself (`c.shown.title == TITLE_LEFT_OUT`, `c.shown.what == SHOWN_TOO_SMALL`) as well as `agree(test, c, where)`
+- Rule: A test of a fallback state builds the size where the fallback happens and asserts the state, not only that the query agrees with the canvas
 - Source: handoff-rule of run 20261215-153858-af9018#f1245b4f65
 
 ## L-228 — 2026-12-15 — [crew-builder-data] The text read held the GIL 88 ms with all 22 columns and 21
@@ -1616,37 +1616,37 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-231 — 2026-12-15 — [crew-builder-ui] Adding a cheap-looking field (path cells) to test_state raised
 - What: [crew-builder-ui] Adding a cheap-looking field (path cells) to test_state raised the three-jobs stall max from about 120 to 200 ms, because the test polls test_state every 2 ms; the gaps fell in no Tk callback => rule: test_state holds only O(1) fields; anything that walks the rows is a separate method.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-ui-registry (run 20261215-155614-d17dc7) `test_state()` built `path_cells`, 0.3 ms of Python per call, and TabsETest's three-jobs test polls test_state twice every 2 ms: its max went to 188-204 ms against 104-126 ms on the before tree, and the gap-to-callback timeline put the big gaps in no Tk callback. With `path_cells()` a method of its own the A/B read 104/110/103 ms after against 125/113/119 ms before
+- How to apply: keep each tab's `test_state()` to fields read in O(1); anything that walks the rows or cells (semlab/ui/tabs/registry.py `path_cells()`) is a method a test calls once; after adding a test_state key, A/B the three-jobs stall test against a before tree (L-233)
+- Rule: Keep test_state to fields read in O(1); anything that walks the rows is a method of its own
 - Source: handoff-rule of run 20261215-155614-d17dc7#128a3524ec
 
 ## L-232 — 2026-12-15 — [crew-builder-ui] The full check failed on 12 tests that the old UI fails too wh
 - What: [crew-builder-ui] The full check failed on 12 tests that the old UI fails too when it uses the live semlab/data => rule: when unrelated tests fail, run them on a before-UI + live-data tree and on a before-UI + old-data tree before suspecting my code.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-ui-registry (run 20261215-155614-d17dc7) the check failed 11 tests and 1 error ("0 dies with TEM", chart n 0 != 25, `prep.few` False) while builder-data was mid-edit in semlab/data (store.py, collfacts.py, tem.py); the run-start UI with the live data failed the same tests, the run-start UI with the earlier data passed them (8 OK), and the role's own UI on the earlier data passed 179 tests, so the red was the data's
+- How to apply: when tests you did not touch fail, build two trees in scratch, the run-start semlab/ui with the live semlab/data and with the run-start semlab/data, run the failing tests on both (and your UI on the earlier data), and send a red that follows the data to its role under `## Requests` instead of changing your code
+- Rule: When tests you did not touch fail, run them on the run-start UI with the live data and with the run-start data before suspecting your code
 - Source: handoff-rule of run 20261215-155614-d17dc7#7c6b30f031
 
 ## L-233 — 2026-12-15 — [crew-builder-ui] A stall rise showed only in an A/B against a before tree, not
 - What: [crew-builder-ui] A stall rise showed only in an A/B against a before tree, not in a single run => rule: A/B the three-jobs stall test against a before tree whenever a listing path or test_state changes.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-ui-registry (run 20261215-155614-d17dc7) a single run's three-jobs max of about 200 ms read like noise under load; only the A/B against the before tree (3 rounds each, CPU 8-20 %, idle p95 6.0-6.6 ms) showed the rise was the run's (before 125/113/119 ms) and then that the fix removed it (after 104/110/103 ms)
+- How to apply: when a listing path, a redraw on select or `test_state` changes, run TabsETest's three-jobs stall test on the before tree and on yours in alternating rounds with the idle baseline noted, and quote max and the count over 100 ms of both in the handoff
+- Rule: A/B the three-jobs stall test against a before tree whenever a listing path or test_state changes
 - Source: handoff-rule of run 20261215-155614-d17dc7#2c7549560b
 
 ## L-234 — 2026-12-15 — [crew-qa] The first RECIPE split (die parity) put the TEM dies of four of six cs
 - What: [crew-qa] The first RECIPE split (die parity) put the TEM dies of four of six csv all on B, because the TEM picks follow the radius ranking => rule: when a fixture adds a condition column, cross it with the TEM dies per csv in truth.json and assert that every condition value has TEM in every csv that needs it.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-qa-by-dataset (run 20261215-170105-08ca01) the first RECIPE split by die parity put the TEM dies of four of the six csv all on B, because the TEM dies are picked along the radius ranking; an E28 filter RECIPE = A would have found no TEM in those csv. RECIPE is now A on die indices 2, 5, 8, 11 and 14, so every csv has TEM on both values
+- How to apply: when a fixture adds a condition column (RECIPE, TOOL, any metadata a rows filter reads), write in truth.json the TEM dies or values per csv and per value (by_dataset's `tem_sites`, `n_tem_values_by_recipe`) and assert in tests/e2e/test_fixtures.py that every value has TEM in every csv a line needs it in
+- Rule: When a fixture adds a condition column, cross it with the TEM dies per csv in truth.json and assert that every value has TEM in every csv that needs it
 - Source: handoff-rule of run 20261215-170105-08ca01#8499e301bd
 
 ## L-235 — 2026-12-15 — [crew-qa] D-45 turned 25 older per_wafer tests red (28 failure entries with subt
 - What: [crew-qa] D-45 turned 25 older per_wafer tests red (28 failure entries with subtests) without touching a line of them: they read `tem_values` against collection frames => rule: when a decision renames the keys a collection produces, list every test that pairs stored values with a collection frame, and plan their move to the new reader in the same item.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: D-45 made a collection name each wafer by its csv (WAFERID LOT01_W01); 25 older per_wafer tests (28 failure entries with subtests) went red in run 20261215-170105-08ca01 with no line of them changed, because they took TEM from `ws.tem_values` (WAFERID W01) and frames from ALL_SEM, so no TEM row found its die ("0 != 21", "missing 100 %"); their move needed an item of its own, W5-qa-d45
+- How to apply: when a decision changes the keys a collection produces (WAFERID, SOURCE, group keys), grep tests/e2e for every test that pairs stored values (`tem_values`, truth.json keys) with a collection frame, list them in the handoff and move them to the new reader (`tem_for`) in the same item, or ask main for one
+- Rule: When a decision changes the keys a collection produces, list every test that pairs stored values or truth keys with its frames, and map the keys through one helper read from the frame
 - Source: handoff-rule of run 20261215-170105-08ca01#916bf482b8
 
 ## L-236 — 2026-12-15 — [crew-steward] a grader's file name kept naming the rule that moved out of the t
@@ -1658,16 +1658,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-237 — 2026-12-15 — [crew-builder-ml] E-316's 90 ms was a numpy int-to-str cast of every row (35 ms
 - What: [crew-builder-ml] E-316's 90 ms was a numpy int-to-str cast of every row (35 ms per column, one C call holding the GIL), repeated over 4 key columns and then joined per row => rule: key labels are made once per distinct value (codes + distinct labels) and joined as code pairs, never a str per row.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: E-316: `predict_report` took 164 ms on a 119,000-row csv; `_label_strings` cast WAFERID, XINDEX and YINDEX to str per row (31.8, 34.4, 35.4 ms, each one C call holding the GIL) and `_join` concatenated object arrays per row (9.0 and 20.5 ms). With codes and distinct labels it took 24 ms (29 ms with long names), 65,355,986 compared values equal.
+- How to apply: make key labels with `semlab/ml/validate.py` `_label_codes` (codes + distinct labels in first-row order, `_first_order`) and join columns with `_join_codes` (one string per distinct code pair); work on codes, not strings, in a per-row path such as `_where`; `tests/ml/test_labels.py` compares with the per-row `_reference_labels` and holds a 50 ms budget at 119k rows.
+- Rule: Make key labels once per distinct value (codes + distinct labels) and join them as code pairs, never a str per row
 - Source: handoff-rule of run 20261215-172818-716054#e23d3e1da1
 
 ## L-238 — 2026-12-15 — [crew-builder-ml] Freeing the GIL showed only in a sleeper thread's lateness (39
 - What: [crew-builder-ml] Freeing the GIL showed only in a sleeper thread's lateness (39.6 -> 14.9 ms, the 15 ms tick), not in wall time alone => rule: a GIL claim is measured with a 1 ms sleeper thread beside the call, against the timer tick.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: the wall time of `predict_report` (164 -> 24 ms) did not show whether the window's thread could run beside it; a thread sleeping 1 ms in a loop during 7 calls was at most 39.6 ms late before and 14.9 ms after, under the 15 ms Windows tick, which is what showed no call held the GIL past a tick.
+- How to apply: to claim a call no longer holds the GIL, run a 1 ms sleeper thread beside it, record its largest (and p95) lateness before and after the change and compare it with the 15 ms tick; quote both beside the wall times.
+- Rule: Measure a GIL claim with a 1 ms sleeper thread beside the call, against the 15 ms timer tick, not by wall time alone
 - Source: handoff-rule of run 20261215-172818-716054#5c9d89687b
 
 ## L-239 — 2026-12-15 — [crew-builder-data] The new default renamed collection wafers, so every test fee
@@ -1716,35 +1716,35 @@ Do not renumber; `L-n` ids are referenced from the index.
 - What: [crew-steward] the fold-queue's HOLD note expected the `_keys_only` branch to change in W5; reading the code showed `tem_for` now shares that path through `_tem_side`, which the note did not foresee => rule: when settling a HOLD note, read the callers of the held function as they are now, not only the lines the note names.
 - Why: - pending
 - How to apply: - pending
-- Rule: unclaimed
+- Rule: Before folding a product behaviour from an inbox note into a skill, read the function's current code and the decisions that name it
 - Source: handoff-rule of run 20261215-182347-40c927#cd2c25e81f
 
 ## L-246 — 2026-12-15 — [crew-builder-ui] builder-data renamed a single csv's wafers under me (`tem_for(
 - What: [crew-builder-ui] builder-data renamed a single csv's wafers under me (`tem_for(dataset_id=)` by csv, `load_sem` by cell) and single-csv tests failed with "best None" => rule: when a join of TEM and SEM finds nothing, probe the spelling of both sides (`tem_for` against the table) before touching the join.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-ui-wafer-by (run 20261215-175933-1bd614) builder-data changed during the run how one csv names its wafers (`tem_for(dataset_id=)` by csv, `load_sem` by cell); the single-csv tests then failed with "best None". The join was right: the two sides spelled the wafer differently, and image sets had to join in the table's spelling (`project.to_table_spelling`, `table_wafers`)
+- How to apply: when a TEM-to-SEM join (alignment, training dies, image sets) finds nothing, print the wafer keys of both sides first (`ws.tem_for(...)` against the table's LOTID / WAFERID) and compare their spelling; bring one side to the table's spelling (`semlab/ui/project.py` `to_table_spelling`) rather than rewriting the join
+- Rule: When a join of TEM and SEM finds nothing, compare the wafer spelling of both sides before touching the join
 - Source: handoff-rule of run 20261215-175933-1bd614#5cca84bd3e
 
 ## L-247 — 2026-12-15 — [crew-builder-ui] The Model tab kept its training table after "A wafer is" chang
 - What: [crew-builder-ui] The Model tab kept its training table after "A wafer is" changed, because it re-read only on `kind=roles`. Only a sample_data A/B of both rules showed it (0 dies with TEM) => rule: an event that renames the wafers must be followed in every tab that caches a prepared table; check with an A/B walk of both settings.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-ui-wafer-by (run 20261215-175933-1bd614) the Model tab re-read its prepared table only on a `datasets` event of `kind="roles"`; switching "A wafer is" to Lot + Wafer id publishes `kind=sem`, so the tab kept the old table and said 0 dies with TEM. Every test passed; only a sample_data walk of both settings showed it, and the tab now re-reads on `kind=sem` too
+- How to apply: when an event renames the wafers or changes the keys (A wafer is, roles, names), grep every tab that caches a prepared table (`App.prepared`, `TableCache`) for its `datasets` subscription and make it re-read; walk sample_data with both settings and compare the dies with TEM
+- Rule: Follow an event that renames the wafers in every tab that caches a prepared table, and check it with an A/B walk of both settings
 - Source: handoff-rule of run 20261215-175933-1bd614#8dcbe947bf
 
 ## L-248 — 2026-12-15 — [crew-builder-ui] The 7-row alignment table at 1280x775 at 100 % squeezed two ch
 - What: [crew-builder-ui] The 7-row alignment table at 1280x775 at 100 % squeezed two charts to "Too small". sample_data never has more than 4 rows => rule: walk a fixture with more wafers than the tables' fold rows (by_dataset) whenever a table grows with its rows.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-ui-wafer-by (run 20261215-175933-1bd614) walk1 on the by_dataset fixture at 1280x775 (100 %) gave the Alignment status table 7 rows, which squeezed the die map and the positions to "Too small"; sample_data has at most 4 wafers, so every earlier walk passed. The table now takes more than 4 rows only on a tab of `STATUS_ROWS_HEIGHT` (760 px at 100 %)
+- How to apply: when a table's height grows with its rows (wafers, status, role lines), walk as well a fixture with more rows than the table's fold (tools/synth by_dataset) at 1280x775 and read every chart beside it
+- Rule: When a table grows with its rows, also walk a fixture with more wafers than its fold rows (by_dataset) at 1280x775
 - Source: handoff-rule of run 20261215-175933-1bd614#9515edcc8d
 
 ## L-249 — 2026-12-15 — [crew-builder-data] meta_values under 'ids' counted every csv because I recorded
-- What: [crew-builder-data] meta_values under 'ids' counted every csv because I recorded the dropped wafers after the "no row left" `continue`, so a member whose only wafer the rules dropped never got recorded. The test that compared meta_values with the load's own `value_c [cut here: 33 of 433 characters] => rule: test a number computed beside a load (counts, drops) against that load's output, on a case where a member loses all its rows
+- What: [crew-builder-data] meta_values under 'ids' counted every csv because I recorded the dropped wafers after the "no row left" `continue`, so a member whose only wafer the rules dropped was never recorded; a test against the load's own `value_counts` caught it => rule: test a number computed beside a load (counts, drops) against that load's output, on a case where a member loses all its rows
 - Why: - pending
 - How to apply: - pending
-- Rule: unclaimed
+- Rule: When a function gains a multi-source input, test it with a source that lacks part of the input against the per-source results put together
 - Source: handoff-rule of run 20261215-183340-1191ad#be3673da99
 
 ## L-250 — 2026-12-15 — [crew-builder-data] `sem_roles` reads no row, so before a csv's first load it ca
@@ -1756,91 +1756,168 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-251 — 2026-12-15 — [crew-builder-plot] At display 1.25 the walk found two overlaps the 1.0 walk mis
 - What: [crew-builder-plot] At display 1.25 the walk found two overlaps the 1.0 walk missed: the heat scroll hint over "Fold 1" and "Col 0" over a y tick label => rule: every layout test of text placement runs at tk scaling 1.0 and 1.25.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-plot-outside (run 20261215-190159-18a0ca) the audit at display 1.25 found the heat map's scroll hint over "Fold 1" and the die map's "Col 0" over the top y tick label; the same audit at 1.0 had found neither, and the owner's display is 125 %
+- How to apply: a test or walk of where text stands runs at tk scaling 1.0 and 1.25 (tests/plot/test_outside.py `GalleryOutsideTest.test_at_the_owners_display`, test_title_rule.py `TitleRuleTest`); a probe of placement does the same
+- Rule: Every layout test of text placement runs at tk scaling 1.0 and 1.25
 - Source: handoff-rule of run 20261215-190159-18a0ca#49c1097456
 
 ## L-252 — 2026-12-15 — [crew-builder-plot] The first audit counted the histogram marker line and the di
 - What: [crew-builder-plot] The first audit counted the histogram marker line and the die-map band ticks as "inside" because they touch the frame => rule: give each item crossing the frame a kind (axis/result) on purpose, and check bboxes with a tolerance of 2 + 1.5 k px.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-plot-outside (run 20261215-190159-18a0ca, D-47) the first audit called the histogram's marker line and the die map's band ticks "inside the plot" because their bboxes touched the frame; they are a result line and axis ticks, and line ends and anti-aliasing reach a pixel or two past a rectangle
+- How to apply: draw each item inside `with drawing(p, KIND_...)` with the kind it is (a tick on the frame `KIND_AXIS`, a marker line `KIND_RESULT`); tests/plot/test_outside.py `inside_faults` flags an item not of `PLOT_KINDS` whose bbox reaches into the plot by more than `tolerance(k)` = 2 + 1.5 k px
+- Rule: Give each item crossing the plot frame its kind on purpose, and check bboxes against the plot with a tolerance of 2 + 1.5 k px
 - Source: handoff-rule of run 20261215-190159-18a0ca#db8c3db8cf
 
 ## L-253 — 2026-12-15 — [crew-builder-plot] A whole-check run failed one pixel test that passed 3 times
 - What: [crew-builder-plot] A whole-check run failed one pixel test that passed 3 times alone => rule: rerun a failed pixel test alone and in module order before changing code, and report the flake with its log.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-plot-outside (run 20261215-190159-18a0ca) the first whole check failed test_point_image `SamePixelsTest` "line at 150 %" with 19,586 differing pixels; it passed 3 times alone, in module order (93 tests) and in the rerun of the whole check, and a probe showed image and ovals identical
+- How to apply: when a pixel test fails in the whole check, rerun it alone, then its module in order, then the check, before touching code; if it passes, keep the failing log, name the test and what ran beside it in the handoff's left, and change nothing for it
+- Rule: Rerun a failed pixel test alone and in module order before changing code, and report the flake with its log
 - Source: handoff-rule of run 20261215-190159-18a0ca#a3ad4a02df
 
 ## L-254 — 2026-12-15 — [crew-builder-ml] My first probe stored the TEM with `sorted()` structure names,
-- What: [crew-builder-ml] My first probe stored the TEM with `sorted()` structure names, and the old-rule table came out with R2 -0.16 against 0.994, which looked like a rule difference. The cause was ORD order, not the r [cut here: 3 of 403 characters] => rule: when comparing two routes to one table, build both with the same helper for every step except the one under test, and check max |difference| = 0 before reading any model number.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- What: [crew-builder-ml] My first probe stored the TEM with `sorted()` structure names and the old-rule table gave R2 -0.16 against 0.994, which looked like a rule difference; the cause was ORD order => rule: when comparing two routes to one table, build both with the same helper for every step except the one under test, and check max |difference| = 0 before reading any model number.
+- Why: in W5-ml-tests the probe built the per_wafer table under the old wafer rule and under D-45; with `sorted()` structure names (T1, T10, T2 ...) ORD was misaligned and the old table gave R2 -0.16 against 0.994. Built through the same helper (`synth.on_collection`, ORD order) both tables had 336 rows, max |difference| 0.0, the same NaN pattern and R2 0.9942.
+- How to apply: in a probe that compares two routes to one table (old rule against new, before tree against after), build both with the same helpers except the step under test, and assert the same rows, columns, row order and NaN pattern and max |difference| = 0 over the target and every feature before reading R2, RMSE or a selection.
+- Rule: When comparing two routes to one table, build both with the same helper for every step except the one under test, and check max |difference| = 0 before reading any model number
 - Source: handoff-rule of run 20261215-194449-cc8c80#c350621d75
 
 ## L-255 — 2026-12-15 — [crew-builder-ml] The first check run timed out at 300 s with all tests passing
 - What: [crew-builder-ml] The first check run timed out at 300 s with all tests passing (318.8 s under 20 to 54 % CPU load). The rerun passed at 255 s => rule: when the check times out, time the changed tests' share in one process (old against new build) before cutting anything, and quote the CPU baseline beside each total.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: the first check of W5-ml-tests failed "did not finish in 300 s" with every test passing (a discover run 318.8 s at CPU baselines 20 to 54 %); the rerun passed in 254.7 s at 24/19 %. Timed in one process, the changed build was 12.2 s against 11.8 s for the old, so load made the spread, not the change. The limit is now `test_seconds=420` (checks/builder-ml.py).
+- How to apply: when the check times out, time the changed tests' share in one process, the old build against the new, and quote every total with its CPU baseline; bring a SEMLAB_SLOW move or a new limit to main with those numbers instead of cutting tests first.
+- Rule: Read a timing with its load: quote the CPU baseline beside each total and the other suite's result in a paired run, and on a check timeout time the changed tests' share in one process, old build against new, before cutting anything
 - Source: handoff-rule of run 20261215-194449-cc8c80#63f219d108
 
 ## L-256 — 2026-12-15 — [crew-builder-ui] RECIPE = A trained on nothing: TEM values on rows that were no
 - What: [crew-builder-ui] RECIPE = A trained on nothing: TEM values on rows that were not kept stayed in the STR table as all-NaN features => rule: when rows are filtered before a join to TEM, drop the joined rows that have no SEM value, and test a run with the filter, not only the row count.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-ui-meta-filter (run 20261215-191058-7f5647) the table was read with `where=`, but TEM values on rows that were not kept stayed in the STR table as all-NaN feature rows, and "Rows: RECIPE = A" failed with "every feature missing 64 %" while the row count read right; `model_jobs.drop_unkept` now drops them with a note (test_meta_filter: RECIPE = A r2 0.988, n 144)
+- How to apply: when rows are filtered before the TEM join (`project.prepare_training(where=)`), drop the joined rows that have no SEM value (`semlab/ui/tabs/model_jobs.py` `drop_unkept`), say how many in a note, and test a whole run with the filter on
+- Rule: When rows are filtered before the TEM join, drop the joined rows that have no SEM value, and test a run with the filter on, not only the row count
 - Source: handoff-rule of run 20261215-191058-7f5647#6c6b301854
 
 ## L-257 — 2026-12-15 — [crew-builder-ui] The role list came out one line short after a single sash move
 - What: [crew-builder-ui] The role list came out one line short after a single sash move, and the sash did not refit on resize => rule: measure again after each sash move (bounded loop), and refit on every <Configure> unless the user placed the sash.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-ui-meta-filter (run 20261215-191058-7f5647) the Registry role list came out one line short after a single sash move, because the panes settle after the move, and after a resize the sash stayed where it was; `registry.py` `_roles_room` now measures again up to 3 times and `_fit_layout` refits after a resize unless the user placed the sash
+- How to apply: after moving a sash to give a list N lines, measure the lines again and move again in a loop bounded to a few tries; refit on each `<Configure>` unless the user dragged the sash, whose place is kept per layout (`registry.v`, `registry.v.roles`, `registry.v.wide`)
+- Rule: After a sash move measure again in a bounded loop, and refit the sash on every <Configure> unless the user placed it
 - Source: handoff-rule of run 20261215-191058-7f5647#13094accee
 
 ## L-258 — 2026-12-16 — [crew-qa] The per_wafer tests read truth.json's `LOT|W0n` keys straight against
 - What: [crew-qa] The per_wafer tests read truth.json's `LOT|W0n` keys straight against collection frames; one mapping read off the frame by SOURCE (`ckey`) made them pass under both wafer rules with no other change => rule: when a test pairs truth keys with product frames, map the keys through one helper read from the frame, so the test runs under either rule and the numbers can be diffed.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-qa-d45 (run 20261215-200947-e4f4c9) test_e_per_wafer read truth.json's `LOT01|W03` against collection frames, which spell it `LOT01|LOT01_W03` under D-45; `PerWafer.ckey` and `cwafer`, built off the frame by SOURCE, made all 20 tests pass under the default and under `wafer_by="ids"`, and a diff of the 15 printed number lines (19 for test_e_edge and test_e_few_dies) said SAME
+- How to apply: in a test that pairs truth keys with a product frame, map the keys through one helper built from the frame's LOTID, WAFERID and SOURCE (`PerWafer.wafer_of_source`, `ckey`, `cwafer` in test_e_per_wafer.py; `tem_of(p, name)` in test_e_edge.py), never spell the key in the test; then run once with `wafer_by="ids"` pinned and diff the printed numbers
+- Rule: When a decision changes the keys a collection produces, list every test that pairs stored values or truth keys with its frames, and map the keys through one helper read from the frame
 - Source: handoff-rule of run 20261215-200947-e4f4c9#75f0cffe59
 
 ## L-259 — 2026-12-16 — [crew-qa] The Csv line given "W01_LE" stayed empty without an error, and the TEM
 - What: [crew-qa] The Csv line given "W01_LE" stayed empty without an error, and the TEM matched nothing ("('', '')": 6 dies, 0 matched) => rule: after setting a dialog field in a window test, assert the dialog's state shows it before pressing Create.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W5-qa-d45 (run 20261215-200947-e4f4c9) test_w_by_dataset gave the TEM dialog's Csv line "W01_LE"; the line takes the file name (`W01_LE.csv`), stayed empty without an error, and the TEM matched nothing ("('', '')": 6 dies, 0 matched), which read like a D14 failure of the product
+- How to apply: after setting a dialog field in a window test (the Csv line, a role picker, the Rows values), read the dialog's state back and assert it shows the value before pressing Create or Apply; `_Base.tem_dialog(file_name, dataset_name, csv=None, add_to=None)` in test_w_by_dataset.py sets the Csv line to `<csv>.csv`
+- Rule: After setting a dialog field in a window test, assert the dialog's state shows it before pressing Create
 - Source: handoff-rule of run 20261215-200947-e4f4c9#451c39b616
 
 ## L-260 — 2026-12-16 — [crew-qa] Five window errors in one check run all came from one product file tha
-- What: [crew-qa] Five window errors in one check run all came from one product file that builder-ui rewrote minutes before. The same modules on a copy with semlab from the last commit passed, and so [cut here: 34 of 434 characters] => rule: when window tests fail with an AttributeError inside semlab/ui, compare the file mtimes with the run's start, and run the modules on a `git archive` copy of the last commit before reporting anything.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- What: [crew-qa] Five window errors in one check run all came from one product file that builder-ui rewrote minutes before; a copy with the last commit's semlab passed, as did the live tree 3 minutes later => rule: when window tests fail inside semlab/ui, compare the file mtimes with the run's start, and run the modules on a `git archive` copy of the last commit before reporting anything.
+- Why: in W5-qa-d45 (run 20261215-200947-e4f4c9) check run 3 gave 5 errors, every one `AttributeError: 'SearchList' object has no attribute 'top'` from `model.py _build_setup`; builder-ui rewrote searchlist.py at 07:07:01 and model.py at 07:08:50, during the run. The two window modules on a copy with semlab from commit 7caa112 ran 13 OK in 88.7 s, and the live tree at 07:11 ran 13 OK in 85.4 s
+- How to apply: on an error inside semlab/ in a window test, list the mtimes of the files in the traceback against the run's start; then make a copy of the last commit's tree in the run's scratch folder (`git archive HEAD` unpacked there, with qa's own tests and tools) and run the failing modules on it under the scratch Watcher; report to the owning role only a failure that repeats on the committed code
+- Rule: When window tests fail inside semlab/, compare the file mtimes with the run's start and rerun the modules on a git archive copy of the last commit before reporting
 - Source: handoff-rule of run 20261215-200947-e4f4c9#24ed89423c
 
 ## L-261 — 2026-12-16 — [crew-builder-ui] qa's "too small at 1280x775" did not show in my 1280x775 walk
 - What: [crew-builder-ui] qa's "too small at 1280x775" did not show in my 1280x775 walk at 96 dpi; qa's App runs at this machine's 125 % => rule: a room finding from a qa log is walked at 1280x775 at both 96 and 120 dpi before it is called fixed or not reproduced.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W4-ui-budgets (run 20261215-203037-623463) qa reported the Features wafer maps and the Stability heat map "too small" at 1280x775; the role's walk at 96 dpi drew them, and only at 120 dpi, the 125 % qa's App runs at on this machine, did the six maps (161 x 237 px) and the heat map (528 x 150 px) say "too small"
+- How to apply: walk a qa room finding at 1280x775 at both 96 and 120 dpi (tests/ui/test_tabs.py `ProjectApp.DPI`, or the walk's `winfo_fpixels` patch) before calling it fixed or not reproduced; its test runs in both classes (`AlignmentRoomTest` at 96, `AlignmentRoom125Test` at 120)
+- Rule: Walk a room finding from qa at 1280x775 at both 96 and 120 dpi before calling it fixed or not reproduced
 - Source: handoff-rule of run 20261215-203037-623463#e13e4f2dbd
 
 ## L-262 — 2026-12-16 — [crew-builder-ui] Moving the slope to the line under the fit made that line wrap
 - What: [crew-builder-ui] Moving the slope to the line under the fit made that line wrap at 309 px and the caption went out again => rule: text moved out of a chart goes to a line that folds on a short card, and the walk is rerun at the tightest setting after each move.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: in W4-ui-budgets (run 20261215-203037-623463) the slope left the fit's "R2 =" caption for the line under the chart; at 1280x775 at 125 % the fit is 309 px wide, that line wrapped to two lines and took the caption's row, so the caption went out again. The line now folds on a short Die card, as the positions' line already did
+- How to apply: text moved out of a chart goes to a line that folds on a short card or is cut with a tooltip; after each move rerun the walk at the tightest setting (1280x775 at 120 dpi) and read the chart's `shown` (caption in `outside`, nothing in `left_out`)
+- Rule: Text moved out of a chart goes to a line that folds on a short card, and the walk is rerun at the tightest setting after each move
 - Source: handoff-rule of run 20261215-203037-623463#5efd3b1d4b
 
 ## L-263 — 2026-12-16 — [crew-builder-ui] I ran walks beside the full suite and the suite took 1155 s wi
 - What: [crew-builder-ui] I ran walks beside the full suite and the suite took 1155 s with two load failures => rule: no walk or probe runs while a suite or the check runs.
+- Why: in W4-ui-budgets (run 20261215-203037-623463) the tests/ui suite with the role's walks beside it took 1154.9 s with 1 failure and 1 error (NamesTest setUpClass `wait_idle(60)` timed out, test_wafer_by test_5 read an empty combo); rerun alone the 21 tests passed in 88 s
+- How to apply: start no walk, probe or second suite while `checks/builder-ui.py` or the suite runs; run them before or after, and name in the handoff what else ran beside the suite (other roles' checks included)
+- Rule: Run no walk or probe while a suite or the check runs
+- Source: handoff-rule of run 20261215-203037-623463#ed92421c48
+
+## L-264 — 2026-12-16 — [crew-qa] The first window walk on the new sample, with the line csv in sem/, al
+- What: [crew-qa] The first window walk on the new sample, with the line csv in sem/, aligned to Column 0 (R2 0.46) instead of Row 7: a collection of two layouts reads one grid, and the old sample never showed it because its TEM matched nothing => rule: when a fixture's shape changes, walk the default flow (register, collect all, align, run) on it in the window before calling the fixture right.
+- Why: in W6-qa-sample (run 20261216-072931-743d9a) the first window walk with the line csv in sem/ aligned to Column 0 rev +4 (R2 0.463) instead of Row 7: a collection of the grid and the line layout reads one 31 x 2 grid. The old sample never showed it because its grid_row TEM matched nothing on ALL_SEM ("is in 2 csv"); with the line moved to line/ the walk found Row 7 fwd +2, R2 0.8965, as truth.json says
+- How to apply: after a fixture's shape changes (files per folder, csv per wafer, a new TEM form), run the default flow on it in the window, cloaked: register the folder, a collection with nothing touched, the TEM, Align all, a LOWO run (`tests/e2e/test_w_sample.py` does it for `real`), and compare with truth.json before calling the fixture right or asking main to regenerate sample_data
+- Rule: When a fixture's shape changes, walk the default flow on it in the window and move every scenario of an old csv to a collection of the new ones
+- Source: handoff-rule of run 20261216-072931-743d9a#3b76b480ac
+
+## L-265 — 2026-12-16 — [crew-qa] The check run from PowerShell crashed in its own reader (cp950 against
+- What: [crew-qa] The check run from PowerShell crashed in its own reader (cp950 against UTF-8 children, PYTHONIOENCODING set there), and the same check from bash ran => rule: run `py -3.12 -I checks/qa.py` from the Bash tool, never from PowerShell.
+- Why: in W6-qa-sample (run 20261216-072931-743d9a) check run 1, started from PowerShell, crashed after the suite in `checks/_common.py`'s reader with `UnicodeDecodeError: 'cp950' codec can't decode byte 0xe2`: PowerShell's environment sets PYTHONIOENCODING, the test children wrote UTF-8 and the `-I` parent read cp950; runs 2 and 3 from the Bash tool read the same output, so a whole suite run of about 450 s was lost
+- How to apply: start `py -3.12 -I checks/qa.py`, and any scratch Watcher wrapper that reads its children's output, from the Bash tool; keep PowerShell for commands whose output no Python reader parses
+- Rule: Run the whole e2e suite only through checks/qa.py, started from the Bash tool, and name every skip from the SKIPPED lines it prints
+- Source: handoff-rule of run 20261216-072931-743d9a#0d2f42d082
+
+## L-266 — 2026-12-16 — [crew-qa] G2 on one csv of the new sample did not start its LOWO run: one csv is
+- What: [crew-qa] G2 on one csv of the new sample did not start its LOWO run: one csv is one wafer => rule: when a fixture splits a csv into one csv per wafer, any scenario that ran on the old csv runs on a collection of the new csv.
+- Why: in W6-qa-sample (run 20261216-072931-743d9a) G2 was moved onto one csv of the new `real` (LOT01_W01); one csv is one wafer (D-45) and LOWO needs two, so check run 2 failed `test_G2_G3_run_in_the_application_and_no_switch_cancels_a_job` with "the model run did not start", a lost run of 474 s. G2 now makes the collection LOT01 (LOT01_W01 + LOT01_W02, the former LOT01_grid) and passes
+- How to apply: when a fixture splits a csv into one csv per wafer, give every scenario and test that used the old csv a collection of the new ones (`S.former_files(truth, "LOT01_grid")`, truth.json `former`), never the first new csv, so the wafer count it relied on stays
+- Rule: When a fixture's shape changes, walk the default flow on it in the window and move every scenario of an old csv to a collection of the new ones
+- Source: handoff-rule of run 20261216-072931-743d9a#a7cfe04f14
+
+## L-267 — 2026-12-16 — [crew-qa] Every change asked of another role's test was made and run in a scratc
+- What: [crew-qa] Every change asked of another role's test was made and run in a scratch copy of the tree with the new data, and five failures turned into exact numbers (1768 rows, 408 rows, (24, 0), Row 8) => rule: write the brief of another role's test change from a run of that change on a copy, never from reading the test.
+- Why: W6-qa-sample (run 20261216-072931-743d9a) listed what tests/data and tests/ui must change for the new sample; each change was made and run in a scratch copy of the tree with the new preset as sample_data, and the five failures (KeyErrors, "(24, 0) != (0, 24)", "0 != 8") became exact expectations (1768 rows, 408 rows, (24, 0), Row 8), 18 tests OK on the copy, so builder-data got requests it could apply without a probe of its own
+- How to apply: for a request to change another role's test, copy the tree to the run's scratch folder, put the new data in it, make the change there and run that role's tests; write the request from the diff and the numbers the run printed, and say it was shown on the copy
+- Rule: Base a verdict or a request to another role on a run of your own: reproduce its number with the setup written down, and run a change to its test on a copy of the tree
+- Source: handoff-rule of run 20261216-072931-743d9a#b9037df0b0
+
+## L-268 — 2026-12-16 — [crew-steward] Adding one do-first line to each of two always skills pushed the
+- What: [crew-steward] Adding one do-first line to each of two always skills pushed the third (tk-stays) out of the brief, 2 of 5 lines reached it, and only `crew skills <role>` after the writing showed it => rule: after writing any always skill's do-first list, run `crew skills <role>` and keep the three lists at about their old total length.
+- Why: - pending
+- How to apply: - pending
+- Rule: Choose up to three always topics by what a missed rule costs the owner, each do-first about three short lines, let the code map give way first, and after the apply read crew skills ROLE until each says it is in the brief of every run
+- Source: handoff-rule of run 20261216-083926-b09c66#0711836cf8
+
+## L-269 — 2026-12-16 — [crew-steward] A note's tuple shape went stale within a day: E-330 said `Shown`
+- What: [crew-steward] A note's tuple shape went stale within a day: E-330 said `Shown` has six fields, and W5-plot-outside made it eight; the names check passed both => rule: for each named tuple, dataclass or signature a note states, read its definition line in the code and write its fields from there, not from the note.
+- Why: - pending
+- How to apply: - pending
+- Rule: Before folding a product behaviour from an inbox note into a skill, read the function's current code and the decisions that name it
+- Source: handoff-rule of run 20261216-085039-7ea92a#815d85e551
+
+## L-270 — 2026-12-16 — [crew-steward] qa's acceptance-timing said `CPU_LOADED_PCT = 30.0` a day after t
+- What: [crew-steward] qa's acceptance-timing said `CPU_LOADED_PCT = 30.0` a day after tests/_timing.py made it min(30, 8 + 200 / CPUs), and the names check passed it; builder-ml's fold-queue note found it => rule: when a note or a digest shows a constant of a shared file (tests/_timing.py, checks/_common.py) changed, grep every role's skills for that constant and list the stale ones for their digests or a mend.
+- Why: - pending
+- How to apply: - pending
+- Rule: Compare every number a skill takes from checks/ or a contract with the current file before the skill states it
+- Source: handoff-rule of run 20261216-090152-004eaf#94fdab17f6
+
+## L-271 — 2026-12-16 — [crew-steward] running-the-suite-unseen's grader 01 still forbade a size-only `g
+- What: [crew-steward] running-the-suite-unseen's grader 01 still forbade a size-only `geometry("WxH")` after the rule was rewritten to allow it, and `--check` passed => rule: after rewriting a rule, read its topic's case.yaml and graders and change every statement the new text contradicts.
 - Why: - pending
 - How to apply: - pending
 - Rule: unclaimed
-- Source: handoff-rule of run 20261215-203037-623463#ed92421c48
+- Source: handoff-rule of run 20261216-090152-004eaf#8d9d8d71c4
+
+## L-272 — 2026-12-16 — [crew-builder-data] qa reported one line wafer with both care areas as 1 x 1. Ev
+- What: [crew-builder-data] qa reported one line wafer with both care areas as 1 x 1. Every (csv, care area) frame of that layout showed that both wafers read 1 x 1 in one care area, which is the product's path => rule: when a grid defect is reported on one frame, measure every csv and care-area frame of that layout before choosing the fix.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261216-084558-1a36cf#2024807861
+
+## L-273 — 2026-12-16 — [crew-builder-data] Lowering the ratio to 1.25 would have fixed the two fixture
+- What: [crew-builder-data] Lowering the ratio to 1.25 would have fixed the two fixture wafers. Over 200 seeds it missed 5 % of wafers and split jitter-only axes up to 9 % of the time, while a check of the die structure (clusters ar [cut here: 49 of 449 characters] => rule: when a threshold's margin is thin, look for a confirmation in the data's structure, and measure both its hit rate and its false-split rate over seeds before choosing.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261216-084558-1a36cf#276935d85e
+
+## L-274 — 2026-12-16 — [crew-steward] builder-ml's scores-that-can-leak and the archive's L-166 still s
+- What: [crew-steward] builder-ml's scores-that-can-leak and the archive's L-166 still sent a probe to qa's e2e `project()` a day after W5-ml-tests gave tests/ml its own `per_wafer(test)`; skill_names.py passed it because `project` still exists in tests/e2 [cut here: 1 of 401 characters] => rule: when a note says a role stopped using a helper, grep the role's skills and its lessons' How for that helper and point them to the replacement.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261216-091356-50fd9f#0389208b22

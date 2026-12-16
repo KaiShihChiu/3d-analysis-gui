@@ -1,19 +1,19 @@
 ---
 name: lessons-qa-fixture-design
-description: Use when you design, change or regenerate a synthetic fixture, a TEM profile, a preset or truth.json, or set a recovery bar on them.
+description: Use when you design, change, reshape or regenerate a synthetic fixture, a TEM profile, a preset or truth.json, or set a recovery bar on them.
 ---
 
 # fixture-design
 
-A fixture is the ground truth every role tests against. If it is ambiguous by design, if an effect added to it changes what a bar measures, or if it holds only the tidy columns a sampled guess reads right, the acceptance tests pass or fail for reasons that have nothing to do with the product.
+A fixture is the ground truth every role tests against. If it is ambiguous by design, if an effect or a condition column added to it changes what a bar measures, if it holds only the tidy columns a sampled guess reads right, or if its shape changes and nobody walks the flow on it, the acceptance tests pass or fail for reasons that have nothing to do with the product.
 
 ## Do first
 
 - Before calling a fixture right, score it in the independent numpy check (`tools/synth/verify.py`) over every series kind the contract lists: rows, 2-cell columns, every offset and both directions.
 - For every designed profile and every TEM length, compute the noiseless worst wrong-window r2 and keep it well under the true one; record it in truth.json.
-- When an effect is added that only some features carry, rerun every recovery bar with and without those features and update bars and truth.json together.
+- An added effect or condition column: rerun the recovery bars with the features that carry it, and cross the column with the TEM dies per csv.
 - Give the fixture the columns a sampled or first-rows guess would misread, with the role each should get in truth.json.
-- Quote the numbers in the handoff; regenerate `sample_data/` with `--preset real` (seed 7) when the generator changes.
+- A changed shape: walk the default flow in the window (`test_w_sample.py`), and give every scenario of an old csv a collection of the new ones.
 
 ## Rules
 
@@ -27,15 +27,15 @@ Example: `tools/synth/verify.py` `candidates(cells, tem, min_pairs=3, only=None)
 
 Lessons: L-17, L-18, L-41
 
-### When a fixture adds an effect only some features carry, recheck every recovery bar with those features
+### When a fixture adds an effect or a condition column, recheck every recovery bar with the features that carry it and cross the column with the TEM dies per csv
 
-List the features that carry each effect and rerun the recoveries the acceptance lines assert, with and without them; a bar set before the effect measures a different fixture after it.
+List the features that carry each effect and rerun the recoveries the acceptance lines assert, with and without them; a bar set before the effect measures a different fixture after it. A condition column (RECIPE, TOOL, any metadata a rows filter reads) is crossed with the TEM: write in truth.json the TEM dies or values per csv and per value, and assert in `tests/e2e/test_fixtures.py` that every value has TEM in every csv a line needs it in.
 
-Why: the die-wide offset d ~ N(0, 0.6) went into GLR_HGT_L0 (+0.5d) and TEM (+0.75d) only, so the grid_row RidgeCV R2 on FSW and BSW alone fell to 0.879 below its old bar.
+Why: the die-wide offset d ~ N(0, 0.6) went into GLR_HGT_L0 (+0.5d) and TEM (+0.75d) only, so the grid_row RidgeCV R2 on FSW and BSW alone fell to 0.879 below its old bar. by_dataset's first RECIPE split by die parity put the TEM dies of four of six csv all on B, because the TEM dies follow the radius ranking; an E28 filter RECIPE = A would have found no TEM there.
 
-Example: after a change to `_wafer` or `_real` in `tools/synth/generate.py`, recompute E2/E8-E12 and D6-D10 numbers in a scratch study with `tools/synth/levels.py` `tables` / `four_cells`, then set the bars in tests/e2e and the values in truth.json in the same run.
+Example: after a change to `_wafer` or `_real` in `tools/synth/generate.py`, recompute E2/E8-E12 and D6-D10 numbers in a scratch study with `tools/synth/levels.py` `tables` / `four_cells`, then set the bars in tests/e2e and the values in truth.json in the same run. by_dataset's RECIPE is A on die indices 2, 5, 8, 11 and 14, so every csv has TEM on both values (truth `tem_sites`, `n_tem_values_by_recipe`; `ByDatasetFixtureTest`).
 
-Lessons: L-39
+Lessons: L-39, L-234
 
 ### Give a fixture the columns a sampled or first-rows guess would misread, with their roles in truth.json
 
@@ -47,11 +47,22 @@ Example: `tools/synth/per_wafer.py` `META = ["RECIPE", "NOTE"]`; the `per_wafer_
 
 Lessons: L-97
 
+### When a fixture's shape changes, walk the default flow on it in the window and give every scenario of an old csv a collection of the new ones
+
+A change of shape (files per folder, csv per wafer, a new TEM form) changes what the product reads with no choice touched. Before calling the fixture right or asking main to regenerate sample_data, walk the default flow on it in the window, cloaked: register the folder, a collection with nothing touched, the TEM, Align all, a LOWO run, and compare with truth.json. Every bench scenario and test that used an old csv gets a collection of its new csv, never the first new csv, so the wafer count it relied on stays.
+
+Why: in W6-qa-sample the first walk with the line csv in sem/ aligned to Column 0 rev +4 (R2 0.463) instead of Row 7: a collection of two layouts reads one 31 x 2 grid; the old sample never showed it because its TEM matched nothing on ALL_SEM. With the line moved to `line/` the walk found Row 7 fwd +2, R2 0.8965, as truth says. G2 moved to one new csv (LOT01_W01) could not start its LOWO run (one csv is one wafer, D-45), a lost check run of 474 s.
+
+Example: `real` (`generate.py` `REAL_CSV`) writes `sem/LOT01_W01` ... `LOT03_W01` and `line/LOT04_W01`, `LOT04_W02`; `tests/e2e/test_w_sample.py` walks it; G2 makes the collection LOT01 of `LOT01_W01` + `LOT01_W02`, and tests reach the csv of a former file through `S.former_files(truth, "LOT01_grid")` (truth key `former`). The shape of before stays in `awkward/two_wafers.csv` (truth `awkward.two_wafers`).
+
+Lessons: L-264, L-266
+
 ## Before hand-back
 
 - The handoff quotes, per TEM file, the true r2 and the noiseless worst wrong window, and the recovery bars rechecked.
-- truth.json holds `worst_wrong_noiseless` for every designed profile and the expected role of every awkward column.
-- `sample_data/` regenerated with the `real` preset if the generator changed (about 8 s, 278 files).
+- truth.json holds `worst_wrong_noiseless` for every designed profile, the expected role of every awkward column, and the TEM per csv and per condition value.
+- A changed shape was walked in the window (the test or the walk's log named), and every scenario of an old csv runs on a collection.
+- If the generator changed, ask main to regenerate `sample_data/` with `python -m tools.synth.make_fixtures --out sample_data --preset real` after deleting `sample_data/sem/*.csv` and `tem/` (the generator removes no file; about 9 s, 415 files, 80 MB).
 
 ## References
 

@@ -1,39 +1,39 @@
 ---
 name: lessons-builder-plot-timing-a-drawing
-description: Use when you measure, profile or budget how long a chart takes to draw, hover or fit, or add a case to tests/plot/test_timing.py or a timing probe.
+description: Use when you measure, profile or budget how long a chart takes to draw, hover or fit, write a timing probe, or a case of tests/plot/test_timing.py fails.
 ---
 
 # timing-a-drawing
 
-A drawing time is only true when Tk really paints the window, at the sizes the owner uses, with the caches in a stated state. A withdrawn window skips the paint, an off-screen one paints nothing Windows can show (D-18), widths grown by the factor cost far more than at 1 px, new font sizes cost more than cached widths, and a request's guess at the slow path can be wrong.
+A drawing time is only true when Tk really paints the window, at the sizes the owner uses, with the caches in a stated state, on a machine whose load is named. A withdrawn window skips the paint, a window outside the screen paints nothing Windows can show (D-18), widths grown by the factor cost far more than at 1 px, new font sizes cost more than cached widths, a request's guess at the slow path can be wrong, and one spike from another process can fail a case the change never reached.
 
 ## Do first
 
-- Time in a mapped, cloaked root (`tests/plot/_background.py` `background`); never withdrawn or off screen.
+- Time and probe in a window from `semlab.ui.background` (`tests/plot/_background.py` `background`): cloaked at 0,0, never withdrawn.
 - Pump idle tasks before reading the clock; run every case at the reference and the largest factor.
 - Measure the named path before changing it; profile a slow one by phase and by item class hidden.
 - Label each timing "fresh process", "fonts made" or "warm"; count a search's tries.
-- Claim a budget only with a quiet baseline and a 2x margin; say whether the machine was quiet.
+- A failure in a path you did not touch: repeat it alone first; call it a spike with its numbers.
 
 ## Rules
 
-### Time and capture drawing in a mapped, cloaked background window, never withdrawn or off screen
+### Time, capture and probe drawing in a window made by semlab.ui.background: mapped, cloaked at 0,0, foreground locked while it is made, never withdrawn
 
-Make the timing root through the background helpers, so it is mapped and painted but cloaked: never seen, never foreground, real pixels.
+Make every timing, capture or probe root through `semlab.ui.background.make_background` (in tests through `tests/plot/_background.py` `background(win, "WxH")`). It maps the window, so Tk paints it inside the timing, cloaks it (DWMWA_CLOAK) at the primary screen's corner (`INSIDE = "+0+0"`), so it is never seen and its pixels are real, and locks the foreground while the frame is made, giving it back if it moved. Only when cloaking fails does it put the window outside the virtual screen (`OFFSCREEN = "+-32000+-32000"`, `mode_of` then says "off screen") and `capture` refuses. Run what you launch under the check's window poller (`checks/_watch.py` `Watcher`, a poll every 40 ms), which reports any window that shows or takes the foreground.
 
-Why: Tk does not paint a withdrawn window: 3,900 ovals took 19 ms withdrawn and 360 ms on screen. A root at -4000,-4000 paints in Tk, but Windows paints nothing outside the screen, so every capture came out black (D-18, E-52). Cloaked against off screen on a quiet machine, the median ratio over 66 cases was 0.94: the cloak costs nothing.
+Why: Tk does not paint a withdrawn window: 3,900 ovals took 19 ms withdrawn and 360 ms on screen. A root placed outside the screen paints in Tk, but Windows paints nothing there, so every capture came out black (D-18, E-52); cloaked against off screen, the median ratio over 66 cases was 0.94, so the cloak costs nothing. A probe that made its own Tk root from a shell script took the foreground 9 times; with the foreground locked while its window was made, 18 later launches took it 0 times.
 
-Example: tests/plot/test_timing.py `TimingTest.setUpClass` calls `background(cls.root, "WxH")` from `tests/plot/_background.py`, which wraps `semlab.ui.background.make_background` and skips with a reason when it cannot be imported; no `-4000` geometry is left in tests/plot.
+Example: tests/plot/test_timing.py `TimingTest.setUpClass` calls `background(cls.root, ...)` and records `cls.mode`; `tests/plot/paint_probe.py` `background_root(size, log)` makes the probe's root the same way (cloak, foreground lock, give back). A probe of your own does the same and runs under `Watcher`; its log must say 0 violations.
 
-Lessons: L-5
+Lessons: L-5, L-209
 
 ### Time every drawing change at the largest size factor as well as at the reference
 
-Run each timing case at the reference size and again through `TimingLargeFactorTest` (1600x1000, factor 1.8, auto off) and `TimingLargeUserTest` (1600x1000, user 3.0 with auto, k 3.0). Widths, radii and fonts scale with `k`, and Tk's cost grows with them.
+Run each timing case at the reference size and again through `TimingLargeFactorTest` (1600x1000, user 1.8, auto off) and `TimingLargeUserTest` (1600x1000, user 3.0 with auto). Widths, radii and fonts scale with `k`, and Tk's cost grows with them.
 
 Why: line widths grown by the factor made 50 lines of 600 points paint in 190 ms, against 15 ms at 1 px; the reference timing never showed it.
 
-Example: both classes rerun every case with their `SIZE`, `USER`, `AUTO`, `TAG`; `semlab/plot/line.py` keeps context lines 1 px wide above `CROWD_VERTICES = 2000` points.
+Example: both classes rerun every case of `TimingTest` with their `SIZE`, `USER`, `AUTO`, `TAG`; `semlab/plot/line.py` keeps context lines 1 px wide above `CROWD_VERTICES = 2000` points.
 
 Lessons: L-53
 
@@ -41,9 +41,9 @@ Lessons: L-53
 
 Before you rewrite a path that a request or your own guess calls slow, probe it: median and worst over repeated moves, in a cloaked root, and put the before number in the handoff even when it already meets the budget. When it is slow, time hit test, item changes and the paint (`update_idletasks`) apart, then hide one item class at a time.
 
-Why: E-208 said `WaferMap.set_selected` re-renders the map; a probe showed it painted only the overlay, 0.47 ms for 8 maps, so a rewrite would have fixed nothing. The die-map hover's 12 ms was not the item count: `_hit` took 0.03 ms and `_show_tip` 0.2 ms, the rest was Tk repainting the union of the old and new tip, a third of 680 ovals.
+Why: E-208 said `WaferMap.set_selected` re-renders the map; a probe showed it painted only the overlay, 0.47 ms for 8 maps, so a rewrite would have fixed nothing. The die-map hover's 12 ms was not the item count: `_hit` took 0.03 ms and `_show_tip` 0.2 ms, the rest was Tk repainting the union of the old and new tip, a third of 680 ovals. Hiding item kinds showed the ovals were 14 of the 26 ms of a die-map tab switch, which led to the points' image (points-image-and-gdi).
 
-Example: the split repaint in `semlab/plot/core.py` `Chart._show_tip` (`_far_from`, `_tip_at`) took the hover from 11.5-17.8 ms to 7.4-7.6 ms at 900x600; tests `TipRepaintTest` and tests/plot/test_fit.py `SelectionFrameTest` (0 renders over 24 moves).
+Example: the split repaint in `semlab/plot/core.py` `Chart._show_tip` (`_far_from`, `_tip_at`) took the hover from 11.5-17.8 ms to 7.4-7.6 ms at 900x600; tests `TipRepaintTest` and tests/plot/test_fit.py `SelectionFrameTest` (0 renders over 24 moves). `tests/plot/paint_probe.py` (`--hide`, `--modes`, `--switches`) times the switch paint with item kinds hidden.
 
 Lessons: L-68, L-152
 
@@ -57,12 +57,23 @@ Example: tests/plot/test_fit.py `test_the_search_costs_layouts_not_renders` coun
 
 Lessons: L-154, L-157
 
+### Repeat a timing failure in a path the change does not reach before blaming the change, and call it a spike in the handoff
+
+test_timing sends each case's worst run to `tests/_timing.py` `check_budget` against the budget times `SLACK` (2.0): a miss fails when every baseline around it read quiet (CPU at or under `CPU_LOADED_PCT`, 20.5 % on 16 CPUs, and sleep lateness p95 at or under 32 ms), else it is skipped as "budget not shown". A load spike between two baselines can still fail it. When a case fails, ask first whether your change reaches its path; if not, repeat that case alone several times with the baseline beside it, then the check, and report it as a spike with the numbers and what else ran. Change no budget and no code for it.
+
+Why: when test_timing moved to `check_budget`, the first check of W3-plot-diemap-paint failed `[1600x1000 f1.8] scatter 1000 points (ovals), redraw` at 0.21 s against 0.20 s on a "quiet" baseline; ScatterChart was untouched, builder-ui's suite ran beside it, 6 repeats took 25 to 82 ms and the second check passed.
+
+Example: `.venv/Scripts/python.exe -m unittest tests.plot.test_timing.TimingLargeFactorTest` alone, then `checks/builder-plot.py`; the handoff's checks line names the failed case, its baseline CPU and lateness, the repeats and the other role that ran.
+
+Lessons: L-210
+
 ## Before hand-back
 
-- The handoff quotes each timing at factor 1.0 and at the largest factor, with its budget, the margin, its cache state and whether the baseline was quiet.
-- A change to a path named as slow has its before and after numbers.
-- No timing root is withdrawn or off screen in new code; the suite runs only through `checks/builder-plot.py` (its window watcher must report no violation).
+- The handoff quotes each timing at factor 1.0 and at the largest factor, with its budget, the margin, its cache state and the baseline CPU and lateness.
+- A change to a path named as slow has its before and after numbers; a failure outside the change is reported as a spike with its repeats.
+- No timing or probe root is withdrawn or placed off screen in new code; the suite runs only through `checks/builder-plot.py`, and its line `[background] ... window poll(s), 0 violation(s)` is quoted.
 
 ## References
 
 - `references/lessons.md`: the full lessons, read when a rule's reason is unclear.
+- `semlab/ui/background.py` docstring: cloaking, the 0,0 corner, the foreground lock, the off-screen fallback.

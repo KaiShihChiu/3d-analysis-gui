@@ -97,3 +97,17 @@
 - How to apply: while a scratch shell script runs, write the next steps to a new file (`walks_after.sh`) and start it after the first ends; edit a script only when nothing runs it
 - Rule: Never edit a shell script while it runs; write a new one
 - Source: handoff-rule of run 20261215-131225-ee8ef1#8a0eddd999
+
+## L-232 — 2026-12-15 — [crew-builder-ui] The full check failed on 12 tests that the old UI fails too wh
+- What: [crew-builder-ui] The full check failed on 12 tests that the old UI fails too when it uses the live semlab/data => rule: when unrelated tests fail, run them on a before-UI + live-data tree and on a before-UI + old-data tree before suspecting my code.
+- Why: in W5-ui-registry (run 20261215-155614-d17dc7) the check failed 11 tests and 1 error ("0 dies with TEM", chart n 0 != 25, `prep.few` False) while builder-data was mid-edit in semlab/data (store.py, collfacts.py, tem.py); the run-start UI with the live data failed the same tests, the run-start UI with the earlier data passed them (8 OK), and the role's own UI on the earlier data passed 179 tests, so the red was the data's
+- How to apply: when tests you did not touch fail, build two trees in scratch, the run-start semlab/ui with the live semlab/data and with the run-start semlab/data, run the failing tests on both (and your UI on the earlier data), and send a red that follows the data to its role under `## Requests` instead of changing your code
+- Rule: When tests you did not touch fail, run them on the run-start UI with the live data and with the run-start data before suspecting your code
+- Source: handoff-rule of run 20261215-155614-d17dc7#7c6b30f031
+
+## L-263 — 2026-12-16 — [crew-builder-ui] I ran walks beside the full suite and the suite took 1155 s wi
+- What: [crew-builder-ui] I ran walks beside the full suite and the suite took 1155 s with two load failures => rule: no walk or probe runs while a suite or the check runs.
+- Why: in W4-ui-budgets (run 20261215-203037-623463) the tests/ui suite with the role's walks beside it took 1154.9 s with 1 failure and 1 error (NamesTest setUpClass `wait_idle(60)` timed out, test_wafer_by test_5 read an empty combo); rerun alone the 21 tests passed in 88 s
+- How to apply: start no walk, probe or second suite while `checks/builder-ui.py` or the suite runs; run them before or after, and name in the handoff what else ran beside the suite (other roles' checks included)
+- Rule: Run no walk or probe while a suite or the check runs
+- Source: handoff-rule of run 20261215-203037-623463#ed92421c48

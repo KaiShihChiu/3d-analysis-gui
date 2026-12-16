@@ -123,9 +123,14 @@ class RegistryTest(unittest.TestCase):
             with self.subTest(preset=preset, file=name):
                 v = S.tem_values(data, root, truth, name, info=info)
                 self.assertEqual(len(v), info["n_values"])
-                self.assertEqual(len(v[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].drop_duplicates()), info["n_dies"])
+                # a file that names its csv in a Dataset column (real's grid_row_by_csv) has no lot or wafer:
+                # its wafer is the csv it names (D-42)
+                wafer = ["DATASET"] if info.get("dataset_column") else ["LOTID", "WAFERID"]
+                if info.get("dataset_column"):
+                    self.assertEqual(sorted(set(v["DATASET"].astype(str))), sorted(info["dataset_of"]))
+                self.assertEqual(len(v[wafer + ["XINDEX", "YINDEX"]].drop_duplicates()), info["n_dies"])
                 self.assertEqual(v["STRUCTURE"].nunique(), info["n_structures"])
-                self.assertEqual(len(v[["LOTID", "WAFERID"]].drop_duplicates()), info["n_wafers"])
+                self.assertEqual(len(v[wafer].drop_duplicates()), info["n_wafers"])
                 self.assertFalse(v["TEM"].isna().any())
                 if info["layout"] == "wide":
                     order = list(v.drop_duplicates("ORD").sort_values("ORD")["STRUCTURE"])

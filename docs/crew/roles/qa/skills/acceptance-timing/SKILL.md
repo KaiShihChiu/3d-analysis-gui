@@ -29,7 +29,7 @@ Lessons: L-50
 
 ### Judge a window-free baseline by machine CPU % and lateness above two ticks, never one tick
 
-A package timing needs no window: `_support.quiet_baseline()` reads the machine's CPU % (GetSystemTimes) and the p95 lateness of 1 ms sleeps. Call it loaded above `CPU_LOADED_PCT = 30.0` or `SLEEP_LATE_LOADED_MS = 32.0`; a quiet Windows machine reads about 15 ms of lateness because of the timer tick. The bench keeps its Tk-loop baseline (`scenarios.idle_baseline`, `judge`).
+A package timing needs no window: `_support.quiet_baseline()` (from `tests/_timing.py`) reads the machine's CPU % (GetSystemTimes) and the p95 lateness of 1 ms sleeps. It is loaded above `CPU_LOADED_PCT` = min(30, 8 + 200 / logical CPUs), 20.5 % on this 16-CPU machine (one suite beside a run adds about 6 %), or above `SLEEP_LATE_LOADED_MS = 32.0`; a quiet Windows machine reads about 15 ms of lateness because of the timer tick. The bench keeps its Tk-loop baseline (`scenarios.idle_baseline`, `judge`).
 
 Why: Windows' default timer tick is 15.6 ms, so 1 ms sleeps come back about 15 ms late even at 2 % CPU; a bar of one tick called every quiet sample loaded, and every budget would have been skipped as "not shown".
 
@@ -49,11 +49,11 @@ Lessons: L-135
 
 ### Rerun a timeout once and check the mtimes under semlab/ before reporting it as a product bug
 
-A timeout while another role edits the code under test, or loads the CPU, says nothing about the product. Rerun once; report only a timeout that repeats on unchanged code.
+A timeout while another role edits the code under test, or loads the CPU, says nothing about the product. Rerun once; report only a timeout that repeats on unchanged code. An error inside semlab/ follows the same rule with a committed-copy rerun (proving-acceptance-lines).
 
-Why: a qa.py run timed out at 540 s while builder-ml was rewriting select.py; the next run passed in 134 s. The check's timeout is still `test_seconds=540`; a normal run takes about 147 s.
+Why: a qa.py run timed out at 540 s while builder-ml was rewriting select.py; the next run passed in 134 s. On 2026-12-15 another run hit 540 s at 100 % CPU (another project's workers), and a run right after passed in 366 s. The limit is now `test_seconds=660` in `checks/qa.py` and 800 s for the whole check in the crew wrapper (`checkSeconds`); the suite of 145 tests took 445 s on 2026-12-16 with builder-ui at work.
 
-Example: before filing, list the mtimes of semlab/ml, semlab/data and the other packages against the run's start time, and quote the rerun.
+Example: before filing, list the mtimes of semlab/ml, semlab/data and the other packages against the run's start time, name what else ran (other roles' checks, CPU % at the start), and quote the rerun.
 
 Lessons: L-21
 

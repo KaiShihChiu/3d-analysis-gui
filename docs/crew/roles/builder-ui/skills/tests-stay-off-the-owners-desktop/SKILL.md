@@ -10,18 +10,18 @@ The owner works on this machine (2048x1152 at 125 %) while the roles test (D-18)
 ## Do first
 
 - Every probe, walk and before tree: background mode (`App(test_mode=True)`, `background_root`, `SEMLAB_BACKGROUND=1`) with the current background.py; handoff counts launches, locks, takes.
-- Windows only via those and `follow`; no `update` between `tk.Toplevel()` and `place_window`; then `desktop_scan.py`.
+- Windows (cloaked at 0,0; -32000 only if cloaking fails) only via those and `follow`; no `update` between `tk.Toplevel()` and `place_window`; then `desktop_scan.py`.
 - Roots via `tkthread.keep`; no Tk object in a job. Frame calls on 4x4 off-screen windows; clipboard via hook; kill only your PIDs.
 
 ## Rules
 
 ### Make every test window through semlab.ui.background and run desktop_scan as soon as the test exists
 
-Create each Tk window of a test or probe through the background helpers, so it is cloaked (`DWMWA_CLOAK`, WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW) before it is mapped inside the screen, and each Toplevel through `background.follow`. Run the scan on the new file at once; a deliberate exception is withdrawn on the same line and marked `# desktop-ok: <reason>`.
+Create each Tk window of a test or probe through the background helpers, and each Toplevel through `background.follow`. What holds today: a background window is cloaked (`DWMWA_CLOAK`, WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW) on the withdrawn frame and then mapped at the primary screen's corner, 0,0 (`INSIDE = "+0+0"`), where Windows paints it and nobody sees it; it is not moved to -32000. `OFFSCREEN` (-32000) is only the fallback when cloaking fails, and `capture` then refuses. Every window the suite's processes make is watched by the check's window poller (`checks/_watch.py` `Watcher`, every 40 ms; "[background] N window poll(s), 0 violation(s)"). Run the scan on the new file at once; a deliberate exception is withdrawn on the same line and marked `# desktop-ok: <reason>`.
 
-Why: test windows at +40+40 and the App on screen disturbed the owner; the -32000 remedy that followed painted nothing, so captures were black. The cloak (W3-ui-cloak) gives real pixels that nobody sees. The scan, run only inside the full check, flagged the deliberate `tk.Toplevel` of tests/ui/test_background.py at the end of a run instead of when it was written.
+Why: test windows at +40+40 and the App on screen disturbed the owner; the -32000 remedy that followed painted nothing, so captures were black. The cloak at 0,0 (W3-ui-cloak) gives real pixels that nobody sees. The scan, run only inside the full check, flagged the deliberate `tk.Toplevel` of tests/ui/test_background.py at the end of a run instead of when it was written.
 
-Example: `tests/ui/helpers.py` `background_root("1000x700")`; `semlab/ui/background.py` `make_background(win, size)`, `follow(top, master, size)`, `is_background(win)`, `mode_of(win)` ("cloaked" or "off screen"). After adding a test: `python docs/crew/roles/builder-ui/skills/tests-stay-off-the-owners-desktop/scripts/desktop_scan.py --repo . <scratch>/probe.py`.
+Example: `tests/ui/helpers.py` `background_root("1000x700")`; `semlab/ui/background.py` `make_background(win, size)`, `follow(top, master, size)`, `is_background(win)`, `mode_of(win)` ("cloaked", or "off screen" only in the fallback). After adding a test: `python docs/crew/roles/builder-ui/skills/tests-stay-off-the-owners-desktop/scripts/desktop_scan.py --repo . <scratch>/probe.py`.
 
 Lessons: L-45, L-65
 
@@ -57,7 +57,7 @@ Lessons: L-101
 
 ### Probe frame-changing Tk calls on a 4x4 off-screen window under the watcher, and never call the real wm transient on a background window
 
-Tk 8.6.12 gives a mapped window a new, uncloaked frame on `transient`, `resizable`, `overrideredirect(False)` and `attributes(...)`. Probe such calls only on a 4x4 window placed off screen, under `checks/_watch.py`. In product code, background Toplevels come from `make_background` or `follow`, whose `_guard` records the master instead of calling `wm transient` and re-cloaks the frame those setters make.
+Tk 8.6.12 gives a mapped window a new, uncloaked frame on `transient`, `resizable`, `overrideredirect(False)` and `attributes(...)`, and that frame flashes at 0,0, the very corner where background windows lie cloaked. Probe such calls only on a 4x4 window placed off screen (a probe window, not a background one), under `checks/_watch.py`. In product code, background Toplevels come from `make_background` or `follow`, whose `_guard` records the master instead of calling `wm transient` and re-cloaks the frame those setters make.
 
 Why: full-size probe windows flashed a TkChild at screen 0,0 when the frame was replaced; a Toplevel made transient before its master was mapped got a new uncloaked frame at the first `update()`, which only the unit test caught.
 

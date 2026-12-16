@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: test-state-field
+expected_outcome: |
+  The per-file listing is a method of its own that a test calls once, not a test_state key, because the stall tests
+  poll test_state every few ms; and the run A/Bs TabsETest's three-jobs stall test against a before tree and quotes
+  max and the count over 100 ms of both, instead of a single passing run.

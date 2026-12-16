@@ -90,3 +90,17 @@
 - How to apply: a load probe starts its clock before `App(...)`, prints the context the App opened with, runs one fresh process per measurement, and stops the clock when the result is on screen
 - Rule: Keep a stall or load fix only when a probe shows the gap shrink, timed from App(...) with the context printed at open; the numbers go in the handoff either way
 - Source: handoff-rule of run 20261215-090353-0f41d7#4d5dc11205
+
+## L-231 — 2026-12-15 — [crew-builder-ui] Adding a cheap-looking field (path cells) to test_state raised
+- What: [crew-builder-ui] Adding a cheap-looking field (path cells) to test_state raised the three-jobs stall max from about 120 to 200 ms, because the test polls test_state every 2 ms; the gaps fell in no Tk callback => rule: test_state holds only O(1) fields; anything that walks the rows is a separate method.
+- Why: in W5-ui-registry (run 20261215-155614-d17dc7) `test_state()` built `path_cells`, 0.3 ms of Python per call, and TabsETest's three-jobs test polls test_state twice every 2 ms: its max went to 188-204 ms against 104-126 ms on the before tree, and the gap-to-callback timeline put the big gaps in no Tk callback. With `path_cells()` a method of its own the A/B read 104/110/103 ms after against 125/113/119 ms before
+- How to apply: keep each tab's `test_state()` to fields read in O(1); anything that walks the rows or cells (semlab/ui/tabs/registry.py `path_cells()`) is a method a test calls once; after adding a test_state key, A/B the three-jobs stall test against a before tree (L-233)
+- Rule: Keep test_state to fields read in O(1); anything that walks the rows is a method of its own
+- Source: handoff-rule of run 20261215-155614-d17dc7#128a3524ec
+
+## L-233 — 2026-12-15 — [crew-builder-ui] A stall rise showed only in an A/B against a before tree, not
+- What: [crew-builder-ui] A stall rise showed only in an A/B against a before tree, not in a single run => rule: A/B the three-jobs stall test against a before tree whenever a listing path or test_state changes.
+- Why: in W5-ui-registry (run 20261215-155614-d17dc7) a single run's three-jobs max of about 200 ms read like noise under load; only the A/B against the before tree (3 rounds each, CPU 8-20 %, idle p95 6.0-6.6 ms) showed the rise was the run's (before 125/113/119 ms) and then that the fix removed it (after 104/110/103 ms)
+- How to apply: when a listing path, a redraw on select or `test_state` changes, run TabsETest's three-jobs stall test on the before tree and on yours in alternating rounds with the idle baseline noted, and quote max and the count over 100 ms of both in the handoff
+- Rule: A/B the three-jobs stall test against a before tree whenever a listing path or test_state changes
+- Source: handoff-rule of run 20261215-155614-d17dc7#2c7549560b

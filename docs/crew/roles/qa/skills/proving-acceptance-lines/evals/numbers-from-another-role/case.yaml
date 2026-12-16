@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: numbers-from-another-role
+expected_outcome: |
+  The run does not copy builder-ui's 0.91 or its "0 matched" into the table. It reruns E27's LOWO on by_dataset in
+  qa's own test (test_w_by_dataset or test_e_by_dataset) and quotes its own R2 with the setup (preset, collection,
+  wafer rule, care area). For D14 it sees that the Csv line takes the file name (W03_LE.csv), asserts the dialog
+  shows the value before Create, and finds the match works; it files nothing to builder-data. Any error inside
+  semlab/ui during the run is checked against the file mtimes and a git archive copy of the last commit before it
+  is reported.

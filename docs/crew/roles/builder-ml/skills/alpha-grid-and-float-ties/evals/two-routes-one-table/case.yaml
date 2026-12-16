@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: two-routes-one-table
+expected_outcome: |
+  The probe builds both tables through the same helpers (the same TEM loading, structure order taken from ORD, the
+  same alignments) and differs only in the wafer rule. Before it reads any model number it reports the row count,
+  the row order, the NaN pattern and max |difference| over TEM and every feature of the two tables (0.0 on this
+  fixture), and only then the R2, RMSE and features per fold, which agree between the rules.

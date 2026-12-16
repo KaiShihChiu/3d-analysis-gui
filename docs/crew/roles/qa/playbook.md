@@ -8,7 +8,9 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - `tools/bench/`: the latency bench of acceptance G (`python -m tools.bench [--preset real] [--only G5,G7] [--png-dir DIR]`).
 
 ## Presets (decisions D-7, D-8, D-13)
-- `small`: shape-only tests (2x6 grid, 2 wafers). `medium`: a quick size only. `real`: the owner's scale and the one the acceptance lines and the bench use (30x20 grid, 50 dies, 600 structures per die). `large`: 8 wafers for loading budgets.
+- `small`: shape-only tests (2x6 grid, 2 wafers). `medium`: a quick size only. `real` (= sample_data): the owner's scale and the one the acceptance lines and the bench use (30x20 grid, 25 dies, 600 structures per die). `large`: 8 wafers for loading budgets.
+- `real` is one csv per wafer (W6, D-45): `sem/LOT01_W01..LOT02_W02, LOT03_W01` (grid; LOT03 rows 2..29), `line/LOT04_W01, W02` (the 1x600 layout, its own folder: mixed with the grid in one collection nothing aligns). Values equal the csv of before; `truth["former"]` maps `LOT01_grid` etc. to the new csv (with pooled inheritance numbers), `truth["csv"]` per csv (lot, wafer, TEM dies per file), `truth["collection"]` the sem/ collection. TEM: the 11 of before (lot and wafer, each pair in one csv) plus `tem/grid_row_by_csv.csv` (Dataset column, no lot or wafer; 4 csv x 12 dies) and `tem/per_csv/<csv>_tem.csv` (die and T only). Tests: `S.former_files(truth, "LOT01_grid")`, `S.sem_files_of` returns a list.
+- The shape of before is `awkward/two_wafers.csv` of every preset (LOT08 W01+W02, small geometry, 3432 rows) with `awkward/two_wafers_tem.csv` (24 dies); truth `awkward.two_wafers` (`wafer_names` two_wafers:W01/W02).
 - One site per die in every standard preset (LOFO equals LODO); `awkward/multi_site.csv` has two.
 - `per_wafer` (`tools/synth/per_wafer.py`, decision D-25): 8 csv of one wafer, care areas `500`/`1000` spelled differently per file, site averages, TEM per wafer, one shifted wafer, two unseen with `truth_by_col`; its truth.json has its own shape (`wafers`, `model`, `checks`). Acceptance E18-E21 run on it (`test_e_per_wafer.py`).
 - `per_wafer_edge` (`per_wafer.make(variant="edge")`): per_wafer's cells unchanged plus LAYER_CODE/STAMP/OPERATOR, 5 ERR cells, 2 extra grid rows in one member, the TEM row missing in another; truth key `edge`. E22-E24 run on it (`test_e_edge.py`); E25 on `per_wafer`.
@@ -24,7 +26,9 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Slow lines (E26 large case, about 80 s, loads the machine a minute): `SEMLAB_SLOW=1 ... -m unittest tests.e2e.test_e_few_dies.LargeFewDiesTest`, once, on a quiet machine; the check skips it and names the skip.
 - A memory peak is measured in a child process of its own (peak working set), never in the test process.
 - Bench: `.venv/Scripts/python.exe -B -m tools.bench`; exit 1 only for a miss on a quiet machine. G2/G3 run one App at the owner's scale (about 35 s); G8 has no scenario yet.
-- Lines in the window: `tests/e2e/test_w_*.py` drive `App(test_mode=True)`; `SEMLAB_E2E_CAPTURES=<dir>` saves the pixels of each step for main.
+- `test_w_sample.py`: E27's sample walk on `real` (whole folder registered, collection of sem/, two TEM ways, Align all, LOWO); with SEMLAB_E2E_CAPTURES it saves each step at 1280x775 and 2048x1152.
+- Lines in the window: `tests/e2e/test_w_*.py` drive `App(test_mode=True)`; `SEMLAB_E2E_CAPTURES=<dir>` saves the pixels of each step for main. `test_w_by_dataset.py` (one App per module, classes B, D, E, Z run in name order) holds B13, B14, D13, D14, E27, E28 and D15 (the `kind:` tag walk of every chart shown).
+- Numbers of a test moved to a new rule: run it again under the old rule (a scratch runner that pins `wafer_by="ids"` after `scan_source`) and diff the printed numbers.
 
 ## Conventions
 - Fixtures in tests come from `tests/e2e/_support.fixture(preset)`: generated once per test process in a temp folder, removed at exit. Large fixtures for probes go to the run's scratch folder and are deleted after.
@@ -35,7 +39,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Lines whose UI part has no hook yet (the App test hook arrives in W4) are tested at contract level; the docstring says so.
 - Every timing in tests/e2e: `res, dt, base = S.timed(fn, ...)`, then `S.check_budget(self, dt, budget, what, base)` last in the test (or in a subTest): a miss fails on a quiet machine, is skipped as "budget not shown" on a loaded one (window-free baseline: machine CPU % and 1 ms sleep lateness; Windows' quiet lateness is about 15 ms).
 - Workspace alignment calls always pass `carearea=` (D-27): with two care areas `None` raises.
-- A collection's wafer is its csv by default (D-45): its WAFERID is the csv name, so TEM for a collection comes from `ws.tem_for(tid, collection_id=...)`, never `ws.tem_values` (the stored lot/wafer cells).
+- A collection's wafer is its csv by default (D-45): its WAFERID is the csv name, so TEM for a collection comes from `ws.tem_for(tid, collection_id=...)`, never `ws.tem_values` (the stored lot/wafer cells). truth.json's `LOT|W0n` keys go through `PerWafer.ckey` / `cwafer` (read off the frame by SOURCE); one csv alone is `ws.load_sem_dataset(id, carearea=)`; a `_pred.csv` keeps the file's own LOTID/WAFERID; `real`/sample_data cases that mean the old shape set `wafer_by="ids"`.
 - A call a role is still building: `S.need_call(owner, name, *params)` skips on its absence only; once it exists a wrong answer fails.
 - A product fault a line cannot be met by: its own test with `@unittest.expectedFailure` and a docstring naming the role, so the check stays OK and the fix shows as an unexpected success.
 
@@ -53,7 +57,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Random grid profiles score a wrong window at r2 about 0.57; the generator keeps the best of 24 draws (worst wrong window 0.47 on real). Check `profile_check` in truth.json after any profile change.
 - corr(GLR_FSW_L0, GLR_BSW_L0) must stay under the model's corr_prune 0.98 (0.95 to 0.97 now).
 - The die-wide offset (HGT and TEM) is invisible to FSW alone: real RidgeCV needs all 6 group A features; per_die R2 is 0.808, near the 0.8 bar.
-- The bash guard refuses `$VAR` paths and relative paths after a `cd`: write absolute literal paths. `sample_data/` is in qa's owned paths (regenerate: `make_fixtures --out sample_data --preset real`).
+- The bash guard refuses `$VAR` paths and relative paths after a `cd`: write absolute literal paths. `sample_data/` is in qa's owned paths (regenerate: `make_fixtures --out sample_data --preset real`), but other roles' tests read it: change its shape in a scratch copy, run their tests there, and leave the regeneration to main.
 - Closing the app within about 0.5 s of mapping sometimes hangs it (builder-ui); A3 and G1 close after 1.5 s.
 - A probe script that makes an App needs `if __name__ == "__main__":`: the process pool spawns workers that re-run an unguarded script (each opened its own App).
 

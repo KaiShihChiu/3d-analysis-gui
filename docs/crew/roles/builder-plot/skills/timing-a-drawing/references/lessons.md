@@ -3,7 +3,7 @@
 ## L-5 — 2026-12-14 — [crew-builder-plot] Draw times measured on a withdrawn root skip the paint; 3,90
 - What: [crew-builder-plot] Draw times measured on a withdrawn root skip the paint; 3,900 ovals were 19 ms withdrawn and 360 ms on screen => rule: time drawing with the window mapped (off screen at -4000,-4000 in tests), never withdrawn.
 - Why: Tk does not paint a withdrawn window, so its draw time leaves out the cost the user sees (19 ms vs 360 ms). The off-screen remedy (E-13) was later found wrong for pixels: Windows paints only what lies on a screen, so captures of an off-screen window are black (E-52, D-18); a cloaked window inside the screen is painted, captured with real pixels, and never seen
-- How to apply: timing and capture tests in tests/plot make their root through `semlab.ui.background` (tests/ui/helpers.py `background_root`, cloaked inside the screen after W3-ui-cloak) and pump idle tasks before reading the clock; never `withdraw()` the measured window and never place it at -4000,-4000 (amended 2026-12-14 for D-18, E-70)
+- How to apply: timing and capture tests in tests/plot make their root through `semlab.ui.background` (`tests/plot/_background.py` `background(win, "WxH")`: cloaked at the primary screen's 0,0 corner, watched by the check's window poller; it goes off screen at -32000 only when cloaking fails) and pump idle tasks before reading the clock; never `withdraw()` the measured window and never place it off screen yourself (amended 2026-12-14 for D-18, E-70; 2026-12-16 for the cloak at 0,0)
 - Rule: Time and capture drawing in a mapped, cloaked background window inside the screen (semlab.ui.background), never withdrawn and never off screen
 - Source: handoff-rule of run 20261214-204514-881727#ece09aba17
 
@@ -41,3 +41,17 @@
 - How to apply: label every timing as "fresh process", "fonts made" or "warm", time the first draw in a new process (a scratch probe), and give the warm figure beside it
 - Rule: Count the tries of a search, time it in a fresh process, and say next to every cold timing what cold means
 - Source: handoff-rule of run 20261215-072304-5787ee#e4c4459af7
+
+## L-209 — 2026-12-15 — [crew-builder-plot] The probe's own Tk root took the foreground 9 times when sta
+- What: [crew-builder-plot] The probe's own Tk root took the foreground 9 times when started from a shell script, all given back => rule: a probe locks the foreground (LockSetForegroundWindow) before making its Tk root, as semlab.ui.background does.
+- Why: in W3-plot-diemap-paint (run 20261215-133117-9af770) one capture script started from the shell took the foreground 9 times (all given back); after the probe locked the foreground while making its window, 18 later launches took it 0 times
+- How to apply: make a probe's root with `semlab.ui.background.make_background` (it locks the foreground while the frame is made and gives it back if it moved), as `tests/plot/paint_probe.py` `background_root` does; run the probe under the check's window poller (`checks/_watch.py` `Watcher`) and read its violation count
+- Rule: A probe makes its Tk root through semlab.ui.background, which locks the foreground while the window is made
+- Source: handoff-rule of run 20261215-133117-9af770#19a99b4169
+
+## L-210 — 2026-12-15 — [crew-builder-plot] Moving test_timing to check_budget turned a single 210 ms sp
+- What: [crew-builder-plot] Moving test_timing to check_budget turned a single 210 ms spike in an unchanged case into a failure on a "quiet" baseline; repeats took 25-82 ms => rule: repeat a timing failure in an untouched path before blaming the change, and say in the handoff that it was a spike.
+- Why: in run 20261215-133117-9af770 the first check failed `[1600x1000 f1.8] scatter 1000 points (ovals), redraw` at 0.21 s against 0.20 s, a path the run had not changed, with builder-ui running beside it; 6 repeats took 25 to 82 ms and the second check passed
+- How to apply: when a timing case fails, ask first whether the change reaches its path; if not, repeat the case alone (several times, CPU baseline beside it) and then the check; report it in the handoff as a spike with the numbers and what else ran, and change no budget or code for it
+- Rule: Repeat a timing failure in an untouched path before blaming the change, and say in the handoff that it was a spike
+- Source: handoff-rule of run 20261215-133117-9af770#6f3bdf36ee

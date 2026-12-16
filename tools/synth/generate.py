@@ -373,32 +373,65 @@ def _small_like(out, cfg, rng, record):
             "dies": die_list}
 
 
+# The real preset is one csv per wafer (the owner, 2026-12-16; decision D-45): the csv is named by its
+# wafer and holds that lot and wafer only. (folder, csv stem, lot, wafer, geometry, the csv of the shape
+# before W6 that held these rows). The wafers are drawn in the order of before, so every value is the same
+# as in the csv of before; only the line's lot changed (it said LOT01 W01/W02, the grid's ids). The line
+# csv (another layout under the same feature names) live in `line/`, so that `sem/` is one product: a
+# collection of the line with the grid reads one position grid of both (31 x 2) and finds no alignment.
+REAL_CSV = [
+    ("sem", "LOT01_W01", "LOT01", "W01", "full", "LOT01_grid"),
+    ("sem", "LOT01_W02", "LOT01", "W02", "full", "LOT01_grid"),
+    ("sem", "LOT02_W01", "LOT02", "W01", "full", "LOT02_grid"),
+    ("sem", "LOT02_W02", "LOT02", "W02", "full", "LOT02_grid"),
+    ("sem", "LOT03_W01", "LOT03", "W01", "fewer", "LOT03_fewer_rows"),
+    ("line", "LOT04_W01", "LOT04", "W01", "line", "LOT01_line"),
+    ("line", "LOT04_W02", "LOT04", "W02", "line", "LOT01_line"),
+]
+FORMER_LINE_LOT = "LOT01"
+# the TEM written with a Dataset column, and one TEM file per csv (D-42, D-46): the csv with grid_row's cells
+BY_CSV = ["LOT01_W01", "LOT01_W02", "LOT02_W01", "LOT02_W02"]
+DATASET_COLUMN = "Dataset"
+
+
+def _join_sems(sems, rels):
+    """One TEM file's SEM side over several csv: rel is the list (a single csv stays a string)."""
+    rels = list(rels)
+    return {"rel": rels[0] if len(rels) == 1 else rels, "dies": set().union(*[sems[r]["dies"] for r in rels])}
+
+
+def sem_rels(sem, all_rels):
+    """The csv a TEM entry's `sem` names: "sem/*.csv" (every csv), a list of csv, or one csv."""
+    if sem == "sem/*.csv":
+        return sorted(all_rels)
+    return list(sem) if isinstance(sem, (list, tuple)) else [sem]
+
+
 def _real(out, cfg, rng, record, seed):
     die_list = central_dies(25)
     gp, gp_check = grid_profile(seed)
     lp, lp_check = line_profile(seed)
     g_full, g_fewer, g_line = grid_geometry(0), grid_geometry(2), line_geometry()
-    sem_files, sems, by_file = {}, {}, {}
+    geoms = {"full": (g_full, gp), "fewer": (g_fewer, gp), "line": (g_line, lp)}
+    sem_files, sems, by_file, former = {}, {}, {}, {}
 
-    def make(rel, lot, wafer_ids, geom, profile):
-        frames, infos = [], []
-        for w in wafer_ids:
-            df, info = _wafer(rng, lot, w, die_list, geom, profile=profile, die_shift=True)
-            frames.append(df)
-            infos.append(info)
-        _, sem_files[rel], sems[rel] = _write_sem(out, rel, frames, geom, record)
-        by_file[rel] = infos
+    for folder, stem, lot, wafer, gkey, old in REAL_CSV:
+        geom, profile = geoms[gkey]
+        rel = "%s/%s.csv" % (folder, stem)
+        df, info = _wafer(rng, lot, wafer, die_list, geom, profile=profile, die_shift=True)
+        _, sem_files[rel], sems[rel] = _write_sem(out, rel, [df], geom, record)
+        sem_files[rel]["name"] = stem
+        sem_files[rel]["former_csv"] = old
+        by_file[rel] = [info]
+        former.setdefault(old, []).append(rel)
 
-    make("sem/LOT01_grid.csv", "LOT01", ["W01", "W02"], g_full, gp)
-    make("sem/LOT02_grid.csv", "LOT02", ["W01", "W02"], g_full, gp)
-    make("sem/LOT03_fewer_rows.csv", "LOT03", ["W01"], g_fewer, gp)
-    make("sem/LOT01_line.csv", "LOT01", ["W01", "W02"], g_line, lp)
+    def infos(old):
+        return [i for r in former[old] for i in by_file[r]]
 
     tw = TemWriter(out, record)
-    grid, lot02, lot03, line = (by_file["sem/LOT01_grid.csv"], by_file["sem/LOT02_grid.csv"],
-                                by_file["sem/LOT03_fewer_rows.csv"], by_file["sem/LOT01_line.csv"])
-    s_grid, s_02, s_03, s_line = (sems["sem/LOT01_grid.csv"], sems["sem/LOT02_grid.csv"],
-                                  sems["sem/LOT03_fewer_rows.csv"], sems["sem/LOT01_line.csv"])
+    grid, lot02, lot03, line = infos("LOT01_grid"), infos("LOT02_grid"), infos("LOT03_fewer_rows"), infos("LOT01_line")
+    s_grid, s_02, s_03, s_line = [_join_sems(sems, former[o]) for o in
+                                  ("LOT01_grid", "LOT02_grid", "LOT03_fewer_rows", "LOT01_line")]
     row7_16 = [(7, c) for c in range(2, 18)]
     row7 = [(7, c) for c in range(20)]
     r = _tem_rows(grid, row7_16)
@@ -426,17 +459,63 @@ def _real(out, cfg, rng, record, seed):
     tw.write("grid_row_lot03", _tem_rows(lot03, [(5, c) for c in range(2, 18)]), _names(16),
              _spec("row", 5, False, 2), s_03, [True] * 16)
 
+    # the TEM that names its csv (no rng draw here: the images after it stay the same)
+    by_csv_rows = {}
+    for stem in BY_CSV:
+        rel = "sem/%s.csv" % stem
+        by_csv_rows[stem] = _tem_rows(by_file[rel], row7_16)
+    s_by = _join_sems(sems, ["sem/%s.csv" % s for s in BY_CSV])
+    lot_wafer_of = {stem: [lot, wafer] for _, stem, lot, wafer, _, _ in REAL_CSV}
+    _write_dataset_tem(tw, "grid_row_by_csv", by_csv_rows, _names(16), _spec("row", 7, False, 2), s_by,
+                       lot_wafer_of)
+    for k, stem in enumerate(BY_CSV):
+        rel = "sem/%s.csv" % stem
+        lot, wafer = lot_wafer_of[stem]
+        e = tw.write("per_csv/%s_tem" % stem, by_csv_rows[stem], _names(16), _spec("row", 7, False, 2),
+                     _join_sems(sems, [rel]), [True] * 16, die_style=("comma", "paren", "xy")[k % 3],
+                     lot_cols=False, default=(lot, wafer))
+        e["default_dataset"] = stem
+        e["csv"] = stem
+        e["note"] = "die and T columns only: assigned to its csv (D-46, Assign to csv... or the dialog's csv)"
+
     project_spec = _spec("row", 7, False, 2)
-    project = {"group_a": {"from": "tem/grid_row.csv", "sem": "sem/LOT01_grid.csv", "spec": project_spec,
+    project = {"group_a": {"from": "tem/grid_row.csv", "sem": former["LOT01_grid"], "spec": project_spec,
                            "features": GROUP_A}}
-    inherit = {"sem/LOT01_grid.csv": ("grid_row", True), "sem/LOT02_grid.csv": ("grid_row_lot02", True),
-               "sem/LOT03_fewer_rows.csv": ("grid_row_lot03", True), "sem/LOT01_line.csv": ("line_part", False)}
+    tem_of_former = {"LOT01_grid": ("grid_row", True), "LOT02_grid": ("grid_row_lot02", True),
+                     "LOT03_fewer_rows": ("grid_row_lot03", True), "LOT01_line": ("line_part", False)}
+    inherit = {rel: tem_of_former[old] for old, rels in former.items() for rel in rels}
     checks = [(name, None) for name in tw.entries]
     image_sets = [(info, list(range(len(die_list)))) for info in grid]
     return {"wafers": grid, "sem_files": sem_files, "tem": tw.entries, "checks": checks,
             "geom": {"grid": g_full, g_fewer["name"]: g_fewer, "line": g_line}, "image_sets": image_sets,
             "project": project, "inherit": inherit, "dies": die_list,
-            "profile_check": {"grid": gp_check, "line": lp_check}}
+            "profile_check": {"grid": gp_check, "line": lp_check},
+            "former": {old: {"files": rels, "tem": tem_of_former[old][0], "has_tem": tem_of_former[old][1]}
+                       for old, rels in former.items()}}
+
+
+def _write_dataset_tem(tw, name, rows_by_csv, structures, expected, sem, lot_wafer_of):
+    """tem/<name>.csv: a Dataset column naming the csv of each row (D-42), the die and the T columns; no lot
+    or wafer column, so only the csv name says where a row belongs."""
+    rel = "tem/%s.csv" % name
+    path = os.path.join(tw.out, rel)
+    data = [[stem, _label(d[0], d[1], "comma")] + list(np.round(v, 3))
+            for stem in sorted(rows_by_csv) for _, _, d, v in rows_by_csv[stem]]
+    pd.DataFrame(data, columns=[DATASET_COLUMN, "die"] + list(structures)).to_csv(path, index=False, na_rep="")
+    tw.record(rel, "tem_csv")
+    n_values = sum(int(np.isfinite(v).sum()) for rows in rows_by_csv.values() for _, _, _, v in rows)
+    tw.entries[name] = {
+        "path": rel, "layout": "wide", "structures": list(structures), "die_style": "comma",
+        "has_lot_wafer": False, "default_lot": "", "default_wafer": "",
+        "dataset_column": DATASET_COLUMN, "dataset_of": {s: lot_wafer_of[s] for s in rows_by_csv},
+        "expected": expected, "sem": sem["rel"], "n_values": n_values,
+        "n_dies": sum(len(r) for r in rows_by_csv.values()), "n_wafers": len(rows_by_csv),
+        "n_structures": len(structures), "model_rows": n_values, "model_rows_with_sem": n_values,
+        "matched_dies_by_csv": {s: len(r) for s, r in sorted(rows_by_csv.items())},
+        "note": "the csv of each row is named in the Dataset column (exact csv names, no lot or wafer column): "
+                "every row is matched to its csv with no question (D-42)",
+    }
+    return tw.entries[name]
 
 
 def _large(out, cfg, rng, record, seed):
@@ -497,6 +576,41 @@ def _multi_site(out, rng, record):
                         "TEM rows of a die fall in two sites"}
 
 
+TWO_WAFERS = ("LOT08", ("W01", "W02"))
+
+
+def _two_wafers(out, rng, record):
+    """awkward/two_wafers.csv: the shape of before W6, one csv holding two wafers (small geometry, LOT08 W01
+    and W02), and its TEM awkward/two_wafers_tem.csv by lot and wafer. Under the default (one csv is one
+    wafer, D-45) the csv is never one wafer: each of its ids is a wafer named `two_wafers:W01`, `:W02`."""
+    geom = small_geometry()
+    lot, wafer_ids = TWO_WAFERS
+    frames, infos = [], []
+    for w in wafer_ids:
+        df, info = _wafer(rng, lot, w, all_dies(), geom)
+        frames.append(df)
+        infos.append(info)
+    df = pd.concat(frames, ignore_index=True)
+    rel = "awkward/two_wafers.csv"
+    df.to_csv(os.path.join(out, rel), index=False, float_format=FLOAT_FORMAT)
+    record(rel, "sem_csv")
+    tw = TemWriter(out, record)
+    rows = _tem_rows(infos, [(0, c) for c in range(6)])
+    sem = {"rel": rel, "dies": {(lot, w) + tuple(d) for w in wafer_ids for d in all_dies()}}
+    e = tw.write("two_wafers_tem", rows, _names(6), _spec(), sem, [True] * 6, folder="awkward")
+    stem = "two_wafers"
+    return df, {
+        "path": rel, "n_rows": int(len(df)), "wafers": [[lot, w] for w in wafer_ids],
+        "n_dies_per_wafer": len(all_dies()), "n_dies": len(all_dies()) * len(wafer_ids),
+        "wafer_names": ["%s:%s" % (stem, w) for w in wafer_ids],
+        "tem": e, "n_tem_dies": len(rows),
+        "tem_dies_by_wafer": {"%s:%s" % (stem, w): sum(1 for r in rows if r[1] == w) for w in wafer_ids},
+        "note": "the shape of before W6 (the former real preset's LOT01_grid): one csv, two wafers. Under the "
+                "default wafer rule (D-45) it gives the wafers two_wafers:W01 and two_wafers:W02, never one; "
+                "its TEM names lot LOT08 and wafers W01/W02, held by this csv alone, so the TEM is matched "
+                "to both. Under Lot + Wafer id the wafers are LOT08/W01 and LOT08/W02."}
+
+
 def make_fixtures(out, preset="small", seed=7):
     if preset not in PRESETS:
         raise ValueError("preset must be one of %s" % ", ".join(sorted(PRESETS)))
@@ -509,7 +623,7 @@ def make_fixtures(out, preset="small", seed=7):
         return by_dataset.make(out, seed=seed)
     rng = np.random.RandomState(seed)
     out = os.path.abspath(out)
-    for sub in ("sem", "tem", "images", "awkward"):
+    for sub in ("sem", "tem", "images", "awkward") + (("line",) if cfg["kind"] == "real" else ()):
         p = os.path.join(out, sub)
         if not os.path.isdir(p):
             os.makedirs(p)
@@ -528,54 +642,76 @@ def make_fixtures(out, preset="small", seed=7):
     # the independent check of every TEM file against the SEM file it pairs with
     sem_frames, cells_cache = {}, {}
 
-    def cells_for(sem_rel):
-        if sem_rel not in cells_cache:
-            rels = sorted(built["sem_files"]) if sem_rel == "sem/*.csv" else [sem_rel]
-            sem_frames[sem_rel] = verify.read_sem([os.path.join(out, r) for r in rels])
+    def cells_for(sem):
+        rels = tuple(sem_rels(sem, built["sem_files"]))
+        if rels not in cells_cache:
+            sem_frames[rels] = verify.read_sem([os.path.join(out, r) for r in rels])
             layout = built["sem_files"][rels[0]]["layout"]
-            cells_cache[sem_rel] = (verify.group_a_cells(sem_frames[sem_rel], "GLR_FSW_L0", "LE500", layout), layout)
-        return cells_cache[sem_rel]
+            cells_cache[rels] = (verify.group_a_cells(sem_frames[rels], "GLR_FSW_L0", "LE500", layout), layout)
+        return cells_cache[rels]
+
+    def tem_of(entry):
+        return verify.read_tem(os.path.join(out, entry["path"]), entry, entry["default_lot"], entry["default_wafer"])
 
     for name, entry in built["tem"].items():
         cells, _ = cells_for(entry["sem"])
-        tem = verify.read_tem(os.path.join(out, entry["path"]), entry, entry["default_lot"], entry["default_wafer"])
-        entry["check"] = verify.check_tem(cells, tem, entry["expected"])
+        entry["check"] = verify.check_tem(cells, tem_of(entry), entry["expected"])
+        # per csv: the dies of the file that fall in it (one csv is one wafer, D-45)
+        keys = set(tem_of(entry))
+        entry["matched_dies_by_csv"] = {
+            built["sem_files"][r].get("name", r): sum(1 for k in keys if k in cells_for(r)[0])
+            for r in sem_rels(entry["sem"], built["sem_files"])}
 
     project = built.get("project")
     if project:
         spec = project["group_a"]["spec"]
-        for sem_rel, (tem_name, has) in built["inherit"].items():
+
+        def inherit_of(rels, tem_name, has):
             e = built["tem"][tem_name]
-            cells, _ = cells_for(sem_rel)
-            tem = verify.read_tem(os.path.join(out, e["path"]), e)
-            sf = built["sem_files"][sem_rel]
-            fits = spec["index"] < sf["grids"]["A"][0 if spec["axis"] == "row" else 1]
-            sf["inherits"] = bool(has and fits)
-            sf["inherit_tem"] = "tem/%s.csv" % tem_name
-            sf["inherited_series_exists"] = bool(fits)
-            sf["inherited_r2"] = verify.spec_r2(cells, tem, spec) if fits else None
-            sf["own_best"] = e["check"]["best_spec"]
-            sf["own_best_r2"] = e["check"]["best_r2"]
+            cells, _ = cells_for(rels)
+            grids = built["sem_files"][sem_rels(rels, built["sem_files"])[0]]["grids"]
+            fits = spec["index"] < grids["A"][0 if spec["axis"] == "row" else 1]
+            return {"inherits": bool(has and fits), "inherit_tem": "tem/%s.csv" % tem_name,
+                    "inherited_series_exists": bool(fits),
+                    "inherited_r2": verify.spec_r2(cells, tem_of(e), spec) if fits else None,
+                    "own_best": e["check"]["best_spec"], "own_best_r2": e["check"]["best_r2"]}
+
+        for sem_rel, (tem_name, has) in built["inherit"].items():
+            built["sem_files"][sem_rel].update(inherit_of(sem_rel, tem_name, has))
+        for old, f in built.get("former", {}).items():
+            f.update(inherit_of(f["files"], f["tem"], f["has_tem"]))
         lv = built["tem"]["grid_row_full"]
-        sem = sem_frames[lv["sem"]]
+        sem = sem_frames[tuple(sem_rels(lv["sem"], built["sem_files"]))]
         tem = verify.read_tem(os.path.join(out, lv["path"]), lv)
-        cells = levels.four_cells(sem, tem, lv["expected"], built["sem_files"][lv["sem"]]["layout"],
+        cells = levels.four_cells(sem, tem, lv["expected"],
+                                  built["sem_files"][sem_rels(lv["sem"], built["sem_files"])[0]]["layout"],
                                   FEATURES, GROUP_A)
         lv["levels"] = {k: [round(cells[k] - 0.05, 4), round(cells[k] + 0.05, 4)]
                         for k in ("str_str", "str_die", "die_die", "die_str")}
         lv["levels_measured"] = cells
 
     image_truth = _images(out, cfg, rng, built["image_sets"], record)
+    if "former" in built:
+        image_truth["csv_of_folder"] = {f: "%s_%s" % tuple(lw) for f, lw in image_truth["folders"].items()}
     aw_rng = np.random.RandomState([seed, 303])
     aw_df, _ = _wafer(aw_rng, "LOT09", "W01", all_dies(), small_geometry())
     awkward_truth = awkward.write_awkward(out, aw_df, FEATURES, record)
     ms_df, awkward_truth["multi_site"] = _multi_site(out, aw_rng, record)
+    tw_df, awkward_truth["two_wafers"] = _two_wafers(out, aw_rng, record)      # after multi_site: no draw moved
     renamed_truth = renamed.write_renamed(out, aw_df, FEATURES, record)
     renamed_truth["images"] = renamed.write_renamed_images(out, image_truth, record)
-    ms = awkward_truth["multi_site"]["tem"]
-    ms["check"] = verify.check_tem(verify.group_a_cells(ms_df, "GLR_FSW_L0", "LE500", verify.SMALL_LAYOUT),
-                                   verify.read_tem(os.path.join(out, ms["path"]), ms), ms["expected"])
+    for df_, e_ in ((ms_df, awkward_truth["multi_site"]["tem"]), (tw_df, awkward_truth["two_wafers"]["tem"])):
+        e_["check"] = verify.check_tem(verify.group_a_cells(df_, "GLR_FSW_L0", "LE500", verify.SMALL_LAYOUT),
+                                       verify.read_tem(os.path.join(out, e_["path"]), e_), e_["expected"])
     small_geom = small_geometry()
+    csv_names = {}
+    if "former" in built:
+        for rel, sf in built["sem_files"].items():
+            csv_names[sf["name"]] = {
+                "path": rel, "lot": sf["wafers"][0][0], "wafer": sf["wafers"][0][1], "geometry": sf["geometry"],
+                "n_rows": sf["n_rows"], "n_dies": sf["n_dies"], "former_csv": sf["former_csv"],
+                "tem_dies": {n: e["matched_dies_by_csv"][sf["name"]] for n, e in sorted(built["tem"].items())
+                             if e["matched_dies_by_csv"].get(sf["name"])}}
 
     truth = {
         "preset": preset, "seed": seed, "config": cfg,
@@ -603,6 +739,23 @@ def make_fixtures(out, preset="small", seed=7):
         "renamed": renamed_truth,
         "files": dict(sorted(files.items())),
     }
+    if "former" in built:
+        truth["one_wafer_per_csv"] = True
+        truth["csv"] = csv_names
+        truth["former"] = built["former"]
+        truth["former_note"] = (
+            "former: the csv of the real preset before W6 (one csv, several wafers) -> the csv that hold its rows "
+            "now, value for value; the line's lot was %s (the grid's ids) and is now LOT04. Inheritance numbers "
+            "pooled over those csv. The shape of before stays in awkward/two_wafers.csv." % FORMER_LINE_LOT)
+        in_sem = sorted(n for n, c in csv_names.items() if c["path"].startswith("sem/"))
+        truth["collection"] = {
+            "of": "the csv of sem/ (the line csv of line/ are another layout)", "csv": in_sem,
+            "dataset": {"n_wafers": len(in_sem), "wafers": in_sem,
+                        "note": "default (D-45): each csv one wafer named by the csv; no TEM file needs a csv "
+                                "assigned (every lot and wafer is in one csv only)"},
+            "ids": {"n_wafers": len(in_sem), "note": "the same rows and the same wafers, named LOTID/WAFERID"},
+            "with_line": {"note": "sem/ and line/ in one collection mix two layouts under the same feature names "
+                                  "(30 x 20 and 1 x 600): there is no one position grid of both"}}
     with open(os.path.join(out, "truth.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(truth, fh, indent=1, sort_keys=True, default=_jsonable)
     with open(os.path.join(out, "truth.json"), encoding="utf-8") as fh:

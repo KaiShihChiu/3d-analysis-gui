@@ -55,3 +55,24 @@
 - How to apply: a file's notes are `predict_jobs.notes_of(name, warnings)`, the notes that name that csv; a note about the whole collection (the plan's warnings) stays in the page's notes once and out of `warnings` that `notes_of` reads, and the before/after comparison covers the Files notes and the saved summary
 - Rule: Put a note that names every csv in the page notes once, never in each file's note
 - Source: handoff-rule of run 20261215-121615-31e804#fba85f1b0a
+
+## L-246 — 2026-12-15 — [crew-builder-ui] builder-data renamed a single csv's wafers under me (`tem_for(
+- What: [crew-builder-ui] builder-data renamed a single csv's wafers under me (`tem_for(dataset_id=)` by csv, `load_sem` by cell) and single-csv tests failed with "best None" => rule: when a join of TEM and SEM finds nothing, probe the spelling of both sides (`tem_for` against the table) before touching the join.
+- Why: in W5-ui-wafer-by (run 20261215-175933-1bd614) builder-data changed during the run how one csv names its wafers (`tem_for(dataset_id=)` by csv, `load_sem` by cell); the single-csv tests then failed with "best None". The join was right: the two sides spelled the wafer differently, and image sets had to join in the table's spelling (`project.to_table_spelling`, `table_wafers`)
+- How to apply: when a TEM-to-SEM join (alignment, training dies, image sets) finds nothing, print the wafer keys of both sides first (`ws.tem_for(...)` against the table's LOTID / WAFERID) and compare their spelling; bring one side to the table's spelling (`semlab/ui/project.py` `to_table_spelling`) rather than rewriting the join
+- Rule: When a join of TEM and SEM finds nothing, compare the wafer spelling of both sides before touching the join
+- Source: handoff-rule of run 20261215-175933-1bd614#5cca84bd3e
+
+## L-247 — 2026-12-15 — [crew-builder-ui] The Model tab kept its training table after "A wafer is" chang
+- What: [crew-builder-ui] The Model tab kept its training table after "A wafer is" changed, because it re-read only on `kind=roles`. Only a sample_data A/B of both rules showed it (0 dies with TEM) => rule: an event that renames the wafers must be followed in every tab that caches a prepared table; check with an A/B walk of both settings.
+- Why: in W5-ui-wafer-by (run 20261215-175933-1bd614) the Model tab re-read its prepared table only on a `datasets` event of `kind="roles"`; switching "A wafer is" to Lot + Wafer id publishes `kind=sem`, so the tab kept the old table and said 0 dies with TEM. Every test passed; only a sample_data walk of both settings showed it, and the tab now re-reads on `kind=sem` too
+- How to apply: when an event renames the wafers or changes the keys (A wafer is, roles, names), grep every tab that caches a prepared table (`App.prepared`, `TableCache`) for its `datasets` subscription and make it re-read; walk sample_data with both settings and compare the dies with TEM
+- Rule: Follow an event that renames the wafers in every tab that caches a prepared table, and check it with an A/B walk of both settings
+- Source: handoff-rule of run 20261215-175933-1bd614#8dcbe947bf
+
+## L-256 — 2026-12-15 — [crew-builder-ui] RECIPE = A trained on nothing: TEM values on rows that were no
+- What: [crew-builder-ui] RECIPE = A trained on nothing: TEM values on rows that were not kept stayed in the STR table as all-NaN features => rule: when rows are filtered before a join to TEM, drop the joined rows that have no SEM value, and test a run with the filter, not only the row count.
+- Why: in W5-ui-meta-filter (run 20261215-191058-7f5647) the table was read with `where=`, but TEM values on rows that were not kept stayed in the STR table as all-NaN feature rows, and "Rows: RECIPE = A" failed with "every feature missing 64 %" while the row count read right; `model_jobs.drop_unkept` now drops them with a note (test_meta_filter: RECIPE = A r2 0.988, n 144)
+- How to apply: when rows are filtered before the TEM join (`project.prepare_training(where=)`), drop the joined rows that have no SEM value (`semlab/ui/tabs/model_jobs.py` `drop_unkept`), say how many in a note, and test a whole run with the filter on
+- Rule: When rows are filtered before the TEM join, drop the joined rows that have no SEM value, and test a run with the filter on, not only the row count
+- Source: handoff-rule of run 20261215-191058-7f5647#6c6b301854

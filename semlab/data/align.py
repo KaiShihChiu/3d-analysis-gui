@@ -13,8 +13,8 @@ import pandas as pd
 from numpy.lib.stride_tricks import as_strided
 
 from .errors import AlignmentError, ProgressThrottle, check_cancel
-from .features import (LocationGroup, PositionGrid, add_local_coords, check_one_carearea, features_in_carearea,
-                       location_groups, position_grid)
+from .features import (LAYOUTS_ATTR, LocationGroup, PositionGrid, add_local_coords, check_one_carearea,
+                       features_in_carearea, location_groups, position_grid)
 from .schema import (COL, DIE_KEYS, LOTID, ORD, ROW, STRUCTURE, TEM, WAFERID, WAFERXREL, WAFERYREL, XINDEX,
                      XLOCAL, YINDEX, YLOCAL)
 
@@ -27,6 +27,8 @@ PAIR_COLUMNS = [LOTID, WAFERID, XINDEX, YINDEX, STRUCTURE, ORD, ROW, COL, XLOCAL
 BY_DIE_COLUMNS = DIE_KEYS + ["axis", "index", "reverse", "offset", "r2", "n_pairs", "agrees", "r2_chance",
                              "determined"]
 CHANCE_ALPHA = 0.05
+PILE_UP_SEARCH = 4.0   # W6-data-sample: a die's points over its occupied cells (median) that says the grid merges
+#                        positions (two sites or two readings of a position give 2; csv of two layouts 10 and more)
 
 
 @dataclass(frozen=True)
@@ -287,6 +289,7 @@ class _Prepared(object):
         self.M = np.full((D, K), np.nan)
         self.T = np.full((D, n), np.nan)
         self.sem_die_mean = np.full(D, np.nan)
+        self.n_points = np.zeros(D, dtype=np.int64)    # the finite SEM points of each die
         if D == 0:
             return
         p = pts.merge(self.dies, on=DIE_KEYS)
@@ -297,6 +300,7 @@ class _Prepared(object):
         cnts = np.bincount(d[fin], minlength=D)
         with np.errstate(invalid="ignore", divide="ignore"):
             self.sem_die_mean = np.where(cnts > 0, sums / np.maximum(cnts, 1), np.nan)
+        self.n_points = cnts
         r = p[ROW].to_numpy(dtype=np.int64)
         c = p[COL].to_numpy(dtype=np.int64)
         code = r * self.width + c
@@ -318,6 +322,14 @@ class _Prepared(object):
             n_ = np.bincount(flat, minlength=D * n)
             with np.errstate(invalid="ignore", divide="ignore"):
                 self.T = np.where(n_ > 0, s / np.maximum(n_, 1), np.nan).reshape(D, n)
+
+    def points_per_cell(self) -> float:
+        """The median over the dies of a die's points over its occupied cells (1 when each point has its cell)."""
+        occ = np.isfinite(self.M).sum(axis=1)
+        ok = occ > 0
+        if not ok.any():
+            return 1.0
+        return float(np.median(self.n_points[ok] / occ[ok]))
 
     def single_position(self) -> bool:
         """True when a die holds one occupied cell (median over the dies): nothing to search."""
@@ -574,9 +586,22 @@ def search_alignment(points: pd.DataFrame, tem: pd.DataFrame, grid: PositionGrid
     if D == 0:
         messages.append("No die has both SEM points of %s and TEM values." % (feature or "this feature"))
         return result([], _empty_by_die())
+    layouts = getattr(points, "attrs", {}).get(LAYOUTS_ATTR)
+    if layouts:
+        # W6-data-sample: the collection's csv read different grids; their stack's grid is none of them
+        messages.append(str(layouts))
+        return result([], _empty_by_die())
 
     if n == 1 or prep.K == 1 or prep.single_position():
         return _search_per_die_value(prep, feature, min_pairs, slope_sign, messages, result)
+
+    pile = prep.points_per_cell()
+    if pile >= PILE_UP_SEARCH:
+        # W6-data-sample: points given without their collection's facts; the grid merges a die's positions
+        messages.append("The position grid puts %.0f points of a die in one cell (median over the dies with TEM): "
+                        "it merges positions, so its rows and columns are not the ones measured. If the csv do "
+                        "not share one layout, align each layout in a collection of its own; else set the "
+                        "tolerance." % pile)
 
     series = grid.all_series(2)
     multi = D > 1

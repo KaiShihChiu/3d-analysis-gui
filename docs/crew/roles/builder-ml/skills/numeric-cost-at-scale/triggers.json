@@ -3,7 +3,9 @@
   "paths": [
     "semlab/ml/combos.py",
     "semlab/ml/permute.py",
-    "semlab/ml/curve.py"
+    "semlab/ml/curve.py",
+    "tests/ml/_budgets.py",
+    "tests/ml/test_labels.py"
   ],
   "tools": [],
   "keywords": [
@@ -22,7 +24,14 @@
     "budget",
     "scale_frame",
     "timeout",
-    "SEMLAB_SLOW"
+    "SEMLAB_SLOW",
+    "check_budgets",
+    "quiet_baseline",
+    "CPU_LOADED_PCT",
+    "GIL",
+    "sleeper",
+    "_label_codes",
+    "_join_codes"
   ],
   "always": true
 }

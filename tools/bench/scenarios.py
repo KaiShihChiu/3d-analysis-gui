@@ -265,7 +265,14 @@ def g2_stall_during_work(ctx):
         if not reg.test_action("create_tem_dataset", name="grid_row.csv", dataset_name="grid_row"):
             raise RuntimeError("the TEM dataset grid_row was not made")
         idle()
-        app.set_context(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="grid_row")
+        # W6: real is one csv per wafer; LOT01_grid of before is the collection of LOT01_W01 and LOT01_W02
+        # (grid_row's 24 TEM dies; one csv alone is one wafer, and LOWO needs two)
+        sem = app.ws.sem_datasets()
+        lot01 = [int(i) for n, i in zip(sem["name"], sem["id"]) if str(n) in ("LOT01_W01", "LOT01_W02")]
+        if not reg.test_action("group_collection", name="LOT01", ids=lot01):
+            raise RuntimeError("the collection LOT01 was not made")
+        idle()
+        app.set_context(sem_dataset="LOT01", carearea="LE500", tem_dataset="grid_row")
         idle()
         app.ws.set_main_feature(app.state.tem_dataset, "GLR_FSW_L0", carearea="LE500")
         app.select_tab("alignment")
@@ -487,8 +494,20 @@ def _g4_table():
 # ---- G5 -----------------------------------------------------------------------------------------
 
 def _sem_files(truth, tem_name):
+    """The csv a TEM file pairs with: every csv, the csv of its wafers (real is one csv per wafer: a list),
+    or one csv."""
     sem = truth["tem_files"][tem_name].get("sem", "sem/*.csv")
-    return sorted(truth["sem_files"]) if sem == "sem/*.csv" else [sem]
+    if sem == "sem/*.csv":
+        return sorted(truth["sem_files"])
+    return list(sem) if isinstance(sem, list) else [sem]
+
+
+def _g5_files(truth):
+    """G5's TEM files: those that pair by lot and wafer (the 11 of real). W6's grid_row_by_csv (a Dataset
+    column) and per_csv/* (one file per csv, assigned) hold grid_row's cells again and pair through a
+    collection only; they are not timed here."""
+    return [n for n in sorted(truth["tem_files"])
+            if not truth["tem_files"][n].get("dataset_column") and "csv" not in truth["tem_files"][n]]
 
 
 def _tem(data, root, info):
@@ -509,7 +528,7 @@ def g5_alignment(ctx):
         return [stub("G5", "alignment search, one feature, all dies with TEM", m)]
     root, truth = ctx.fixture()
     lines, largest = [], None
-    for name in sorted(truth["tem_files"]):
+    for name in _g5_files(truth):
         info = truth["tem_files"][name]
         df, features = ctx.sem_frame(data, _sem_files(truth, name))
         tem = _tem(data, root, info)

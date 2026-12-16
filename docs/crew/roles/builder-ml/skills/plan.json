@@ -22,27 +22,31 @@
     {
       "topic": "numeric-cost-at-scale",
       "always": true,
-      "when": "Use when you write a numeric loop, pick a linear-algebra call, add a test or plan against a time budget at the owner's scale (30,000 rows, the 50-die DIE run, the 300 s check), which is every run.",
-      "paths": ["semlab/ml/combos.py", "semlab/ml/permute.py", "semlab/ml/curve.py"],
+      "when": "Use when you write a numeric or per-row loop, pick a linear-algebra call, add a timed test or plan against a time budget at the owner's scale (30,000 rows, the 50-die DIE run, the 420 s check), which is every run.",
+      "paths": ["semlab/ml/combos.py", "semlab/ml/permute.py", "semlab/ml/curve.py", "tests/ml/_budgets.py", "tests/ml/test_labels.py"],
       "tools": [],
-      "keywords": ["np.linalg", "eigh", "solve", "cholesky", "np.dot", "BLAS", "OPENBLAS_NUM_THREADS", "batched", "_chol_batched", "_KernelForward", "drop_one_units", "downdate", "budget", "scale_frame", "timeout", "SEMLAB_SLOW"],
+      "keywords": ["np.linalg", "eigh", "solve", "cholesky", "np.dot", "BLAS", "OPENBLAS_NUM_THREADS", "batched", "_chol_batched", "_KernelForward", "drop_one_units", "downdate", "budget", "scale_frame", "timeout", "SEMLAB_SLOW", "check_budgets", "quiet_baseline", "CPU_LOADED_PCT", "GIL", "sleeper", "_label_codes", "_join_codes"],
       "rules": [
         {"rule": "Time one fold at 30,000 rows and the few-rows by many-features case before building, and each test module against the check limit before hand-back", "lessons": ["L-57", "L-127", "L-143"]},
         {"rule": "Never pay a decomposition or BLAS call per candidate, fold or feature in a loop: batch, carry updates or downdate", "lessons": ["L-37", "L-58"]},
-        {"rule": "Run numeric probes with BLAS threads at 1 and under timeout", "lessons": ["L-25"]}
+        {"rule": "Run numeric probes with BLAS threads at 1 and under timeout", "lessons": ["L-25"]},
+        {"rule": "Check a test's budgets together and last, and read every timing with its CPU baseline and load", "lessons": ["L-221", "L-222", "L-255"]},
+        {"rule": "Make key labels once per distinct value and prove a GIL claim with a 1 ms sleeper thread", "lessons": ["L-237", "L-238"]}
       ],
       "lessons": []
     },
     {
       "topic": "alpha-grid-and-float-ties",
-      "when": "Use when you choose, compare or report a ridge alpha, or test a number computed from sums or reached by two numeric routes against a threshold, a tie or another route.",
+      "always": true,
+      "when": "Use when you choose or report a ridge alpha, test a number from sums against a threshold or tie, or compare two routes to one number or one table, which is every run.",
       "paths": [],
       "tools": [],
-      "keywords": ["RidgeCV", "alphas", "alpha_by", "_first_min", "_ALPHA_TIE", "_alpha_edge", "ALPHA_FLAT", "alpha_end", "_SST_REL_TOL", "sst", "argmin", "np.isclose", "tolerance", "not below", "grid end"],
+      "keywords": ["RidgeCV", "alphas", "alpha_by", "_first_min", "_ALPHA_TIE", "_alpha_edge", "ALPHA_FLAT", "alpha_end", "_SST_REL_TOL", "sst", "argmin", "np.isclose", "tolerance", "not below", "grid end", "max |difference|", "two routes"],
       "rules": [
         {"rule": "Compare floating results with a relative tolerance, never exactly", "lessons": ["L-77", "L-83"]},
         {"rule": "Give a one-alpha RidgeCV its grid as a list", "lessons": ["L-84"]},
-        {"rule": "Report an alpha at a grid end with its inner-error trend, and say may about a wider grid with the numbers that tested it", "lessons": ["L-86"]}
+        {"rule": "Report an alpha at a grid end with its inner-error trend, and say may about a wider grid with the numbers that tested it", "lessons": ["L-86"]},
+        {"rule": "Build two routes to one table with the same helpers but the step under test, and check max |difference| = 0 before any model number", "lessons": ["L-254"]}
       ],
       "lessons": []
     },
@@ -64,7 +68,7 @@
       "when": "Use when you need to know which module of semlab/ml or tests/ml holds a function, a result field, a registry or formula call or a stored file, before you search for it.",
       "paths": ["semlab/ml/__init__.py", "semlab/ml/registry.py", "semlab/ml/formula.py", "semlab/ml/experiments.py", "tests/ml/frames.py"],
       "tools": [],
-      "keywords": ["ModelRegistry", "formula", "evaluate_formula", "ExperimentStore", "wafer_curve", "predict_report", "FinalModel", "ValidationResult", "Discovered", "where it lives"],
+      "keywords": ["ModelRegistry", "formula", "evaluate_formula", "ExperimentStore", "wafer_curve", "predict_report", "FinalModel", "ValidationResult", "Discovered", "where it lives", "wafer_keys", "one_die_wafer", "_PerWafer"],
       "rules": [],
       "lessons": []
     }

@@ -37,7 +37,8 @@
         {"rule": "Make the walk check itself: assert each step's preconditions, and give each fault it finds a test or state key", "lessons": ["L-142", "L-149"]},
         {"rule": "Act on every to-check status row as the owner would before reading the model's numbers", "lessons": ["L-112"]},
         {"rule": "Never clear an evidence folder; write new captures beside the old ones", "lessons": ["L-46"]},
-        {"rule": "When the check or the watcher goes red, find out whose it is before reading your own code", "lessons": ["L-75"]}
+        {"rule": "When the check or the watcher goes red, find out whose it is, on before trees with the live and the run-start data, before reading your own code", "lessons": ["L-75", "L-232"]},
+        {"rule": "Run no walk or probe while the suite or the check runs", "lessons": ["L-263"]}
       ],
       "lessons": []
     },
@@ -55,29 +56,32 @@
         {"rule": "Run timers through TabBase.debounce, release one you cancel by hand, and throttle a continuous gesture", "lessons": ["L-129", "L-140"]},
         {"rule": "Let a job the user did not just ask for wait until the search and its drawing are done", "lessons": ["L-88"]},
         {"rule": "Keep a stall or load fix only when a probe timed from App(...) shows the gap shrink, and quote the numbers either way", "lessons": ["L-161", "L-167"]},
-        {"rule": "Judge a timing only from a quiet baseline with check_budget, and count a quiet miss as a miss", "lessons": ["L-16", "L-162"]}
+        {"rule": "Judge a timing only from a quiet baseline with check_budget, and count a quiet miss as a miss", "lessons": ["L-16", "L-162"]},
+        {"rule": "Keep test_state to O(1) fields, and A/B the three-jobs stall test against a before tree when a listing path or test_state changes", "lessons": ["L-231", "L-233"]}
       ],
       "lessons": []
     },
     {
       "topic": "layout-fits-1280",
-      "when": "Use when you change a tab's layout, a fold, a toolbar, a table's columns, a chart page, a note under a chart, a font or a ttk style, which must fit the short 1280x775 window as well as 2048x1100.",
+      "when": "Use when you change a tab's layout, a fold, a toolbar, a table's columns, a chart page, a note under a chart, a font or a ttk style, which must fit the short 1280x775 window at 96 and 120 dpi as well as 2048x1152.",
       "paths": ["semlab/ui/theme.py", "semlab/ui/widgets/card.py", "semlab/ui/widgets/segmented.py"],
       "tools": [],
-      "keywords": ["option_add", "font=", "Title.TLabel", "grid_remove", "Too small", "1280x775", "Card", "reflow", "scrollable", "columnconfigure", "rowconfigure", "style.configure", "winfo_height", "theme.px", "wraplength", "fit_columns", "toolbar", "_HEIGHT", "ellipsize_middle", "_fit_line"],
+      "keywords": ["option_add", "font=", "Title.TLabel", "grid_remove", "Too small", "1280x775", "Card", "reflow", "scrollable", "columnconfigure", "rowconfigure", "style.configure", "winfo_height", "theme.px", "wraplength", "fit_columns", "toolbar", "_HEIGHT", "ellipsize_middle", "_fit_line", "sash", "winfo_fpixels", "DPI"],
       "rules": [
-        {"rule": "Read every chart of the tab in every capture at both sizes; Too small at 1280x775 fails the walk", "lessons": ["L-102", "L-110", "L-128"]},
-        {"rule": "Give each chart its own page, keep a note under a chart to one line and fold lists before squeezing a chart", "lessons": ["L-73", "L-132"]},
+        {"rule": "Read every chart of the tab in every capture at both sizes, 1280x775 at 96 and 120 dpi; Too small there fails the walk", "lessons": ["L-102", "L-110", "L-128", "L-261"]},
+        {"rule": "Walk a fixture with more rows than a table's fold when the table grows with its rows", "lessons": ["L-248"]},
+        {"rule": "Give each chart its own page, keep a line under a chart to one line that folds on a short card, and fold lists before squeezing a chart", "lessons": ["L-73", "L-132", "L-262"]},
         {"rule": "Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %", "lessons": ["L-104", "L-123"]},
         {"rule": "Set fold thresholds and scale-grown minimums from the tab heights the walk measures, not from window sizes", "lessons": ["L-111", "L-199"]},
         {"rule": "Keep one 1 px slave in a container whose children can all fold", "lessons": ["L-188"]},
+        {"rule": "Measure again after each sash move in a bounded loop, and refit the sash on resize unless the user placed it", "lessons": ["L-257"]},
         {"rule": "Set a label's font as a widget option and check any style change in a capture", "lessons": ["L-74"]}
       ],
       "lessons": []
     },
     {
       "topic": "process-pool-and-os-calls",
-      "when": "Use when you change JobManager's pool, write a probe that can start it, call Win32 through ctypes or name a %TEMP% folder the product cleans up: open it first, a slip there hangs the machine or deletes files and no test fails.",
+      "when": "Use when you change JobManager's pool, write a probe that can start it, call Win32 through ctypes or name a temp folder the product cleans up: open it before the edit, as a slip there hangs the machine or deletes files and no test fails.",
       "paths": ["semlab/runtime/demo.py", "tests/ui/test_runtime_jobs.py", "semlab/runtime/mapcall.py"],
       "tools": [],
       "keywords": ["ProcessPoolExecutor", "mp_context", "get_context", "_get_pool", "_init_worker", "BLAS_THREAD_VARS", "ctypes", "kernel32", "win_kernel32", "restype", "argtypes", "SetPriorityClass", "mkdtemp", "gettempdir", "KEEP_PREFIX", "rmtree", "prefix="],
@@ -106,10 +110,10 @@
     },
     {
       "topic": "tables-and-results-from-data-and-ml",
-      "when": "Use when the UI builds a training table, a run config, a prediction, its saved files or their notes from semlab.data or semlab.ml, or changes how (dies=, facts=, one csv at a time), and must show the output is what it was.",
-      "paths": ["semlab/ui/members.py", "semlab/ui/predict_jobs.py", "semlab/ui/tabs/model_jobs.py", "semlab/ui/project.py"],
+      "when": "Use when the UI changes how it builds a training table, a TEM join, a run config or a prediction and its saved files: open it before the edit, since a wrong table still trains and only its proofs show it.",
+      "paths": ["semlab/ui/members.py", "semlab/ui/predict_jobs.py", "semlab/ui/tabs/model_jobs.py"],
       "tools": [],
-      "keywords": ["ValidationConfig", "from_dict", "max_missing", "MAX_MISSING", "image_readiness", "join_image_set", "nested_rank", "prune", "rec.config", "prepare_training", "load_sem_collection", "collection_facts", "facts_kw", "plan_collection", "member_table", "predict_job", "build_tables", "notes", "notes_of", "file_note", "SaveLedger", "save_output_job", "before_src", "compare_pred", "per member", "per csv"],
+      "keywords": ["ValidationConfig", "from_dict", "max_missing", "MAX_MISSING", "image_readiness", "join_image_set", "nested_rank", "rec.config", "prepare_training", "load_sem_collection", "facts_kw", "plan_collection", "member_table", "notes_of", "file_note", "SaveLedger", "save_output_job", "tem_for", "to_table_spelling", "drop_unkept", "where=", "wafer_by", "0 dies with TEM"],
       "rules": [
         {"rule": "Train from prepare_training with the facts and predict a collection one csv at a time; never hold the whole stack", "lessons": []},
         {"rule": "Prove a per-member change equal to the code before it on isolated trees, single csv and 20-set notes included", "lessons": ["L-176", "L-177", "L-178"]},
@@ -117,7 +121,10 @@
         {"rule": "Put a note that names every csv in the page notes once, never in each file's note", "lessons": ["L-198"]},
         {"rule": "Make the words about saved files from the ledger the save thread checks under its lock", "lessons": ["L-187"]},
         {"rule": "Send every ml config field explicitly and have a test read it back from the stored config", "lessons": ["L-131"]},
-        {"rule": "When the UI joins sparse columns, the readiness line states the missing share and what ml will do", "lessons": ["L-141"]}
+        {"rule": "When the UI joins sparse columns, the readiness line states the missing share and what ml will do", "lessons": ["L-141"]},
+        {"rule": "When a TEM and SEM join finds nothing, compare the wafer spelling of both sides before touching the join", "lessons": ["L-246"]},
+        {"rule": "Follow an event that renames the wafers in every tab that caches a prepared table, and A/B walk both settings", "lessons": ["L-247"]},
+        {"rule": "When rows are filtered before the TEM join, drop the joined rows with no SEM value and test a whole run with the filter on", "lessons": ["L-256"]}
       ],
       "lessons": [],
       "from": ["config-and-columns-sent-to-ml"]

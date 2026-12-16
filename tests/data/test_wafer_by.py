@@ -133,14 +133,15 @@ class FourCsvTest(_Base):
               "LOWO 1" % (n1, len(t.df), len(set(lowo)), len(set(lofo)), len(set(lodo)), len(u.df)), end="")
 
     def test_several_wafers_in_one_csv(self):
-        """sample_data's LOT01_grid holds LOT01/W01 and W02: by dataset two wafers named name:id, never one."""
+        """sample_data's awkward/two_wafers.csv (W6: the shape of before) holds LOT08/W01 and W02: by dataset two
+        wafers named name:id, never one; LOT03_W01 beside it is one wafer named by its csv."""
         ws = self.open(SAMPLE)
-        cid = ws.create_sem_collection("grid", [self.ids["LOT01_grid"], self.ids["LOT03_fewer_rows"]])
+        cid = ws.create_sem_collection("grid", [self.ids["two_wafers"], self.ids["LOT03_W01"]])
         t = ws.load_sem_collection(cid, carearea="LE500")
         got = sorted(set(zip(t.df["LOTID"].astype(str), t.df["WAFERID"].astype(str), t.df[WAFERID_CSV])))
-        self.assertEqual(got, [("LOT01", "LOT01_grid:W01", "W01"), ("LOT01", "LOT01_grid:W02", "W02"),
-                               ("LOT03", "LOT03_fewer_rows", "W01")])
-        self.assertTrue(any("LOT01_grid holds 2 wafers" in w for w in t.warnings), t.warnings)
+        self.assertEqual(got, [("LOT03", "LOT03_W01", "W01"), ("LOT08", "two_wafers:W01", "W01"),
+                               ("LOT08", "two_wafers:W02", "W02")])
+        self.assertTrue(any("two_wafers holds 2 wafers" in w for w in t.warnings), t.warnings)
         # the same rows as by ids, the same order: only the wafer cell differs
         ws.set_sem_collection(cid, wafer_by="ids")
         u = ws.load_sem_collection(cid, carearea="LE500")
@@ -321,29 +322,36 @@ class TemForTest(_Base):
         d = len(tem[KEYS].drop_duplicates())
         self.assertEqual(d, 24)                                         # 12 dies of LOT01/W01 and of W02
         s = tem.attrs["structures"]
+        csv = "LOT01_" + tem["WAFERID"].astype(str)                    # W6: each row's csv is LOT01_W01 or LOT01_W02
         plain = ws.create_tem_dataset("plain", tem, s)
-        named = ws.create_tem_dataset("named", tem.assign(DATASET="LOT01_grid"), s)
-        spelled = ws.create_tem_dataset("spelled", tem.assign(DATASET="lot01_GRID.csv"), s)
+        named = ws.create_tem_dataset("named", tem.assign(DATASET=csv), s)
+        spelled = ws.create_tem_dataset("spelled", tem.assign(DATASET=csv.str.lower() + ".CSV"), s)
         nowhere = ws.create_tem_dataset("nowhere", tem.assign(DATASET="W07_LE500"), s)
 
         def counts(tid):
             t = ws.tem_for(tid)
             return len(t[KEYS].drop_duplicates()), len({u[:5] for u in t.attrs["unmatched"]}), t
         n, u, t = counts(plain)
-        self.assertEqual((n, u), (0, 24))                              # dataset: LOT01/W01 is in 2 csv
-        self.assertEqual({x[5] for x in t.attrs["unmatched"]},         # main's ruling: the note names the csv
-                         {"lot LOT01 wafer W01 is in 2 csv: LOT01_grid, LOT01_line",
-                          "lot LOT01 wafer W02 is in 2 csv: LOT01_grid, LOT01_line"})
-        n, u, t = counts(named)
+        self.assertEqual((n, u), (24, 0))                              # dataset: each lot and wafer in one csv
+        self.assertEqual(sorted(set(t["WAFERID"])), ["LOT01_W01", "LOT01_W02"])
+        n, u, t2 = counts(named)
         self.assertEqual((n, u), (24, 0))
-        self.assertEqual(sorted(set(t["WAFERID"])), ["LOT01_grid:W01", "LOT01_grid:W02"])
+        pd.testing.assert_frame_equal(t2.drop(columns=[DATASET], errors="ignore"),   # the same frame as plain
+                                      t.drop(columns=[DATASET], errors="ignore"), check_exact=True)
+        t = t2
         pd.testing.assert_frame_equal(counts(spelled)[2], t, check_exact=True)   # case and .csv
+        # the file that names its csv (tem/grid_row_by_csv.csv: Dataset, die, T1..T16; no lot or wafer column)
+        q = os.path.join(SAMPLE, "tem", "grid_row_by_csv.csv")
+        bycsv = load_tem_csv(q, sniff_tem_csv(q).mapping)
+        n, u, tb = counts(ws.create_tem_dataset("by csv", bycsv, bycsv.attrs["structures"]))
+        self.assertEqual((n, u), (48, 0))
+        self.assertEqual(sorted(set(tb["WAFERID"])), ["LOT01_W01", "LOT01_W02", "LOT02_W01", "LOT02_W02"])
         n, u, t = counts(nowhere)
         self.assertEqual((n, u), (0, 24))
         cov = ws.tem_coverage(nowhere, carearea="LE500")
         self.assertIn("TEM names the csv 'W07_LE500' and no member has that name", set(cov["note"]))
         synth.by_ids(ws)
-        self.assertEqual(counts(plain)[:2], (24, 0))                   # ids: LOT01_line's wafers are left out
+        self.assertEqual(counts(plain)[:2], (24, 0))                   # ids: the same 24 dies
         n, u, t = counts(named)
         self.assertEqual((n, u), (24, 0))
         self.assertEqual(sorted(set(t["WAFERID"])), ["W01", "W02"])

@@ -347,6 +347,14 @@ span fails at both ends (2 % of an axis's own span splits a single column into o
    mean of the two gaps on either side of the split. When die keys are present a split may not give
    more clusters than one die has points in one care area (otherwise a tiny gap between two
    near-equal jitter values splits every point); the next-best split is taken instead.
+   Or, at any ratio (as built, builder-data W6-data-sample, 2026-12-16), when the median gap above
+   is at least 16 times the median below and the split's clusters are positions (with die keys of
+   two or more dies, no die in one care area has more points in one cluster than its points over
+   the clusters, rounded up): one wafer of the 600-line in one care area has a boundary ratio of
+   only 1.18 to 1.83 and read 1 by 1 before. Measured over 200 seeds: the line is split every
+   time and a jitter-only axis never; of 990 grids over every preset, 976 are equal to before and
+   the 14 that changed are single line wafers, now 1 by 600. The rule's name (`GAP_RULE`) is part
+   of the facts' file names, so a workspace rebuilds its facts once.
 3. *No split.* When no split is accepted, every gap is of one kind. If values repeat exactly (fewer
    distinct values than half the points) or there is only one die, the gaps are spacings and the
    tolerance is half the smallest gap; otherwise the axis is one cluster.
@@ -355,6 +363,19 @@ Known limit, accepted: one die alone, measured in two care areas, on positions w
 larger than the jitter between the two readings (the line of 600 at 0.015 with 0.005 jitter) cannot be
 resolved from gaps and comes out as 1 by 1200. Pooled over dies or within one care area it is right.
 The UI shows the grid it found and the tolerance field is there for that case.
+
+**Csv of different layouts in one collection (qa E-393; as built, W6-data-sample).** A grid is
+found on the pooled points of a location group, so csv that measure the same feature names on
+different layouts (the sample's `sem/` 30 by 20 and `line/` 1 by 600) pool into a grid none of
+them has (31 by 2), and a search on it returned a fit (Column 0, R2 0.46) with no word. Now the
+per-member grids are compared when the collection's facts are built (0.027 s on 20 csv, no table
+read): when they differ, the group's notes and `CollectionFacts.warnings` carry
+`features.LAYOUTS_DIFFER` ("the csv do not share one layout: LOT01_W01, ... read 30 x 20;
+LOT04_W01, LOT04_W02 read 1 x 600; ... Together they read one grid of 31 x 2, which none of them
+has, so no alignment is searched on it"), `CollectionFacts.layout_note(feature=, group_key=)`
+gives it, and the points of `feature_grid` / `group_points` carry it in
+`attrs[features.LAYOUTS_ATTR]`. A collection of one layout says nothing. Not built: aligning
+each layout on its own inside one collection (the user makes one collection per layout).
 
 The returned `tol_x`, `tol_y` are what was used, so the UI can show them and the user can override
 them. This must give 20 by 30 and 1 by 600 on the two `real` layouts of `data-formats.md`, 2 by 6,
@@ -588,7 +609,13 @@ for every die of interest; `tem` is the long form; the structure count `n` is `t
 10. *A fixed series.* `only=("row", 7)` scores only the candidates of that row (or `("col", c)` of that
     column): the user knows which row TEM cuts and the search settles the direction and the offset.
     A series that does not exist raises `AlignmentError`.
-    **Rows only, columns only (decision D-43; the owner, 2026-12-15).** `only=("row", None)` scores
+    **Layouts that differ, and merged positions (as built, W6-data-sample).** `search_alignment`
+    refuses points whose `attrs[features.LAYOUTS_ATTR]` holds a note: no candidate, the note as
+    its message. On points without facts it adds the message "The position grid puts n points of
+    a die in one cell ...: it merges positions" when a die's points over its occupied cells reach
+    a median of 4 or more (a warning only: two sites or repeated readings also give 2 a cell).
+    **Rows only, columns only (decision D-43; the owner, 2026-12-15; confirmed by the owner
+    2026-12-16).** `only=("row", None)` scores
     the candidates of every row and of no column, `("col", None)` the reverse: the user knows that
     TEM cuts along a row without knowing which one. The type is
     `Optional[Tuple[str, Optional[int]]]`. An axis with no series of `max(min_pairs, 3)` positions
@@ -1438,6 +1465,7 @@ class Workspace:
       `all_sem_wafer_by`; `set_sem_collection` on ALL_SEM raises for a name or members.
       `SCHEMA_VERSION` 5 to 6 (the TEM values rebuilt with `dataset` in their key, old rows read
       as `""`; `wafer_by`; the stored series choice) and `COLLECTION_FACTS_VERSION` 2 to 3
+      (and 3 to 4 on 2026-12-16, W6-data-sample: the warnings carry the layouts note; no field changed)
       (`CollectionFacts.wafer_by`, also in the facts' key). `LOADER_VERSION`, `FACTS_VERSION` and
       `KEYS_VERSION` stay: the rename is applied when a member is read, never written into its
       cached table.

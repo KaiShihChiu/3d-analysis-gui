@@ -5,7 +5,7 @@ structures get other numbers when a member with a larger extent joins. A series 
 SeriesAnchor in die-relative coordinates; `resolve_spec` places it on any grid by coordinate, or refuses
 with the reason. The cases: (a) a collection of two members whose extents differ and each member alone,
 (b) a member that lacks the anchored row, (c) qa's per_wafer preset (the shifted wafer keeps its own),
-(d) sample_data (all csv, LOT01_grid alone, LOT02_grid alone)."""
+(d) sample_data (sem/ and awkward/, LOT01's two csv, LOT02's two csv)."""
 import json
 import os
 import shutil
@@ -358,8 +358,9 @@ class PerWaferTest(unittest.TestCase):
 # --------------------------------------------------------------------------------------- (d) sample_data
 
 class SampleDataTest(unittest.TestCase):
-    """(d) all csv of sample_data (a 32 x 25 grid with the awkward csv), LOT01_grid alone and LOT02_grid
-    alone: grid_row and grid_row_lot02 find the truth's structures, wherever the spec was found."""
+    """(d) the csv of sample_data's sem/ and awkward/ (a 32 x 25 grid), LOT01's two csv (LOT01_W01, LOT01_W02,
+    the former LOT01_grid) and LOT02's two: grid_row and grid_row_lot02 find the truth's structures, wherever the
+    spec was found."""
 
     @classmethod
     def setUpClass(cls):
@@ -368,17 +369,19 @@ class SampleDataTest(unittest.TestCase):
             cls.truth = json.load(fh)
         ws = cls.ws = Workspace(os.path.join(cls.tmp, "ws"))
         t0 = time.perf_counter()
-        ws.scan_source(ws.add_source(SAMPLE))
-        # E-140's numbers are of the stack by lot + wafer ids, where LOT01_line's rows (LOT01/W01 and W02, held by
-        # LOT01_grid) are left out; by csv dataset (W5 default) they stay and the grid is 36 x 25
+        # W6: sample_data is one csv per wafer; sem/ (the grid csv) and awkward/ (the small-geometry csv) are the
+        # collection of other extents E-140 meant; line/ (another layout) is not registered
+        for sub in ("sem", "awkward"):
+            ws.scan_source(ws.add_source(os.path.join(SAMPLE, sub)))
+        # E-140's numbers are of the stack by lot + wafer ids (the TEM's own LOT01/W01 keys meet the frame's)
         synth.by_ids(ws)
         sem = ws.sem_datasets()
         ids = {n: int(i) for n, i in zip(sem["name"], sem["id"])}
         cls.frames = {"all": add_local_coords(ws.load_sem_collection(ALL_SEM, carearea="LE500").df)[0]}
-        for n in ("LOT01_grid", "LOT02_grid"):
-            t = ws.load_sem(ids[n])
-            cls.frames[n] = add_local_coords(expand_careareas(t.df, t.features, mode="filter",
-                                                              carearea="LE500")[0])[0]
+        for n in ("LOT01_grid", "LOT02_grid"):          # the former csv: its two csv in a collection, by ids
+            members = [ids[os.path.splitext(os.path.basename(r))[0]] for r in cls.truth["former"][n]["files"]]
+            cid = ws.create_sem_collection(n, members, wafer_by="ids")
+            cls.frames[n] = add_local_coords(ws.load_sem_collection(cid, carearea="LE500").df)[0]
         cls.inputs = {k: _search_input(f) for k, f in cls.frames.items()}
         cls.tems = {}
         for n in ("grid_row", "grid_row_lot02"):

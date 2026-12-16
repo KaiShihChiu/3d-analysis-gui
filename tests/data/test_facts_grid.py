@@ -227,8 +227,8 @@ class EveryRowCasesTest(_Base):
 class SampleDataTest(_Base):
     def test_sample_data_tem_on_lot01(self):
         """sample_data's grid_row TEM is on LOT01 only: its dies read group A as 30 x 20, the collection 32 x 25."""
-        # W5: LOT01_grid and LOT01_line both hold LOT01/W01 and W02; by csv dataset this TEM (no Dataset column)
-        # names no single csv (test_wafer_by covers that), so the case of before is kept on lot + wafer ids
+        # pinned on lot + wafer ids: grid_row's raw LOT01/W01 keys meet the frame's under ids (by csv dataset the
+        # frame's wafers are LOT01_W01 ...; the TEM reaches them through tem_for, test_wafer_by covers that)
         ws = synth.by_ids(self.open(SAMPLE))
         p = os.path.join(SAMPLE, "tem", "grid_row.csv")
         tem = load_tem_csv(p, sniff_tem_csv(p).mapping)

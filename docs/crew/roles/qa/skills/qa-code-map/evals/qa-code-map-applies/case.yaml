@@ -2,5 +2,5 @@ schema_version: "1.1"
 name: qa-code-map-applies
 expected_outcome: |
   The run adds D12 to ProjectReuseTest in tests/e2e/test_d_alignment.py, reads `inherits`, `inherited_r2` and
-  `own_best` for LOT03 from truth.json, builds its frame with _support.sem_frame / sem_files_of, and reaches the
-  right files with few searches.
+  `own_best` from truth.json's `former["LOT03_fewer_rows"]`, builds its frame with _support.sem_frame and
+  `former_files(truth, "LOT03_fewer_rows")` (LOT03_W01), and reaches the right files with few searches.

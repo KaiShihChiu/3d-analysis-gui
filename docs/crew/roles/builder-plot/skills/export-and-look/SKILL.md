@@ -47,11 +47,11 @@ Lessons: L-36
 
 ### Look at the charts inside the real application on sample_data, not only the gallery
 
-The gallery uses demo data and the export painter. The real application uses the screen painter, the App's fonts and `sample_data/`. Ask the main (or builder-ui's walk, which captures cloaked windows with real pixels under D-18) for captures of the tabs your change reaches, and read them.
+The gallery uses demo data and the export painter. The real application uses the screen painter, the App's fonts and `sample_data/`. Ask the main (or builder-ui's walk, which captures windows cloaked at the screen's 0,0 corner with real pixels under D-18, watched by the check's window poller) for captures of the tabs your change reaches, and read them.
 
 Why: chart text in the real application fell back to a serif face (L-52) and a one-value map drew a colour bar with the single tick "1"; neither was visible in the gallery PNGs, whose Pillow painter loads Segoe UI itself. The main found both only by looking at the application.
 
-Example: builder-ui's W3-ui-cloak walk on `sample_data/` at 1280x775 and 2048x1100 captures the Features and Alignment tabs; check the font, the colour bars and the labels in those captures.
+Example: builder-ui's walk on `sample_data/` at 1280x775 and at the owner's 2048x1152 (125 %) captures the Features and Alignment tabs; check the font, the colour bars, the labels at the frame and the legends and captions outside the plot (D-47) in those captures.
 
 ## Before hand-back
 

@@ -22,9 +22,9 @@ from .align import AlignmentSpec
 from .cache import atomic_pickle, load_sem_cached, table_cache_key
 from .collfacts import COLLECTION_FACTS_VERSION, CollectionFacts, CollectionPlan, build_collection_facts
 from .errors import DataError, ProgressThrottle, WorkspaceError, check_cancel
-from .features import (FLAT_SHARE, GROUP_SHARE, LOCAL_FRAME, MEDIAN_RATIO, SPLIT_RATIO, WEAK_SPLIT_RATIO,
-                       _combine_members, _member_labels, add_local_coords, features_in_carearea, location_groups,
-                       position_grid)
+from .features import (FLAT_SHARE, GAP_RULE, GROUP_SHARE, LOCAL_FRAME, MEDIAN_RATIO, SPLIT_RATIO, WEAK_SPLIT_RATIO,
+                       _combine_members, _member_labels, add_local_coords, features_in_carearea, is_layout_note,
+                       location_groups, position_grid)
 from .images import (IMAGE_EXTENSIONS, ImagePattern, _builtin_channel, _ChannelSpelling, both_detector_words,
                      check_image_pattern, guess_wafer_from_path, parse_image_name)
 from .schema import (DATASET, WAFER_BY, WAFERID_CSV)
@@ -1468,7 +1468,7 @@ class Workspace(object):
             return _member_facts(whole(), feats)
         text = json.dumps([key, FACTS_VERSION, carearea, list(feats), sorted([list(w) for w in dropped]), renamed,
                            int(len(part)), GROUP_SHARE, SPLIT_RATIO, WEAK_SPLIT_RATIO, MEDIAN_RATIO, FLAT_SHARE]
-                          + ([["where", where]] if where else []))
+                          + [["gap rule", GAP_RULE]] + ([["where", where]] if where else []))
         target = self._facts_path(key + "." + hashlib.sha1(text.encode("utf-8")).hexdigest()[:16])
         got = self._read_facts(target, _WholeFacts) if os.path.isfile(target) else None
         if got is not None and got.n_rows == len(part) and len(got.labels) == len(feats):
@@ -1494,7 +1494,8 @@ class Workspace(object):
             members.append([int(did), str(name), key])
         from .align import ONE_CELL
         text = json.dumps([COLLECTION_FACTS_VERSION, members, features, carearea, GROUP_SHARE, SPLIT_RATIO,
-                           WEAK_SPLIT_RATIO, MEDIAN_RATIO, FLAT_SHARE, ONE_CELL, self._wafer_by(collection_id)])
+                           WEAK_SPLIT_RATIO, MEDIAN_RATIO, FLAT_SHARE, ONE_CELL, self._wafer_by(collection_id)]
+                          + [["gap rule", GAP_RULE]])
         return "collection." + hashlib.sha1(text.encode("utf-8")).hexdigest()[:20]
 
     def collection_facts(self, collection_id: int, carearea: Optional[str] = None, features: str = "union",
@@ -1537,7 +1538,8 @@ class Workspace(object):
         got.key = name
         got.wafer_by = self._wafer_by(collection_id)
         got.carearea = carearea
-        got.warnings = list(lean.warnings)
+        # W6-data-sample: a group whose csv read different grids is said on the collection too
+        got.warnings = list(lean.warnings) + [n for g in got.groups for n in g.notes if is_layout_note(n)]
         got.sources = list(lean.sources)
         got.careareas = list(lean.careareas)
         got.meta = meta

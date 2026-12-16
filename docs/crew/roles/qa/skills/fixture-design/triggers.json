@@ -6,6 +6,7 @@
     "tools/synth/levels.py",
     "tools/synth/awkward.py",
     "tools/synth/per_wafer.py",
+    "tools/synth/by_dataset.py",
     "tools/synth/many_large.py",
     "tools/synth/renamed.py"
   ],
@@ -23,6 +24,12 @@
     "recovery",
     "sample_data",
     "per_wafer_edge",
+    "by_dataset",
+    "REAL_CSV",
+    "one csv per wafer",
+    "former_files",
+    "two_wafers",
+    "condition column",
     "text column",
     "make_fixtures"
   ]

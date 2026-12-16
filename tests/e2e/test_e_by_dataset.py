@@ -428,24 +428,165 @@ class CsvIsAWaferTest(unittest.TestCase):
             p.ws.delete_sem_collection(cid_ids)
 
     def test_E27_a_csv_of_several_wafers_gives_name_id_wafers(self):
+        """The shape of before W6 is `awkward/two_wafers.csv` of every preset (one csv, LOT08 W01 and W02):
+        under the default it gives two wafers named name:id, never one, and its TEM (lot and wafer, held by
+        this csv alone) is matched to both."""
+        import shutil
         data = _data()
         root, truth = S.fixture("real")
-        rel = [r for r, e in sorted(truth["sem_files"].items()) if len(e["wafers"]) > 1][0]
-        name = os.path.basename(rel)[:-4]
+        tw = truth["awkward"]["two_wafers"]
+        name = os.path.basename(tw["path"])[:-4]
+        folder = os.path.join(S.tmpdir(), "two")
+        os.makedirs(folder)
+        shutil.copy(os.path.join(root, tw["path"]), os.path.join(folder, name + ".csv"))
         ws = data.Workspace(os.path.join(S.tmpdir(), "ws"))
         try:
-            ws.scan_source(ws.add_source(os.path.join(root, "sem")))
+            ws.scan_source(ws.add_source(folder))
             sem = ws.sem_datasets()
             ids = {str(n): int(i) for n, i in zip(sem["name"], sem["id"])}
             cid = ws.create_sem_collection("one", [ids[name]])
             tbl = ws.load_sem_collection(cid, carearea="LE500")
             got = sorted(set(tbl.df["WAFERID"].astype(str)))
-            want = sorted("%s:%s" % (name, w) for _, w in truth["sem_files"][rel]["wafers"])
+            want = sorted(tw["wafer_names"])
             print("\n  %s holds %d wafers: %s; warnings %s" % (name, len(want), got, tbl.warnings), end="")
             self.assertEqual(got, want)
+            raw = pd.read_csv(os.path.join(folder, name + ".csv"))
+            self.assertEqual(len(raw), tw["n_rows"])
+            self.assertEqual(len(tbl.df), int((raw["CAREAREA"] == "LE500").sum()))    # every row kept
             self.assertTrue(any(str(len(want)) in w for w in tbl.warnings), tbl.warnings)
+            e = tw["tem"]
+            v = S.tem_values(data, root, truth, None, info=e)
+            tid = ws.create_tem_dataset("two_wafers_tem", v, e["structures"], origin="file")
+            tf = ws.tem_for(tid, collection_id=cid)
+            by = {str(k): int(n) for k, n in tf.groupby("WAFERID")[["XINDEX", "YINDEX"]].apply(
+                lambda g: len(g.drop_duplicates())).items()}
+            print("\n  its TEM (lot and wafer): dies by wafer %s; unmatched %d" % (by, len(tf.attrs.get("unmatched", []))),
+                  end="")
+            self.assertEqual(by, tw["tem_dies_by_wafer"])
+            self.assertEqual(list(tf.attrs.get("unmatched", [])), [])
         finally:
             ws.close()
+
+
+class SampleShapeTest(unittest.TestCase):
+    """E27 on the sample's shape (W6; `real`, which sample_data is): one csv per wafer, named by it. With no
+    choice touched each csv is a wafer, and the TEM finds its csv with no question: by lot and wafer (each
+    pair in one csv), by a Dataset column, or by the csv a file is assigned to. Under Lot + Wafer id the
+    wafers and every metric are the same."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = _data()
+        cls.root, cls.truth = S.fixture("real")
+        ws = cls.ws = cls.data.Workspace(os.path.join(S.tmpdir(), "ws"))
+        ws.scan_source(ws.add_source(os.path.join(cls.root, "sem")))
+        sem = ws.sem_datasets()
+        cls.ids = {str(n): int(i) for n, i in zip(sem["name"], sem["id"])}
+        cls.cid = ws.create_sem_collection("sample", [cls.ids[n] for n in sorted(cls.ids)])
+        cls.cid_ids = ws.create_sem_collection("sample ids", [cls.ids[n] for n in sorted(cls.ids)], wafer_by="ids")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.ws.close()
+
+    def values(self, name, default_dataset=None):
+        info = self.truth["tem_files"][name]
+        path = os.path.join(self.root, info["path"])
+        sniff = self.data.sniff_tem_csv(path)
+        self.assertIsNotNone(sniff.mapping, "%s: %s" % (name, sniff.reason))
+        m = sniff.mapping
+        if default_dataset is not None:
+            m.default_dataset = default_dataset
+        return self.data.load_tem_csv(path, m), sniff
+
+    def coverage(self, tid, cid=None):
+        cov = self.ws.tem_coverage(tid, self.cid if cid is None else cid, carearea="LE500")
+        return coverage_by_csv(cov), " | ".join(str(n) for n in cov["note"] if str(n) and str(n) != "nan")
+
+    def test_E27_sample_each_csv_is_a_wafer_named_by_it(self):
+        t = self.truth
+        tbl = self.ws.load_sem_collection(self.cid, carearea="LE500")
+        got = sorted(set(tbl.df["WAFERID"].astype(str)))
+        self.assertEqual(got, t["collection"]["csv"])
+        self.assertEqual(got, t["collection"]["dataset"]["wafers"])
+        pairs = {(str(s), str(lw)) for s, lw in zip(tbl.df["WAFERID"], tbl.df["WAFERID_CSV"])}
+        self.assertEqual(pairs, {(n, t["csv"][n]["wafer"]) for n in t["collection"]["csv"]})
+        self.assertFalse([w for w in tbl.warnings if "holds" in w or "left out" in w], tbl.warnings)
+        ids = self.ws.load_sem_collection(self.cid_ids, carearea="LE500")
+        self.assertEqual(len(ids.df), len(tbl.df))
+        self.assertEqual(len(ids.df[["LOTID", "WAFERID"]].drop_duplicates()), len(t["collection"]["csv"]))
+        print("\n  sample: %d wafers by csv %s; %d rows, the same under Lot + Wafer id; warnings %s" % (
+            len(got), got, len(tbl.df), tbl.warnings), end="")
+
+    def test_E27_sample_tem_finds_its_csv_with_no_question(self):
+        t = self.truth
+        rows = []
+        for name, dd in (("grid_row", None), ("grid_row_by_csv", None)):
+            info = t["tem_files"][name]
+            v, sniff = self.values(name)
+            if name == "grid_row_by_csv":
+                self.assertEqual(sniff.mapping.dataset, info["dataset_column"], sniff.reason)
+            tid = self.ws.create_tem_dataset(name, v, info["structures"], origin="file")
+            try:
+                got, notes = self.coverage(tid)
+                want = {n: (k, k) for n, k in info["matched_dies_by_csv"].items()}
+                self.assertEqual({n: c for n, c in got.items() if c[0]}, want, notes)
+                tf = self.ws.tem_for(tid, collection_id=self.cid)
+                self.assertEqual(list(tf.attrs.get("unmatched", [])), [], name)
+                self.assertEqual(len(tf), info["n_values"])
+                self.assertNotIn("csv:", notes)                  # no "is in N csv: ..." note, nothing to assign
+                rows.append("%s %s (notes: %s)" % (name, want, notes or "none"))
+            finally:
+                self.ws.delete_tem_dataset(tid)
+        # one file per csv, each assigned to its csv (D-46)
+        names = sorted(n for n in t["tem_files"] if n.startswith("per_csv/"))
+        frames = [self.values(n, default_dataset=t["tem_files"][n]["csv"])[0] for n in names]
+        tid = self.ws.create_tem_dataset("per csv", frames[0], t["tem_files"][names[0]]["structures"], origin="file")
+        try:
+            for f in frames[1:]:
+                self.ws.append_tem_values(tid, f)
+            got, notes = self.coverage(tid)
+            want = {t["tem_files"][n]["csv"]: (t["tem_files"][n]["n_dies"],) * 2 for n in names}
+            self.assertEqual({n: c for n, c in got.items() if c[0]}, want, notes)
+            rows.append("per_csv %s" % want)
+        finally:
+            self.ws.delete_tem_dataset(tid)
+        print("\n  " + "\n  ".join(rows), end="")
+
+    def test_E27_sample_lowo_is_one_csv_out_and_equal_under_both(self):
+        ml = S.need(ML, *ML_NAMES)
+        data, t = self.data, self.truth
+        info = t["tem_files"]["grid_row_by_csv"]
+        v, _ = self.values("grid_row_by_csv")
+        tid = self.ws.create_tem_dataset("by csv", v, info["structures"], origin="file")
+        # the four csv of the file (the 30 x 20 grid alone: with the line csv in the frame, S.group_a's
+        # first group holding GLR_FSW_L0 is not the grid's)
+        four = [self.ids[n] for n in sorted(info["matched_dies_by_csv"])]
+        c4 = self.ws.create_sem_collection("four", four)
+        c4_ids = self.ws.create_sem_collection("four ids", four, wafer_by="ids")
+        try:
+            out = {}
+            for what, cid in (("dataset", c4), ("ids", c4_ids)):
+                tbl = self.ws.load_sem_collection(cid, carearea="LE500")
+                df, _ = data.add_local_coords(tbl.df)
+                feats = data.features_in_carearea(df, list(tbl.features))
+                tem = self.ws.tem_for(tid, collection_id=cid)
+                al = S.group_alignments(data, df, feats, S.spec_of(data, info["expected"]), other=None)
+                mt = data.build_model_table(df, feats, tem, al)
+                res = ml.run_validation(mt.df, mt.features, ml.ValidationConfig(
+                    scheme="LOWO", selection=ml.SelectionConfig(method="none")))
+                out[what] = (res, sorted(set(mt.df["WAFERID"].astype(str))), len(mt.df))
+            (a, wa, na), (b, wb, nb) = out["dataset"], out["ids"]
+            self.assertEqual(wa, sorted(info["matched_dies_by_csv"]))
+            self.assertEqual((a.n_groups, na), (4, info["n_values"]))
+            self.assertEqual((b.n_groups, nb), (a.n_groups, na))
+            for k in ("r2", "rmse"):
+                self.assertAlmostEqual(a.metrics[k], b.metrics[k], delta=1e-9, msg=k)
+            self.assertGreater(a.metrics["r2"], 0.8)
+            print("\n  sample LOWO on grid_row_by_csv: %d folds (%s), %d rows, R2 %.4f RMSE %.4f; under ids R2 %.4f" % (
+                a.n_groups, wa, na, a.metrics["r2"], a.metrics["rmse"], b.metrics["r2"]), end="")
+        finally:
+            self.ws.delete_tem_dataset(tid)
 
 
 class RowsByMetadataTest(unittest.TestCase):

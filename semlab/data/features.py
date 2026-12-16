@@ -85,6 +85,12 @@ SPLIT_RATIO = 4.0         # neighbouring gaps this far apart separate jitter fro
 WEAK_SPLIT_RATIO = 2.0    # ... or this far, when the medians of the two kinds differ by MEDIAN_RATIO
 MEDIAN_RATIO = 16.0
 FLAT_SHARE = 0.02
+# W6-data-sample: the gap rule's version, named in the facts files' keys with the constants above. 2: a split whose
+# medians differ MEDIAN_RATIO times is also accepted under WEAK_SPLIT_RATIO when its clusters are positions (no die,
+# in one care area, has more points in one cluster than its points over the clusters, rounded up). The line of 600
+# at 0.015 with jitter 0.005 on one wafer of 25 dies in one care area: the boundary ratio is 1.18 to 1.83 (p1, p99
+# over 200 seeds), the medians 20 times apart, the clusters positions in every seed.
+GAP_RULE = 2
 
 
 def _span(v: np.ndarray) -> float:
@@ -117,6 +123,9 @@ def gap_tolerance(values: np.ndarray, other_span: float = 0.0,
        A split may not make more clusters than one die (in one care area) has points, when the dies are
        known (`dies` is the pair die_codes returns): that keeps
        the tiny gaps between near-equal jitter values from passing for a jitter/spacing boundary.
+       Under the ratio 2 (GAP_RULE 2), with die keys of at least two dies: the split is accepted when the medians
+       differ 16 times and its clusters are positions (no die, in one care area, has more points in one cluster
+       than its points over the clusters, rounded up): one wafer of the 600-line in one care area.
     3. No split: values that repeat exactly, or a single die, mean the gaps are spacings: half the
        smallest gap. Otherwise one cluster.
     The value returned for one cluster is the span itself (no gap exceeds it)."""
@@ -158,11 +167,36 @@ def _gap_tol(v: np.ndarray, fin: np.ndarray, u: Optional[np.ndarray], other_span
             ok = r[i] >= SPLIT_RATIO
             if not ok and r[i] >= WEAK_SPLIT_RATIO:
                 ok = float(np.median(gs[i + 1:])) >= MEDIAN_RATIO * float(np.median(gs[:i + 1]))
+            elif not ok and r[i] > 1.0 and n_dies >= 2:
+                # GAP_RULE 2: under the weak ratio, the medians apart and every cluster a position
+                ok = (float(np.median(gs[i + 1:])) >= MEDIAN_RATIO * float(np.median(gs[:i + 1]))
+                      and _clusters_are_positions(v, d, float(np.sqrt(gs[i] * gs[i + 1])), max_per_die))
             if ok:
                 return float(np.sqrt(gs[i] * gs[i + 1]))
     if len(u) < 0.5 * len(v) or n_dies <= 1:
         return float(0.5 * gs[0])
     return span
+
+
+def _clusters_are_positions(v: np.ndarray, d: np.ndarray, tol: float, max_per_die: int) -> bool:
+    """Whether clustering `v` at `tol` gives clusters that are positions: no die code of `d` (one per value) has
+    more values in one cluster than ceil(max_per_die / clusters). A die measures a position once a care area, so
+    on a true split every die spreads over the clusters; a split inside jitter puts a die's values together."""
+    order = np.argsort(v, kind="mergesort")
+    sv = v[order]
+    lab = np.concatenate([[0], np.cumsum(np.diff(sv) > tol)]).astype(np.int64)
+    k = int(lab[-1]) + 1
+    if k < 2:
+        return False
+    code = np.asarray(d, dtype=np.int64)[order]
+    code = code - code.min()
+    n_codes = int(code.max()) + 1
+    keys = lab * n_codes + code
+    if k * n_codes > 8 * len(keys) + 1000000:
+        most = int(np.unique(keys, return_counts=True)[1].max())
+    else:
+        most = int(np.bincount(keys).max())
+    return most <= -(-int(max_per_die) // k)
 
 
 def cluster_1d(values: np.ndarray, tol: float) -> Tuple[np.ndarray, np.ndarray]:
@@ -626,6 +660,71 @@ class LocationGroup:
     notes: List[str] = field(default_factory=list)
 
 
+# W6-data-sample: a group's note when the csv of a collection read different grids and their stack reads a grid
+# none of them has (CollectionFacts.feature_grid then refuses the search; is_layout_note finds the note)
+LAYOUTS_DIFFER = "the csv do not share one layout"
+PILE_UP = 2.0     # a csv whose points average this many to one (die, site, cell) of the stack's grid is merged
+LAYOUTS_ATTR = "semlab_layouts_differ"   # points.attrs: the note, set by CollectionFacts on such a group's points
+
+
+def is_layout_note(note: str) -> bool:
+    return LAYOUTS_DIFFER in str(note)
+
+
+def _names_text(names: Sequence[str], most: int = 6) -> str:
+    names = list(names)
+    if len(names) <= most:
+        return ", ".join(names)
+    return "%s and %d more" % (", ".join(names[:most]), len(names) - most)
+
+
+def _layout_note(df: pd.DataFrame, m: np.ndarray, src: np.ndarray, d_only: np.ndarray, die_of_distinct: np.ndarray,
+                 xm: np.ndarray, ym: np.ndarray, dies: Tuple[np.ndarray, int], features: Sequence[str],
+                 shape: Tuple[int, int]) -> str:
+    """The note of a group of a collection whose csv read different grids, or "" (W6-data-sample). First, with
+    the labels made: a csv whose rows outnumber its distinct (die, site, cell) of the stack's grid PILE_UP times
+    has its positions merged there (one pass over the group's rows; a collection of one layout stops here).
+    Then each csv's own grid (its points alone, the gap rule): the note when they differ, naming the csv of each.
+    `d_only`: the die code of each row of the group (one csv each); `die_of_distinct`: the die of each distinct
+    (die, site, cell)."""
+    s = np.asarray(src[m], dtype=np.int64)
+    if len(s) == 0:
+        return ""
+    lo = int(s.min())
+    present = np.flatnonzero(np.bincount(s - lo))
+    lut = np.full(int(s.max()) - lo + 1, -1, dtype=np.int64)
+    lut[present] = np.arange(len(present))
+    inv = lut[s - lo]
+    k = len(present)
+    if k < 2:
+        return ""
+    rows = np.bincount(inv, minlength=k)
+    of_die = np.zeros(int(d_only.max()) + 1, dtype=np.int64)
+    of_die[d_only] = inv
+    distinct = np.bincount(of_die[die_of_distinct], minlength=k)
+    if not (rows >= PILE_UP * np.maximum(distinct, 1)).any():
+        return ""
+    shapes, names = [], []
+    name_col = df[SOURCE].to_numpy()[m] if SOURCE in df.columns else None
+    for j in range(k):
+        sel = inv == j
+        d = d_only[sel]
+        r, c = _grid_labels(xm[sel], ym[sel], (d, int(len(np.unique(d)))))
+        shapes.append((int(r.max()) + 1, int(c.max()) + 1))
+        first = int(np.flatnonzero(sel)[0])
+        names.append(str(name_col[first]) if name_col is not None else str(lo + present[j]))
+    if len(set(shapes)) < 2:
+        return ""
+    parts = []
+    for sh in sorted(set(shapes), key=lambda x: (-shapes.count(x), x)):
+        who = [n for n, x in zip(names, shapes) if x == sh]
+        parts.append("%s read%s %d x %d" % (_names_text(who), "s" if len(who) == 1 else "", sh[0], sh[1]))
+    feats = ", ".join(list(features)[:3]) + (" ..." if len(features) > 3 else "")
+    return ("%s: %s: %s. Together they read one grid of %d x %d, which none of them has, so no alignment is "
+            "searched on it: put the csv of each layout in a collection of their own."
+            % (feats, LAYOUTS_DIFFER, "; ".join(parts), shape[0], shape[1]))
+
+
 def features_in_carearea(df: pd.DataFrame, features: Sequence[str], carearea: Optional[str] = None) -> List[str]:
     """The features that have at least one value in `df` (decision D-31): a feature that is empty in a care
     area belongs to another landing energy and is no candidate there. `carearea` keeps that care area's
@@ -896,6 +995,12 @@ def _location_groups(df: pd.DataFrame, features: Sequence[str], grids: Optional[
             n_cols_site = _present_counts(_distinct(site_of * nc + c_of % nc) // nc)
             narrow = np.minimum(n_rows_site, n_cols_site)
             layout = "line" if float(np.median(narrow)) <= 1.0 else "grid"
+        if multi and ppd >= 2:
+            # W6-data-sample: the csv of a collection whose layouts differ read one grid no csv has
+            mixed = _layout_note(df, m, src, d_only, dsc // K // n_site, xl_all[m], yl_all[m], dies, members,
+                                 (nr - 1, nc - 1))
+            if mixed:
+                notes = list(notes) + [mixed]
         groups.append(LocationGroup(key=group_key(members), name="", features=members, n_rows=int(m.sum()),
                                     positions_per_die=ppd, kind="series" if ppd >= 2 else "single",
                                     layout=layout, label=LABEL_SITE if layout == "site" else LABEL_OTHER,

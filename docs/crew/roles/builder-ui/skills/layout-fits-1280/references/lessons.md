@@ -76,3 +76,31 @@
 - How to apply: a minimum size that follows the plot or interface scale (`semlab/ui/tabs/model.py` `_body_min`, called from `on_plot_scale`) grows by a share of the factor; walk 1280x775 at the larger scale and read every line and chart of the tab before the number stays
 - Rule: Check a minimum height that grows with a scale on the 1280x775 walk before it stays
 - Source: handoff-rule of run 20261215-121615-31e804#721ed33e1c
+
+## L-248 — 2026-12-15 — [crew-builder-ui] The 7-row alignment table at 1280x775 at 100 % squeezed two ch
+- What: [crew-builder-ui] The 7-row alignment table at 1280x775 at 100 % squeezed two charts to "Too small". sample_data never has more than 4 rows => rule: walk a fixture with more wafers than the tables' fold rows (by_dataset) whenever a table grows with its rows.
+- Why: in W5-ui-wafer-by (run 20261215-175933-1bd614) walk1 on the by_dataset fixture at 1280x775 (100 %) gave the Alignment status table 7 rows, which squeezed the die map and the positions to "Too small"; sample_data has at most 4 wafers, so every earlier walk passed. The table now takes more than 4 rows only on a tab of `STATUS_ROWS_HEIGHT` (760 px at 100 %)
+- How to apply: when a table's height grows with its rows (wafers, status, role lines), walk as well a fixture with more rows than the table's fold (tools/synth by_dataset) at 1280x775 and read every chart beside it
+- Rule: When a table grows with its rows, also walk a fixture with more wafers than its fold rows (by_dataset) at 1280x775
+- Source: handoff-rule of run 20261215-175933-1bd614#9515edcc8d
+
+## L-257 — 2026-12-15 — [crew-builder-ui] The role list came out one line short after a single sash move
+- What: [crew-builder-ui] The role list came out one line short after a single sash move, and the sash did not refit on resize => rule: measure again after each sash move (bounded loop), and refit on every <Configure> unless the user placed the sash.
+- Why: in W5-ui-meta-filter (run 20261215-191058-7f5647) the Registry role list came out one line short after a single sash move, because the panes settle after the move, and after a resize the sash stayed where it was; `registry.py` `_roles_room` now measures again up to 3 times and `_fit_layout` refits after a resize unless the user placed the sash
+- How to apply: after moving a sash to give a list N lines, measure the lines again and move again in a loop bounded to a few tries; refit on each `<Configure>` unless the user dragged the sash, whose place is kept per layout (`registry.v`, `registry.v.roles`, `registry.v.wide`)
+- Rule: After a sash move measure again in a bounded loop, and refit the sash on every <Configure> unless the user placed it
+- Source: handoff-rule of run 20261215-191058-7f5647#13094accee
+
+## L-261 — 2026-12-16 — [crew-builder-ui] qa's "too small at 1280x775" did not show in my 1280x775 walk
+- What: [crew-builder-ui] qa's "too small at 1280x775" did not show in my 1280x775 walk at 96 dpi; qa's App runs at this machine's 125 % => rule: a room finding from a qa log is walked at 1280x775 at both 96 and 120 dpi before it is called fixed or not reproduced.
+- Why: in W4-ui-budgets (run 20261215-203037-623463) qa reported the Features wafer maps and the Stability heat map "too small" at 1280x775; the role's walk at 96 dpi drew them, and only at 120 dpi, the 125 % qa's App runs at on this machine, did the six maps (161 x 237 px) and the heat map (528 x 150 px) say "too small"
+- How to apply: walk a qa room finding at 1280x775 at both 96 and 120 dpi (tests/ui/test_tabs.py `ProjectApp.DPI`, or the walk's `winfo_fpixels` patch) before calling it fixed or not reproduced; its test runs in both classes (`AlignmentRoomTest` at 96, `AlignmentRoom125Test` at 120)
+- Rule: Walk a room finding from qa at 1280x775 at both 96 and 120 dpi before calling it fixed or not reproduced
+- Source: handoff-rule of run 20261215-203037-623463#e13e4f2dbd
+
+## L-262 — 2026-12-16 — [crew-builder-ui] Moving the slope to the line under the fit made that line wrap
+- What: [crew-builder-ui] Moving the slope to the line under the fit made that line wrap at 309 px and the caption went out again => rule: text moved out of a chart goes to a line that folds on a short card, and the walk is rerun at the tightest setting after each move.
+- Why: in W4-ui-budgets (run 20261215-203037-623463) the slope left the fit's "R2 =" caption for the line under the chart; at 1280x775 at 125 % the fit is 309 px wide, that line wrapped to two lines and took the caption's row, so the caption went out again. The line now folds on a short Die card, as the positions' line already did
+- How to apply: text moved out of a chart goes to a line that folds on a short card or is cut with a tooltip; after each move rerun the walk at the tightest setting (1280x775 at 120 dpi) and read the chart's `shown` (caption in `outside`, nothing in `left_out`)
+- Rule: Text moved out of a chart goes to a line that folds on a short card, and the walk is rerun at the tightest setting after each move
+- Source: handoff-rule of run 20261215-203037-623463#5efd3b1d4b

@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-plot-marks-at-density-and-size
-description: Use when you draw many points, rows or rasters, or a mark whose size grows with the size factor, and colour, spacing or overview decide what can be read.
+description: "Use when you draw many points, rows or a raster, or a mark that grows with the size factor: open it before the edit, since shaded value colours, merged rings and scrolled rows pass every test and show only in a PNG."
 ---
 
 # marks-at-density-and-size
@@ -34,7 +34,7 @@ Paint the chart background into the array and hand Tk an RGB image; never a spar
 
 Why: a sparse RGBA PhotoImage took 1.2 s to create in Tk, the opaque RGB one 1.3 ms.
 
-Example: `semlab/plot/core.py` `rasterize_points(w, h, px, py, rgb, r, bg=BG, ...)`; points switch to the raster above `RASTER_ABOVE = 4000` (vector up to `POINTS_VECTOR_MAX = 1000`), heat-map cells above `HEAT_VECTOR_MAX = 1500`; the stamped disc area is capped by `STAMP_BUDGET`.
+Example: `semlab/plot/core.py` `rasterize_points(w, h, px, py, rgb, r, bg=BG, ...)`; `PointLayer.draw` draws up to `POINTS_VECTOR_MAX = 1000` visible points as ovals (the DieMap's as one opaque GDI image, see points-image-and-gdi) and one raster above; other widgets switch to a raster above `RASTER_ABOVE = 4000` marks, heat-map cells above `HEAT_VECTOR_MAX = 1500`; the stamped disc area is capped by `STAMP_BUDGET`.
 
 Lessons: L-4
 

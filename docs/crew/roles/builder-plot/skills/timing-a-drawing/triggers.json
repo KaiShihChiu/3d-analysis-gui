@@ -10,11 +10,13 @@
     "TimingLargeFactorTest",
     "TimingLargeUserTest",
     "budget",
+    "check_budget",
     "withdraw",
     "background_root",
     "probe",
     "cold",
     "profile",
-    "update_idletasks"
+    "update_idletasks",
+    "spike"
   ]
 }

@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: reshape-a-preset
+expected_outcome: |
+  The generator writes one csv per wafer for small and medium with truth.json naming the former csv of each
+  (as `former` / `former_csv` do for `real`), every TEM file still checked by verify.py with its true and noiseless
+  worst wrong r2 quoted. Every test or scenario that used a per-lot csv now uses a collection of that lot's new csv,
+  so a LOWO or wafer count it relied on stays. Before calling the fixtures right, the run walks the default flow on
+  the new shape in the window (register, a collection with nothing touched, TEM, Align all, a run), cloaked, and
+  compares with truth.json.

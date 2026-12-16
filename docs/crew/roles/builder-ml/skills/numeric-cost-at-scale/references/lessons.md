@@ -41,3 +41,38 @@
 - How to apply: before building a selection or scoring change, time in a scratch probe (BLAS threads 1, `timeout`) both one 30,000-row fold of `scale_frame` and the few-rows x many-features case, the 50-die DIE run by 40 features of `test_levels.DieSelectionTest` (budget 2 s for the three schemes, contracts 2.2); quote both against their budgets in the handoff before writing the rest.
 - Rule: Before building a selection change, time the few-rows x many-features case (the 50-die DIE run by 40 features) as well as one 30,000-row fold
 - Source: handoff-rule of run 20261215-054924-6ae27a#ac42fb4bdd
+
+## L-221 — 2026-12-15 — [crew-builder-ml] Moving the ml budgets meant reordering 4 tests, whose budget a
+- What: [crew-builder-ml] Moving the ml budgets meant reordering 4 tests, whose budget assert stood before their correctness asserts, and 3 tests checked several budgets in a loop => rule: a test with several budgets takes one baseline pair around all of them and checks them together, last (`check_budgets`), so one skip neither hides a correctness assert nor the other budgets' lines.
+- Why: in W4-budgets-data-ml 4 tests of tests/ml checked a budget before their correctness asserts, so a "budget not shown" skip on a loaded machine would have hidden them, and 3 tests checked several budgets in a loop, so the first skip hid the other budgets' lines; a baseline pair per call had made builder-plot's timing tests 8x slower. One pair per test cost the suite about 8 s (222.8 -> 225.5..230.5 s).
+- How to apply: in tests/ml take one `quiet_baseline()` pair around all timed calls of a test and call `tests/ml/_budgets.py` `check_budgets(self, [(seconds, budget, what), ...], baselines)` as its last statement, after every correctness assert, as `test_levels.DieSelectionTest` and `test_labels.PredictReportScaleTest` do.
+- Rule: A test with several budgets takes one baseline pair around all of them and checks them together, last (`check_budgets`), so one skip neither hides a correctness assert nor the other budgets' lines
+- Source: handoff-rule of run 20261215-145022-851e12#664fbe7858
+
+## L-222 — 2026-12-15 — [crew-builder-ml] A plot budget failed "on a quiet machine" while my suite ran b
+- What: [crew-builder-ml] A plot budget failed "on a quiet machine" while my suite ran beside it at 22-25 % machine CPU on 16 threads => rule: a paired-load run reports the other suite's result too, and a machine-wide CPU threshold is not evidence of quiet on a many-core machine.
+- Why: while the ml suite ran beside it, tests/plot `TimingLargeFactorTest.test_oval_path_margin` failed "on a quiet machine" at 0.22 s against 0.20 s with baseline CPU 22/25 %: one single-thread suite is about 6 % of 16 logical CPUs, under the fixed 30 % threshold of the time. tests/_timing.py now sets `CPU_LOADED_PCT` = min(30, 8 + 200 / CPUs), 20.5 % on this machine.
+- How to apply: in a run beside another suite, run both and quote both results with their CPU baselines; do not take a machine CPU share under `CPU_LOADED_PCT` as quiet without the sleep lateness (`SLEEP_LATE_LOADED_MS`); a threshold that misreads load goes to main as a request with the failing line.
+- Rule: Read a timing with its load: quote the CPU baseline beside each total and the other suite's result in a paired run, and on a check timeout time the changed tests' share in one process, old build against new, before cutting anything
+- Source: handoff-rule of run 20261215-145022-851e12#df1ad23df2
+
+## L-237 — 2026-12-15 — [crew-builder-ml] E-316's 90 ms was a numpy int-to-str cast of every row (35 ms
+- What: [crew-builder-ml] E-316's 90 ms was a numpy int-to-str cast of every row (35 ms per column, one C call holding the GIL), repeated over 4 key columns and then joined per row => rule: key labels are made once per distinct value (codes + distinct labels) and joined as code pairs, never a str per row.
+- Why: E-316: `predict_report` took 164 ms on a 119,000-row csv; `_label_strings` cast WAFERID, XINDEX and YINDEX to str per row (31.8, 34.4, 35.4 ms, each one C call holding the GIL) and `_join` concatenated object arrays per row (9.0 and 20.5 ms). With codes and distinct labels it took 24 ms (29 ms with long names), 65,355,986 compared values equal.
+- How to apply: make key labels with `semlab/ml/validate.py` `_label_codes` (codes + distinct labels in first-row order, `_first_order`) and join columns with `_join_codes` (one string per distinct code pair); work on codes, not strings, in a per-row path such as `_where`; `tests/ml/test_labels.py` compares with the per-row `_reference_labels` and holds a 50 ms budget at 119k rows.
+- Rule: Make key labels once per distinct value (codes + distinct labels) and join them as code pairs, never a str per row
+- Source: handoff-rule of run 20261215-172818-716054#e23d3e1da1
+
+## L-238 — 2026-12-15 — [crew-builder-ml] Freeing the GIL showed only in a sleeper thread's lateness (39
+- What: [crew-builder-ml] Freeing the GIL showed only in a sleeper thread's lateness (39.6 -> 14.9 ms, the 15 ms tick), not in wall time alone => rule: a GIL claim is measured with a 1 ms sleeper thread beside the call, against the timer tick.
+- Why: the wall time of `predict_report` (164 -> 24 ms) did not show whether the window's thread could run beside it; a thread sleeping 1 ms in a loop during 7 calls was at most 39.6 ms late before and 14.9 ms after, under the 15 ms Windows tick, which is what showed no call held the GIL past a tick.
+- How to apply: to claim a call no longer holds the GIL, run a 1 ms sleeper thread beside it, record its largest (and p95) lateness before and after the change and compare it with the 15 ms tick; quote both beside the wall times.
+- Rule: Measure a GIL claim with a 1 ms sleeper thread beside the call, against the 15 ms timer tick, not by wall time alone
+- Source: handoff-rule of run 20261215-172818-716054#5c9d89687b
+
+## L-255 — 2026-12-15 — [crew-builder-ml] The first check run timed out at 300 s with all tests passing
+- What: [crew-builder-ml] The first check run timed out at 300 s with all tests passing (318.8 s under 20 to 54 % CPU load). The rerun passed at 255 s => rule: when the check times out, time the changed tests' share in one process (old against new build) before cutting anything, and quote the CPU baseline beside each total.
+- Why: the first check of W5-ml-tests failed "did not finish in 300 s" with every test passing (a discover run 318.8 s at CPU baselines 20 to 54 %); the rerun passed in 254.7 s at 24/19 %. Timed in one process, the changed build was 12.2 s against 11.8 s for the old, so load made the spread, not the change. The limit is now `test_seconds=420` (checks/builder-ml.py).
+- How to apply: when the check times out, time the changed tests' share in one process, the old build against the new, and quote every total with its CPU baseline; bring a SEMLAB_SLOW move or a new limit to main with those numbers instead of cutting tests first.
+- Rule: Read a timing with its load: quote the CPU baseline beside each total and the other suite's result in a paired run, and on a check timeout time the changed tests' share in one process, old build against new, before cutting anything
+- Source: handoff-rule of run 20261215-194449-cc8c80#63f219d108

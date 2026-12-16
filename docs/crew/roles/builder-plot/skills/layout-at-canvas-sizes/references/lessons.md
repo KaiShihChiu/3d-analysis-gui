@@ -27,3 +27,10 @@
 - How to apply: `semlab/plot/core.py` `_layout_rect` measures the y tick labels a second time on the rectangle they stand beside, and `_draw_axes` puts the y title 4 k left of the widest label drawn
 - Rule: Place a text from the rectangle it labels and the labels actually drawn there, and test it at a tall and a wide canvas as well as the reference
 - Source: handoff-rule of run 20261215-023534-aa765d#eb44c3ac7d
+
+## L-227 — 2026-12-15 — [crew-builder-plot] My first left-out-title case used one long word at 640 px, w
+- What: [crew-builder-plot] My first left-out-title case used one long word at 640 px, where it fitted, so `title` said "whole"; the cross-check against the canvas showed it at once => rule: a test of a fallback state builds the size where the fallback happens and asserts the state, not only that the query agrees with the canvas.
+- Why: in W3-plot-drew (run 20261215-153858-af9018) the left-out-title case used one long word at 640 px, where it fitted, so `shown.title` said "whole" and the case tested nothing it was named for; the cross-check with the canvas caught it, and the case now resizes to 240 px first
+- How to apply: in tests/plot/test_shown.py and any test of "Too small", a cut or left-out title, or what gives way, first build the size where the fallback happens, then assert the state itself (`c.shown.title == TITLE_LEFT_OUT`, `c.shown.what == SHOWN_TOO_SMALL`) as well as `agree(test, c, where)`
+- Rule: A test of a fallback state builds the size where the fallback happens and asserts the state, not only that the query agrees with the canvas
+- Source: handoff-rule of run 20261215-153858-af9018#f1245b4f65

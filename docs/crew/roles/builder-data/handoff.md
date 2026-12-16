@@ -1,79 +1,106 @@
 ## as of
-- run 20261215-183340-1191ad (written by the hook at the hand-back)
-- 2026-12-15 (the hook writes the run id at hand-back)
+- run 20261216-084558-1a36cf (written by the hook at the hand-back)
+- 2026-12-16 (the hook writes the run id at hand-back)
 ## did
-- **W5-data-meta-filter (answers E-337, D-44, contract 1.6 "Rows kept by metadata"): all 3 parts are done and the data check passes.**
-- **Part 1 (done): `filter_rows` and `where=` on the three loads.**
-  - `semlab/data/rows.py` (new module): `filter_rows(df, where)`, exported from `semlab.data`. It compares cells and values as text through `normalize_wafer_text` (so 3.0 is 3), and a missing cell is ''. A single value given for a column counts as one value. It keeps the index and `df.attrs`, so the carried LOCAL_FRAME survives. A column the frame lacks raises DataError naming it; None or {} returns `df` itself.
-  - `where=` was added as the last keyword of `load_sem_collection`, `load_sem_dataset` and `load_sem_member(plan, did, ..., where=None)`.
-  - Where it is applied: member by member, after the care area and after the wafer rules, so the rules still decide on whole members (a condition keeps rows, not wafers). D-31 (the care area's features) is decided on the whole members too: a feature whose rows the condition all removes stays, as NaN.
-  - With `facts=`: the rows are the dies' rows that meet the condition. The facts' groups, grids and pitch are the whole collection's, and `where` is not in the facts' key.
-  - With `dies=` and no facts: the guard reads each member's groups on the kept rows. Those groups come from a `_whole_facts` file whose name holds the condition; without a condition the name is unchanged. The fall-backs reload with `where=`.
-  - A member whose rows the condition all removes stays in `sources`. No row left raises WorkspaceError "No row of the SEM collection in care area 500 meets RECIPE in (Z)". A column the stack lacks raises DataError listing its metadata columns.
-- **Part 2 (done): `Workspace.meta_values(column, collection_id=None, dataset_id=None, carearea=None, limit=200)`.**
-  - It returns `value` and `n_rows`, most rows first, with `attrs["more"]` and `attrs["note"]`. The counts come from a new file per member, `facts/<table key>.meta.pkl` (`_MemberMeta`, `META_VERSION = "1"`): per (care area, lot, wafer) of the csv's own cells, the counts of each metadata column's text. A column with more than `META_KEEP = 1000` values in one group keeps only its number of values.
-  - Every collection load writes a missing meta file, and so does the cold path of `_member_keys`. `meta_values` rebuilds a missing or old one. FACTS, KEYS, LOADER and COLLECTION_FACTS versions did not move.
-  - Under wafer_by 'ids' it leaves out the rows of a wafer held twice, as the load does. That decision comes from the keys files: `_load_collection(_keys_only=True, carearea=..., _drops={})`.
-  - It accepts the stack's metadata columns: the first member's metadata that every member has and that no member holds as a feature, plus WAFERID_CSV under 'dataset'. Any other column raises DataError naming them.
-  - A column with more than `limit` values is said: no row, `more` = its number of values, `note` "RECIPE has more than 1 different values: it is not offered as a condition."
-- **Part 3 (done): `Workspace.sem_roles(dataset_ids) -> {id: (header columns, stored ColumnRoles or None)}`.**
-  - It reads the header line (`read_head(path, 0)`, the same list `sniff_csv` gives; [] when the file cannot be read now) and the database's roles. No row is read.
-  - One difference from today's path: before a csv's first load these are the scan's roles. by_dataset's NOTE is empty in its first 50 rows, so the scan calls it a feature, and the load decides it is metadata (D-33). After a load they equal `load_sem(id).roles`.
-- **Tests: tests/data/test_meta_filter.py (new, 7 tests, 10.3 s on qa's shared by_dataset tree).** I wrote the expected counts in the docstring before the first run, and truth.json agreed.
-  - meta_values gives the truth's counts with no member table read: RECIPE at 500 is B 43,692, A 19,860; at 1000 B 23,892, A 10,860. Each csv: A 3,310, B 7,282. TOOL: 10,592 per ETCH-03..13. WAFERID_CSV: W01 63,552. A `load_sem_cached` trap counted 0 reads, then 1 after a `load_sem`, so the trap does see reads.
-  - Under both wafer rules (ALL_SEM and a two-csv collection, both care areas), the meta_values counts equal `value_counts` of the load for RECIPE, TOOL, NOTE and WAFERID_CSV. Under 'ids' only the first csv stays (A 3,310, TOOL ETCH-03 only).
-  - `where={"RECIPE": ["A"]}` gives 19,860 of 63,552 rows, all A, and the frame equals `filter_rows` on the whole load. STR (400 rows) and DIE (all and aligned) built from it equal those built from the hand-filtered frame: 8,340 cells, anchored specs (`aligns_for`). The TEM dies cover both RECIPE values in all 6 csv (asserted).
-  - Few-row loads: with facts, 5,958 of 16,550 rows, equal to `filter_rows` of the few-row load, with the same LOCAL_FRAME. STR and DIE built with facts are equal. The guarded load (no facts) also gives 5,958 of 16,550 rows, and its STR equals the STR of the `where` load alone.
-  - Also: one csv with RECIPE B and TOOL ETCH-09 gives 7,282 rows; a condition no row meets raises; `load_sem_member(where=)` equals `filter_rows` on the member (None when no row is left).
-  - sem_roles: the header equals `sniff_csv(...).columns`, and it shows the scan roles before the load and the load's roles after it.
-  - tests/data/test_few_dies.py `test_facts_files_are_rebuilt_without_an_error`: the facts folder now holds 13 files instead of 10, and 18 instead of 14 after the csv change, because each member also has a meta file. It checks the version of each meta file, and meta_values rebuilds the meta files it corrupts.
-- **Old code against new, no `where` (R-121), scratch `compare.log`: 490 items, 455,060,197 cells, 0 cells different.**
-  - Fixtures: by_dataset, small, medium, real, per_wafer, per_wafer_edge, sample_data and project_csvs. sample_data holds the same four csv as `real`, so they count as one set.
-  - Covered under both wafer rules, every care area and None: the whole load and load_sem_dataset of every csv; for each care area also `dies=`, `dies=` with facts, collection_die_rows, and the plan with every member.
-  - The 44 listed differences are all the `files` field of project_csvs. That field holds the path and mtime of csv each run wrote into its own temp folder, so the dump caused them, not the code.
-- **First warm load over files the old code wrote** (per_wafer_edge at 500: whole load, `dies=`, `dies=` with facts): no error, 2.17 s. It wrote 8 meta files and reused every old facts file by name; the next read took 1.87 s. The frames and warnings equal the old code's.
-- **The 20 x 237,780 set (many_large, written to scratch and removed; 16 CPUs, quiet when under 20.5 %):**
-  - sem_roles takes 0.021, 0.021 and 0.019 s over 3 repeats. The CPU baseline before each call was 16, 17 and 18 %, sleep p95 about 15 ms. That is within half the 0.5 s budget.
-  - The old path (sniff_csv of 20 rows plus `load_sem().roles` per member) took 0.572, 0.613 and 0.661 s on the same machine, and gave the same answer.
-  - Split: stored roles 0.3 ms, header lines 31 ms.
-  - `_MemberMeta` costs about 27 ms on top of a member's first warm load (no metadata columns on this set). meta_values(WAFERID_CSV) took 0.171 s at a 48 % baseline and read no table. A meta file is at most 0.7 KB.
+- **W6-data-sample: all 3 parts are done, and `checks/builder-data.py` passes on the regenerated sample_data.**
+- **Part 1 (done; E-385 to E-390): the five tests that read sample_data follow qa's list.** I took qa's diff (`<scratch>/qa-sample/others_tests.diff`) and made these changes:
+  - test_anchor SampleDataTest (E-385):
+    - It scans `sem/` and `awkward/` only and keeps `synth.by_ids`.
+    - LOT01_grid and LOT02_grid are now collections, under `wafer_by="ids"`, of the csv in `truth["former"][n]["files"]`.
+    - Numbers unchanged: grid 32 x 25, all csv Row 8 fwd +2, home Row 7 fwd +2, 384 model rows.
+    - Where I differ from qa: I take the csv name with `os.path.splitext`, not `[:-4]`.
+  - test_output_rowcol SampleDataTest (E-386):
+    - It scans `sem/` and `awkward/`, and LOT01_grid became LOT01_W01.
+    - Numbers unchanged: spec Row 8 fwd +2 on the collection; T1..T3 at (7,2), (7,3), (7,4).
+  - test_single_csv SeveralWafersTest (E-387): `test_lot01_grid_alone` became `test_two_wafers_alone`, on `awkward/two_wafers.csv` copied into a folder of its own.
+    - Numbers changed: rows 33050 to 1768; wafers `two_wafers:W01/W02`; the TEM file is two_wafers_tem.
+    - Numbers unchanged: 24 dies, unmatched none.
+    - Added beyond qa's diff: an assert of 408 rows for `dies=` with facts (qa's brief gave the number; its diff did not assert it).
+  - test_wafer_by (E-388, E-389):
+    - The several-wafers test runs on two_wafers + LOT03_W01, and its rows are equal under ids.
+    - The four combinations: plain under the default rule went from (0, 24) to (24, 0), with LOT01_W01 and W02. Named is `"LOT01_" + WAFERID` and equals plain; spelled is lower case + ".CSV".
+    - `grid_row_by_csv.csv` gives (48, 0) on the four csv. Nowhere stays (0, 24). Under ids, plain and named are (24, 0).
+  - test_facts_grid (E-390): a comment only. It says why the test pins ids.
+- **Part 2 (done; E-392): one wafer of the line reads 1 x 600.**
+  - Why W02 differed from W01. On both care areas together, the boundary ratio between neighbouring sorted gaps is 1.938 for W02 and 2.508 for W01, against the weak threshold of 2. The medians are 37x and 38x apart (scratch `line_study.log`).
+  - qa saw only part of the defect. In one care area, which is the product's path, **both** wafers read 1 x 1, at ratios 1.31 to 1.76. Group A then became kind "single", layout "site" (`grids_old.json`).
+  - Study over 200 seeds (`line_mc.log`):
+    - One wafer of 25 dies in one care area has a ratio of 1.18 / 1.54 / 1.83 (p1 / p50 / p99) and medians at least 20x apart. Lowering the threshold to 1.25 would miss 5 % of seeds and would split jitter-only axes up to 9 % of the time.
+    - The fix that holds: **GAP_RULE 2**. Below ratio 2, a split is accepted when the medians are 16x apart and its clusters are positions (no die in one care area has more points in one cluster than ceil(its points / clusters)). This split 100 % of the line seeds, and added 0 splits over the old rule on jitter-only axes (2 to 2000 dies, 2 to 60 points per die).
+  - Code: `features.GAP_RULE = 2` and `_clusters_are_positions` (in `_gap_tol`). Both facts file names now hold `["gap rule", 2]` (`_whole_facts`, `_collection_facts_name`).
+  - No other grid changed. I compared every automatic grid before and after (old code copied to scratch) on 990 records (`grids_compare.log`).
+    - Fixtures: small, medium, real, large, per_wafer, per_wafer_edge, by_dataset and sample_data. Each csv was run alone per care area and with both care areas, and ALL_SEM per care area under dataset and under ids. Also the synth frames: make_data in 8 variants, Real grid/line/line-jitter-0.002 per care area and each line wafer alone, and project_csvs.
+    - Compared per record: groups, ppd, kind, layout, grid, tolerances, labels, pitch and an XLOCAL hash. 976 are equal.
+    - 14 differ, and all of them are one line wafer: real/sample_data LOT04_W01 per care area, LOT04_W02 per care area and both, and synth Real line wafer per care area. Each went from 1 x 1 (single, site) to 1 x 600 (series, line, ppd 600).
+- **Part 3 (done; E-393): a collection of two layouts says so and gives no alignment.**
+  - What I chose:
+    - The note is made in `_location_groups` for a stack of two or more csv, so both the facts and a plain `location_groups` get it.
+    - The search **refuses** on the facts' points, which is the UI's path: `CollectionFacts.feature_grid`/`group_points` set `points.attrs[LAYOUTS_ATTR]`, and `search_alignment` returns no candidate with the note as its message.
+    - Points given without facts (qa's probe path) get a **warning**, and the best is still returned: "The position grid puts 10 points of a die in one cell ... merges positions ...". It fires when a die has a median of `align.PILE_UP_SEARCH = 4` or more points per occupied cell. I did not make it refuse, because two sites or repeated readings give 2.
+    - Why I chose this: a fit on a grid no csv has is wrong, so on the path that knows the members the search refuses. Without the members, the search can only see that the grid merges positions.
+  - How the note is found:
+    - Fast check, on labels already made: does any csv's rows number at least `PILE_UP = 2` times its distinct (die, site, cell)?
+    - Only then is each csv's own grid computed, and the note is made when those grids differ.
+    - The note is `features.LAYOUTS_DIFFER` / `is_layout_note`. It goes into the group's `notes` (the builders copy these into report warnings), and `collection_facts` appends it to `facts.warnings` (also read by CollectionPlan and the UI's facts area).
+  - On sample sem + line (`mix_probe_new.log`), the note reads: "GLR_FSW_L0, GLR_BSW_L0, GLR_TCD_L0 ...: the csv do not share one layout: LOT01_W01, LOT01_W02, LOT02_W01, LOT02_W02 read 30 x 20; LOT04_W01, LOT04_W02 read 1 x 600; LOT03_W01 reads 28 x 20. Together they read one grid of 31 x 2, which none of them has, so no alignment is searched on it: put the csv of each layout in a collection of their own."
+  - sem/ alone gives no note and no message, and Row 7 fwd +2, R2 0.887, on both paths.
+  - Time on the 20-csv set (tools.synth.many_large, 2,379,600 rows; `bench20_new.log`, `bench20_old.log`):
+    - The note costs 0.027 s per facts build (2 calls).
+    - collection_facts cold: 5.91 to 5.98 s new against 5.96 to 6.48 s old.
+    - location_groups on the stack: 1.25 to 1.30 s new against 1.37 to 1.41 s old.
+    - One layout: no warning.
+  - Version cost:
+    - The facts held no per-csv grid for a plain collection, and the meaning of the notes and warnings changed, so I bumped `COLLECTION_FACTS_VERSION` from 3 to 4 and recorded it with cache_fields.py. No field changed.
+    - The bump costs nothing extra: GAP_RULE already renames every facts file. That rename costs every workspace one cold rebuild of each collection's and member's facts at its first load. On the 20 set that is about 6 s for the collection's facts.
+    - Proof of the first warm load over old files (`warm_over_old.log`): a workspace written by the old code, opened by the new, wrote 8 new files (1 collection + 7 member facts), with version 4 and the note. A third open wrote 0.
 ## checks
-- `.venv/Scripts/python.exe checks/builder-data.py`, exit 0 (scratch `check.log`): "Ran 321 tests in 250.901s", "OK", "OK (builder-data)", LOADER '6', FACTS '2', COLLECTION_FACTS '3' and KEYS '1' unchanged, "OK groupby scan: 15 file(s), 0 finding(s)".
-  - 250.9 s against the 300 s limit: the last run was 233 s for 314 tests, and the new tests take 10.3 to 11.5 s alone.
-  - `_MemberMeta` is in no group of cache_fields.py yet (see Requests).
-- `.venv -W always` test_meta_filter: "Ran 7 tests", OK, 0 warnings. `py -3.12 -W always` (pandas 3) test_meta_filter: OK, no warning.
-- `.venv` test_few_dies, test_coverage_keys, test_single_csv, test_collections: they ran in one call (33 tests). One failure, test_few_dies' file count, which I fixed (above) and re-ran alone: OK. The whole suite then passed in the check.
-- tests/ui and tests/e2e were not run (no window; no existing call's return changed).
-- Scratch (`crew/builder-data/20261215-183340-1191ad/`): `before/`, `fix/`, `probe1.py`, `dump.py`, `run_dumps.sh`, `out/`, `compare.py`, `compare.log`, `warm.py`, `run_warm.sh`, `time20.py`, `time20.log`, `check.log`.
+- `.venv/Scripts/python.exe checks/builder-data.py`, exit 0 (scratch `check.log`):
+  - "Ran 327 tests in 294.132s", "OK", "OK (builder-data)".
+  - COLLECTION_FACTS_VERSION '4': fields unchanged. LOADER '6', FACTS '2' and KEYS '1' unchanged. "OK groupby scan: 15 file(s), 0 finding(s)".
+  - **294 s against the 300 s limit.** The machine was loaded (the steward ran beside me; baseline CPU 41/36 %). test_layouts' two setups took 2.15 s + 1.29 s alone, against 8.4 s in the loaded run. The last quiet check was 251 s.
+- Part 1: the five classes passed, "Ran 18 tests in 33.489s", OK (`part1.log`).
+- Part 2:
+  - `tests.data.test_scale.OneWaferLineTest` + GridShapeTest: 7 OK.
+  - The new test on the old code: 2 FAIL with "(1, 1) != (1, 600)", and the jitter test passes on both.
+  - qa's C2 pair under `.venv`: "FAILED (unexpected successes=1)" (`qa_c2.log`): the expected failure now passes.
+- Part 3: `tests.data.test_layouts`, 3 OK (`part3_tests.log`).
+- py -3.12 (pandas 3): the changed and new classes, "Ran 28 tests", OK (`py312.log`). `.venv -W always` on the new tests: 0 warnings.
+- tests/e2e (no window): test_d_alignment, test_e_by_dataset, test_e_few_dies and test_e_model, "Ran 40 tests in 68.803s", OK (skipped=1) (`qa_e2e.log`). test_d_alignment also ran alone after part 2: 11 OK. tests/ui were not run.
+- Scratch `crew/builder-data/20261216-084558-1a36cf/`:
+  - copies and trees: `old/` (the semlab of before), `trees/` (every preset), `many20/`, `ws_over_old/`;
+  - scripts: `line_study.py`, `line_mc.py`, `grids_harness.py`, `calls_study.py`, `grids_compare.py`, `mix_probe.py`, `bench20.py`, `warm_over_old.py`, `make_trees.py`;
+  - logs: `part1.log`, `line_study.log`, `line_mc.log`, `grids_old.log`, `grids_old.json`, `grids_new.log`, `grids_new.json`, `calls_study.log`, `grids_compare.log`, `part2_tests.log`, `qa_c2.log`, `qa_d.log`, `mix_probe_new.log`, `part3_tests.log`, `bench20_new.log`, `bench20_old.log`, `warm_over_old.log`, `py312.log`, `qa_e2e.log`, `check.log`.
 ## left
-- The experiment record's `data["where"]` (contract 2.5) is not data's: it is for whoever writes the record, when main plans it.
-- `meta_values` checks the metadata columns against the union of the members' features, while a `features="common"` load could carry a column that is a feature in only one member as metadata. That case is not offered; no fixture has it.
-- With `dies=`, `where=` and no facts, the stack check compares the kept rows with the whole collection's facts, which have no condition. A condition that removes positions therefore falls back to the `where` load. On by_dataset it did not fall back, and the STR table was equal (test).
+- The check is at 294 s of 300 under load. A loaded machine can push it over. The suite needs either a time cut or a higher limit (Requests).
+- Not covered: a line wafer with normal jitter (sd 0.0025) or with 10 dies or fewer. The gaps overlap there and no gap rule splits it (`line_mc.log`: 0 %). Neither is a fixture.
+- A plain `load_sem_collection` (no facts) does not carry the layouts note in its own warnings: it computes no groups. The note is in `location_groups` and `collection_facts` (and so in the plan and the UI facts area).
+- With a `dies=` load without facts (the guard path), the note is not in its warnings either. Its groups come from the member facts, which are per csv.
+- D-48 (W6-data-scope-rows) is my next item and is not started.
 ## Discovered
-- semlab/data/rows.py (new): `filter_rows`, `where_sets`, `where_key`, `cells_in`.
-- semlab/data/store.py:
-  - before Workspace: `META_VERSION`, `META_KEEP`, `_MemberMeta`, `_meta_counts` (after `_keys_table`); `_where_rows` and `_where_text` (after `_with_values`).
-  - in Workspace: `_member_meta` and `_keep_member_meta` (after `_keep_member_keys`); `_whole_facts(..., where=None)`; `meta_values` and `sem_roles` (after `load_sem_dataset`).
-  - `_load_collection(..., _where=None, _drops=None)`. A keys read takes a care area only with `_drops`, and its D-31 step is skipped.
-- tests/data/test_meta_filter.py (new): FilterRowsTest, MetaValuesTest, WhereLoadTest, SemRolesTest, on `synth.fixture_tree("by_dataset")`.
+- semlab/data/features.py:
+  - `GAP_RULE` beside the gap constants; `_clusters_are_positions` after `_gap_tol`.
+  - Before `features_in_carearea`: `LAYOUTS_DIFFER`, `PILE_UP`, `LAYOUTS_ATTR`, `is_layout_note`, `_names_text`, `_layout_note`. `_location_groups` calls `_layout_note` for a stack of 2 or more csv when ppd >= 2.
+- semlab/data/collfacts.py: `CollectionFacts.layout_note(feature=, group_key=)` and `_with_note`, used by `feature_grid` and `group_points`. COLLECTION_FACTS_VERSION is "4".
+- semlab/data/align.py: `PILE_UP_SEARCH`; `_Prepared.n_points` and `points_per_cell()`. In `search_alignment`, the layouts refusal comes after the D == 0 check, and the merge message comes before the series.
+- semlab/data/store.py: `_whole_facts` and `_collection_facts_name` names hold `["gap rule", GAP_RULE]`; `collection_facts` appends the layout notes to `got.warnings`.
+- tests/data/test_scale.py `OneWaferLineTest`; tests/data/test_layouts.py (new) `TwoLayoutsTest`.
+- What aligning each layout on its own inside one collection would take:
+  - The member partition by layout is already computed in `_layout_note`.
+  - Then one grid per layout part: the group's facts would hold a grid per part, which means a new CollectionFacts field and a version bump.
+  - The search would run per part, and the alignment would be stored per (group, layout), because AlignmentSpec rows are keyed by group alone today. The builders would resolve each member's spec on its part's grid, and the predict and inference ROW/COL would come from the part's grid.
+  - A collection-level plan field would be needed too, and the UI would choose a part.
+  - It is roughly the size of W5's wafer_by.
 ## Requests
-- to main: contract 1.6 "Rows kept by metadata", as built:
-  - `filter_rows(df, where)` is exported from semlab.data. It keeps the index and attrs, None or {} returns df, one value alone is a value, a missing cell is '', and it takes any column of the frame.
-  - `where=` is the last keyword of load_sem_collection, load_sem_dataset and load_sem_member. It is applied after the wafer rules, and D-31 is decided on the whole members. A member with no row left stays in `sources`. No row at all raises WorkspaceError; an unknown column raises DataError.
-  - `meta_values` returns `attrs["more"]` and `attrs["note"]`, and says a column with more than `limit` values (or more than 1000 per csv group) with no row. `carearea=None` means every care area. Under 'ids' it gives the load's rows. The metadata columns are the stack's plus WAFERID_CSV under 'dataset'.
-  - `sem_roles` returns `Dict[int, Tuple[List[str], Optional[ColumnRoles]]]`: the scan's roles until the csv's first load; header [] when the file cannot be read.
-  - The counts file is `<table key>.meta.pkl`, META_VERSION "1", and no other version moved.
-  - done when: contracts.md 1.6 says the same.
-- to main: open a mend of the steward's script `docs/crew/roles/builder-data/skills/changing-what-others-read/scripts/cache_fields.py`. It needs three additions:
-  - the GROUPS entry `"META_VERSION": ("semlab/data/store.py", {"semlab/data/store.py": ["_MemberMeta"]}),`
-  - a docstring line `META_VERSION  a member's meta file (semlab/data/store.py, W5-data-meta-filter): _MemberMeta`, saying that its `roles` (a ColumnRoles) stays in the LOADER_VERSION group, because the file is named by the table key;
-  - in cache_fields.json, `"META_VERSION": {"version": "1", "fields": {"_MemberMeta": ["columns", "counts", "features", "groups", "roles", "version"]}}`, or one `cache_fields.py --record` run.
-  - done when: the check prints "OK META_VERSION '1': fields of _MemberMeta unchanged".
-- to builder-ui: semlab/ui/tabs/registry.py:308-327 `_member_roles` can take the header and roles from one `ws.sem_roles(member_ids)` call, in place of `sniff_csv` and `ws.load_sem(did).roles`.
-  - On 20 x 237,780 that is 0.02 s against 0.57 to 0.66 s.
-  - Before a csv's first load it gives the scan's roles (by_dataset's NOTE shows as Feature until loaded).
-  - The metadata filter reads `ws.meta_values(col, collection_id=, carearea=)` and loads with `where=`.
-  - done when: the collection role list first shows under 0.5 s on the 20 set, and builder-ui says whether the scan roles before a first load are acceptable.
+- to qa: `tests.e2e.test_c_features.FeaturesTest.test_C2_a_line_csv_of_one_wafer_reads_its_600_columns` now passes, so it shows as an unexpected success (scratch `qa_c2.log`); E-392 => done when: qa removes its expectedFailure mark and the test passes in qa's check.
+- to qa: E-393. The mixed collection (sample sem + line) now gives the note in `collection_facts(...).warnings` and on group A's notes, naming LOT01_W01..LOT02_W02 (30 x 20), LOT04_W01, LOT04_W02 (1 x 600) and LOT03_W01 (28 x 20). The search on the facts' points returns no best, with the note. Without facts it returns the best with a "merges positions" message => done when: qa's mix probe (or a window walk of sem + line) shows the note and no Column 0 fit.
+- to builder-ui: on a collection whose csv read different grids, `CollectionFacts.warnings` holds a `features.is_layout_note` text, and `search_alignment` on `facts.feature_grid` points returns no candidate with that text as its only message => done when: the Alignment tab on sample sem + line shows the note and no best, at 1280x775 and 2048x1152.
+- to main: contracts.md 1.3 (automatic tolerance, step 2): add "or, at any ratio, when the median gap above is at least 16 times the median below and the split's clusters are positions (with die keys of two or more dies, no die in one care area has more points in one cluster than its points over the clusters, rounded up): one wafer of the 600-line in one care area has a boundary ratio of 1.18 to 1.83". In "Known limit", add that a collection of csv of different layouts gets the group note (features.LAYOUTS_DIFFER) => done when: contracts.md 1.3 says the same.
+- to main: contracts.md 1.5 and 1.8, as built:
+  - `search_alignment` refuses points whose `attrs[features.LAYOUTS_ATTR]` holds a note (CollectionFacts.feature_grid / group_points set it), with no candidate and the note as its message.
+  - It adds the "merges positions" message when a die's points over its occupied cells reach a median of 4 or more.
+  - `CollectionFacts.layout_note(feature=, group_key=)`; facts.warnings carries the group's layouts note; COLLECTION_FACTS_VERSION is "4".
+  - done when: contracts.md says the same.
+- to main: the data check ran 294 s of its 300 s limit on a loaded machine (quiet runs had been 251 s; this run added about 5 s of tests when quiet) => done when: main either raises the limit in checks/builder-data.py or plans a cut of the suite's slowest classes for builder-data.
 ## Lessons
-- meta_values under 'ids' counted every csv because I recorded the dropped wafers after the "no row left" `continue`, so a member whose only wafer the rules dropped never got recorded. The test that compared meta_values with the load's own `value_counts` under both rules caught it => rule: test a number computed beside a load (counts, drops) against that load's output, on a case where a member loses all its rows
-- `sem_roles` reads no row, so before a csv's first load it can only give the scan's roles, which the load may change (D-33: NOTE from feature to metadata). My first test assumed equality with `load_sem(...).roles` and failed => rule: when a no-read call replaces a read, test it before the first load and after, and report any difference to the caller
+- qa reported one line wafer with both care areas as 1 x 1. Every (csv, care area) frame of that layout showed that both wafers read 1 x 1 in one care area, which is the product's path => rule: when a grid defect is reported on one frame, measure every csv and care-area frame of that layout before choosing the fix.
+- Lowering the ratio to 1.25 would have fixed the two fixture wafers. Over 200 seeds it missed 5 % of wafers and split jitter-only axes up to 9 % of the time, while a check of the die structure (clusters are positions) split 100 % and added 0 false splits => rule: when a threshold's margin is thin, look for a confirmation in the data's structure, and measure both its hit rate and its false-split rate over seeds before choosing.

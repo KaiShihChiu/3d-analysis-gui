@@ -11,7 +11,7 @@ Text is where charts are slowest and least tested: each Tk font measure costs ab
 
 - Widths only via `p.text_width` of the painter that draws (`Chart._text_width` cache).
 - Titles, axis and colour bar titles: `core.truncate_words` only (whole, at a word, or left out).
-- Test text on all 9 widget classes, 240 px wide too; run `scripts/text_scan.py`.
+- Test text on all 9 widget classes, 240 px wide, display 1.0 and 1.25; run `scripts/text_scan.py`.
 
 ## Rules
 
@@ -55,15 +55,15 @@ Example: `semlab/plot/heatmap.py` `truncate_middle(p, s, max_w)` gives "IMG_To..
 
 Lessons: L-34
 
-### Test a text rule on every widget class and at 240 px wide: a text beside a mark is whole inside its area or not drawn
+### Test a text rule on every widget class, at 240 px wide and at display 1.0 and 1.25: a text beside a mark is whole inside its area or not drawn
 
-A value label, annotation or tick is drawn only when its box lies whole inside the area that shows it; otherwise it is left out and the hover keeps it. Test such a rule over all 9 widget classes, at 240 px wide as well as the reference, not only on the chart where the fault was seen.
+A value label, caption, name or tick is drawn only when its box lies whole inside the area that shows it and over no other text; otherwise it is left out and the hover keeps it. Test such a rule over all 9 widget classes, at 240 px wide as well as the reference, and at tk scaling 1.0 and 1.25 (the owner's display is 125 %), not only on the chart where the fault was seen.
 
-Why: bar value labels placed in the plot were cut by the margin mask, so "-1.24" read ".24", and no test compared a label's box with the plot. Later the first walk over all widget classes found the heat map's colour bar ticks ("-0.5" over "0.0") overlapping at 320x260, a chart no earlier test built.
+Why: bar value labels placed in the plot were cut by the margin mask, so "-1.24" read ".24", and no test compared a label's box with the plot. The first walk over all widget classes found the heat map's colour bar ticks ("-0.5" over "0.0") overlapping at 320x260, a chart no earlier test built. In W5-plot-outside the audit at display 1.25 found the heat map's scroll hint over "Fold 1" and the die map's "Col 0" over the top y tick label, which the 1.0 audit had missed.
 
-Example: tests/plot/test_title_rule.py `TitleRuleTest` (`make_more` for box, wafer, heat, histogram, image, plus test_fit.py `make_chart` for the other four) at 320x260, 480x360 and 640x480, 100/150/250 %, displays 1.0 and 1.25, asserting `text_faults` and `ellipsis_faults` empty; `semlab/plot/bar.py` `_labels_fit` drops value labels that do not fit.
+Example: tests/plot/test_title_rule.py `TitleRuleTest` (`make_more` for box, wafer, heat, histogram, image, plus test_fit.py `make_chart` for the other four) at 320x260, 480x360 and 640x480, 100/150/250 %, displays 1.0 and 1.25, asserting `text_faults` and `ellipsis_faults` empty; tests/plot/test_outside.py `moved_text_faults` and `GalleryOutsideTest.test_at_the_owners_display`; `semlab/plot/bar.py` `_labels_fit` drops value labels that do not fit, and `_category.py` `_draw_scroll_items` keeps the scroll hint within the plot's width.
 
-Lessons: L-116, L-156
+Lessons: L-116, L-156, L-251
 
 ## Before hand-back
 

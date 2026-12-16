@@ -27,3 +27,10 @@
 - How to apply: `semlab/ml/validate.py` `_alpha_edge` marks an end of a grid of 3 or more values and its trend ("flat" within `ALPHA_FLAT` = 1e-3 relative MSE of the next value inwards, else "falling"); the fold note, `_edge_warnings` and `FinalModel.alpha_note` say a wider grid "may fit better", and the handoff quotes the numbers of the wider grid that was tried
 - Rule: An alpha at an end of its grid gets a note with the inner error trend there; a warning about a wider grid says may and quotes the numbers that tested it
 - Source: handoff-rule of run 20261215-004942-42034f#36118b8947
+
+## L-254 — 2026-12-15 — [crew-builder-ml] My first probe stored the TEM with `sorted()` structure names,
+- What: [crew-builder-ml] My first probe stored the TEM with `sorted()` structure names and the old-rule table gave R2 -0.16 against 0.994, which looked like a rule difference; the cause was ORD order => rule: when comparing two routes to one table, build both with the same helper for every step except the one under test, and check max |difference| = 0 before reading any model number.
+- Why: in W5-ml-tests the probe built the per_wafer table under the old wafer rule and under D-45; with `sorted()` structure names (T1, T10, T2 ...) ORD was misaligned and the old table gave R2 -0.16 against 0.994. Built through the same helper (`synth.on_collection`, ORD order) both tables had 336 rows, max |difference| 0.0, the same NaN pattern and R2 0.9942.
+- How to apply: in a probe that compares two routes to one table (old rule against new, before tree against after), build both with the same helpers except the step under test, and assert the same rows, columns, row order and NaN pattern and max |difference| = 0 over the target and every feature before reading R2, RMSE or a selection.
+- Rule: When comparing two routes to one table, build both with the same helper for every step except the one under test, and check max |difference| = 0 before reading any model number
+- Source: handoff-rule of run 20261215-194449-cc8c80#c350621d75

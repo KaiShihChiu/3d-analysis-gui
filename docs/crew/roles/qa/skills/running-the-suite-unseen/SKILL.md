@@ -5,45 +5,45 @@ description: Use when you run or extend the e2e suite, the bench or a probe that
 
 # running-the-suite-unseen
 
-The owner works on this machine while qa runs the acceptance suite and the bench (D-18). A window that shows or takes the foreground disturbs them and fails the check; a skip the check does not name hides a line; output that lands after the summary hides the result; and a shell call the guard cannot read is refused whole.
+The owner works on this machine while qa runs the acceptance suite and the bench (D-18). A window that shows or takes the foreground disturbs them and fails the check; a probe without a main guard opens one App per pool worker; a skip the check does not name hides a line; a check started from the wrong shell dies in its own reader after a 450 s run; and a shell call the guard cannot read is refused whole.
 
 ## Do first
 
-- Windows only via `_support.tk_root`, `scenarios._tk` or `App(test_mode=True)`; children get `background_kwargs()`; assert `is_background`/`mode_of`, never a position.
-- New window code or child: alone under a scratch `Watcher` wrapper first; the whole suite only via `py -3.12 -I checks\qa.py`.
-- Read its `SKIPPED` lines and `[background] ... 0 violation(s)`; scratch paths in full, multi-step shell in a script.
+- Windows via `_support.tk_root`, `scenarios._tk` or `App(test_mode=True)` (cloaked); assert `is_background`/`mode_of`, never a position.
+- New window code: alone under a scratch `Watcher` wrapper, body under a main guard; the suite only via `py -3.12 -I checks/qa.py` from Bash.
+- Quote its `SKIPPED` lines and `[background] ... 0 violation(s)`; scratch paths in full, multi-step shell in a script.
 
 ## Rules
 
 ### Make every test and bench window through semlab.ui.background and assert its state, never its position
 
-A test or bench window is mapped and painting but cloaked inside the screen (fallback: outside it), never activated. Make it through `make_background` (via `tk_root`, `_tk`, or `App(test_mode=True)`, which backgrounds itself), and assert `bg.is_background(win)` and `bg.mode_of(win) in (bg.CLOAKED, bg.OFF_SCREEN)`. A child process reports its own state; never assert coordinates, and never move a root with `geometry()`, `deiconify()`, `lift` or `focus_force`.
+A test or bench window is mapped and painting but cloaked: `make_background` puts it at the primary screen's corner (`+0+0`, inside the screen, where Windows paints it) and cloaks it, with no activation and no taskbar button; only when cloaking fails does it go outside the screen (`-32000`, `OFF_SCREEN`), where `capture` refuses. The check's window poller (`checks/_watch.py` `Watcher`) watches the foreground and every window the test process shows. Make windows through `make_background` (via `tk_root`, `_tk`, or `App(test_mode=True)`, which backgrounds itself) and assert `bg.is_background(win)` and `bg.mode_of(win) in (bg.CLOAKED, bg.OFF_SCREEN)`. A child process reports its own state; never assert coordinates, and never move a root with `deiconify()`, `lift` or `focus_force` (a size-only `geometry("WxH")` is fine).
 
-Why: A3 asserted the -32000 position of D-18's first build and went red when W3-ui-cloak rebuilt the background as a cloak inside the screen, although the window stayed invisible; `scenarios._resize` still moved roots to -32000, which would have put a cloaked root outside the screen, where `background.capture` refuses. Earlier, two `deiconify()` calls and fixed resizes put 'tk' windows on the owner's screen.
+Why: A3 asserted the off-screen position of D-18's first build and went red when W3-ui-cloak rebuilt the background as a cloak inside the screen, although the window stayed invisible; `scenarios._resize` also moved roots off the screen, which would have put a cloaked root where `background.capture` refuses. Earlier, two `deiconify()` calls and fixed resizes put 'tk' windows on the owner's screen.
 
-Example: `tools/bench/app_driver.py` `_background_state(root, when)` prints `E2E_BACKGROUND <mapped|closing> <mode> <0|1>` and A3 parses it (`E2E_AT` is information only); A4 (`test_zz_background.py`) asserts the state and that a `background.capture` crop by `widget_box` of a ScatterChart has more than one colour; `_resize` sets the size only.
+Example: `tools/bench/app_driver.py` `_background_state(root, when)` prints `E2E_BACKGROUND <mapped|closing> <mode> <0|1>` and A3 parses it (`E2E_AT` is information only); A4 (`test_zz_background.py`) asserts the state and that a `background.capture` crop by `widget_box` of a ScatterChart has more than one colour; `_resize` and `test_w_sample.shots` set the size only.
 
 Lessons: L-66
 
-### Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite
+### Run new window code alone under a scratch Watcher wrapper first, and put every scratch script that makes an App or a pool under a main guard
 
-Before a suite run of about 147 s, run the new module, scenario or child alone under the same watcher the check uses, and read the violations.
+Before a suite run of 400 to 470 s, run the new module, scenario or child alone under the same watcher the check uses, and read the violations. Any scratch script run by path that makes an `App`, a `Workspace` whose jobs use a pool, or a `multiprocessing` / `concurrent.futures` pool keeps its body in `main()` under `if __name__ == "__main__":`; e2e modules are safe because unittest imports them.
 
-Why: the wrapper shows in seconds what the check would flag, without a failed suite run and without a window lingering on the owner's screen.
+Why: the wrapper shows in seconds what the check would flag, without a failed suite run and without a window lingering on the owner's screen. The first W4 flow probe had no main guard: the App's pool spawned workers on Windows, each imported the script again and opened its own App, four extra Apps; they were cloaked, so the watcher saw 0 violations in 2,035 polls, but the probe's numbers were spoilt.
 
-Example: a wrapper written into the run's scratch folder (written again each run: the folder is removed at integration) runs a command with `checks/_watch.background_env(os.environ)`, CREATE_NO_WINDOW and `Watcher` on the child pid; A3 alone gave 36 polls, test_zz_background 20 and test_bench 233, all 0 violations, before `checks/qa.py` ran.
+Example: a wrapper written into the run's scratch folder (written again each run: the folder is removed at integration) runs a command with `checks/_watch.background_env(os.environ)`, CREATE_NO_WINDOW and `Watcher` on the child pid, under a main guard; in W5-qa-d45 `test_w_app_flow` alone gave 591 polls and `test_w_by_dataset` 839, all 0 violations, before `checks/qa.py` ran.
 
-Lessons: L-51
+Lessons: L-51, L-224
 
-### Run the whole suite only through checks/qa.py and name every skip from its SKIPPED lines
+### Run the whole suite only through checks/qa.py from the Bash tool, and name every skip from its SKIPPED lines
 
-`checks/qa.py` runs the static scan, `unittest discover -v` under the window watcher, and builder-ui's desktop scan; it prints one `SKIPPED <test>: <reason>` line per skip. Quote those lines; the only skip by design is `LargeFewDiesTest` (E26's large case, `SEMLAB_SLOW=1`). Any other skip is a line not shown (a timing skipped as "budget not shown" is not a pass). Run single modules under .venv for speed, but never the whole suite outside the check.
+`checks/qa.py` runs the static scan, `unittest discover -v` under the window watcher (`test_seconds=660`; the crew wrapper gives the whole check 800 s), and builder-ui's desktop scan; it prints one `SKIPPED <test>: <reason>` line per skip. Start it as `py -3.12 -I checks/qa.py` from the Bash tool. Quote the SKIPPED lines; the only skip by design is `LargeFewDiesTest` (E26's large case, `SEMLAB_SLOW=1`). Any other skip is a line not shown (a timing skipped as "budget not shown" is not a pass). Run single modules under .venv for speed, but never the whole suite outside the check.
 
-Why: before the check printed skips, its tail read `skipped=1` and a verbose rerun outside the check (no watcher) skipped nothing, so the skipped budget was never named.
+Why: before the check printed skips, its tail read `skipped=1` and a verbose rerun outside the check (no watcher) skipped nothing, so the skipped budget was never named. In W6-qa-sample the check started from PowerShell crashed after the suite in `checks/_common.py`'s reader (`UnicodeDecodeError: 'cp950' codec can't decode byte 0xe2`): PowerShell's environment sets PYTHONIOENCODING, the children wrote UTF-8 and the `-I` parent read cp950; the same check from Bash read it.
 
-Example: today's check: `Ran 103 tests` in about 147 s, `OK (skipped=1)`, `SKIPPED tests.e2e.test_e_few_dies.LargeFewDiesTest.test_E26_twenty_large_csv_a_few_dies_each_under_10_s_and_half_a_GB: 'E26 large case (...): set SEMLAB_SLOW=1'`, `[background] ... 0 violation(s)`, `OK desktop scan`.
+Example: the last check of W6-qa-sample, from Bash: `Ran 145 tests in 445.053s`, `OK (skipped=1, expected failures=2)` (G2/G3 budgets and C2's one-wafer line csv), `SKIPPED tests.e2e.test_e_few_dies.LargeFewDiesTest.test_E26_...: 'E26 large case (...): set SEMLAB_SLOW=1'`, `[background] 7065 window poll(s), 0 violation(s)`, `OK (qa)`, `OK desktop scan: 51 file(s), 0 finding(s)`.
 
-Lessons: L-134
+Lessons: L-134, L-265
 
 ### Line-buffer stdout in test support modules so the check's tail shows the summary
 
@@ -67,8 +67,8 @@ Lessons: L-19, L-40
 
 ## Before hand-back
 
-- `py -3.12 -I checks\qa.py` ended `OK (qa)` with `[background] ... 0 violation(s)` and `OK desktop scan`; quote those lines and every `SKIPPED` line.
-- Any new window code or child ran first under the scratch `Watcher` wrapper with 0 violations.
+- `py -3.12 -I checks/qa.py`, started from Bash, ended `OK (qa)` with `[background] ... 0 violation(s)` and `OK desktop scan`; quote those lines and every `SKIPPED` line.
+- Any new window code or child ran first under the scratch `Watcher` wrapper with 0 violations; every scratch script that makes an App or a pool has a main guard.
 
 ## References
 

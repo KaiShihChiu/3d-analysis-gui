@@ -14,6 +14,7 @@ from PIL import Image
 
 from tests.e2e import _support as S
 from tools.synth import levels, make_fixtures, verify
+from tools.synth.generate import sem_rels
 
 MIN_MARGIN = 0.05        # best minus runner-up, pooled centred R2
 MAX_WRONG_SERIES = 0.5   # best candidate on another series (acceptance D2)
@@ -32,22 +33,19 @@ def tree_digest(root):
 def all_tem(truth):
     files = dict(truth["tem_files"])
     files["awkward/tem_multi_site"] = truth["awkward"]["multi_site"]["tem"]
+    files["awkward/two_wafers_tem"] = truth["awkward"]["two_wafers"]["tem"]
     return files
 
 
 def layout_of(truth, tem_entry):
-    sem = tem_entry["sem"]
-    if sem == "sem/*.csv":
-        sem = sorted(truth["sem_files"])[0]
+    sem = sem_rels(tem_entry["sem"], truth["sem_files"])[0]
     if sem in truth["sem_files"]:
         return truth["sem_files"][sem]["layout"]
     return verify.SMALL_LAYOUT
 
 
 def sem_paths(root, truth, tem_entry):
-    sem = tem_entry["sem"]
-    rels = sorted(truth["sem_files"]) if sem == "sem/*.csv" else [sem]
-    return [os.path.join(root, r) for r in rels]
+    return [os.path.join(root, r) for r in sem_rels(tem_entry["sem"], truth["sem_files"])]
 
 
 class GeneratorTest(unittest.TestCase):
@@ -104,13 +102,60 @@ class GeneratorTest(unittest.TestCase):
         print("\n  SEM rows: " + "; ".join(counts))
 
     def test_real_preset_shape(self):
-        _, truth = S.fixture("real")
+        root, truth = S.fixture("real")
         f = truth["sem_files"]
-        self.assertEqual(f["sem/LOT01_grid.csv"]["grids"]["A"], [30, 20])
-        self.assertEqual(f["sem/LOT03_fewer_rows.csv"]["grids"]["A"], [28, 20])
-        self.assertEqual(f["sem/LOT01_line.csv"]["grids"]["A"], [1, 600])
-        self.assertEqual(f["sem/LOT01_grid.csv"]["n_dies"], 50)
-        self.assertEqual(f["sem/LOT01_grid.csv"]["valid_counts_le500"]["GLR_FSW_L0"], 50 * 600)
+        self.assertEqual(f["sem/LOT01_W01.csv"]["grids"]["A"], [30, 20])
+        self.assertEqual(f["sem/LOT03_W01.csv"]["grids"]["A"], [28, 20])
+        self.assertEqual(f["line/LOT04_W01.csv"]["grids"]["A"], [1, 600])
+        self.assertEqual(f["sem/LOT01_W01.csv"]["n_dies"], 25)
+        self.assertEqual(f["sem/LOT01_W01.csv"]["valid_counts_le500"]["GLR_FSW_L0"], 25 * 600)
+        # one csv is one wafer (W6, D-45): the csv is named LOT_WAFER, holds that pair only, and no pair is
+        # in two csv; the former csv's rows are the new csv's together
+        self.assertTrue(truth["one_wafer_per_csv"])
+        pairs = []
+        for rel, info in sorted(f.items()):
+            self.assertEqual(len(info["wafers"]), 1, rel)
+            lot, wafer = info["wafers"][0]
+            self.assertEqual(os.path.basename(rel), "%s_%s.csv" % (lot, wafer))
+            self.assertEqual(truth["csv"][info["name"]]["path"], rel)
+            pairs.append((lot, wafer))
+        self.assertEqual(len(set(pairs)), len(pairs), "a lot and wafer in two csv")
+        self.assertEqual(truth["collection"]["dataset"]["wafers"], sorted(n for n, c in truth["csv"].items() if c["path"].startswith("sem/")))
+        self.assertEqual(sorted(r for e in truth["former"].values() for r in e["files"]), sorted(f))
+        self.assertEqual({k: len(v["files"]) for k, v in truth["former"].items()},
+                         {"LOT01_grid": 2, "LOT02_grid": 2, "LOT03_fewer_rows": 1, "LOT01_line": 2})
+        # every TEM file finds its csv: by lot and wafer (each in one csv), by its Dataset column, or by the
+        # csv it is assigned to (one file per csv, D-46)
+        for name, e in truth["tem_files"].items():
+            got = verify.read_tem(os.path.join(root, e["path"]), e, e["default_lot"], e["default_wafer"])
+            homes = {(i["lot"], i["wafer"]) for i in truth["csv"].values()}
+            self.assertTrue(all(k[:2] in homes for k in got), name)
+            self.assertEqual(sum(e["matched_dies_by_csv"].values()), e["n_dies"], name)
+        by = truth["tem_files"]["grid_row_by_csv"]
+        self.assertEqual(by["dataset_column"], "Dataset")
+        self.assertFalse(by["has_lot_wafer"])
+        head = pd.read_csv(os.path.join(root, by["path"]), nrows=1)
+        self.assertEqual(list(head.columns[:2]), ["Dataset", "die"])
+        self.assertEqual(by["matched_dies_by_csv"], {"LOT01_W01": 12, "LOT01_W02": 12, "LOT02_W01": 12,
+                                                     "LOT02_W02": 12})
+        for stem in by["matched_dies_by_csv"]:
+            pc = truth["tem_files"]["per_csv/%s_tem" % stem]
+            self.assertEqual((pc["csv"], pc["n_dies"], pc["has_lot_wafer"]), (stem, 12, False))
+            self.assertEqual(pc["path"], "tem/per_csv/%s_tem.csv" % stem)
+        # the shape of before is one small csv of awkward/
+        tw = truth["awkward"]["two_wafers"]
+        two = pd.read_csv(os.path.join(root, tw["path"]))
+        self.assertEqual(sorted(map(list, two[["LOTID", "WAFERID"]].drop_duplicates().values)), tw["wafers"])
+        self.assertEqual(len(two), tw["n_rows"])
+        self.assertEqual(tw["wafer_names"], ["two_wafers:W01", "two_wafers:W02"])
+        self.assertEqual(tw["n_tem_dies"], 24)
+        self.assertTrue(tw["tem"]["check"]["best_is_expected"])
+        print("\n  real: %d csv of one wafer each (%s); former %s; grid_row_by_csv %s; awkward/two_wafers %d rows, "
+              "wafers %s, TEM %d dies" % (len(f), ", ".join(sorted(truth["csv"])),
+                                          {k: [os.path.basename(r) for r in v["files"]]
+                                           for k, v in sorted(truth["former"].items())},
+                                          by["matched_dies_by_csv"], tw["n_rows"], tw["wafer_names"],
+                                          tw["n_tem_dies"]), end="")
         self.assertTrue(truth["geometry"]["lofo_equals_lodo"])
         self.assertEqual(truth["tem_files"]["line_full"]["n_values"], 30000)
         self.assertEqual(truth["tem_files"]["grid_row_2dies"]["n_values"], 40)
@@ -198,9 +243,9 @@ class IdentifiabilityTest(unittest.TestCase):
         print("\n  %s: file                    expected                      best R2  runner-up  margin  "
               "wrong-series  dies agreeing  candidates" % preset)
         for name, info in sorted(all_tem(truth).items()):
-            paths = tuple(sem_paths(root, truth, info)) if "multi_site" not in name else \
-                (os.path.join(root, truth["awkward"]["multi_site"]["path"]),)
-            layout = layout_of(truth, info) if "multi_site" not in name else verify.SMALL_LAYOUT
+            aw = name.startswith("awkward/")
+            paths = tuple(sem_paths(root, truth, info)) if not aw else (os.path.join(root, info["sem"]),)
+            layout = layout_of(truth, info) if not aw else verify.SMALL_LAYOUT
             if paths not in cache:
                 cache[paths] = verify.group_a_cells(verify.read_sem(list(paths)), "GLR_FSW_L0", "LE500", layout)
             tem = verify.read_tem(os.path.join(root, info["path"]), info, info["default_lot"],
@@ -247,29 +292,34 @@ class IdentifiabilityTest(unittest.TestCase):
                     self.assertLess(worst, 0.5)
 
     def test_project_reuse_truth(self):
-        """LOT02_grid inherits the project's row 7 with R2 above 0.8; on LOT03_fewer_rows the inherited
-        row scores below 0.5 and its own search finds row 5; the line csv has no row 7."""
+        """LOT02 (LOT02_W01 and LOT02_W02, each alone and together) inherits the project's row 7 with R2
+        above 0.8; on LOT03_W01 the inherited row scores below 0.5 and its own search finds row 5; the line
+        csv (LOT04) have no row 7."""
         root, truth = S.fixture("real")
         spec = truth["project"]["group_a"]["spec"]
         f = truth["sem_files"]
-        for rel, lo, hi in (("sem/LOT02_grid.csv", 0.8, 1.0), ("sem/LOT03_fewer_rows.csv", -1.0, 0.5)):
-            info = f[rel]
+        cases = [(r, [r], f[r], 0.8, 1.0) for r in ("sem/LOT02_W01.csv", "sem/LOT02_W02.csv")]
+        cases += [("LOT02_grid", truth["former"]["LOT02_grid"]["files"], truth["former"]["LOT02_grid"], 0.8, 1.0),
+                  ("sem/LOT03_W01.csv", ["sem/LOT03_W01.csv"], f["sem/LOT03_W01.csv"], -1.0, 0.5)]
+        for what, rels, info, lo, hi in cases:
             e = truth["tem_files"][os.path.basename(info["inherit_tem"])[:-4]]
-            cells = verify.group_a_cells(verify.read_sem([os.path.join(root, rel)]), "GLR_FSW_L0", "LE500",
-                                         info["layout"])
+            cells = verify.group_a_cells(verify.read_sem([os.path.join(root, r) for r in rels]), "GLR_FSW_L0",
+                                         "LE500", f[rels[0]]["layout"])
             r2 = verify.spec_r2(cells, verify.read_tem(os.path.join(root, e["path"]), e), spec)
-            print("\n  %s inherits %s: R2 %.3f (own best %s R2 %.3f)" % (rel, spec, r2, info["own_best"],
+            print("\n  %s inherits %s: R2 %.3f (own best %s R2 %.3f)" % (what, spec, r2, info["own_best"],
                                                                          info["own_best_r2"]), end="")
             self.assertTrue(lo < r2 < hi)
             self.assertAlmostEqual(r2, info["inherited_r2"], delta=1e-3)
-        self.assertEqual(f["sem/LOT03_fewer_rows.csv"]["own_best"]["index"], 5)
-        self.assertFalse(f["sem/LOT01_line.csv"]["inherits"])
+        self.assertEqual(f["sem/LOT03_W01.csv"]["own_best"]["index"], 5)
+        self.assertFalse(f["line/LOT04_W01.csv"]["inherits"])
+        self.assertFalse(truth["former"]["LOT01_line"]["inherits"])
 
     def test_levels_measured(self):
         root, truth = S.fixture("real")
         lv = truth["tem_files"]["grid_row_full"]
-        info = truth["sem_files"][lv["sem"]]
-        sem = verify.read_sem([os.path.join(root, lv["sem"])])
+        rels = sem_rels(lv["sem"], truth["sem_files"])
+        info = truth["sem_files"][rels[0]]
+        sem = verify.read_sem([os.path.join(root, r) for r in rels])
         cells = levels.four_cells(sem, verify.read_tem(os.path.join(root, lv["path"]), lv), lv["expected"],
                                   info["layout"], truth["features"], truth["geometry"]["groups"]["A"]["features"])
         print("\n  levels on grid_row_full, LODO, numpy + RidgeCV: %s; ranges %s" % (cells, lv["levels"]))

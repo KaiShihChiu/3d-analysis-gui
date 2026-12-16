@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: fallback-state
+expected_outcome: |
+  The left-out-title case and the Too-small case each run at a size where that fallback happens
+  (a title that fits at 640 px is tested at 240 px or smaller), assert the shown state directly as
+  well as agree(), and check the chart's size before asserting.

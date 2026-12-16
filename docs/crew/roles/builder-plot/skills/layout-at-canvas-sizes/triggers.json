@@ -2,7 +2,8 @@
   "layout": 2,
   "paths": [
     "tests/plot/test_fit.py",
-    "tests/plot/test_band_titles.py"
+    "tests/plot/test_band_titles.py",
+    "tests/plot/test_shown.py"
   ],
   "tools": [],
   "keywords": [
@@ -12,12 +13,15 @@
     "title_shift",
     "SQUARE_ALIGN",
     "_fit_scale",
+    "_fit_at",
     "_min_plot",
     "_plot_slack",
     "drawn_scale",
     "shown_scale",
     "MIN_BARS",
     "Too small",
+    "SHOWN_TOO_SMALL",
+    "TITLE_LEFT_OUT",
     "band_points",
     "Toplevel",
     "winfo_width"

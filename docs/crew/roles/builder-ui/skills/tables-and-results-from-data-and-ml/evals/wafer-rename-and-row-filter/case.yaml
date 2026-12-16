@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: wafer-rename-and-row-filter
+expected_outcome: |
+  The new "Site is" setting publishes a `datasets` event whose kind every tab that caches a prepared table (the
+  Model tab above all) re-reads on, and the run proves it by a sample_data walk or probe with both settings that
+  quotes the dies with TEM of each. With the second condition, the joined TEM rows of rows not kept are dropped
+  (`drop_unkept`) and a test runs a whole model with the filter on, not only the row count. When an image set or a
+  TEM join finds nothing after the change, the run compares the spelling of both sides before changing the join.

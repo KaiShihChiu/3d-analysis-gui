@@ -146,9 +146,17 @@ _FRAMES = {}
 
 
 def sem_files_of(truth, tem_name):
-    """The SEM csv files a TEM file of the fixture pairs with (small: every csv; real: its own)."""
+    """The SEM csv files a TEM file of the fixture pairs with (small: every csv; real: its own, one csv per
+    wafer, so a list of the csv of its wafers)."""
     sem = truth["tem_files"][tem_name]["sem"]
-    return sorted(truth["sem_files"]) if sem == "sem/*.csv" else [sem]
+    if sem == "sem/*.csv":
+        return sorted(truth["sem_files"])
+    return list(sem) if isinstance(sem, list) else [sem]
+
+
+def former_files(truth, name):
+    """The csv of `real` that hold the rows of a csv of before W6 (`LOT01_grid` -> LOT01_W01, LOT01_W02)."""
+    return list(truth["former"][name]["files"])
 
 
 def sem_frame(data, root, truth, carearea="LE500", files=None):

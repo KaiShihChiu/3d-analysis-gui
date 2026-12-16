@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-ui-process-pool-and-os-calls
-description: "Use when you change JobManager's pool, write a probe that can start it, call Win32 through ctypes or name a %TEMP% folder the product cleans up: open it first, a slip there hangs the machine or deletes files and no test fails."
+description: "Use when you change JobManager's pool, write a probe that can start it, call Win32 through ctypes or name a temp folder the product cleans up: open it before the edit, as a slip there hangs the machine or deletes files and no test fails."
 ---
 
 # process-pool-and-os-calls

@@ -15,15 +15,17 @@ import numpy as np
 import pandas as pd
 
 from .align import ONE_CELL
-from .features import (DiePitch, LocationGroup, PositionGrid, _local_numbers, _location_groups, feature_points,
-                       features_in_carearea, position_grid)
+from .features import (LAYOUTS_ATTR, DiePitch, LocationGroup, PositionGrid, _local_numbers, _location_groups,
+                       feature_points, features_in_carearea, is_layout_note, position_grid)
 from .schema import (CAREAREA, COL, DIE_KEYS, LOTID, ROW, SITE, SOURCE, SOURCEID, WAFERID, WAFERXREL, WAFERYREL,
                      XINDEX, XLOCAL, YINDEX, YLOCAL)
 
 # A new field or another meaning moves it: an older file is never used, it is built again.
-COLLECTION_FACTS_VERSION = "3"   # 2 (W3-data-collection-plan): union, roles, n_members, files, n_dropped,
+COLLECTION_FACTS_VERSION = "4"   # 2 (W3-data-collection-plan): union, roles, n_members, files, n_dropped,
 #                                  source_names, drop_wafers (what predicting one csv at a time needs)
 #                                  3 (W5-data-wafer-by): wafer_by (D-41, D-45; also in the file's name)
+#                                  4 (W6-data-sample): a group's notes and `warnings` may hold the layouts note
+#                                  (features.LAYOUTS_DIFFER); the grids follow GAP_RULE 2 (also in the name)
 
 
 def _bounds(values: np.ndarray, labels: np.ndarray) -> np.ndarray:
@@ -103,6 +105,21 @@ class CollectionFacts(object):
             out[name] = v - s if s is not None else v
         return out
 
+    def layout_note(self, feature: Optional[str] = None, group_key: Optional[str] = None) -> str:
+        """The note of the group (or of the group holding `feature`) whose csv read different grids (W6-data-sample,
+        features.LAYOUTS_DIFFER), else ""."""
+        for g in self.groups:
+            if (group_key is not None and g.key == group_key) or (feature is not None and feature in g.features):
+                for n in getattr(g, "notes", None) or []:
+                    if is_layout_note(n):
+                        return n
+        return ""
+
+    def _with_note(self, out: Tuple[pd.DataFrame, PositionGrid], note: str) -> Tuple[pd.DataFrame, PositionGrid]:
+        if note:
+            out[0].attrs[LAYOUTS_ATTR] = note      # search_alignment refuses these points with the note
+        return out
+
     def grid(self, feature: str) -> PositionGrid:
         """position_grid of `feature`'s points over every die of the collection (automatic tolerances)."""
         return self._get(self._feature_grids, feature, "feature")[0]
@@ -117,13 +134,13 @@ class CollectionFacts(object):
         points with XLOCAL, YLOCAL, ROW, COL, value, and the whole stack's grid."""
         g = self._get(self._feature_grids, feature, "feature")
         pts = feature_points(self.local(df), feature)
-        return self._labelled(pts, g)
+        return self._with_note(self._labelled(pts, g), self.layout_note(feature=feature))
 
     def group_points(self, base: pd.DataFrame, group_key: str, site: bool = False) -> Tuple[pd.DataFrame, PositionGrid]:
         """position_grid of a group's points as on the whole stack: `base` (rows of the collection with XLOCAL
         and YLOCAL from `local`) with ROW and COL, and the group's grid."""
         g = self._get(self._site_grids if site else self._group_grids, group_key, "group")
-        return self._labelled(base, g)
+        return self._with_note(self._labelled(base, g), self.layout_note(group_key=group_key))
 
     @staticmethod
     def _labelled(points: pd.DataFrame, g) -> Tuple[pd.DataFrame, PositionGrid]:

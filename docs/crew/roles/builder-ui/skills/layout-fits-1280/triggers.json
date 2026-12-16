@@ -26,6 +26,9 @@
     "toolbar",
     "_HEIGHT",
     "ellipsize_middle",
-    "_fit_line"
+    "_fit_line",
+    "sash",
+    "winfo_fpixels",
+    "DPI"
   ]
 }

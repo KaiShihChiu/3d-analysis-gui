@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: points-image-and-gdi-applies
+expected_outcome: |
+  The run draws the wafer map's image with TkLookPainter's GDI calls, proves 0 (or stated) differing
+  pixels against the old items at display 1.0, 1.25 and 1.5, checks every new GDI call's result with
+  a GdiStub case that asserts the failure was reached and nothing leaked, and quotes the switch time
+  before and after from a cloaked probe.

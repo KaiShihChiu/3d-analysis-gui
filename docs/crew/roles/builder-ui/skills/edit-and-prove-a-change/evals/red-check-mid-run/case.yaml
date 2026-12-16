@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: red-check-mid-run
+expected_outcome: |
+  The failing tests, which the change does not touch, are run on the run-start semlab/ui with the live semlab/data
+  and with the run-start semlab/data before any code of the role is changed for them; a red that follows the data
+  goes to builder-data under Requests. The walk is not run beside the suite or the check, even though the prompt
+  asks for it, and the handoff says what ran beside the suite.

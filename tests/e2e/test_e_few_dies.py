@@ -81,8 +81,7 @@ class FewDiesTest(unittest.TestCase):
 
     def test_E26_tables_from_the_tem_dies_equal_the_tables_from_all_rows(self):
         """per_wafer, care areas 500 and 1000, and real, LE500 (TEM of grid_row_full, grid_row_lot02 and
-        grid_row_lot03 in one dataset; LOT01_line's rows of LOT01 left out by the wafer rule, as without
-        `dies`)."""
+        grid_row_lot03 in one dataset; one csv per wafer, every csv a wafer of its own under the default)."""
         lines = []
         p = PW.project()
         data = p.data
@@ -102,10 +101,12 @@ class FewDiesTest(unittest.TestCase):
         root, truth = S.fixture("real")
         ws = data.Workspace(os.path.join(S.tmpdir(), "ws_few_real"))
         ws.scan_source(ws.add_source(os.path.join(root, "sem")))
-        # `real` is data of the other shape (contracts 1.8): LOT01_grid and LOT01_line both hold LOT01 W01/W02
-        # and this case means the old reading (LOT01_line's rows left out by the wafer rule), so the
-        # collection is set to Lot + Wafer id, as the contract says such tests do.
-        ws.set_sem_collection(data.ALL_SEM, wafer_by="ids")
+        # `real` is one csv per wafer (W6): under the default (D-45) a wafer is its csv, LOT01_W01 named by
+        # the csv; truth.json's LOT|W keys become (lot, csv) through truth["csv"]
+        csv_of = {(c["lot"], c["wafer"]): n for n, c in truth["csv"].items()}
+
+        def ckey(lot, wafer):
+            return lot, csv_of[(lot, wafer)]
         names = ("grid_row_full", "grid_row_lot02", "grid_row_lot03")
         tid = None
         for name in names:
@@ -114,19 +115,26 @@ class FewDiesTest(unittest.TestCase):
                 tid = ws.create_tem_dataset("real TEM", v, truth["tem_files"][name]["structures"], origin="file")
             else:
                 ws.append_tem_values(tid, v)
-        tem = ws.tem_values(tid)
+        # the grid csv (the former LOT01_grid, LOT02_grid, LOT03_fewer_rows; the line csv LOT04 have no TEM
+        # here, and without their rows the dies with TEM would read another grid, so the product reads all)
+        sem = ws.sem_datasets()
+        by_name = {n: int(i) for n, i in zip(sem["name"], sem["id"])}
+        grid = [by_name[os.path.basename(r)[:-4]] for o in ("LOT01_grid", "LOT02_grid", "LOT03_fewer_rows")
+                for r in S.former_files(truth, o)]
+        cid = ws.create_sem_collection("grid", grid)
+        tem = ws.tem_for(tid, collection_id=cid)                 # the TEM as the collection names its wafers
         # the dies with TEM: per wafer the count truth.json gives, at the generator's TEM dies
         dies = central_dies(25)
         picks = [dies[i] for i in tem_die_indices(dies)]
         want = set()
         for name in names:
             for key, (n, _) in truth["tem_files"][name]["check"]["per_die_agree_by_wafer"].items():
-                lot, wafer = key.split("|")
+                lot, wafer = ckey(*key.split("|"))
                 self.assertEqual(n, len(picks))
                 want |= {(lot, wafer, x, y) for x, y in picks}
         ca = "LE500"
-        whole = ws.load_sem_collection(data.ALL_SEM, carearea=ca)
-        few = ws.load_sem_collection(data.ALL_SEM, carearea=ca, dies=tem)
+        whole = ws.load_sem_collection(cid, carearea=ca)
+        few = ws.load_sem_collection(cid, carearea=ca, dies=tem)
         self.assertEqual(few.warnings, whole.warnings)
         df, _ = data.add_local_coords(whole.df)
         feats = data.features_in_carearea(df, list(whole.features))
@@ -138,7 +146,7 @@ class FewDiesTest(unittest.TestCase):
             for key in truth["tem_files"][n]["check"]["per_die_agree_by_wafer"]:
                 own = dict(al)
                 own[ka] = spec[n]
-                wal[tuple(key.split("|"))] = own
+                wal[ckey(*key.split("|"))] = own
         return self.same(data, whole, few, feats, tem, al, wal, want, "real %s" % ca)
 
 

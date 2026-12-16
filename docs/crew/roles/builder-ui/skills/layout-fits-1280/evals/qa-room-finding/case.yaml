@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: qa-room-finding
+expected_outcome: |
+  The finding is walked at 1280x775 at both 96 and 120 dpi (qa's App runs at this machine's 125 %), and on a fixture
+  with more wafers than the table's fold (by_dataset), not only on sample_data's 4; it is called fixed or not
+  reproduced only after both. Caption text moved out of the chart goes to a line that folds on a short card, the walk
+  is rerun at the tightest setting after the move, and the test runs in a 96 and a 120 dpi class.

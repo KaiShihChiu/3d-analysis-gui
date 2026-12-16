@@ -5,13 +5,13 @@ description: Use when you write, change or report a test of an acceptance line A
 
 # proving-acceptance-lines
 
-An acceptance test can pass over the fault it was written for: the model ran while the feature had left its group, the test was claimed to catch a defect it gives the same answer for, a line the product cannot meet turned every role's check red, or a test kept asserting the behaviour a decision has since replaced. These rules keep each line's verdict true, which is what W4-acceptance reports to the other roles.
+An acceptance verdict can be wrong in both directions: a test passes over the fault it was written for, a stub keeps a line green that nothing measures, a decision turns 25 tests red without a line of them changed, a dialog field that never took its value reads as a product failure, another role's half-written file is reported as a defect, or a number copied from another role goes into the table. These rules keep each line's verdict true, which is what W4-acceptance reports to the other roles.
 
 ## Do first
 
-- Assert how the result is made (`enters`, true coefficients within 4 SE, rows equal), not only that it runs.
-- Show it can fail: run each named fault through it with the role's switch; report what it misses.
-- One row per line: pass, FAIL, expected failure or not shown, the number, where shown, and the role a fail goes to.
+- Assert how the result is made (`enters`, true coefficients within 4 SE, rows); show it can fail with the role's switch.
+- A number in a verdict or request is from your own run; an error inside semlab/: mtimes, then a `git archive` copy.
+- One row per line: pass, FAIL, expected failure, no test (a stub) or not shown; the number, where shown, the role.
 
 ## Rules
 
@@ -41,25 +41,59 @@ Give the line a test of its own with `@unittest.expectedFailure` and a docstring
 
 Why: the E21 NOTE line failed on the product as built (builder-data's fault); a plain failing test would have blocked every role's integration, and a skipped one would have hidden the line.
 
-Example: `test_e_per_wafer.py` `test_E21_a_text_column_empty_at_first_is_kept` carried the marker until W3-qa-catchup; `checks/qa.py` then read `OK (expected failures=1)`, which a W4 report counts as one line FAIL.
+Example: `test_e_per_wafer.py` `test_E21_a_text_column_empty_at_first_is_kept` carried the marker until W3-qa-catchup. Today two lines are marked: `test_bench.py` `test_G2_G3_budgets_with_three_jobs_and_30_switches` (builder-ui) and `test_c_features.py` `test_C2_a_line_csv_of_one_wafer_reads_its_600_columns` (builder-data, `LINE_ONE_WAFER`); the check reads `expected failures=2`, which a report counts as two lines FAIL.
 
 Lessons: L-98
 
-### When a decision changes what the product does, change the test to the decision instead of reporting the product
+### Count a stub as no test, and turn it into a measurement in the run its hook lands
 
-Before filing a failure, read the decisions and contracts named by the line. If a decision since the test was written says the product now does otherwise, change the test to the decision and cite it in the docstring; report the old assertion as the test's error, not the product's.
+A bench `stub(...)` line or a skipped "not there yet" test keeps the check green while nothing is measured. In the acceptance table it is "no test". When the hook, call or file it waited for lands (a dispatch or a decision says so), replace the stub with the measurement in that same run.
 
-Why: D-39 (contracts 1.6) makes prediction on a collection go one csv at a time: a member whose own grid lacks the anchored TEM row gets empty predictions and a note, rows at grid cells a member lacks are no longer made, and a DIE prediction may differ in the last digit (4.3e-14). An end-to-end test that expected the stacked output is now wrong, not the product.
+Why: G2 and G3 were stub lines ("needs an App test hook") from W2 until W4-acceptance and the check stayed green on them; measured with the App test hook they failed on a quiet machine (G2 p99 63 to 77 ms against 50, max 129 to 136 against 100; 3 to 4 of 30 switches over 50 ms).
 
-Example: `FeatureOrColumnTest.collection_output` predicts on the stacked frame `p.frames[CA][0]`; under D-39 compare each member's `_pred.csv` with the one written from that csv alone, as `test_E24_each_members_output_from_the_collection_equals_its_output_alone` does. In the app the per-csv path is `semlab/ui/predict_jobs.py` `predict_job` and `_member`.
+Example: `tools/bench/scenarios.py` `g2_stall_during_work` and `g3_tab_switching` replaced the stubs; `test_bench.py` `test_stub_line_says_not_measured` keeps any stub left saying so; `_support.need_call(owner, name, *params)` skips only while the call or a parameter is missing, so E28 turned into a test once `filter_rows` existed.
 
-### Prove each line in the built application through the App test hook and say per line where it was shown
+Lessons: L-226
 
-In W4-acceptance a line counts as shown in the application only when a test drove the window: `App(workspace, test_mode=True)` (backgrounded by itself), `select_tab`, `set_context`, `wait_idle`, `tab(name).test_state()` / `test_action()`, `close`, with `App.errors` empty at the end. A line tested at package level says so in its docstring and in the report. Run with `SEMLAB_E2E_STRICT=1` so a missing name fails instead of skipping, and the E26 large case once with `SEMLAB_SLOW=1`.
+### When a decision changes what the product does or the keys it produces, move every test it touches and map truth keys through one helper read from the frame
 
-Why: until W4 the UI parts of E18-E21, E26 and others were tested only at contract level (no hook); a report that says "pass" without where hides the window part, which is where the owner meets the product.
+Before filing a failure, read the decisions and contracts named by the line. If a decision since the test was written says the product now does otherwise, change the test to the decision and cite it in the docstring; report the old assertion as the test's error, not the product's. When a decision changes the keys a collection produces (WAFERID, SOURCE, group keys), grep tests/e2e for every test that pairs stored values or truth.json keys with a collection frame, list them, and move them in the same item (or ask main for one). Map truth keys through one helper built from the frame's LOTID, WAFERID and SOURCE, never spell them in the test, and run once with `wafer_by="ids"` pinned to diff the printed numbers.
 
-Example: the W3 tables have a column "result" per line and a docstring "tested at contract level; the App test hook arrives in W4"; the E26 window test needs the Model tab's `build_tables` dies and table sizes from `test_state()`, the warm time from Build tables to tables shown, and Tk-thread gaps.
+Why: D-39 made prediction on a collection go one csv at a time, and a test that expected the stacked output was wrong, not the product. D-45 (one csv is one wafer by default, WAFERID `LOT01_W01`) turned 25 per_wafer tests red (28 failure entries) without a changed line: they read `ws.tem_values` (WAFERID W01) against ALL_SEM frames ("0 != 21"). `PerWafer.ckey`, read off the frame by SOURCE, made all 20 pass under both rules, and the 15 printed number lines diffed SAME.
+
+Example: `test_e_per_wafer.py` `PerWafer` takes TEM through `ws.tem_for(tid, collection_id=ALL_SEM)` and maps `LOT01|W03` to `LOT01|LOT01_W03` with `ckey` / `cwafer` (from `wafer_of_source`); `test_e_edge.py` `tem_of(p, name)`; a test that means the old shape pins `wafer_by="ids"` and says so (test_e_few_dies' `real` case before W6). `FeatureOrColumnTest.collection_output` goes one member at a time through `collection_plan` / `load_sem_member` (D-39).
+
+Lessons: L-235, L-258
+
+### Prove each line in the built application through the App test hook, assert each dialog field before pressing Create, and say per line where it was shown
+
+A line counts as shown in the application only when a test drove the window: `App(workspace, test_mode=True)` (backgrounded by itself), `select_tab`, `set_context`, `wait_idle`, `tab(name).test_state()` / `test_action()`, `close`, with `App.errors` empty at the end. After setting a dialog field (the Csv line, a role picker, the Rows values), read the dialog's state back and assert it shows the value before pressing Create or Apply. A line tested at package level says so in its docstring and in the report. Run with `SEMLAB_E2E_STRICT=1` so a missing name fails instead of skipping, and the E26 large case once with `SEMLAB_SLOW=1`.
+
+Why: until W4 the UI parts of E18-E21, E26 and others were tested only at contract level; a report that says "pass" without where hides the window part, which is where the owner meets the product. In test_w_by_dataset the Csv line given "W01_LE" stayed empty without an error (it takes `W01_LE.csv`), and the TEM matched nothing ("('', '')": 6 dies, 0 matched), which read like a D14 failure of the product.
+
+Example: `test_w_by_dataset.py` `_Base.tem_dialog(file_name, dataset_name, csv=None, add_to=None)` sets the Csv line to `<csv>.csv`; `test_w_sample.py` walks E27 on `real` (5 wafers, Row 7 fwd +2 R2 0.8965, LOWO 4 folds) with captures at both sizes; `test_w_app_flow.py` `PerWaferWindowTest` walks per_wafer.
+
+Lessons: L-259
+
+### Before reporting an error inside semlab/, compare the file mtimes with the run's start and rerun on a git archive copy of the last commit
+
+Other roles edit semlab/ while qa's check runs. On an error inside semlab/ in a window or package test, list the mtimes of the files in the traceback against the run's start; then unpack `git archive HEAD` into the run's scratch folder (with qa's tests and tools), run the failing modules there under the scratch Watcher, and report to the owning role only a failure that repeats on the committed code. A timeout follows the same rule (acceptance-timing).
+
+Why: in W5-qa-d45 check run 3 gave 5 errors, every one `AttributeError: 'SearchList' object has no attribute 'top'` from `model.py _build_setup`; builder-ui rewrote searchlist.py at 07:07:01 and model.py at 07:08:50, during the run. On a copy with semlab from commit 7caa112 the two window modules ran 13 OK, and so did the live tree at 07:11.
+
+Example: the handoff says "5 errors from builder-ui's half-state (mtimes 07:07, 07:08, run start 07:03); 13 OK on 7caa112 and on the live tree at 07:11", and files nothing.
+
+Lessons: L-260
+
+### Base a verdict or a request on a run of your own: reproduce another role's number with its setup, and run its test change on a copy
+
+Before another role's number goes into the acceptance table or a request, rerun it in qa's own test or probe and write its setup beside it (preset, wafers trained, scheme, care area); a number that does not reproduce is reported with both setups, never as a verdict. A request to change another role's test is written from a run of that change on a copy of the tree with the new data: make the change in the run's scratch copy, run that role's tests, and quote the diff and the numbers the run printed.
+
+Why: builder-ui quoted unseen-wafer RMSE 0.68 and 0.72 on per_wafer; qa's recomputation of the saved `_pred.csv` from the generator's formula gave 0.087 and 0.036 over 30,000 positions with 6 training wafers, and the other setup was never written down. In W6-qa-sample five failures of builder-data's tests on the new sample became exact expectations on a copy (1768 rows, 408 rows, (24, 0), Row 8; 18 tests OK), so builder-data could apply them without a probe of its own.
+
+Example: `tests/e2e/test_w_app_flow.py` `recompute(root, truth, saved)` and `rmse_r(a, b)` score saved predictions against the formula; W6-qa-sample's Requests to builder-data each end with the numbers "shown passing on the copy".
+
+Lessons: L-225, L-267
 
 ### Keep a new helper or child to what A1 allows and smoke it on a small set before a slow case
 
@@ -73,11 +107,12 @@ Lessons: L-170, L-172
 
 ## Before hand-back
 
-- The handoff's table has one row per line touched: result (pass, FAIL, expected failure, not shown), measured numbers, "before the fix" where a switch exists, where shown (window or package), and the role a fail goes to.
-- Each fault the dispatch named is listed as caught or not caught, with the probe that showed it.
+- The handoff's table has one row per line touched: result (pass, FAIL, expected failure, no test, not shown), measured numbers, "before the fix" where a switch exists, where shown (window or package), and the role a fail goes to.
+- Each fault the dispatch named is listed as caught or not caught, with the probe that showed it; every number from another role is either reproduced (setup named) or marked not reproduced.
+- An error inside semlab/ is filed only after the mtimes and the committed-copy rerun are quoted.
 - `checks/qa.py` read OK; `expected failures=N` and every `SKIPPED` line are named in the report as lines not met or not shown.
 
 ## References
 
 - `references/lessons.md`: the full lessons, read when a rule's reason is unclear.
-- `docs/spec/acceptance.md` (the lines) and `docs/spec/contracts.md` 1.6 / 2.3 (D-39, D-38) before changing a test's expectation.
+- `docs/spec/acceptance.md` (the lines) and `docs/spec/contracts.md` 1.6 / 1.8 / 2.3 (D-39, D-45, D-38) before changing a test's expectation.

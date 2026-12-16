@@ -4,7 +4,6 @@ import os
 import unittest
 
 import numpy as np
-import pandas as pd
 
 from tests.e2e import _support as S
 from tools.synth import verify
@@ -19,10 +18,14 @@ CA = "LE500"
 
 
 def cases(data, presets=("small", "real")):
-    """(preset, name, info, df, tem) for every TEM file of the presets, with its own SEM frame."""
+    """(preset, name, info, df, tem) for every TEM file of the presets, with its own SEM frame. A file that
+    names its csv in a Dataset column (real's grid_row_by_csv, no lot or wafer column) is matched through a
+    collection only (Workspace.tem_for): it is shown by E27's tests, not by a search on a bare frame."""
     for preset in presets:
         root, truth = S.fixture(preset)
         for name, info in sorted(truth["tem_files"].items()):
+            if info.get("dataset_column"):
+                continue
             df, _ = S.sem_frame(data, root, truth, files=S.sem_files_of(truth, name))
             yield preset, name, info, df, S.tem_values(data, root, truth, name)
 
@@ -135,12 +138,13 @@ class ProjectReuseTest(unittest.TestCase):
 
     def project(self, data):
         """A workspace with the real fixture scanned, TEM datasets made, and the project's alignment of
-        group A stored from the search of grid_row.csv on LOT01_grid.csv."""
+        group A stored from the search of grid_row.csv on LOT01's two csv (LOT01_W01, LOT01_W02)."""
         path = os.path.join(S.tmpdir(), "ws")
         ws = data.Workspace(path)
         ids = {}
         try:
-            ws.scan_source(ws.add_source(os.path.join(self.root, "sem")))
+            for sub in ("sem", "line"):                        # real's grid csv and its line csv (W6)
+                ws.scan_source(ws.add_source(os.path.join(self.root, sub)))
             sem = ws.sem_datasets()
             ids["sem"] = {n: int(i) for n, i in zip(sem["name"], sem["id"])}
             ids["tem"] = {}
@@ -148,7 +152,7 @@ class ProjectReuseTest(unittest.TestCase):
                 v = S.tem_values(data, self.root, self.truth, name)
                 ids["tem"][name] = ws.create_tem_dataset(name, v, self.truth["tem_files"][name]["structures"],
                                                          origin="file")
-            df, features = S.sem_frame(data, self.root, self.truth, files=["sem/LOT01_grid.csv"])
+            df, features = S.sem_frame(data, self.root, self.truth, files=S.former_files(self.truth, "LOT01_grid"))
             res = S.search(data, df, S.tem_values(data, self.root, self.truth, "grid_row"))
             group = S.group_a(data, df, features)
             ws.save_project_alignment(group.key, res.best.spec, group.features,
@@ -171,13 +175,15 @@ class ProjectReuseTest(unittest.TestCase):
         self.assertTrue(S.same_spec(spec, self.truth["project"]["group_a"]["spec"]))
         ws = data.Workspace(path)
         try:
-            res, group, pair = self.resolved(data, ws, ids, "sem/LOT02_grid.csv", "grid_row_lot02")
+            got = [self.resolved(data, ws, ids, r, "grid_row_lot02") for r in S.former_files(self.truth, "LOT02_grid")]
         finally:
             ws.close()
-        self.assertEqual(pair, {})
-        self.assertEqual(res[group.key].origin, "project")
-        self.assertEqual(res[group.key].spec, spec)
-        df, features = S.sem_frame(data, self.root, self.truth, files=["sem/LOT02_grid.csv"])
+        for res, group, pair in got:                     # LOT02_W01 and LOT02_W02, each its own csv
+            self.assertEqual(pair, {})
+            self.assertEqual(res[group.key].origin, "project")
+            self.assertEqual(res[group.key].spec, spec)
+        res, group, _ = got[0]
+        df, features = S.sem_frame(data, self.root, self.truth, files=S.former_files(self.truth, "LOT02_grid"))
         tem = S.tem_values(data, self.root, self.truth, "grid_row_lot02")
         mt = data.build_model_table(df, features, tem, {k: r.spec for k, r in res.items()})
         info = self.truth["tem_files"]["grid_row_lot02"]
@@ -185,10 +191,10 @@ class ProjectReuseTest(unittest.TestCase):
         self.assertEqual(int(mt.df["GLR_FSW_L0"].notna().sum()), info["model_rows_with_sem"])
         search = S.search(data, df, tem)
         inherited = [c for c in search.candidates if c.spec == spec][0]
-        print("\n  LOT02_grid inherits %s (origin project): R2 %.3f on LOT02, %d table rows" % (
+        print("\n  LOT02_W01, LOT02_W02 inherit %s (origin project): R2 %.3f on LOT02, %d table rows" % (
             spec.label(), inherited.r2, len(mt.df)), end="")
         self.assertGreater(inherited.r2, 0.8)
-        self.assertAlmostEqual(inherited.r2, self.truth["sem_files"]["sem/LOT02_grid.csv"]["inherited_r2"], delta=0.02)
+        self.assertAlmostEqual(inherited.r2, self.truth["former"]["LOT02_grid"]["inherited_r2"], delta=0.02)
 
     def test_D7_local_alignment_is_a_choice_and_stays_local(self):
         data = S.need(DATA, *REUSE)
@@ -196,30 +202,34 @@ class ProjectReuseTest(unittest.TestCase):
         other = data.AlignmentSpec(kind="series", axis="row", index=7, reverse=False, offset=3)
         ws = data.Workspace(path)
         try:
-            _, group, _ = self.resolved(data, ws, ids, "sem/LOT02_grid.csv", "grid_row_lot02")
-            ws.save_alignment(ids["tem"]["grid_row_lot02"], ids["sem"]["LOT02_grid"], group.key, other,
+            _, group, _ = self.resolved(data, ws, ids, "sem/LOT02_W01.csv", "grid_row_lot02")
+            ws.save_alignment(ids["tem"]["grid_row_lot02"], ids["sem"]["LOT02_W01"], group.key, other,
                               carearea=CA)
         finally:
             ws.close()
         ws = data.Workspace(path)                                  # survives reopening
         try:
-            res02, _, _ = self.resolved(data, ws, ids, "sem/LOT02_grid.csv", "grid_row_lot02")
-            res01, _, pair01 = self.resolved(data, ws, ids, "sem/LOT01_grid.csv", "grid_row")
+            res02, _, _ = self.resolved(data, ws, ids, "sem/LOT02_W01.csv", "grid_row_lot02")
+            res02b, _, pair02b = self.resolved(data, ws, ids, "sem/LOT02_W02.csv", "grid_row_lot02")
+            res01, _, pair01 = self.resolved(data, ws, ids, "sem/LOT01_W01.csv", "grid_row")
             project = ws.project_alignments(carearea=CA)
         finally:
             ws.close()
         self.assertEqual((res02[group.key].origin, res02[group.key].spec), ("pair", other))
+        # local to its csv: the other csv of the same lot keeps the project's
+        self.assertEqual(pair02b, {})
+        self.assertEqual((res02b[group.key].origin, res02b[group.key].spec), ("project", spec))
         self.assertEqual(pair01, {})
         self.assertEqual((res01[group.key].origin, res01[group.key].spec), ("project", spec))
         self.assertEqual(project[group.key][0], spec)
         ws = data.Workspace(path)
         try:
-            ws.delete_alignment(ids["tem"]["grid_row_lot02"], ids["sem"]["LOT02_grid"], group.key, carearea=CA)
+            ws.delete_alignment(ids["tem"]["grid_row_lot02"], ids["sem"]["LOT02_W01"], group.key, carearea=CA)
         finally:
             ws.close()
         ws = data.Workspace(path)
         try:
-            back, _, _ = self.resolved(data, ws, ids, "sem/LOT02_grid.csv", "grid_row_lot02")
+            back, _, _ = self.resolved(data, ws, ids, "sem/LOT02_W01.csv", "grid_row_lot02")
         finally:
             ws.close()
         self.assertEqual((back[group.key].origin, back[group.key].spec), ("project", spec))
@@ -229,34 +239,34 @@ class ProjectReuseTest(unittest.TestCase):
         path, ids, spec = self.project(data)
         ws = data.Workspace(path)
         try:
-            res03, group, _ = self.resolved(data, ws, ids, "sem/LOT03_fewer_rows.csv", "grid_row_lot03")
-            res_line, group_line, _ = self.resolved(data, ws, ids, "sem/LOT01_line.csv", "line_part")
+            res03, group, _ = self.resolved(data, ws, ids, "sem/LOT03_W01.csv", "grid_row_lot03")
+            res_line, group_line, _ = self.resolved(data, ws, ids, "line/LOT04_W01.csv", "line_part")
         finally:
             ws.close()
         self.assertEqual((res03[group.key].origin, res03[group.key].spec), ("project", spec))
-        df, features = S.sem_frame(data, self.root, self.truth, files=["sem/LOT03_fewer_rows.csv"])
+        df, features = S.sem_frame(data, self.root, self.truth, files=["sem/LOT03_W01.csv"])
         tem = S.tem_values(data, self.root, self.truth, "grid_row_lot03")
         search = S.search(data, df, tem)
-        own = self.truth["sem_files"]["sem/LOT03_fewer_rows.csv"]
+        own = self.truth["sem_files"]["sem/LOT03_W01.csv"]
         inherited = [c for c in search.candidates if c.spec == spec]
         inherited_r2 = inherited[0].r2 if inherited else float("nan")
-        print("\n  LOT03_fewer_rows: inherited %s R2 %.3f, own best %s R2 %.3f" % (
+        print("\n  LOT03_W01 (28 rows): inherited %s R2 %.3f, own best %s R2 %.3f" % (
             spec.label(), inherited_r2, search.best.spec.label(), search.best.r2), end="")
         self.assertTrue(S.same_spec(search.best.spec, own["own_best"]))
         self.assertFalse(inherited_r2 >= 0.5)
         # the line csv has no row 7: TEM rows are kept, group A's features empty, one warning
-        dfl, fl = S.sem_frame(data, self.root, self.truth, files=["sem/LOT01_line.csv"])
+        dfl, fl = S.sem_frame(data, self.root, self.truth, files=S.former_files(self.truth, "LOT01_line"))
         teml = S.tem_values(data, self.root, self.truth, "line_part")
         mt = data.build_model_table(dfl, fl, teml, {k: r.spec for k, r in res_line.items()})
         self.assertEqual(len(mt.df), self.truth["tem_files"]["line_part"]["n_values"])
         self.assertEqual(int(mt.df["GLR_FSW_L0"].notna().sum()), 0)
         warn = [w for w in mt.report["warnings"] if "7" in w]
         self.assertEqual(len(warn), 1, mt.report["warnings"])
-        print("\n  LOT01_line with row 7: %d rows kept, warning: %s" % (len(mt.df), warn[0]), end="")
+        print("\n  LOT04 (line) with row 7: %d rows kept, warning: %s" % (len(mt.df), warn[0]), end="")
 
     def test_D9_fixed_series(self):
         data = S.need(DATA, *(NAMES + ("AlignmentError",)))
-        df, _ = S.sem_frame(data, self.root, self.truth, files=["sem/LOT01_grid.csv"])
+        df, _ = S.sem_frame(data, self.root, self.truth, files=S.former_files(self.truth, "LOT01_grid"))
         tem = S.tem_values(data, self.root, self.truth, "grid_row_reversed")
         res = S.search(data, df, tem, only=("row", 7))
         expected = self.truth["tem_files"]["grid_row_reversed"]["expected"]
@@ -269,7 +279,7 @@ class ProjectReuseTest(unittest.TestCase):
 
     def test_D10_chance_level(self):
         data = S.need(DATA, *NAMES)
-        df, _ = S.sem_frame(data, self.root, self.truth, files=["sem/LOT01_grid.csv"])
+        df, _ = S.sem_frame(data, self.root, self.truth, files=S.former_files(self.truth, "LOT01_grid"))
         tem = S.tem_values(data, self.root, self.truth, "grid_row")
         true = S.search(data, df, tem)
         self.assertGreater(true.best.r2, true.best.r2_chance)
@@ -299,7 +309,7 @@ class ProjectReuseTest(unittest.TestCase):
         data = S.need(DATA, *(NAMES + ("Workspace", "suggest_main_feature")))
         S.need_call(data.Workspace, "set_alignment_series")
         S.need_call(data.Workspace, "alignment_series")
-        df, features = S.sem_frame(data, self.root, self.truth, files=["sem/LOT01_grid.csv"])
+        df, features = S.sem_frame(data, self.root, self.truth, files=S.former_files(self.truth, "LOT01_grid"))
         tem = S.tem_values(data, self.root, self.truth, "grid_row")
         expected = self.truth["tem_files"]["grid_row"]["expected"]
         auto = S.search(data, df, tem)
@@ -315,8 +325,8 @@ class ProjectReuseTest(unittest.TestCase):
         self.assertEqual(cols.n_candidates, sum(1 for c in auto.candidates if c.spec.axis == "col"))
         self.assertLess(cols.best.r2, 0.5)
         # qa's numpy over columns alone gives the same best column
-        layout = self.truth["sem_files"]["sem/LOT01_grid.csv"]["layout"]
-        raw = pd.read_csv(os.path.join(self.root, "sem/LOT01_grid.csv"))
+        layout = self.truth["sem_files"]["sem/LOT01_W01.csv"]["layout"]
+        raw = verify.read_sem([os.path.join(self.root, r) for r in S.former_files(self.truth, "LOT01_grid")])
         cells = verify.group_a_cells(raw, "GLR_FSW_L0", CA, layout)
         info = self.truth["tem_files"]["grid_row"]
         vt = verify.read_tem(os.path.join(self.root, info["path"]), info, info["default_lot"], info["default_wafer"])

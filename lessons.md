@@ -276,12 +276,12 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Instances: 1
 - Archive: L-50
 
-## R-40: Run any new window-opening code under checks/_watch.Watcher from a scratch wrapper before running the suite
+## R-40: Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite, and keep the body of every scratch script that makes an App or a process pool under a main guard
 - Trigger: [crew-qa] Running a probe of a window under the checks' own watcher showed what
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-51
+- Instances: 2
+- Archive: L-51, L-224
 
 ## R-41: Never pay a decomposition or a BLAS call per candidate, fold or feature in a loop: carry rank-one updates or gather the small pieces into one batched matrix product
 - Trigger: [crew-builder-ml] DIE-level forward made 23,000 tiny eigh calls (5.5 s for 50 di
@@ -385,8 +385,8 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Trigger: [crew-steward] Three always topics of 7 do-first lines each got 5 of 23 lines in
 - Tier: 2
 - Enforced-by: (none)
-- Instances: 2
-- Archive: L-94, L-138
+- Instances: 3
+- Archive: L-94, L-138, L-268
 
 ## R-56: Set rule texts and run --index for the role lessons before --plan --apply, or apply again after them
 - Trigger: [crew-steward] I set rule texts with `--set-rule` after the apply, and the skill
@@ -453,10 +453,10 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 
 ## R-65: When a function gains a multi-source input, test it with a source that lacks part of the input against the per-source results put together
 - Trigger: [crew-builder-data] The union-features stacked frame silently split a group (new
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-79
+- Instances: 2
+- Archive: L-79, L-249
 
 ## R-66: A same-as-the-csv-alone comparison gives both sides the same alignments and sorts a difference into numbering or groups before calling it a fault
 - Trigger: [crew-builder-data] My first sample_data comparison failed on 9 % of rows that h
@@ -815,12 +815,12 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Instances: 1
 - Archive: L-133
 
-## R-117: Name every skip from the SKIPPED lines that checks/qa.py prints, and never run the whole e2e suite outside checks/qa.py
+## R-117: Run the whole e2e suite only through checks/qa.py, started from the Bash tool, and name every skip from the SKIPPED lines it prints
 - Trigger: [crew-qa] `qa.py` prints only the tail of unittest's output, so a skip there can
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-134
+- Instances: 2
+- Archive: L-134, L-265
 
 ## R-118: Quote the headroom of a budget from a run of the suite itself with no other role at work, and measure it again before filing or repeating a request
 - Trigger: [crew-qa] The STR table took 0.83 s in a fresh process and 0.96 s inside the sui
@@ -922,10 +922,10 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 
 ## R-132: Before folding a product behaviour from an inbox note into a skill, read the function's current code and the decisions that name it
 - Trigger: [crew-steward] Three product facts in qa's morning inbox notes (E-130, E-179) we
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-184
+- Instances: 3
+- Archive: L-184, L-245, L-269
 
 ## R-133: Fold a note naming a scratch file into a skill only as write it again, never as a path to open
 - Trigger: [crew-steward] The E-220 scratch scripts (`capture.py`, `probe_cost.py`) were na
@@ -1083,10 +1083,10 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 
 ## R-155: Compare every number a skill takes from checks/ or a contract with the current file before the skill states it
 - Trigger: [crew-steward] numeric-cost-at-scale's `when`, do-first and grader said the chec
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-204
+- Instances: 2
+- Archive: L-204, L-270
 
 ## R-156: After an apply that adds lessons to a kept topic, rewrite its rule headings to the plan's rule texts and cite each new lesson under one
 - Trigger: [crew-steward] The apply kept scores-that-can-leak and numeric-cost-at-scale (le
@@ -1192,3 +1192,234 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Enforced-by: (none)
 - Instances: 1
 - Archive: L-244
+
+## R-171: Keep test_state to fields read in O(1); anything that walks the rows is a method of its own
+- Trigger: [crew-builder-ui] Adding a cheap-looking field (path cells) to test_state raised
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-231
+
+## R-172: When tests you did not touch fail, run them on the run-start UI with the live data and with the run-start data before suspecting your code
+- Trigger: [crew-builder-ui] The full check failed on 12 tests that the old UI fails too wh
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-232
+
+## R-173: A/B the three-jobs stall test against a before tree whenever a listing path or test_state changes
+- Trigger: [crew-builder-ui] A stall rise showed only in an A/B against a before tree, not
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-233
+
+## R-174: When a join of TEM and SEM finds nothing, compare the wafer spelling of both sides before touching the join
+- Trigger: [crew-builder-ui] builder-data renamed a single csv's wafers under me (`tem_for(
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-246
+
+## R-175: Follow an event that renames the wafers in every tab that caches a prepared table, and check it with an A/B walk of both settings
+- Trigger: [crew-builder-ui] The Model tab kept its training table after "A wafer is" chang
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-247
+
+## R-176: When a table grows with its rows, also walk a fixture with more wafers than its fold rows (by_dataset) at 1280x775
+- Trigger: [crew-builder-ui] The 7-row alignment table at 1280x775 at 100 % squeezed two ch
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-248
+
+## R-177: When rows are filtered before the TEM join, drop the joined rows that have no SEM value, and test a run with the filter on, not only the row count
+- Trigger: [crew-builder-ui] RECIPE = A trained on nothing: TEM values on rows that were no
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-256
+
+## R-178: After a sash move measure again in a bounded loop, and refit the sash on every <Configure> unless the user placed it
+- Trigger: [crew-builder-ui] The role list came out one line short after a single sash move
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-257
+
+## R-179: Walk a room finding from qa at 1280x775 at both 96 and 120 dpi before calling it fixed or not reproduced
+- Trigger: [crew-builder-ui] qa's "too small at 1280x775" did not show in my 1280x775 walk
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-261
+
+## R-180: Text moved out of a chart goes to a line that folds on a short card, and the walk is rerun at the tightest setting after each move
+- Trigger: [crew-builder-ui] Moving the slope to the line under the fit made that line wrap
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-262
+
+## R-181: Run no walk or probe while a suite or the check runs
+- Trigger: [crew-builder-ui] I ran walks beside the full suite and the suite took 1155 s wi
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-263
+
+## R-182: When canvas items become an image, draw it with Tk's own GDI calls and compare captures of both pixel by pixel at display 1.0, 1.25 and 1.5 before keeping it
+- Trigger: [crew-builder-plot] My first image (Pillow) made the guides visibly heavier than
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-207
+
+## R-183: Every pixel-parity test covers display 1.0 too
+- Trigger: [crew-builder-plot] A 1-pixel dashed GDI pen paints its gaps unless the DC is Se
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-208
+
+## R-184: A probe makes its Tk root through semlab.ui.background, which locks the foreground while the window is made
+- Trigger: [crew-builder-plot] The probe's own Tk root took the foreground 9 times when sta
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-209
+
+## R-185: Repeat a timing failure in an untouched path before blaming the change, and say in the handoff that it was a spike
+- Trigger: [crew-builder-plot] Moving test_timing to check_budget turned a single 210 ms sp
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-210
+
+## R-186: Every new GDI or ctypes create call checks its result before it is cached or selected, and a stub test forces each one to fail and counts handles made against deleted
+- Trigger: [crew-builder-plot] `TkLookPainter` checked no GDI result, so a failing call wou
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-215
+
+## R-187: A forced-failure test asserts that the failure was reached
+- Trigger: [crew-builder-plot] My first ExtCreatePen case (the line layout) never reached t
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-216
+
+## R-188: A test of a fallback state builds the size where the fallback happens and asserts the state, not only that the query agrees with the canvas
+- Trigger: [crew-builder-plot] My first left-out-title case used one long word at 640 px, w
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-227
+
+## R-189: Every layout test of text placement runs at tk scaling 1.0 and 1.25
+- Trigger: [crew-builder-plot] At display 1.25 the walk found two overlaps the 1.0 walk mis
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-251
+
+## R-190: Give each item crossing the plot frame its kind on purpose, and check bboxes against the plot with a tolerance of 2 + 1.5 k px
+- Trigger: [crew-builder-plot] The first audit counted the histogram marker line and the di
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-252
+
+## R-191: Rerun a failed pixel test alone and in module order before changing code, and report the flake with its log
+- Trigger: [crew-builder-plot] A whole-check run failed one pixel test that passed 3 times
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-253
+
+## R-192: When the hook a stub waited for lands, turn the stub into a measurement in the same run; until then a stub line counts as no test
+- Trigger: [crew-qa] The bench had stubbed G2 and G3 since W2 ("needs an App test hook"), a
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-226
+
+## R-193: When a fixture adds a condition column, cross it with the TEM dies per csv in truth.json and assert that every value has TEM in every csv that needs it
+- Trigger: [crew-qa] The first RECIPE split (die parity) put the TEM dies of four of six cs
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-234
+
+## R-194: When a decision changes the keys a collection produces, list every test that pairs stored values or truth keys with its frames, and map the keys through one helper read from the frame
+- Trigger: [crew-qa] D-45 turned 25 older per_wafer tests red (28 failure entries with subt
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-235, L-258
+
+## R-195: After setting a dialog field in a window test, assert the dialog's state shows it before pressing Create
+- Trigger: [crew-qa] The Csv line given "W01_LE" stayed empty without an error, and the TEM
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-259
+
+## R-196: When window tests fail inside semlab/, compare the file mtimes with the run's start and rerun the modules on a git archive copy of the last commit before reporting
+- Trigger: [crew-qa] Five window errors in one check run all came from one product file tha
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-260
+
+## R-197: When a fixture's shape changes, walk the default flow on it in the window and move every scenario of an old csv to a collection of the new ones
+- Trigger: [crew-qa] The first window walk on the new sample, with the line csv in sem/, al
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-264, L-266
+
+## R-198: Base a verdict or a request to another role on a run of your own: reproduce its number with the setup written down, and run a change to its test on a copy of the tree
+- Trigger: [crew-qa] builder-ui reported an unseen-wafer RMSE of 0.68 and 0.72; qa's own re
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-225, L-267
+
+## R-199: A test with several budgets takes one baseline pair around all of them and checks them together, last (`check_budgets`), so one skip neither hides a correctness assert nor the other budgets' lines
+- Trigger: [crew-builder-ml] Moving the ml budgets meant reordering 4 tests, whose budget a
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-221
+
+## R-200: Read a timing with its load: quote the CPU baseline beside each total and the other suite's result in a paired run, and on a check timeout time the changed tests' share in one process, old build against new, before cutting anything
+- Trigger: [crew-builder-ml] A plot budget failed "on a quiet machine" while my suite ran b
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-222, L-255
+
+## R-201: Make key labels once per distinct value (codes + distinct labels) and join them as code pairs, never a str per row
+- Trigger: [crew-builder-ml] E-316's 90 ms was a numpy int-to-str cast of every row (35 ms
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-237
+
+## R-202: Measure a GIL claim with a 1 ms sleeper thread beside the call, against the 15 ms timer tick, not by wall time alone
+- Trigger: [crew-builder-ml] Freeing the GIL showed only in a sleeper thread's lateness (39
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-238
+
+## R-203: When comparing two routes to one table, build both with the same helper for every step except the one under test, and check max |difference| = 0 before reading any model number
+- Trigger: [crew-builder-ml] My first probe stored the TEM with `sorted()` structure names
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-254

@@ -1,0 +1,27 @@
+{
+  "layout": 2,
+  "paths": [
+    "tests/plot/test_outside.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "PLOT_KINDS",
+    "KIND_",
+    "drawing(",
+    "set_kind",
+    "_draw_outside",
+    "_legend_plan",
+    "_legend_all",
+    "_caption_text",
+    "_give_way",
+    "_give_way_own",
+    "left_out",
+    "shown.outside",
+    "OUT_",
+    "set_busy",
+    "_paint_busy",
+    "BUSY_LINE",
+    "inside_faults",
+    "_draw_alignment_labels"
+  ]
+}

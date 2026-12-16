@@ -314,10 +314,16 @@ driven through its widgets and its `after` loop, with no real mouse.
   the same site number of two csv together; the planted relation is recovered (R2 above 0.9).
   The same collection under Lot + Wafer id keeps one csv's rows of the wafer and says so, with
   the hint to switch. On `per_wafer` every metric under the default equals the one under Lot +
-  Wafer id. `sample_data` is of the other shape (two csv each holding W01 and W02): a csv of it
-  gives "name:id" wafers, never one; TEM that says only lot and wafer is matched to neither csv
-  under the default, with the note that names both and offers Assign to csv; and under Lot +
-  Wafer id every metric on it equals the one before D-45.
+  Wafer id. `sample_data` is of the owner's shape (the owner, 2026-12-16): one csv per wafer,
+  named by it (`sem/LOT01_W01` ... `LOT03_W01`; the line layout in `line/`). A collection of
+  `sem/` made with no choice touched has one wafer per csv, named by the csv; its TEM is matched
+  for every die with TEM with no assignment asked: `tem/grid_row.csv` by lot and wafer,
+  `tem/grid_row_by_csv.csv` by its Dataset column, `tem/per_csv/<csv>_tem.csv` each assigned to
+  its csv; Align all finds Row 7 forward +2 and LOWO holds out one csv a fold. A csv of several
+  wafers (`awkward/two_wafers.csv`) gives "name:id" wafers, never one, and its TEM by lot and
+  wafer is matched to both. (Tests: test_w_sample, test_e_by_dataset SampleShapeTest; as built
+  on the new preset: 5 wafers, 12 dies with TEM in each of four csv, R2 0.8965 at Row 7, LOWO 4
+  folds R2 0.954 on 768 rows.)
 - E28. **Training rows kept by metadata (decision D-44).** With a metadata column of two values
   planted in the csv, the Model tab's Rows line lists the values with their row counts without
   loading the rows, a run on one value trains on that value's rows only, and the experiment's
