@@ -14,8 +14,9 @@ changes are summarised again as jobs (the Registry), and every tab reads its tab
 (`App.names_saved`): training, prediction one csv at a time and the cached member facts all read
 through the workspace, whose table cache key holds the map's hash (contracts 1.2).
 
-TreatAsSemDialog: on a csv listed as "Other csv". The column -> role list with the program's guess,
-"Remember these names for the project" ticked; Apply is disabled, with the missing roles named, until
+TreatAsSemDialog: on a csv listed as "Other csv". The column -> role list with the program's guess, in the
+Registry's `RoleList` (W4-ui-budgets: a drop-down on each role, F / M / I, the lines changed from the guess
+marked), "Remember these names for the project" ticked; Apply is disabled, with the missing roles named, until
 X position, Y position, Die X and Die Y are each set.
 
 PairDialog: the features of two csv side by side; the ones that end on one name under the rules are
@@ -48,6 +49,9 @@ FEATURE = "Feature"
 COLUMN = "Column of the file"         # D-33: kept in the output as it is, not a feature
 IGNORE = "Ignore"
 ROLE_CHOICES = [lab for _r, lab, _c in KEY_ROLES] + [FEATURE, COLUMN, IGNORE]
+# Treat as SEM csv shows its roles in the Registry's RoleList, whose words for the two non-key roles are these
+_TO_LIST = {COLUMN: "Metadata"}
+_FROM_LIST = {"Metadata": COLUMN}
 PREVIEW_DELAY_MS = 150
 PAGES = [("columns", "Columns"), ("features", "Features"), ("preview", "Preview")]
 RED = "#b42318"
@@ -1134,28 +1138,17 @@ class TreatAsSemDialog(object):
         b = c.body
         b.columnconfigure(0, weight=1)
         b.rowconfigure(1, weight=1)
-        self.intro = ttk.Label(b, text="The program's guess; change a role by picking the column and a role "
-                                       "below. X position, Y position, Die X and Die Y are needed.",
+        self.intro = ttk.Label(b, text="The program's guess; click a role to pick another (F, M, I: Feature, "
+                                       "Metadata, Ignore). X position, Y position, Die X and Die Y are needed.",
                                style="Muted.TLabel", justify="left")
         self.intro.grid(row=0, column=0, columnspan=2, sticky="ew")
-        self.tree = ttk.Treeview(b, columns=("role",), show="tree headings", height=10, selectmode="browse")
-        self.tree.heading("#0", text="Column in the file", anchor="w")
-        self.tree.heading("role", text="Role", anchor="w")
-        self.tree.column("#0", width=P(240), stretch=True)
-        self.tree.column("role", width=P(180), stretch=True)
-        self.tree.tag_configure("key", foreground="#1d4ed8")
-        self.tree.grid(row=1, column=0, sticky="nsew", pady=(P(4), 0))
-        sc = ttk.Scrollbar(b, orient="vertical", command=self.tree.yview)
-        sc.grid(row=1, column=1, sticky="ns", pady=(P(4), 0))
-        self.tree.configure(yscrollcommand=sc.set)
-        self.tree.bind("<<TreeviewSelect>>", lambda e: self._picked())
-        r = ttk.Frame(b)
-        r.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(P(6), 0))
-        ttk.Label(r, text="Role of the selected column").pack(side="left")
-        self.role_var = tk.StringVar()
-        self.role_cb = ttk.Combobox(r, textvariable=self.role_var, values=ROLE_CHOICES, state="readonly", width=18)
-        self.role_cb.pack(side="left", padx=(P(6), 0))
-        self.role_cb.bind("<<ComboboxSelected>>", lambda e: self._role_picked())
+        # the Registry's column -> role list (D-44): a drop-down on each role, F / M / I, the count per role and
+        # the lines changed from the guess marked; "Metadata" there is "Column of the file" here (D-33)
+        from semlab.ui.widgets.rolelist import RoleList
+        post = not (app.test_mode or getattr(app, "offscreen", False))
+        self.role_list = RoleList(b, members=False, jobs=app.jobs, post=post, on_change=self._roles_changed)
+        self.role_list.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(P(4), 0))
+        self.role_list.table.columns[0].width = P(220)
         self.remember = tk.BooleanVar(value=True)
         ttk.Checkbutton(b, text="Remember these names for the project", variable=self.remember).grid(
             row=3, column=0, columnspan=2, sticky="w", pady=(P(6), 0))
@@ -1186,16 +1179,13 @@ class TreatAsSemDialog(object):
     def _read(self, d: Dict[str, Any]) -> None:
         self.rows = [list(r) for r in d["rows"]]
         self.guess = [list(r) for r in d["guess"]]
-        self._fill()
+        self.role_list.set_lines([{"column": col, "role": _TO_LIST.get(lab, lab)} for col, lab in self.rows])
 
-    def _fill(self) -> None:
-        sel = self.tree.selection()
-        self.tree.delete(*self.tree.get_children())
-        for k, (col, lab) in enumerate(self.rows):
-            self.tree.insert("", "end", iid=str(k), text=col, values=(lab,), tags=("key",) if lab in LABEL_ROLE else ())
-        if sel and self.tree.exists(sel[0]):
-            self.tree.selection_set(sel)
-        self._check()
+    def _roles_changed(self) -> None:
+        """The list changed (a pick, a letter key, the guess read): the rows in this dialog's words, checked."""
+        self.rows = [[col, _FROM_LIST.get(role, role)] for col, role in self.role_list.roles()]
+        if hasattr(self, "apply_btn"):
+            self._check()
 
     def missing(self) -> List[str]:
         keys, _f, _m, _w = roles_of(self.rows)
@@ -1222,30 +1212,14 @@ class TreatAsSemDialog(object):
         except tk.TclError:
             pass
 
-    def _picked(self) -> None:
-        sel = self.tree.selection()
-        if sel:
-            self.role_var.set(self.rows[int(sel[0])][1])
-
-    def _role_picked(self) -> None:
-        sel = self.tree.selection()
-        if sel:
-            self.act_set_role(self.rows[int(sel[0])][0], self.role_var.get())
-
     def act_set_role(self, column: str, role: str) -> bool:
-        """Give `column` the role (a label of ROLE_CHOICES or a NameMap role); a key role taken by another
-        column moves here, that column becomes a feature."""
+        """Give `column` the role (a label of ROLE_CHOICES or a NameMap role) as a pick in the list does; a key
+        role taken by another column moves here, and that column becomes a Column of the file (the list's
+        Metadata), its line saying so."""
         role = ROLE_LABEL.get(role, role)
         if role not in ROLE_CHOICES:
             raise KeyError(role)
-        if role in LABEL_ROLE:
-            for r in self.rows:
-                if r[1] == role and r[0] != column:
-                    r[1] = FEATURE
-        for r in self.rows:
-            if r[0] == column:
-                r[1] = role
-        self._fill()
+        self.role_list.pick_columns([column], _TO_LIST.get(role, role))
         return True
 
     def act_set_remember(self, on: bool) -> None:
@@ -1284,6 +1258,7 @@ class TreatAsSemDialog(object):
 
     def page_state(self) -> Dict[str, Any]:
         return {"file": self.file["name"], "rows": [list(r) for r in self.rows], "missing": self.missing(),
+                "list": self.role_list.page_state(),
                 "apply_enabled": "disabled" not in self.apply_btn.state(), "remember": bool(self.remember.get()),
                 "message": self.message, "result": self.result, "geometry": self.top.winfo_geometry()}
 

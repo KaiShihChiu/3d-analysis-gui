@@ -64,7 +64,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   `table._to_clipboard`.
 - Other roles run heavy tests on the same machine: timing numbers vary 3-5x with load. The idle Tk
   baseline can look quiet while other programs hold the CPU at 45-70 %: `idle_lateness` also reports
-  `cpu_pct`, and `check_budget` skips over 30 %.
+  `cpu_pct`, and `check_budget` says "budget not shown" over `tests/_timing.py`'s CPU_LOADED_PCT (20.5 %
+  on 16 CPUs; helpers reads it from there, never sets its own) or an idle Tk p95 over 15 ms.
+- A scrolled column whose canvas item has a set height gets no <Configure> when a part opens inside it:
+  bind the cards' <Configure> to the fit (model.py `_fit_setup`), or the grid squeezes a list to its header.
 - An off-screen Tk window does not leave its widgets' pixels (Windows clips the paint to the screen):
   `background.capture` (PrintWindow) gives black for the App; only a plain Label came out.
 - Every Tcl call costs up to one GIL switch interval while a thread job runs Python: a widget that
@@ -78,6 +81,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - `theme.px(n)` scales with the display: at the owner's 125 % a `px(800)` height threshold is 1000 real
   px, more than the 2048x1100 window's tab (about 915). Set fold thresholds from the walk's real tab
   heights (about 590 at 1280x775, 915 at 2048x1100), not from the window size.
+- qa's e2e walks run at this machine's 125 % at both window sizes: "1280x775" in a qa log is 1280x775 at
+  125 %, the tightest case. Walk room fixes at 1280x775/96, 1280x775/120 and 2048x1152/120 dpi.
+- A chart's caption gives way first when its plot would not fit (`shown.left_out`); a line under the chart
+  that wraps, or a title that repeats the card's head, takes that room: fold them, keep the caption.
 - A tab that reads the store at build calls `self.app.when_ready(self.act_reload)`, never `act_reload()`
   alone: a tab built before the project opened (a reopened workspace) listed nothing and no event came.
 - Cancelling a `TabBase.debounce` timer by hand must `self.app.release(self.key(name))` too, or

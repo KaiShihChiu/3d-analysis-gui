@@ -17,4 +17,4 @@ distill-runner.py --claim L-n --rule R-m records the claim in the index but leav
 Reported by the steward role from one digest run (2026-12-14) on distill 0.1.9. How many claims of that run it touched was not counted.
 
 ## Repro
-distill-runner.py --claim L-n --rule R-m on an unclaimed lesson, then read the lesson's Rule: line in docs/lessons.md
+`distill-runner.py --claim L-n --rule R-m` on an unclaimed lesson, then read the lesson's Rule: line in docs/lessons.md (expected: it names R-m; got: left unclaimed)

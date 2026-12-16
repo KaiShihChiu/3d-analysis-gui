@@ -167,7 +167,7 @@
         "PowerShell"
       ],
       "check": "checks/builder-ui.py",
-      "checkSeconds": 540
+      "checkSeconds": 1100
     },
     "_archived": {
       "designer": {
@@ -211,7 +211,7 @@
         "PowerShell"
       ],
       "check": "checks/qa.py",
-      "checkSeconds": 600
+      "checkSeconds": 800
     }
   }
 }

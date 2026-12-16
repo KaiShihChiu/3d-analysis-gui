@@ -20,7 +20,9 @@ test_state() keys:
     message          the empty or error message shown, or ""
     multiples        the titles of the small multiples shown (one map per wafer with "All wafers"; one
                      Across chart per checked feature of the current feature's group, at most 6), or []
-    tem_note         what "Show TEM" says (why TEM is not drawn, or that the series was set to the
+    multiples_grid   (columns, rows) of the wafer maps' last layout, or None
+    multiples_scroll the wafer maps scroll (they did not fit at MAP_CELL_W x MAP_CELL_H)
+    tem_note        what "Show TEM" says (why TEM is not drawn, or that the series was set to the
                      aligned one), or ""
 
 test_action(...) names:
@@ -57,6 +59,11 @@ TEM_COLOR = "#c2410c"
 TEM_DIE_COLOR = "#d97706"     # the legend draws no dash: the die's TEM line needs a colour of its own
 MAX_MULTIPLES = 6
 DIAGRAM_MIN = 230         # px at 100 %: the Positions in die card (title + a drawable die map)
+# the smallest cell (px at 100 %) a wafer map of "All wafers" is given: at 1280x775 at 125 % six maps in four
+# columns were 161 x 237 px and each read "Too small" (W5-qa-d45 D15 log, W4-ui-budgets item 5); a map with
+# its title and colour bar draws from about 180 x 180 px at 125 %. Fewer columns first, then the maps scroll.
+MAP_CELL_W = 150
+MAP_CELL_H = 160
 
 
 # ------------------------------------------------------------------------------------ job functions
@@ -371,6 +378,7 @@ class Tab(TabBase):
         self.multi_pool = {}        # type: Dict[str, List[Any]]
         self.multi_n = {"map": 0, "across": 0}
         self.multi_titles = []      # type: List[str]
+        self._multi_layout = None   # (cols, rows, inner height, w, h) of the wafer maps' last layout
         self.tem_note = ""
         self.main_feature = None    # type: Optional[str]   D-32: tagged "TEM", Show TEM on it by default
         self.labels = {}            # type: Dict[str, str]  group key -> label_groups' words
@@ -500,6 +508,19 @@ class Tab(TabBase):
         for kind in ("map", "across"):
             self.multi_hosts[kind] = ttk.Frame(host)
             self.multi_pool[kind] = []
+        # the wafer maps sit in a canvas that scrolls when they do not fit at MAP_CELL_W x MAP_CELL_H
+        mh = self.multi_hosts["map"]
+        mh.columnconfigure(0, weight=1)
+        mh.rowconfigure(0, weight=1)
+        self.multi_canvas = tk.Canvas(mh, highlightthickness=0, borderwidth=0,
+                                      background=theme.COLORS.get("panel", "white"))
+        self.multi_canvas.grid(row=0, column=0, sticky="nsew")
+        self.multi_scroll = ttk.Scrollbar(mh, orient="vertical", command=self.multi_canvas.yview)
+        self.multi_canvas.configure(yscrollcommand=self.multi_scroll.set)
+        self.multi_inner = ttk.Frame(self.multi_canvas)
+        self._multi_item = self.multi_canvas.create_window(0, 0, window=self.multi_inner, anchor="nw")
+        self._multi_layout = None       # (cols, rows, inner height, canvas size) of the last layout
+        self.multi_canvas.bind("<Configure>", lambda e: self._layout_maps(), add="+")
         self.charts["map"].on_select(lambda xy: self._map_picked(xy, 0))
         self.diagram = DieMap(self.diagram_host, width=theme.px(260), height=theme.px(210))
         self.diagram.place(relwidth=1.0, relheight=1.0)
@@ -642,15 +663,22 @@ class Tab(TabBase):
         """`n` charts of the view in a grid in the chart pane (small multiples), created once and
         reused; n = 0 goes back to the view's single chart."""
         from semlab.plot import LineChart, WaferMap
-        host = self.multi_hosts[kind]
+        host = self.multi_inner if kind == "map" else self.multi_hosts[kind]
         pool = self.multi_pool[kind]
         while len(pool) < n:
             c = (WaferMap if kind == "map" else LineChart)(host, width=theme.px(240), height=theme.px(160))
             if kind == "map":
                 c.on_select(lambda xy, i=len(pool): self._map_picked(xy, i))
             pool.append(c)
-        cols = 1 if kind == "across" else max(1, min(n, int(math.ceil(math.sqrt(n * 1.6)))))
-        rows = int(math.ceil(n / float(cols))) if n else 0
+        self.multi_n[kind] = n
+        if kind == "map":
+            self._multi_layout = None
+            self._show_view()
+            self.multi_hosts[kind].update_idletasks()      # the canvas' size for the columns
+            self._layout_maps()
+            return pool[:n]
+        cols = 1
+        rows = n
         for i in range(max(len(pool), 8)):
             host.columnconfigure(i, weight=1 if i < cols else 0, uniform="m" if i < cols else "")
             host.rowconfigure(i, weight=1 if i < rows else 0, uniform="m" if i < rows else "")
@@ -659,9 +687,60 @@ class Tab(TabBase):
                 c.grid(row=i // cols, column=i % cols, sticky="nsew", padx=theme.px(2), pady=theme.px(2))
             else:
                 c.grid_remove()
-        self.multi_n[kind] = n
         self._show_view()
         return pool[:n]
+
+    @staticmethod
+    def map_grid(n: int, w: int, h: int, cw: int, ch: int) -> Tuple[int, int, bool]:
+        """(columns, rows, scrolls) for `n` wafer maps in a w x h pane, each cell at least cw x ch: of the
+        column counts whose cells are cw wide and whose rows all fit at ch high, the one with the largest
+        smaller side; when none fits, as many columns as are cw wide and the rows scroll."""
+        if n <= 0:
+            return 0, 0, False
+        most = max(1, min(n, w // max(1, cw)))
+        best = None
+        for cols in range(1, most + 1):
+            rows = int(math.ceil(n / float(cols)))
+            if h // rows < ch:
+                continue
+            side = min(w // cols, h // rows)
+            if best is None or side > best[0]:
+                best = (side, cols, rows)
+        if best is not None:
+            return best[1], best[2], False
+        return most, int(math.ceil(n / float(most))), True
+
+    def _layout_maps(self) -> None:
+        """Grid the wafer maps of "All wafers" in the canvas: the columns `map_grid` picks for its size, the
+        inner frame as wide as the canvas and as high as the rows need (the scroll bar only then)."""
+        n = self.multi_n.get("map", 0)
+        cv = self.multi_canvas
+        w, h = cv.winfo_width(), cv.winfo_height()
+        if n <= 0 or w <= 1 or h <= 1:
+            return
+        P = theme.px
+        cols, rows, scrolls = self.map_grid(n, w, h, P(MAP_CELL_W), P(MAP_CELL_H))
+        inner_h = max(h, rows * P(MAP_CELL_H)) if scrolls else h
+        key = (cols, rows, inner_h, w, h)
+        if key == self._multi_layout:
+            return
+        self._multi_layout = key
+        host, pool = self.multi_inner, self.multi_pool["map"]
+        for i in range(max(len(pool), 8)):
+            host.columnconfigure(i, weight=1 if i < cols else 0, uniform="m" if i < cols else "")
+            host.rowconfigure(i, weight=1 if i < rows else 0, uniform="m" if i < rows else "")
+        for i, c in enumerate(pool):
+            if i < n:
+                c.grid(row=i // cols, column=i % cols, sticky="nsew", padx=P(2), pady=P(2))
+            else:
+                c.grid_remove()
+        cv.itemconfigure(self._multi_item, width=w, height=inner_h)
+        cv.configure(scrollregion=(0, 0, w, inner_h))
+        if scrolls:
+            self.multi_scroll.grid(row=0, column=1, sticky="ns")
+        else:
+            self.multi_scroll.grid_remove()
+            cv.yview_moveto(0.0)
 
     def _update_view(self) -> None:
         st = self.app.state
@@ -982,6 +1061,9 @@ class Tab(TabBase):
                 "chart": dict(self.chart_info), "diagram": dict(self.diagram_info, px=(self.diagram.winfo_width(), self.diagram.winfo_height())),
                 "selection": self.selection.cget("text"), "message": self.message,
                 "multiples": list(self.multi_titles), "tem_note": self.tem_note,
+                "multiples_grid": (self._multi_layout[:2] if self._multi_layout else None),
+                "multiples_scroll": bool(self.multi_n.get("map") and getattr(self, "multi_scroll", None) is not None
+                                         and self.multi_scroll.winfo_manager()),
                 "holes": {f: v[0] for f, v in self.holes.items()},
                 "hole_tips": {f: self._group_tip(f) for f in self.holes}}
 

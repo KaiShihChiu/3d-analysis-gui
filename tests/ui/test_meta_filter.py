@@ -423,6 +423,41 @@ class MetaFilterApp(unittest.TestCase):
         f._busy(False)
         self.assertEqual(f.cards["chart"].busy_text(), "")
 
+    def test_11_training_dies_shows_the_wafer_whole(self):
+        """W4-ui-budgets part 3 (main's capture s2048_05: "LOT01 / W01." cut beside the csv "W01_LE"): under Each
+        csv every wafer is the csv of its name, so the csv column goes and the Wafer column takes its width; a
+        cell of the column measures inside it."""
+        import tkinter.font as tkfont
+        from semlab.ui import theme
+        from semlab.ui.tabs.model import TRAIN_CSV_W, TRAIN_WAFER_W
+        m = self.model_on_all()
+        m.act_show_training_wafers(True)
+        self.idle()
+        st = m.test_state()
+        self.assertEqual(len(st["training_dies"]), 6)
+        self.assertEqual(st["training_columns"], ["tem", "aligned", "rows", "use"])
+        t = m.train_tree
+        w0 = int(t.column("#0", "width"))
+        self.assertGreaterEqual(w0, theme.px(TRAIN_WAFER_W + TRAIN_CSV_W))      # and free room (it stretches)
+        font = tkfont.nametofont("TkDefaultFont")
+        for row in st["training_dies"]:
+            self.assertEqual(row["wafer"].split(" / ")[-1], row["values"][0])     # the wafer is its csv
+            self.assertLessEqual(font.measure(row["wafer"]) + theme.px(24), w0, row["wafer"])
+        # the count shares the Rows line: a long condition wraps there and never widens the setup column
+        # (walk8: 543 -> 718 px at 1280x775)
+        self.app.root.update()
+        width = m.setup_canvas.winfo_width()
+        try:
+            m.act_rows_apply({"RECIPE": ["A"]})
+            self.idle(240)
+            self.app.root.update()
+            self.assertTrue(m.test_state()["rows_line"].startswith("Rows: RECIPE = A ("))
+            self.assertLessEqual(m.setup_canvas.winfo_width(), width + 2)
+        finally:
+            m.act_rows_apply({})
+            self.idle(240)
+            m.act_show_training_wafers(False)
+
 
 if __name__ == "__main__":
     unittest.main()

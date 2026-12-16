@@ -205,6 +205,15 @@ Numbered scope (the owner's numbering skips 4):
   things, cover the plot: move all of those outside, they must not affect the plot." So a legend,
   a statistics text, a note, a label or a message of the window is drawn outside the plot area of
   every chart, and the plot area holds the data only (decision D-47).
+- **The sample data is one csv per wafer** (owner, 2026-12-16): regenerate `sample_data` as one
+  csv, one wafer, the shape of the owner's data ("one csv is always one wafer").
+- **Rows only / columns only is what was meant** (owner, 2026-12-16, on decision D-43): the
+  restriction of the alignment search to rows or to columns is the right reading.
+- **The metadata filter is not settled** (owner, 2026-12-16, on decision D-44's Rows line in the
+  Model tab): "not so sure about the filter, think about it". The main session's answer is
+  decision D-48: the condition belongs to the data scope beside the care area, for every tab,
+  not to the Model tab alone. The owner may overturn it.
+- **Reports to the upstream** (owner, 2026-12-16): send the three drafts R-3, R-4, R-5.
 
 ## 3. Hard limits
 

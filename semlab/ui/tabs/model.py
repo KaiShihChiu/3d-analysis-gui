@@ -100,7 +100,12 @@ PAGES = [("result", "Result"), ("residuals", "Residuals"), ("folds", "Folds"), (
          ("combinations", "Combinations"), ("permutation", "Permutation"), ("wafers", "Wafers needed")]
 RUN_PAGES = ("result", "residuals", "folds", "stability")     # pages that show one run's numbers
 N_PERMUTATIONS = 200
-TRAIN_OPEN_HEIGHT = 600     # the setup column's height (px at 100 %) from which Training dies shows its table
+# the setup column's height (px at 100 %) from which Training dies shows its table: measured 646 px at 1280x775 at
+# 100 % (where the open table left the feature table 1 row, W4-ui-budgets) and 990 px at 2048x1152 at 125 % (875
+# px there is px(700)), so it starts folded at 1280 and open at 2048
+TRAIN_OPEN_HEIGHT = 700
+STABILITY_HEAT_MIN = 170    # px at 100 %: the Stability heat map's row (it draws from about 200 px at 125 %)
+TRAIN_WAFER_W, TRAIN_CSV_W = 96, 90     # Training dies: the Wafer and csv columns (px at 100 %)
 # the run's notes fold to the first one below this tab height (px at 100 %): at 1280x775 five notes took
 # the Result page's height and left the parity and the coefficients "Too small" (walk, W3-ui-flow)
 NOTES_OPEN_HEIGHT = 640
@@ -290,27 +295,30 @@ class Tab(TabBase):
         td.columnconfigure(0, weight=1)
         self.train_tree = ttk.Treeview(td, columns=("csv", "tem", "aligned", "rows", "use"), show="tree headings",
                                        selectmode="none", height=3)
-        for col, text, w, anchor in (("#0", "Wafer", 96, "w"), ("csv", "csv", 90, "w"), ("tem", "TEM dies", 70, "e"),
-                                     ("aligned", "Aligned", 66, "e"), ("rows", "Rows", 48, "e"), ("use", "Use", 36, "center")):
+        for col, text, w, anchor in (("#0", "Wafer", TRAIN_WAFER_W, "w"), ("csv", "csv", TRAIN_CSV_W, "w"),
+                                     ("tem", "TEM dies", 70, "e"), ("aligned", "Aligned", 66, "e"), ("rows", "Rows", 48, "e"),
+                                     ("use", "Use", 36, "center")):
             self.train_tree.heading(col, text=text, anchor=anchor)
-            self.train_tree.column(col, width=P(w), anchor=anchor, stretch=col == "csv")
+            # the Wafer column takes free room too: its cell is the one read first (_fit_train_columns)
+            self.train_tree.column(col, width=P(w), anchor=anchor, stretch=col in ("#0", "csv"))
         self.train_tree.grid(row=0, column=0, sticky="ew")
         tsb = self.train_sb = ttk.Scrollbar(td, orient="vertical", command=self.train_tree.yview)
         tsb.grid(row=0, column=1, sticky="ns")
         self.train_tree.configure(yscrollcommand=tsb.set)
         self.train_tree.bind("<Button-1>", self._train_clicked, add="+")
-        tl = ttk.Frame(td)
-        tl.grid(row=1, column=0, columnspan=2, sticky="ew")
-        tl.columnconfigure(0, weight=1)
-        self.train_label = ttk.Label(tl, text="", style="CardMuted.TLabel", justify="left")
-        self.train_label.grid(row=0, column=0, sticky="ew")
-        _wrap(self.train_label)
+        # its count line and Show wafers stand on the Rows line (W4-ui-budgets: one line less in the Level card,
+        # so the feature table shows 4 rows or more at 1280x775): Rows ... | dies ... | Change... | Show wafers
+        ttk.Frame(td, height=1).grid(row=1, column=0, columnspan=2, sticky="ew")    # one slave stays (folded table)
+        tl = self.rows_frame
+        self.train_label = ttk.Label(tl, text="", style="CardMuted.TLabel", justify="left", wraplength=P(200))
+        self.train_label.grid(row=0, column=1, sticky="ew", padx=(P(8), 0))
+        tl.bind("<Configure>", lambda e: self._wrap_rows_line(e.width), add="+")
         # on a short window the table folds away by itself (at 1280x775 it pushed the feature pool down
         # to its title line); the button opens or folds it for good
         self.train_open = None      # type: Optional[bool]
         self.train_btn = ttk.Button(tl, text="Show wafers", width=-4,
                                     command=lambda: self.act_show_training_wafers(not self._train_shown()))
-        self.train_btn.grid(row=0, column=1, sticky="e", padx=(P(4), 0))
+        self.train_btn.grid(row=0, column=3, sticky="e", padx=(P(4), 0))
         self.setup_canvas.bind("<Configure>", lambda e: self._fit_train(), add="+")
         self.excluded = dict(self.app.settings.get("model.excluded") or {})    # sem key -> [[lot, wafer]]
         c = self.cards["pool"] = grid_card(Card(s, "Features", actions=[
@@ -329,11 +337,12 @@ class Tab(TabBase):
                                     extra2_title="Enters as", extra2_width=170, on_extra2=self._enters_clicked)
         self.pool_list.grid(row=1, column=0, sticky="nsew", pady=(P(2), 0))
         # ui.md 7: a saved image feature set enters beside the SEM features, one value per site
-        ir = ttk.Frame(fe)
-        ir.grid(row=2, column=0, sticky="ew", pady=(P(2), 0))
+        # beside the filter box (W4-ui-budgets: its own line left the feature table 3 rows at 1280x775)
+        ir = ttk.Frame(self.pool_list.top)
+        ir.grid(row=0, column=1, sticky="e", padx=(P(8), 0))
         ttk.Label(ir, text="Image features").pack(side="left")
         self.img_var = tk.StringVar(value=IMG_NONE)
-        self.img_cb = ttk.Combobox(ir, textvariable=self.img_var, state="readonly", width=22, values=[IMG_NONE])
+        self.img_cb = ttk.Combobox(ir, textvariable=self.img_var, state="readonly", width=18, values=[IMG_NONE])
         self.img_cb.pack(side="left", padx=(P(4), 0))
         self.img_cb.bind("<<ComboboxSelected>>", lambda e: self.act_set_image_set(self.img_var.get()))
         self.img_set = None             # type: Optional[Dict[str, Any]]
@@ -354,8 +363,10 @@ class Tab(TabBase):
                                  command=self._schemes_changed)
             cb.grid(row=i // 2, column=i % 2, sticky="w", padx=(0, P(10)))
             self.scheme_checks[sc] = cb
-        sf = self.scope_row = ttk.Frame(va)
-        sf.grid(row=1, column=0, sticky="w", pady=(P(2), 0))
+        # in the scheme grid's free cell beside LOFO (W4-ui-budgets: one line less at 1280x775), else a row of its own
+        n_sc = len(mj.SCHEME_ORDER)
+        sf = self.scope_row = ttk.Frame(sr)
+        sf.grid(row=n_sc // 2, column=1 if n_sc % 2 else 0, sticky="w")
         if "LOFO" not in self.setup["schemes"]:
             sf.grid_remove()
         ttk.Label(sf, text="LOFO: a site is unique", style="Muted.TLabel").pack(side="left", padx=(0, P(4)))
@@ -408,15 +419,16 @@ class Tab(TabBase):
         ac.grid(row=3, column=1, sticky="w", padx=(P(4), P(10)), pady=(P(4), 0))
         ac.bind("<<ComboboxSelected>>", lambda e: self._alphas_changed())
         self.alpha_text_var = tk.StringVar(value=self.setup["alpha_text"])
+        # the typed alphas on a line of their own, shown only for Typed (W4-ui-budgets: one line less at 1280x775)
         self.alpha_entry = ttk.Entry(se, textvariable=self.alpha_text_var, width=16)
-        self.alpha_entry.grid(row=3, column=2, columnspan=2, sticky="ew", pady=(P(4), 0))
+        self.alpha_entry.grid(row=4, column=1, columnspan=3, sticky="ew", padx=(P(4), 0), pady=(P(2), 0))
         self.alpha_entry.bind("<FocusOut>", lambda e: self._alphas_changed())
-        # D-30: what each fit chooses its alpha by
-        ttk.Label(se, text="Alpha chosen by").grid(row=4, column=0, sticky="w", pady=(P(2), 0))
+        # D-30: what each fit chooses its alpha by, beside the alphas
+        ttk.Label(se, text="chosen by").grid(row=3, column=2, sticky="w", pady=(P(4), 0))
         self.alpha_by_var = tk.StringVar(value=dict(mj.ALPHA_BY)[self.setup["alpha_by"]])
         ab = ttk.Combobox(se, textvariable=self.alpha_by_var, values=[t for _, t in mj.ALPHA_BY], state="readonly",
-                          width=24)
-        ab.grid(row=4, column=1, columnspan=3, sticky="w", padx=(P(4), 0), pady=(P(2), 0))
+                          width=21)
+        ab.grid(row=3, column=3, sticky="ew", padx=(P(4), 0), pady=(P(4), 0))
         ab.bind("<<ComboboxSelected>>", lambda e: self.act_set_alpha_by(
             {t: k for k, t in mj.ALPHA_BY}[self.alpha_by_var.get()]))
         se.columnconfigure(3, weight=1)
@@ -447,6 +459,11 @@ class Tab(TabBase):
         self.run_bar.grid(row=0, column=3, sticky="ew", padx=(P(8), 0))
         self.run_label = ttk.Label(c.head, text="", style="CardMuted.TLabel")    # progress on the title line
         self.run_label.pack(side="left", padx=(P(6), 0))
+        # a card that opens or folds a part (Show wafers, the Rows list, a job's lines) changes the column's request
+        # while the canvas holds its size: no <Configure> comes from the column, but the squeezed cards send one
+        # (walk6 of W4-ui-budgets: the feature table squeezed to its header with no scrollbar)
+        for card in self.cards.values():
+            card.bind("<Configure>", lambda e: self._fit_setup(), add="+")
         self._alphas_changed(save=False)
         self._update_level_widgets()
 
@@ -479,16 +496,17 @@ class Tab(TabBase):
         P = theme.px
         rf = self.rows_frame = ttk.Frame(b)
         rf.grid(row=3, column=0, sticky="ew", pady=(P(4), 0))
+        # columns: the Rows words, the Training dies count (column 1, set in _build_setup), Change..., Show wafers
         rf.columnconfigure(0, weight=1)
-        self.rows_label = ttk.Label(rf, text=rows_words.ALL_WORDS, justify="left", cursor="hand2")
-        self.rows_label.grid(row=0, column=0, sticky="ew")
-        _wrap(self.rows_label)
+        rf.columnconfigure(1, weight=1)
+        self.rows_label = ttk.Label(rf, text=rows_words.ALL_WORDS, justify="left", cursor="hand2", wraplength=P(200))
+        self.rows_label.grid(row=0, column=0, sticky="ew")      # wrapped with the count by _wrap_rows_line
         self.rows_label.bind("<Button-1>", lambda e=None: self.act_open_rows(not self._rows_open()), add="+")
         self.rows_btn = ttk.Button(rf, text="Change...", width=-4,
                                    command=lambda: self.act_open_rows(not self._rows_open()))
-        self.rows_btn.grid(row=0, column=1, sticky="e", padx=(P(4), 0))
+        self.rows_btn.grid(row=0, column=2, sticky="e", padx=(P(4), 0))
         pn = self.rows_panel = ttk.Frame(rf)
-        pn.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(P(2), 0))
+        pn.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(P(2), 0))
         pn.columnconfigure(1, weight=1)
         ttk.Label(pn, text="Column").grid(row=0, column=0, sticky="w", padx=(0, P(4)))
         self.rows_col_var = tk.StringVar(value="")
@@ -515,6 +533,17 @@ class Tab(TabBase):
         ttk.Button(bt, text="Close", width=-4, command=lambda: self.act_open_rows(False)).pack(
             side="left", padx=(P(4), 0))
         pn.grid_remove()
+
+    def _wrap_rows_line(self, width: int) -> None:
+        """The Rows words and the Training dies count share the line: each wraps at half of what the buttons
+        leave, so their request never exceeds the line (a wrap at their own width widened the setup column to
+        718 px at 1280x775 under a long condition, walk8 of W4-ui-budgets)."""
+        P = theme.px
+        room = width - self.rows_btn.winfo_reqwidth() - self.train_btn.winfo_reqwidth() - P(20)
+        each = max(P(80), room // 2)
+        for lab in (self.rows_label, self.train_label):
+            if abs(int(float(str(lab.cget("wraplength")) or 0)) - each) > 4:
+                lab.configure(wraplength=each)
 
     def _rows_open(self) -> bool:
         return bool(self.rows_panel.winfo_manager())
@@ -867,7 +896,10 @@ class Tab(TabBase):
         self.fold_table.grid(row=0, column=0, sticky="nsew")
         st = self.pages["stability"]
         st.columnconfigure(0, weight=1)
-        st.rowconfigure(0, weight=3)
+        # the heat map keeps the room it draws in, the table under it gives way and scrolls: at 1280x775 at
+        # 125 % the heat map had 528 x 150 px and read "Too small" (W5-qa-d45 D15 log, W4-ui-budgets item 5);
+        # ten features in six folds draw from about 200 px high at 125 %
+        st.rowconfigure(0, weight=3, minsize=P(STABILITY_HEAT_MIN))
         st.rowconfigure(1, weight=2)
         self.charts["heat"] = HeatMap(st, width=P(480), height=P(240))
         self.charts["heat"].grid(row=0, column=0, sticky="nsew")
@@ -1292,6 +1324,10 @@ class Tab(TabBase):
         self.setup["alpha_text"] = self.alpha_text_var.get()
         typed = self.setup["alphas"] == "Typed"
         self.alpha_entry.state(["!disabled"] if typed else ["disabled"])
+        if typed:
+            self.alpha_entry.grid()
+        else:
+            self.alpha_entry.grid_remove()
         if save:
             self._save_setup()
         self._update_ready()
@@ -1365,6 +1401,7 @@ class Tab(TabBase):
             if not r["dies_tem"]:
                 n_pred += 1
         t.configure(height=max(1, min(3, len(rows))))
+        self._fit_train_columns(rows)
         if not rows:
             self.train_label.configure(text="")
             return
@@ -1375,6 +1412,22 @@ class Tab(TabBase):
             txt += "; %d left out by you (to predict as unseen)" % len([w for w in ex if any(
                 tuple(r["wafer"]) == w for r in rows)])
         self.train_label.configure(text=txt)
+
+    def _fit_train_columns(self, rows: Sequence[Dict[str, Any]]) -> None:
+        """The Wafer cell is read first, so it is shown whole. Where every wafer of the table is the csv of the
+        same name (Each csv, D-41), the csv column says nothing more: it goes and the Wafer column takes its
+        width (main's capture of W5-ui-meta-filter: "LOT01 / W01." cut beside "W01_LE"). The widths add up to
+        what they were, so the setup column asks for no more width at 1280."""
+        P = theme.px
+        t = self.train_tree
+        same = bool(rows) and all(str(r["wafer"][1]) == str(r["source"]) for r in rows)
+        disp = ("tem", "aligned", "rows", "use") if same else ("csv", "tem", "aligned", "rows", "use")
+        if tuple(t.cget("displaycolumns")) != disp:
+            t.configure(displaycolumns=disp)
+        w0 = P(TRAIN_WAFER_W + TRAIN_CSV_W) if same else P(TRAIN_WAFER_W)
+        if int(t.column("#0", "width")) != w0:
+            t.column("#0", width=w0, stretch=True)
+            t.column("csv", width=P(TRAIN_CSV_W) if not same else 0)
 
     def _train_shown(self) -> bool:
         if self.train_open is not None:
@@ -2178,7 +2231,8 @@ class Tab(TabBase):
         s = run["view"]["stability"]
         if s["features"] and s["folds"]:
             h.set_data(s["matrix"], s["folds"], s["features"], diverging_scale=True)
-            h.set_title("Coefficient of each feature in each fold (white: not selected)")
+            # short enough to stand whole at 528 px (1280x775 at 125 %): the longer one was cut
+            h.set_title("Coefficient per feature and fold (white: not selected)")
         else:
             h.show_message("No fold selected any feature")
         self.stab_table.set_rows(s["rows"])
@@ -2995,6 +3049,10 @@ class Tab(TabBase):
             "training_dies": [{"wafer": self.train_tree.item(i, "text"),
                                "values": list(self.train_tree.item(i, "values"))} for i in self.train_tree.get_children()],
             "training_text": self.train_label.cget("text"),
+            # W4-ui-budgets: what the setup column shows (rows wholly in view) and the Training dies columns
+            "training_shown": bool(self.train_tree.winfo_manager()),
+            "training_columns": [str(c) for c in self.train_tree.cget("displaycolumns")],
+            "pool_rows_in_view": _rows_in_view(self.pool_list.tree),
             "scheme_texts": {sc: self.scheme_checks[sc].cget("text") for sc in self.scheme_checks},
             "curve": {"running": self.curve_running is not None, "text": self.curve_label.cget("text"),
                       "k": list((self.curves.get(run["exp_id"]) or {}).get("k", [])) if run else []},
@@ -3023,6 +3081,17 @@ class Tab(TabBase):
         return {"running": self.perm_running is not None, "p": p["p"] if p else None,
                 "observed": p["observed"] if p else None, "n": p["n"] if p else 0,
                 "text": self.perm_label.cget("text")}
+
+
+def _rows_in_view(tree: Any) -> int:
+    """The rows of a Treeview wholly inside its height (test_state)."""
+    h = tree.winfo_height()
+    n = 0
+    for iid in tree.get_children():
+        b = tree.bbox(iid)
+        if b and b[1] + b[3] <= h:
+            n += 1
+    return n
 
 
 # ------------------------------------------------------------------------------------ thread jobs

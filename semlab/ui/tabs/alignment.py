@@ -17,7 +17,7 @@ test_state() keys:
     n_candidates     how many were scored
     best             the best candidate's label (e.g. "Row 7, forward, offset +0") or None
     selected         the label of the selected candidate
-    fit              the fit annotation ("R2 = 0.93 (chance 0.08)   n = 66   slope +0.98")
+    fit              the fit annotation ("R2 = 0.93 (chance 0.08)   n = 66"; the slope is in the line under it)
     diagram          {"n_points", "n_labelled"} of the position diagram of the picked die
     disagree         [die labels] dies whose own best differs and is above its chance level
     undetermined     how many dies are under their chance level
@@ -90,7 +90,11 @@ TITLES_HEIGHT = 200
 # label about 20) gives the fit about 126 with its title and 98 without, the maps (no axis labels) about
 # 106 and 78. Measured at 125 %: the fit read "Too small" under its title at 143 px (1280x775) and drew it at
 # 166 px (2048x1100); the wafer map and the positions drew theirs at 162 to 184 px (walk2 of W3-ui-train-facts).
-CHART_TITLE_HEIGHT = {"fit": 130, "wmap": 120, "diagram": 120}
+# The fit's "R2 =" caption (acceptance D5) is drawn under its plot since W5-plot-outside and gives way
+# first: at 1280x775 (100 %) the fit was 467 x 133 px with its title and left the caption out (W4-ui-budgets
+# item 4). The title repeats the card's head ("5 Fit: <feature>"), so it is the one that gives way: 130 for
+# the title, about 25 for the caption line.
+CHART_TITLE_HEIGHT = {"fit": 155, "wmap": 120, "diagram": 120}
 # D-32 (ui.md 5): with no main feature stored no search starts on a feature the user did not choose
 MAIN_ASK = "Choose the feature that corresponds to this TEM: the Main feature box above, or Suggest."
 MAIN_WAIT = ("No main feature for this TEM dataset in this care area yet. Choose it above (Main feature, or "
@@ -1784,10 +1788,13 @@ class Tab(TabBase):
         if self.__dict__.get("_caption_short") == short:
             return
         self.__dict__["_caption_short"] = short
-        if short:
-            self.pos_caption.grid_remove()
-        else:
-            self.pos_caption.grid()
+        # the fit's line (the candidate and its slope, the selected row of 4 Candidates) as well: at 1280x775
+        # at 125 % it wrapped to two lines and the fit left its "R2 =" caption out (W4-ui-budgets item 4)
+        for lab in (self.pos_caption, self.fit_caption):
+            if short:
+                lab.grid_remove()
+            else:
+                lab.grid()
 
     def _fit_titles(self, e: Any = None) -> None:
         titles = self.__dict__.get("chart_titles")
@@ -2007,11 +2014,13 @@ class Tab(TabBase):
         if r is None or c not in (r.get("candidates") or []) or self.preview is not p:
             return
         colors = [theme.COLORS["accent"] if m else "#c3c9d2" for m in p["mine"]]
-        self.fit_text = "R2 = %s (chance %s)   n = %d   slope %+.3g" % (_fmt(c.r2, 2), _fmt(c.r2_chance, 2),
-                                                                         c.n_pairs, c.slope)
+        # two fields, so the caption stands whole at 309 px (1280x775 at 125 %): with the slope as a third
+        # field the chart dropped it there, and left the whole caption out under its title at 1280x775 at
+        # 100 % (W4-ui-budgets item 4). The slope goes to the line under the chart, beside the candidate.
+        self.fit_text = "R2 = %s (chance %s)   n = %d" % (_fmt(c.r2, 2), _fmt(c.r2_chance, 2), c.n_pairs)
         self.fit.set_data(p["tem"], p["sem"], color=colors, fit=True, annotation=self.fit_text)
         self._chart_title("fit", self.app.state.feature or "")
-        self.fit_caption.configure(text="%s   n = %d   slope %+.3g" % (c.spec.label(), c.n_pairs, c.slope))
+        self.fit_caption.configure(text="%s   slope %+.3g" % (c.spec.label(), c.slope))
         chart_busy(self.fit, False)
 
     # ------------------------------------------------------------------ user input

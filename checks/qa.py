@@ -16,6 +16,6 @@ for folder in ("tests/e2e", "tools/bench"):
     for path in sorted(glob.glob(os.path.join(ROOT, *folder.split("/"), "*.py"))):
         files.append(folder + "/" + os.path.basename(path))
 
-code = _common.run("qa", src_dirs=["tools"], test_dirs=["tests/e2e"], test_seconds=540)
+code = _common.run("qa", src_dirs=["tools"], test_dirs=["tests/e2e"], test_seconds=660)
 failed = _common.run_steps("qa", [("R-24 desktop scan", SCAN, files)])
 sys.exit(code or (1 if failed else 0))

@@ -158,6 +158,10 @@ class NamesTest(unittest.TestCase):
         self.assertFalse(st["apply_enabled"])
         self.assertEqual(st["missing"], ["Die X"])
         self.assertIn("Die X", st["message"])
+        # W4-ui-budgets: the roles stand in the Registry's RoleList, the line changed from the guess marked
+        line = [x for x in st["list"]["lines"] if x["column"] == "DIE_X"][0]
+        self.assertEqual((line["role"], line["was"], line["changed"]), ("Feature", "Die X", True))
+        self.assertEqual(st["list"]["missing"], ["Die X"])
         self.assertFalse(d.act_apply())
         d.act_set_role("DIE_X", "Die X")
         self.assertTrue(d.page_state()["apply_enabled"])

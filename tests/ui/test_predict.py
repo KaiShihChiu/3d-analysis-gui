@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from tests.ui.fixtures import make_project
 from tests.ui.helpers import background_root, check_budget, idle_lateness
@@ -457,7 +458,62 @@ class _PredictPageCases(object):
         self.assertLessEqual(r["n_imputed"], int(rep["n_imputed"]))
         self.assertEqual(r["counts"]["rows"], len(ref))
 
-    def test_the_page_holds_one_csv(self):
+    def test_each_member_hands_its_groups_and_table_on(self):
+        """E-334 (W4-ui-budgets): a member's prediction table is built from the groups `_member_keys` already
+        made of it, and the inference output reads what that table read of the frame (predict_table=), so
+        location_groups runs once a member, not three times; the files are those of the stack (test above)."""
+        self.on_all()
+        page = self.e.page
+        import semlab.data as data
+        from semlab.data import features as feats
+        from semlab.ui import predict_jobs as pj
+        from semlab.ui.project import TableCache
+        seen = {"bpt": [], "io": [], "lg": 0}
+        bpt, io, lg = data.build_predict_table, data.inference_output, feats.location_groups
+
+        def bpt_w(*a, **k):
+            out = bpt(*a, **k)
+            seen["bpt"].append((k.get("groups"), out))
+            return out
+
+        def io_w(sem, *a, **k):
+            seen["io"].append((sem.df, k.get("predict_table")))
+            return io(sem, *a, **k)
+
+        def lg_w(*a, **k):
+            seen["lg"] += 1
+            return lg(*a, **k)
+
+        class Ctx(object):
+            def progress(self, f=None, m=""):
+                pass
+
+            def check(self):
+                pass
+
+            def cancelled(self):
+                return False
+        keep = os.path.join(self.tmp, "keep_e334")
+        # every module of semlab.data that holds location_groups under its own name counts its calls
+        holders = [m for name, m in list(sys.modules.items())
+                   if name.startswith("semlab.data") and m is not None and getattr(m, "location_groups", None) is lg]
+        self.assertIn(feats, holders)
+        with mock.patch.object(data, "build_predict_table", bpt_w), mock.patch.object(data, "inference_output", io_w):
+            for m in holders:
+                setattr(m, "location_groups", lg_w)
+            try:
+                r = pj.predict_job(Ctx(), self.app.ws, TableCache(), self.app.tem_cache, page.info, page.target,
+                                   keep=keep)
+            finally:
+                for m in holders:
+                    setattr(m, "location_groups", lg)
+        shutil.rmtree(keep, ignore_errors=True)
+        n = len(r["files"])
+        self.assertEqual(n, 3)
+        self.assertEqual(len(seen["bpt"]), n)
+        self.assertTrue(all(g is not None and len(g) > 0 for g, _t in seen["bpt"]), [g for g, _t in seen["bpt"]])
+        self.assertEqual([id(t) for _df, t in seen["io"]], [id(t) for _g, t in seen["bpt"]])
+        self.assertEqual(seen["lg"], n)          # _member_keys' call; neither builder makes them again
         """What the page shows for a large result is bounded: one line per csv in Files, and one csv's rows
         in Output, read on demand; the toolbar of Output fits the window."""
         p = self.on_all()

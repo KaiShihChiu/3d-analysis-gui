@@ -712,12 +712,13 @@ class AlignmentRoomTest(ProjectApp):
         enough for the titles and the fit read "Too small" under its title at 1280x775. Each chart now gives
         its title line from its own height. E-331: each chart is asked what its last render showed
         (`chart.shown`, semlab.plot.Shown); no canvas text item is read."""
-        from semlab.plot import SHOWN_TOO_SMALL
+        from semlab.plot import OUT_CAPTION, SHOWN_TOO_SMALL
         app = self.app
         a = app.tab("alignment")
+        size = "1280x775" if self.DPI == 96 else "2048x1152"
         old = app.root.winfo_geometry().split("+")[0]
         try:
-            app.root.geometry("1280x775")
+            app.root.geometry(size)
             self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project")
             app.select_tab("alignment")
             self.idle(120)
@@ -737,11 +738,118 @@ class AlignmentRoomTest(ProjectApp):
                 drawn = {}
                 for key in ("wmap", "diagram", "fit"):
                     s = getattr(a, key).shown
-                    drawn[key] = (s.size, s.what, s.title, s.pending)
-                sys.stderr.write("[alignment 1280x775] %s: (size, what, title, pending) %s\n" % (state, drawn))
+                    drawn[key] = (s.size, s.what, s.title, s.pending, s.outside, s.left_out)
+                sys.stderr.write("[alignment %s at %d dpi] %s: (size, what, title, pending, outside, left_out) %s\n"
+                                 % (size, self.DPI, state, drawn))
                 self.assertFalse(any(v[1] == SHOWN_TOO_SMALL for v in drawn.values()), "%s: %s" % (state, drawn))
                 self.assertEqual({k: v[1] for k, v in drawn.items()}, {k: "data" for k in drawn}, state)
                 self.assertFalse(any(v[3] for v in drawn.values()), "a render still pending: %s" % drawn)
+                # the fit's "R2 =" caption (acceptance D5, E-376) is drawn whole at both sizes, never left out
+                fit = a.fit.shown
+                self.assertIn(OUT_CAPTION, fit.outside, "%s: %s" % (state, drawn["fit"]))
+                self.assertNotIn(OUT_CAPTION, fit.left_out, "%s: %s" % (state, drawn["fit"]))
+                # whole: no field dropped at the chart's width (fit_annotation keeps whole fields only; the
+                # painter measures as the chart's last render did)
+                from semlab.plot.core import _CanvasPainter, fit_annotation
+                p = _CanvasPainter(a.fit, "content")
+                lines = fit_annotation(p, a.fit_text, fit.size[0] - 20 * p.k)
+                self.assertEqual("   ".join(lines), a.fit_text, "%s: the caption lost a field" % state)
+        finally:
+            app.root.geometry(old)
+            self.idle()
+        self.assertEqual(app.errors, [])
+
+    def test_model_setup_room(self):
+        """W4-ui-budgets part 3: at 1280x775 at 100 % the Training dies table starts folded and the feature table
+        shows at least 4 rows with the Rows line closed (the open table left it 1 row); at 2048x1152 at 125 % the
+        table starts open, as before, and the feature table keeps its 2 rows or more."""
+        app = self.app
+        m = app.tab("model")
+        size = "1280x775" if self.DPI == 96 else "2048x1152"
+        old = app.root.winfo_geometry().split("+")[0]
+        try:
+            app.root.geometry(size)
+            self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project")
+            app.select_tab("model")
+            self.idle(120)
+            for _ in range(3):
+                app.root.update()
+                time.sleep(0.1)
+                self.idle()
+            m.train_open = None                 # as the window decides (no Show / Hide wafers this session)
+            m._fit_train()
+            app.root.update()
+            st = m.test_state()
+            sys.stderr.write("[model %s at %d dpi] setup %d px, training shown %s, feature rows in view %d\n" % (
+                size, self.DPI, m.setup_canvas.winfo_height(), st["training_shown"], st["pool_rows_in_view"]))
+            self.assertFalse(st["rows_open"])
+            self.assertGreaterEqual(len(st["candidates"]), 4)
+            if self.DPI == 96:
+                self.assertFalse(st["training_shown"])
+                self.assertGreaterEqual(st["pool_rows_in_view"], 4)
+                # opened by hand the table takes room: the column scrolls, the feature table keeps its rows
+                # (walk3: it was squeezed to its header with no scrollbar)
+                m.act_show_training_wafers(True)
+                self.idle()
+                app.root.update()
+                st = m.test_state()
+                self.assertTrue(st["training_shown"])
+                self.assertGreaterEqual(st["pool_rows_in_view"], 3)
+                m.act_show_training_wafers(False)
+                self.idle()
+            else:
+                self.assertTrue(st["training_shown"])
+                self.assertGreaterEqual(st["pool_rows_in_view"], 2)
+        finally:
+            app.root.geometry(old)
+            self.idle()
+        self.assertEqual(app.errors, [])
+
+
+    def _wafer_maps_and_heat_map_room(self):
+        """W4-ui-budgets item 5 (W5-qa-d45 D15 log): at 1280x775 at 125 % the six maps of "All wafers" sat in
+        four columns at 161 x 237 px and the Stability heat map had 528 x 150 px; each read "Too small". The maps
+        now take the columns `map_grid` picks (and scroll when even one column is too many); the heat map's row
+        keeps STABILITY_HEAT_MIN and the table under it gives way."""
+        from semlab.plot import SHOWN_DATA
+        from semlab.ui import theme
+        from semlab.ui.tabs.features import MAP_CELL_H, MAP_CELL_W
+        from semlab.ui.tabs.model import STABILITY_HEAT_MIN
+        app = self.app
+        old = app.root.winfo_geometry().split("+")[0]
+        try:
+            app.root.geometry("1280x775")
+            self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project", wafer=None)
+            f = app.tab("features")
+            app.select_tab("features")
+            self.idle(120)
+            f.act_set_feature(MAIN)
+            f.act_set_view("map")
+            self.idle(120)
+            for _ in range(3):
+                app.root.update()
+                time.sleep(0.15)
+                self.idle()
+            st = f.test_state()
+            maps = f.multi_pool["map"][:f.multi_n["map"]]
+            seen = [(m.winfo_width(), m.winfo_height(), m.shown.what) for m in maps]
+            sys.stderr.write("[features 1280x775 at %d dpi] %d maps, grid %s, scroll %s: %s\n"
+                             % (self.DPI, len(maps), st["multiples_grid"], st["multiples_scroll"], seen))
+            self.assertGreaterEqual(len(maps), 2, st["multiples"])
+            for w, h, what in seen:
+                self.assertGreaterEqual(w, theme.px(MAP_CELL_W) - theme.px(4) - 1, seen)
+                self.assertGreaterEqual(h, theme.px(MAP_CELL_H) - theme.px(4) - 1, seen)
+                self.assertEqual(what, SHOWN_DATA, seen)
+            m = app.tab("model")
+            app.select_tab("model")
+            self.idle(120)
+            m.test_action("set_page", page="stability")
+            self.idle()
+            app.root.update()
+            heat = m.charts["heat"]
+            sys.stderr.write("[stability 1280x775 at %d dpi] heat map %dx%d\n"
+                             % (self.DPI, heat.winfo_width(), heat.winfo_height()))
+            self.assertGreaterEqual(heat.winfo_height(), theme.px(STABILITY_HEAT_MIN))
         finally:
             app.root.geometry(old)
             self.idle()
@@ -751,6 +859,10 @@ class AlignmentRoomTest(ProjectApp):
 class AlignmentRoom125Test(AlignmentRoomTest):
     """The same at the owner's display factor, 125 % (E-374: the position diagram said "Too small" at 315x184)."""
     DPI = 120
+
+    def test_wafer_maps_and_the_stability_heat_map_have_room_at_1280x775(self):
+        # at 125 % only: there the maps and the heat map said "Too small"; at 100 % they had room (walk45)
+        self._wafer_maps_and_heat_map_room()
 
 
 class MainFeatureTest(ProjectApp):

@@ -17,4 +17,4 @@ crew skills <role> --plan --apply on a kept topic whose plan rule headings chang
 Seen by the steward role in one digest run (2026-12-15) on agent-crew 0.37.19.
 
 ## Repro
-crew skills <role> --plan --apply after changing a kept topic's rule headings in plan.json, then crew skills <role> --check
+`crew skills <role> --plan --apply` after changing a kept topic's rule headings in plan.json, then `crew skills <role> --check` (expected: the differing headings are said; got: passes)

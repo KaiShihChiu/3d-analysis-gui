@@ -1802,3 +1802,45 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261215-191058-7f5647#13094accee
+
+## L-258 — 2026-12-16 — [crew-qa] The per_wafer tests read truth.json's `LOT|W0n` keys straight against
+- What: [crew-qa] The per_wafer tests read truth.json's `LOT|W0n` keys straight against collection frames; one mapping read off the frame by SOURCE (`ckey`) made them pass under both wafer rules with no other change => rule: when a test pairs truth keys with product frames, map the keys through one helper read from the frame, so the test runs under either rule and the numbers can be diffed.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-200947-e4f4c9#75f0cffe59
+
+## L-259 — 2026-12-16 — [crew-qa] The Csv line given "W01_LE" stayed empty without an error, and the TEM
+- What: [crew-qa] The Csv line given "W01_LE" stayed empty without an error, and the TEM matched nothing ("('', '')": 6 dies, 0 matched) => rule: after setting a dialog field in a window test, assert the dialog's state shows it before pressing Create.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-200947-e4f4c9#451c39b616
+
+## L-260 — 2026-12-16 — [crew-qa] Five window errors in one check run all came from one product file tha
+- What: [crew-qa] Five window errors in one check run all came from one product file that builder-ui rewrote minutes before. The same modules on a copy with semlab from the last commit passed, and so [cut here: 34 of 434 characters] => rule: when window tests fail with an AttributeError inside semlab/ui, compare the file mtimes with the run's start, and run the modules on a `git archive` copy of the last commit before reporting anything.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-200947-e4f4c9#24ed89423c
+
+## L-261 — 2026-12-16 — [crew-builder-ui] qa's "too small at 1280x775" did not show in my 1280x775 walk
+- What: [crew-builder-ui] qa's "too small at 1280x775" did not show in my 1280x775 walk at 96 dpi; qa's App runs at this machine's 125 % => rule: a room finding from a qa log is walked at 1280x775 at both 96 and 120 dpi before it is called fixed or not reproduced.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-203037-623463#e13e4f2dbd
+
+## L-262 — 2026-12-16 — [crew-builder-ui] Moving the slope to the line under the fit made that line wrap
+- What: [crew-builder-ui] Moving the slope to the line under the fit made that line wrap at 309 px and the caption went out again => rule: text moved out of a chart goes to a line that folds on a short card, and the walk is rerun at the tightest setting after each move.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-203037-623463#5efd3b1d4b
+
+## L-263 — 2026-12-16 — [crew-builder-ui] I ran walks beside the full suite and the suite took 1155 s wi
+- What: [crew-builder-ui] I ran walks beside the full suite and the suite took 1155 s with two load failures => rule: no walk or probe runs while a suite or the check runs.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-203037-623463#ed92421c48

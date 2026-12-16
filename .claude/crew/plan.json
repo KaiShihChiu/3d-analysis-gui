@@ -592,7 +592,7 @@
         "E-262"
       ],
       "runsBefore": 96,
-      "blocked": "main reran the check after W3-data-predict-time: 112 OK, 1 skip, 1 expected failure (G2/G3); parts left wait for W5 (D-45 renames wafers)",
+      "blocked": "W5-qa-d45 integrated (137 OK); left: D12 real pixels at both sizes, E26 in the window, strict run, 20,000 images, D11, G8; goes after W6-qa-sample",
       "back": [
         {
           "at": "2026-12-15T15:38:39",
@@ -1288,7 +1288,8 @@
         "E-372",
         "E-373",
         "E-378",
-        "E-380"
+        "E-380",
+        "E-381"
       ],
       "back": [
         {
@@ -3617,23 +3618,28 @@
       "wave": "W4",
       "after": [],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-15T15:11:52",
       "parts": [
         {
           "n": "1",
           "text": "tests/ui/helpers.py reads CPU_LOADED_PCT (scaled to the core count: 20.5 on 16 CPUs) and the baseline from tests/_timing.py; the Tk-loop baseline stays; stall tests pass or say budget not shown",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "predict_jobs._member passes groups= and predict_table= (E-334): inference_output under 0.58 s and build_predict_table under 0.45 s a csv, kept output files unchanged",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "3: Model tab: wafer name shown whole in Training dies; feature table at least 4 rows at 1280x775; Treat as SEM csv uses RoleList if it fits",
-          "state": "open"
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "4: Alignment fit caption (R2, D5) shown at both sizes; Features per-wafer maps and Stability heat map not too small at 1280x775 (qa D15 walk)",
+          "state": "done"
         }
       ],
       "answers": [
@@ -3641,7 +3647,14 @@
         "E-347"
       ],
       "started": "2026-12-15T20:30:27",
-      "runsBefore": 113
+      "runsBefore": 113,
+      "runs": [
+        "20261215-203037-623463"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-16T08:37:47",
+      "note": "integration check: 218 tests in 859.4 s OK, 2 skipped, 0 violations (machine loaded by qa); 60 kept Predict files byte-equal"
     },
     {
       "id": "W4-ui-stall",
@@ -3955,18 +3968,18 @@
         "W5-data-wafer-by"
       ],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-15T17:17:56",
       "parts": [
         {
           "n": "1",
           "text": "Window tests of B13, B14, E27, E28 after the builder-ui parts",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "Move the older per_wafer tests (E18 to E26, PerWaferWindowTest) to tem_for and the csv-named wafers; sample_data tests of the old shape say wafer_by ids; the check is green",
-          "state": "open"
+          "state": "done"
         }
       ],
       "answers": [
@@ -3977,7 +3990,14 @@
         "E-379"
       ],
       "started": "2026-12-15T20:09:36",
-      "runsBefore": 112
+      "runsBefore": 112,
+      "runs": [
+        "20261215-200947-e4f4c9"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-16T07:29:14",
+      "note": "integration check: 137 tests in 501.9 s OK, 1 skip, 1 expected failure (G2/G3), 0 violations; brief section 3 stays with W4-acceptance"
     },
     {
       "id": "W5-data-single-csv",
@@ -4071,6 +4091,129 @@
       "achieved": 3,
       "closed": "2026-12-15T19:46:31",
       "note": "235 tests OK; captures before/after read by main; one pixel test flaked once; Too small at 125 % display 315x184 predates it (E-374)"
+    },
+    {
+      "id": "W6-qa-sample",
+      "role": "qa",
+      "title": "Preset real writes one csv per wafer; list what every test reading sample_data must change",
+      "wave": "W6",
+      "after": [
+        "W5-qa-d45"
+      ],
+      "needs": "",
+      "status": "running",
+      "added": "2026-12-16T07:19:41",
+      "decisions": [
+        "D-45"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Preset real: one csv per wafer, TEM finds its csv (DATASET column and per-csv files); the several-wafers csv kept as a small awkward file; truth.json",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "The exact list, test by test, of what tests/data and tests/ui must change; tests/e2e and tools changed; E27 rewritten and proved by a walk",
+          "state": "open"
+        }
+      ],
+      "answers": [
+        "E-134",
+        "E-329"
+      ],
+      "started": "2026-12-16T07:29:17",
+      "runsBefore": 114
+    },
+    {
+      "id": "W6-data-scope-rows",
+      "role": "builder-data",
+      "title": "The rows condition on every read a tab makes; a stored alignment says the condition it was found under (D-48)",
+      "wave": "W6",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T07:19:43",
+      "decisions": [
+        "D-48"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "where= on the Features tables, suggest_main_feature, the alignment search and check, coverage counts, the predict table; equal to before with no condition",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "A stored alignment carries its condition and is marked when the scope's differs; versions and cache_fields",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "meta_values says in how many csv a value lies and whether the column is constant in every csv; timing on 20 x 238k",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W6-ui-scope-rows",
+      "role": "builder-ui",
+      "title": "Rows in the top bar beside Care area: one condition for Features, Alignment, Model and Predict (D-48)",
+      "wave": "W6",
+      "after": [
+        "W6-data-scope-rows",
+        "W4-ui-budgets"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T07:19:44",
+      "decisions": [
+        "D-48"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Top bar Rows control with the list of today; part of the project's state",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Features, Alignment, Model, Predict read it; the Model line shows it and opens the list",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "Alignment says when the stored one was found under another condition; Predict says when it differs from the model's",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "Empty states say it; repaint under the care-area budgets; captures at both sizes",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W6-qa-scope-rows",
+      "role": "qa",
+      "title": "Acceptance for the scope's rows condition on by_dataset; E28 rewritten",
+      "wave": "W6",
+      "after": [
+        "W6-ui-scope-rows"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T07:19:44",
+      "decisions": [
+        "D-48"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Acceptance lines for D-48 proved on by_dataset with RECIPE and TOOL; E28 moved to the scope",
+          "state": "open"
+        }
+      ]
     }
   ]
 }
