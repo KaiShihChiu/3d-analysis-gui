@@ -16,7 +16,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from semlab.data import (ALL_SEM, DataError, Workspace, WorkspaceError, build_die_table, build_model_table,
+from semlab.data import (ALL_SEM, ConditionError, DataError, Workspace, WorkspaceError, build_die_table, build_model_table,
                          filter_rows, load_tem_csv, sniff_csv, sniff_tem_csv)
 from semlab.data import store as S
 from semlab.data.features import LOCAL_FRAME
@@ -99,7 +99,7 @@ class MetaValuesTest(_Base):
         with mock.patch.object(S, "load_sem_cached", wraps=S.load_sem_cached) as reads:
             for ca in ("500", "1000"):
                 got = ws.meta_values("RECIPE", carearea=ca)
-                self.assertEqual(list(got.columns), ["value", "n_rows"])
+                self.assertEqual(list(got.columns), ["value", "n_rows", "n_csv"])   # n_csv: W6 (D-48)
                 self.assertEqual(list(got["value"]), ["B", "A"])                  # most rows first
                 self.assertEqual(_counts(got), {r: truth["n_rows_by_recipe_carearea"][r][ca] for r in "AB"})
                 self.assertEqual((got.attrs["more"], got.attrs["note"]), (0, ""))
@@ -205,20 +205,29 @@ class WhereLoadTest(_Base):
         ca, where = "500", {"RECIPE": ["A"]}
         facts = ws.collection_facts(ALL_SEM, carearea=ca, features="union")
         few = ws.load_sem_collection(ALL_SEM, features="union", carearea=ca, dies=tem, facts=facts)
-        fw = ws.load_sem_collection(ALL_SEM, features="union", carearea=ca, dies=tem, facts=facts, where=where)
+        # D-48 (W6-data-where-tidy): the facts that go with a condition are those of the condition; every row's
+        # facts with one (the D-44 path) are refused
+        facts_w = ws.collection_facts(ALL_SEM, carearea=ca, features="union", where=where)
+        with self.assertRaises(ConditionError):
+            ws.load_sem_collection(ALL_SEM, features="union", carearea=ca, dies=tem, facts=facts, where=where)
+        fw = ws.load_sem_collection(ALL_SEM, features="union", carearea=ca, dies=tem, facts=facts_w, where=where)
         self.assertLess(len(fw.df), len(few.df))
         pd.testing.assert_frame_equal(_plain(fw.df), _plain(filter_rows(few.df, where)), check_exact=True)
-        self.assertEqual(fw.df.attrs[LOCAL_FRAME], few.df.attrs[LOCAL_FRAME])  # the whole collection's frame
+        self.assertEqual(fw.df.attrs[LOCAL_FRAME], (float(facts_w.pitch.pitch_x), float(facts_w.pitch.pitch_y),
+                                                    facts_w.shift[0], facts_w.shift[1]))   # the kept rows' frame
         feats = list(few.features)
         whole = ws.load_sem_collection(ALL_SEM, features="union", carearea=ca)
         aligns = aligns_for(whole.df, feats)
-        hand = filter_rows(few.df, where)
-        pd.testing.assert_frame_equal(build_model_table(fw.df, feats, tem, aligns, facts=facts).df,
-                                      build_model_table(hand, feats, tem, aligns, facts=facts).df, check_exact=True)
+        hand = filter_rows(few.df, where)          # the same rows, read on every row's facts then kept by hand
+        pd.testing.assert_frame_equal(build_model_table(fw.df, feats, tem, aligns, facts=facts_w, where=where).df,
+                                      build_model_table(hand, feats, tem, aligns, facts=facts_w, where=where).df,
+                                      check_exact=True)
         for die_features in ("all", "aligned"):
             pd.testing.assert_frame_equal(
-                build_die_table(fw.df, feats, tem, die_features=die_features, alignments=aligns, facts=facts).df,
-                build_die_table(hand, feats, tem, die_features=die_features, alignments=aligns, facts=facts).df,
+                build_die_table(fw.df, feats, tem, die_features=die_features, alignments=aligns, facts=facts_w,
+                                where=where).df,
+                build_die_table(hand, feats, tem, die_features=die_features, alignments=aligns, facts=facts_w,
+                                where=where).df,
                 check_exact=True)
         # without facts (the guarded load): no more rows than without the condition, and the tables of the load
         # with the condition alone
@@ -236,12 +245,15 @@ class WhereLoadTest(_Base):
         with self.assertRaises(WorkspaceError):
             ws.load_sem_dataset(did, carearea=ca, where={"TOOL": ["ETCH-03"]})       # no row meets it
         plan = ws.collection_plan(ALL_SEM, carearea=ca)
-        m = ws.load_sem_member(plan, did, where=where)
+        with self.assertRaises(ConditionError):
+            ws.load_sem_member(plan, did, where=where)            # a plan of every row takes no condition (D-48)
+        m = ws.load_sem_member(ws.collection_plan(ALL_SEM, carearea=ca, where=where), did, where=where)
         mw = ws.load_sem_member(plan, did)
         pd.testing.assert_frame_equal(_plain(m.df), _plain(filter_rows(mw.df, where)), check_exact=True)
-        self.assertIsNone(ws.load_sem_member(plan, did, where={"TOOL": ["ETCH-03"]}))
+        tool = {"TOOL": ["ETCH-05"]}                               # W04_LE's tool is ETCH-09: no row of it kept
+        self.assertIsNone(ws.load_sem_member(ws.collection_plan(ALL_SEM, carearea=ca, where=tool), did, where=tool))
         with self.assertRaises(DataError):
-            ws.load_sem_member(plan, did, where={"NOPE": ["x"]})
+            ws.collection_plan(ALL_SEM, carearea=ca, where={"NOPE": ["x"]})
         with self.assertRaises(DataError):
             ws.load_sem_collection(ALL_SEM, carearea=ca, where={"NOPE": ["x"]})
         print("\n[where few] %d of %d rows with facts, %d of %d guarded" % (len(fw.df), len(few.df), len(guarded.df),

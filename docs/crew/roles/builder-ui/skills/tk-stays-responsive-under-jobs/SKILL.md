@@ -10,8 +10,8 @@ The Tk thread shares the GIL with every thread job. Code that is fast when idle 
 ## Do first
 
 - Plain worker loops, heavy numbers in the pool, incremental redraws; `test_state` fields O(1).
-- Draw only the shown, sized page; hidden results wait for `on_show`; timers via `debounce`.
-- Stall fix or listing change: A/B a probe against before; time via `check_budget`; a quiet miss counts.
+- Draw only the shown, sized page, one chart draw per Tk pass (`draw_turn`); busy words placed, line heights held.
+- Stall fix: A/B a probe; `check_budget` with `SEMLAB_BUDGET_LOG`; a quiet miss counts; suite-only: gc and live Apps.
 
 ## Rules
 
@@ -75,15 +75,17 @@ Example: a scratch `probe_gaps.py` that wraps each `after` callback in a timer b
 
 Lessons: L-161, L-167
 
-### Judge a timing only from a quiet baseline with check_budget, and count a quiet miss as a miss
+### Judge a timing only from a quiet baseline with check_budget, keep every verdict in the budget log, and count a quiet miss as a miss
 
-Take an idle baseline around the measurement and pass it to `check_budget`. It fails on a quiet machine and skips under load. Keep the measured time at or under half the budget, and say in the handoff whether the machine was quiet. A miss while the baseline was quiet counts as a miss, even if probes do not reproduce it: report it with its numbers, probe for the cause, and start the five-in-a-row again from zero. Only a run whose baseline shows load is set aside.
+Take an idle baseline around the measurement and pass it to `check_budget`. It fails on a quiet machine and skips under load. Keep the measured time at or under half the budget, and say in the handoff whether the machine was quiet. A miss while the baseline was quiet counts as a miss, even if probes do not reproduce it: report it with its numbers, probe for the cause, and start the five-in-a-row again from zero. Only a run whose baseline shows load is set aside. For a proof over several checks, set `SEMLAB_BUDGET_LOG` to one file per run in the scratch folder before `checks/builder-ui.py`, and quote p99 and max of each timing test from those files: a passing test leaves no number anywhere else.
 
 Why: other roles' tests drove the machine to 100 % CPU, and timing tests failed for that alone. The idle Tk baseline also misses other programs on spare cores, so `check_budget` also skips when `cpu_pct` is over `CPU_LOADED_PCT` (since W4-ui-budgets tests/ui/helpers.py reads it from `tests/_timing.py`, 20.5 % on this 16-CPU machine; it was a fixed 30 before, and tests/ui/test_budget_rule.py keeps it from coming back). In W3-ui-tabs-f, test_tabs_e's run e5 had a 226 ms tick on a quiet baseline (idle p95 6.3 / 6.1 ms, CPU 13 / 14 %). Three probe runs did not reproduce it. It was counted, and a fresh five (e6-e10) passed.
 
-Example: the VirtualTable repaint budget (max 32 ms) skipped at 47 % CPU instead of failing; `check_budget` prints `[budget met]` or `[budget not shown]` with both baselines (`baseline_text`) every time, so the log says which it was. In W3-ui-tabs-e the tab-switch paint sat at its 50 ms limit, passed in the role's last check, then missed at integration on a quiet machine: a number at its limit has no margin.
+In W6-ui-after-scope the proof of three green checks in a row needed each run's p99 and max, and the check's log held none for a passing test; with `SEMLAB_BUDGET_LOG` set the table of runs A-D came from the four logs.
 
-Lessons: L-16, L-162
+Example: the VirtualTable repaint budget (max 32 ms) skipped at 47 % CPU instead of failing; `check_budget` prints `[budget met]` or `[budget not shown]` with both baselines (`baseline_text`) every time, so the log says which it was. In W3-ui-tabs-e the tab-switch paint sat at its 50 ms limit, passed in the role's last check, then missed at integration on a quiet machine: a number at its limit has no margin. tests/ui/helpers.py `_budget_log` appends every verdict, met ones too, to the file `SEMLAB_BUDGET_LOG` names; checks/_common.py sets it to a temp file when the caller did not (a caller's own is kept) and prints each verdict as a "BUDGET" line.
+
+Lessons: L-16, L-162, L-297
 
 ### Keep test_state to O(1) fields, and A/B the three-jobs stall test against a before tree when a listing path or test_state changes
 
@@ -95,10 +97,39 @@ Example: `semlab/ui/tabs/registry.py` `path_cells()` is a method and not a test_
 
 Lessons: L-231, L-233
 
+### When a stall shows only inside the full suite, time the collector and count live Apps before changing a tab
+
+A timing test that passes alone and fails late in the suite points at what the suite piles up, not at the tab. Log `gc.callbacks` start and stop times and count the live App objects across the suite first; only when neither grows look at the tab's code. Every tests/ui class sets its class attributes (`cls.app`, `cls.tab`) to None in tearDownClass, and `App.close` keeps its `_drop_tcl_commands` and `gc.unfreeze` steps.
+
+Why: a full collection walks every tracked object and holds the GIL from whatever thread starts it. In W6-ui-after-scope tkinter's Tcl commands held their callbacks and so every closed App, test classes kept `cls.app`, and the gen2 collection grew from 10 ms at the suite's start to 190 ms at its end; one of 124.7 ms ran in a worker thread during a Rows change and failed test_6 (p99 52.9 ms), which passed alone.
+
+Example: `semlab/ui/app.py` `App._drop_tcl_commands` replaces every tkinter command (a name starting with a digit) with `_dropped_command` after destroy, and `App._freeze_heap` runs `gc.freeze` once every tab is built; after both and the tearDownClass fix, the heap stayed at about 135-152k objects and a full collection took 23-36 ms. Write the gc probe again each run.
+
+Lessons: L-294
+
+### Keep a card's size while it is busy or reloading: place busy words, and hold a changing line's height until its new words come
+
+What shows only while a job runs is placed, never packed or gridded, so the card does not change size for it. A line whose words change during a reload ("Care area 500" while the facts load, then three lines again) keeps its height until the new words come. A size change of one widget relays out the whole column, and every chart in it draws again at the new size and again at the old one.
+
+Why: in W6-ui-after-scope "Updating..." packed after the Features "Die ... 600 points grid 30 rows x 20 cols" title widened the left column by 99 px, and the seven charts were redrawn at 649 px and again at 550 px, 50-70 ms of Tk each, on every care-area or Rows change. Model re-laid out its setup column twice per change (40-60 ms each) for its readiness line, training table and Rows line. After the fixes the Features change went idle in about 110 ms instead of 280-420 ms.
+
+Example: `semlab/ui/widgets/card.py` `Card.set_busy` shows the words through `Card._place_busy` (`lab.place(x=..., rely=0.5, anchor="w")`); `semlab/ui/tabs/model.py` `_hold_ready` and `_hold_rows_line` set a row `minsize` to the line's height while it reloads. Count the relayouts per change in a probe before and after.
+
+Lessons: L-295
+
+### Run a deferred chart draw through TabBase.draw_turn, so one Tk pass runs at most one chart draw
+
+A chart draw that runs late (a job's result, a hidden tab catching up) goes through `self.draw_turn(name, fn)`. When another draw of any tab ended less than `DRAW_GAP_S` before, it waits for the next Tk pass (a 1 ms debounce, the latest wins), so Tk paints and runs its timers between the two.
+
+Why: the main asked for this practice to stand on its own. In W6-ui-after-scope the Features late map and the die diagram's job result drew back to back in one Tk pass and held the Tk thread 117 ms in StallWithRealJobsTest, while each alone took 58 ms.
+
+Example: `semlab/ui/tabs/base.py` `DRAW_GAP_S = 0.004` and `TabBase.draw_turn`; `semlab/ui/tabs/features.py` `_map_draw` and `_diagram_draw` run through it.
+
 ## Before hand-back
 
 - New thread-job work, redraw paths and stall fixes have a number taken while a real job runs (`StallMonitor`), before and after, quoted in the handoff.
-- Every timing test uses `check_budget`. The handoff names any skip with the load it reported, and any quiet miss with its numbers.
+- Every timing test uses `check_budget`. The handoff names any skip with the load it reported, and any quiet miss with its numbers; a proof over several checks quotes p99 and max from each run's budget log.
+- A new late chart draw runs through `draw_turn`; a new busy mark or reloading line leaves its card's size alone.
 - The suite runs only through `checks/builder-ui.py` (background windows, D-18; `test_seconds=900`), with no walk or probe beside it.
 - A change to a listing path or `test_state` has the three-jobs A/B against a before tree in the handoff. Long timing cases are `SEMLAB_SLOW=1` tests or scratch scripts, not new default tests.
 

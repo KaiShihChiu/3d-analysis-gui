@@ -13,12 +13,14 @@ import sys
 import traceback
 from typing import Any, Callable, Dict, FrozenSet, Iterable, List, Optional, Set
 
-CONTEXT_FIELDS = ("sem_dataset", "wafer", "carearea", "tem_dataset", "die", "feature")
+CONTEXT_FIELDS = ("sem_dataset", "wafer", "carearea", "tem_dataset", "die", "feature", "where")
 SEPARATOR = "--separator--"     # the value of a context bar line that cannot be picked
 
 # A change of the key on the left makes the ones on the right meaningless unless given with it.
+# D-48: `where`, the data scope's Rows condition ({column: [values]} or None for every row), belongs to the SEM
+# data: it takes the one kept for the new SEM data (AppState.follow, set by semlab.ui.scope).
 DEPENDENTS = {
-    "sem_dataset": ("wafer", "carearea", "die", "feature"),
+    "sem_dataset": ("wafer", "carearea", "die", "feature", "where"),
     "wafer": ("die",),
 }
 
@@ -76,6 +78,9 @@ class AppState(object):
     def __init__(self, bus: EventBus) -> None:
         self.bus = bus
         self._values = dict((f, None) for f in CONTEXT_FIELDS)   # type: Dict[str, Any]
+        # a dependent field reset by a change takes `follow[field](values)` instead of None (D-48: the Rows
+        # condition kept for the new SEM data)
+        self.follow = {}     # type: Dict[str, Callable[[Dict[str, Any]], Any]]
 
     def __getattr__(self, name: str) -> Any:
         values = self.__dict__.get("_values")
@@ -102,8 +107,17 @@ class AppState(object):
                 changed.add(name)
         for name in list(changed):
             for dep in DEPENDENTS.get(name, ()):
-                if dep not in changes and self._values[dep] is not None:
-                    self._values[dep] = None
+                if dep in changes:
+                    continue
+                new = None
+                fn = self.follow.get(dep)
+                if fn is not None:
+                    try:
+                        new = fn(dict(self._values))
+                    except Exception:  # noqa: BLE001 - a follower that fails leaves the field reset
+                        new = None
+                if self._values[dep] != new:
+                    self._values[dep] = new
                     changed.add(dep)
         frozen = frozenset(changed)
         if frozen:

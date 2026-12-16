@@ -152,6 +152,10 @@ def readiness(ctx: Any, ws: Any, tem_cache: Any, store: Any, prep: Any, sem_id: 
                               "aligned": ra is not None, "label": ra.spec.place_label() if ra else "",
                               "words": labels.get(g.key, "")})
     out["labels"] = labels
+    # E-408 (contracts 1.3): the csv of the collection read different grids; no alignment is searched on them
+    from semlab.ui.project import layout_note_of
+    out["layout_note"] = layout_note_of(getattr(getattr(prep, "facts", None), "warnings", None) or [],
+                                        getattr(prep, "warnings", None) or [], getattr(prep, "groups", None) or [])
     out["main"] = main_feature_of(ws, tem_id, getattr(prep, "area", None))       # D-32
     out["features"] = list(prep.features)            # every feature of the care area (D-31)
     out["carearea"] = getattr(prep, "carearea", None)
@@ -188,8 +192,22 @@ def readiness_lines(facts: Optional[Dict[str, Any]], level: str, schemes: Sequen
     if needs_alignment:
         # D-31: one aligned group (the anchor) is what the STR level needs; every other feature of the
         # care area enters too, so no count of groups that "are not aligned" is shown
-        lines.append({"text": "TEM positions aligned (%s)" % ", ".join(aligned) if aligned
-                      else "The TEM positions are not aligned yet", "ok": bool(aligned), "fix": "alignment"})
+        lay = facts.get("layout_note") or ""
+        tip = ""
+        if aligned:
+            text = "TEM positions aligned (%s)" % ", ".join(aligned)
+        elif lay:       # E-408: why, and what to do, not "not aligned yet" alone
+            # W6-ui-scope-rows: its short form on the line (the whole note filled the card at 1280x775), the
+            # whole in the tooltip of "more..." and in the Alignment tab
+            from semlab.ui.project import layout_words
+            text = "The TEM positions cannot be aligned on these SEM data: %s" % layout_words(lay)
+            tip = lay[:1].upper() + lay[1:]
+        else:
+            text = "The TEM positions are not aligned yet"
+        line = {"text": text, "ok": bool(aligned), "fix": "alignment"}
+        if tip:
+            line["tip"] = tip
+        lines.append(line)
     d = facts["dies_with_tem"]
     need = DIE_MIN if level in ("DIE", "Compare") else 2
     where = "this csv" if facts.get("collection") is None else "these SEM data"
@@ -224,9 +242,15 @@ def level_refusal(facts: Optional[Dict[str, Any]], level: str) -> str:
 
 def facts_kw(prep: Any) -> Dict[str, Any]:
     """`{"facts": prep.facts}` for a table of the dies with TEM read with the collection's facts
-    (`project.prepare_training`, E-279), else nothing: the builders then do what they did."""
+    (`project.prepare_training`, E-279), else nothing: the builders then do what they did. D-48: under the data
+    scope's Rows condition `where` goes with them (facts built under a condition are refused without it; the
+    rows of `prep.df` are already the kept ones, so the builders' filter keeps them all)."""
     facts = getattr(prep, "facts", None)
-    return {"facts": facts} if facts is not None and getattr(prep, "few", False) else {}
+    out = {"facts": facts} if facts is not None and getattr(prep, "few", False) else {}   # type: Dict[str, Any]
+    where = getattr(prep, "where", None)
+    if where:
+        out["where"] = dict(where)
+    return out
 
 
 def build_tables(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_id: int, level: str,
@@ -316,6 +340,9 @@ def build_tables(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_
                        "n_rows": int(len(g))})
     out["training_wafers"] = tw
     out["excluded_wafers"] = [list(w) for w in excluded]
+    # W7: the radius on the wafer of each die (mean WAFERRADIUS of the rows read), saved with the predictions
+    from semlab.ui.predict_jobs import die_radius_map
+    out["die_radius"] = die_radius_map(prep.df, getattr(prep, "area", None))
     return out
 
 
@@ -504,23 +531,35 @@ def _keys_of(df: Any, rows: Any) -> Dict[str, Any]:
     import numpy as np
     idx = np.asarray(rows, dtype=np.int64)
     out = {}
-    for c in ("LOTID", "WAFERID", "XINDEX", "YINDEX", "STRUCTURE", "SITE"):
+    # W7-ui-fit-and-radius: WAFERRADIUS too, so a stored run draws its dies against the wafer radius (the Radius
+    # page) without the original table; the store writes every column of the predictions (contracts 2.5)
+    for c in ("LOTID", "WAFERID", "XINDEX", "YINDEX", "STRUCTURE", "SITE", "WAFERRADIUS"):
         if c in df.columns:
             out[c] = df[c].to_numpy()[idx]
     return out
 
 
-def _with_keys(pred: Any, df: Any) -> Any:
-    """predictions with the key columns of each row added (contracts 2.5)."""
+def _with_keys(pred: Any, df: Any, die_radius: Optional[Dict[Any, float]] = None) -> Any:
+    """predictions with the key columns of each row added (contracts 2.5); WAFERRADIUS from `die_radius`
+    ({(lot, wafer, x, y): radius}, `build_tables`) when the table has no such column (W7)."""
     p = pred.copy()
     for c, v in _keys_of(df, p["row"].to_numpy()).items():
         p[c] = v
+    if die_radius and "WAFERRADIUS" not in p.columns and all(k in p.columns for k in DIE_COLS):
+        import numpy as np
+        out = np.full(len(p), np.nan)
+        for i, (a, b, c, d) in enumerate(p[DIE_COLS].itertuples(index=False)):
+            try:
+                out[i] = die_radius.get((str(a), str(b), int(c), int(d)), np.nan)
+            except (TypeError, ValueError):   # a die index that is not a number
+                pass
+        p["WAFERRADIUS"] = out
     return p
 
 
 def finish_run(ctx: Any, store: Any, name: str, label: str, data: Any, config: Any, fold_lists: Sequence[Any],
                final: Any, duration_s: float, table: Any, other: Any, data_dict: Dict[str, Any],
-               notes: str, wafer: Any = None) -> Dict[str, Any]:
+               notes: str, wafer: Any = None, die_radius: Optional[Dict[Any, float]] = None) -> Dict[str, Any]:
     """combine, the key columns, the save: one experiment (contracts 2.5); its drawing data."""
     from semlab.ml import combine
     ctx.progress(None, "saving %s" % label)
@@ -528,9 +567,9 @@ def finish_run(ctx: Any, store: Any, name: str, label: str, data: Any, config: A
     result = combine(data, config, folds, final, duration_s=duration_s,
                      other=other.df if other is not None else None)
     result.scheme = label
-    result.predictions = _with_keys(result.predictions, table.df)
+    result.predictions = _with_keys(result.predictions, table.df, die_radius)
     if result.cross is not None and other is not None:
-        result.cross.predictions = _with_keys(result.cross.predictions, other.df)
+        result.cross.predictions = _with_keys(result.cross.predictions, other.df, die_radius)
     d = dict(data_dict)
     d["n_rows"] = int(result.n_rows)
     d["features_in"] = list(data.feature_names)
@@ -812,6 +851,7 @@ def view_of(result: Any, table: Any, other: Any, wafer: Any = None) -> Dict[str,
             "stability": stability_of(result), "metrics": dict(result.metrics),
             "dropped": dict(result.dropped_features), "n_rows": int(result.n_rows),
             "n_groups": int(result.n_groups), "level": result.level, "scheme": result.scheme}
+    view["radius"] = run_dies(result.predictions)              # W7: the Radius page
     rc = getattr(result, "reference_check", None)              # D-36 (E-194)
     view["reference"] = rc.to_dict() if rc is not None else None
     if result.cross is not None:
@@ -819,6 +859,43 @@ def view_of(result: Any, table: Any, other: Any, wafer: Any = None) -> Dict[str,
         view["cross_metrics"] = dict(result.cross.metrics)
         view["cross_warnings"] = list(result.cross.warnings)
     return view
+
+
+def run_dies(pred: Any) -> Dict[str, Any]:
+    """A run's own dies for the Radius chart (W7-ui-fit-and-radius), from its predictions with the key columns:
+    {"dies": {(lot, wafer): {"x", "y", "pred", "tem", "seen", "radius"}} (per die the mean of its rows' held-out
+    prediction, TEM and WAFERRADIUS; "seen" empty: every die of a run trained), "wafers": [(lot, wafer)] in order,
+    "has_radius": False for a run saved before W7 (no WAFERRADIUS stored)}."""
+    import numpy as np
+    out = {"dies": {}, "wafers": [], "has_radius": False}     # type: Dict[str, Any]
+    if pred is None or not len(pred) or not all(c in pred.columns for c in DIE_COLS):
+        return out
+    has = "WAFERRADIUS" in pred.columns
+    out["has_radius"] = has
+    cols = {"pred": ("y_pred", "mean"), "tem": ("y", "mean")}
+    if has:
+        cols["radius"] = ("WAFERRADIUS", "mean")
+    p = pred
+    if has:
+        p = pred.assign(WAFERRADIUS=pd_numeric(pred["WAFERRADIUS"]))
+    g = p.groupby(DIE_COLS, observed=True, sort=True).agg(**cols).reset_index()
+    for (lot, waf), d in g.groupby(["LOTID", "WAFERID"], observed=True, sort=True):
+        k = (str(lot), str(waf))
+        out["wafers"].append(k)
+        n = len(d)
+        out["dies"][k] = {"x": d["XINDEX"].to_numpy(dtype=float), "y": d["YINDEX"].to_numpy(dtype=float),
+                          "pred": d["pred"].to_numpy(dtype=float), "tem": d["tem"].to_numpy(dtype=float),
+                          "seen": [""] * n,
+                          "radius": d["radius"].to_numpy(dtype=float) if has else np.full(n, np.nan)}
+    return out
+
+
+DIE_COLS = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
+
+
+def pd_numeric(s: Any) -> Any:
+    import pandas as pd
+    return pd.to_numeric(s, errors="coerce")
 
 
 def reference_words(rc: Optional[Dict[str, Any]]) -> Optional[Tuple[str, str]]:

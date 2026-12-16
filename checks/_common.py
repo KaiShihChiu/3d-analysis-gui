@@ -4,6 +4,7 @@ Python in isolated mode, so everything about the product is done through the pro
 import os
 import re
 import subprocess
+import tempfile
 import sys
 
 ROOT =os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,6 +40,31 @@ def skipped_tests(out):
         if s:
             found.append((last, s.group(1)))
     return found
+
+
+def failure_blocks(out, most=60):
+    """The FAIL and ERROR blocks of a unittest run, each whole (at most `most` lines of it): from the
+    line of '=' above "FAIL: name (class)" to the next line of '=' or the line of '-' above "Ran n tests"."""
+    lines = out.splitlines()
+    blocks, i = [], 0
+    while i < len(lines):
+        if (lines[i].startswith("=" * 30) and i + 1 < len(lines)
+                and re.match(r"^(FAIL|ERROR): \S+ \(", lines[i + 1])):
+            j = i + 2
+            while j < len(lines):
+                if lines[j].startswith("=" * 30):
+                    break
+                if lines[j].startswith("-" * 30) and j + 1 < len(lines) and lines[j + 1].startswith("Ran "):
+                    break
+                j += 1
+            block = lines[i:j]
+            if len(block) > most:
+                block = block[:most] + ["... (%d more line(s))" % (len(block) - most)]
+            blocks.append(block)
+            i = j
+        else:
+            i += 1
+    return blocks
 
 
 def venv_python():
@@ -91,9 +117,19 @@ def run(role, src_dirs=(), test_dirs=(), no_tk_dirs=(), required_files=(), test_
             continue
         # Decision D-18: the tests run in the background. A window of theirs that is seen on the
         # screen or takes the foreground fails the check, whatever the tests themselves say.
+        # Every verdict of a timing budget, met ones too, is written by the tests to this file
+        # (tests/ui/helpers.py `_budget_log`) and printed below: a passing timing test leaves its numbers
+        # (builder-ui's request after W6-ui-after-scope). A caller's own SEMLAB_BUDGET_LOG is kept.
+        env = dict(os.environ)
+        budget_log, own_log = env.get("SEMLAB_BUDGET_LOG"), False
+        if not budget_log:
+            fd, budget_log = tempfile.mkstemp(prefix="semlab-budgets-", suffix=".log")
+            os.close(fd)
+            own_log = True
+            env["SEMLAB_BUDGET_LOG"] = budget_log
         proc = subprocess.Popen([py, "-B", "-m", "unittest", "discover", "-v", "-s", d, "-t", ".", "-p", "test*.py"],
                                 cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                universal_newlines=True, env=_watch.background_env(os.environ),
+                                universal_newlines=True, env=_watch.background_env(env),
                                 creationflags=_watch.CREATE_NO_WINDOW)
         watcher = _watch.Watcher(proc.pid).start()
         timed_out = False
@@ -121,6 +157,17 @@ def run(role, src_dirs=(), test_dirs=(), no_tk_dirs=(), required_files=(), test_
         for line in out.splitlines():
             if re.match(r"^(FAIL|ERROR): \S+ \(", line):
                 print("NOT PASSED " + line)
+        # ... each with its whole message: two failures cut each other's out of the tail.
+        for block in failure_blocks(out):
+            print("\n".join(block))
+        if own_log:
+            try:
+                with open(budget_log, encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        print("BUDGET " + line.rstrip("\n"))
+                os.remove(budget_log)
+            except OSError:
+                pass
         print("[background] %d window poll(s), %d violation(s)" % (watcher.polls, len(seen)))
         # The watcher polls every 40 ms: a take of the foreground that is given back within a few
         # ms passes between two polls. The background mode itself writes a line when it gave one

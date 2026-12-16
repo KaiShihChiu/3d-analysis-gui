@@ -90,6 +90,9 @@ from semlab.ui.widgets.virtualtable import Column, ColumnSource, VirtualTable
 
 COLLS_MAX_ROWS = 5
 DETAILS_MIN = 92         # px at 100 %: the Details card keeps its title and two rows of the role list
+# px at 100 %: from this tab height the Collections card's layouts note stands whole (E-408); below it one line.
+# Between the walk's tabs: 613 real px at 1280x775 at 125 % (short: 560 is 700 there) and 646 at 1280x775 at 100 %
+COLL_NOTE_WHOLE_HEIGHT = 560
 # W5-ui-meta-filter (main's reading of W5-ui-wafer-by walk2, which replaced walk6's 8 and 14 lines: the Files table
 # had kept one row): with a SEM csv or a collection selected, at 1280x775 at 100 % Files keeps at least 3 rows and the
 # role list shows at least 6 lines; at 2048x1152 at 125 % at least 6 rows and 12 lines (the tab is about 620 px high
@@ -174,6 +177,14 @@ def _list_all(ctx: Any, ws: Any) -> Dict[str, Any]:
                      "n_dies": int(r.n_dies or 0), "n_structures": len(r.structures or []),
                      "assigned": _tem_assigned(ws, int(r.id))} for r in tem.itertuples()],
             "unsummarised": todo}
+
+
+def _collection_layouts(ctx: Any, ws: Any, collection_id: int, carearea: Any) -> str:
+    """E-408: the layouts note of a collection's facts in a care area (contracts 1.3), or "". The facts are the
+    ones the Alignment and Model tabs read (`Workspace.collection_facts`, cached in the workspace)."""
+    from semlab.ui.project import layout_note_of
+    facts = ws.collection_facts(int(collection_id), carearea=carearea, features="union", cancel=ctx.cancelled)
+    return layout_note_of(facts.warnings or [])
 
 
 def _tem_assigned(ws: Any, tem_id: int) -> str:
@@ -571,6 +582,7 @@ class Tab(TabBase):
         self.unreadable = {}        # type: Dict[int, str]   SEM dataset id -> why its summary failed
         self.role_list = None       # type: Any   the "column -> role" list of the details (D-44)
         self.coll_shown = None      # type: Optional[Dict[str, Any]]   the collection whose details are shown
+        self.layout_note = ""       # E-408: the shown collection's layouts note ("" for one layout)
         self.coll_info = None       # type: Optional[Dict[str, Any]]   its lines as read (_collection_roles)
         self.member_roles = {}      # type: Dict[int, MemberRoles]   kept per member while its file is unchanged
         self.roles_ms = None        # type: Optional[float]   how long the last collection list took (ms)
@@ -681,6 +693,15 @@ class Tab(TabBase):
         self.colls.column("wafers", width=theme.px(60), anchor="e", stretch=False)
         self.colls.column("dies", width=theme.px(60), anchor="e", stretch=False)
         self.colls.grid(row=0, column=0, sticky="ew")
+        # E-408 (contracts 1.3): the selected collection's notes line, red and whole, when its csv read different
+        # grids; under the table, as wide as the window (the Details card is about 150 px high at 1280x775 and
+        # its summary stood below the fold there, walk3 of W6-ui-small)
+        self.coll_note = ttk.Label(cb, text="", style="Error.TLabel", justify="left", wraplength=theme.px(900))
+        self.coll_note.grid(row=1, column=0, sticky="ew", pady=(theme.px(4), 0))
+        self.coll_note.grid_remove()
+        self.coll_note_text = ""
+        self.coll_note_tip = Tooltip(self.coll_note, lambda w: self.layout_note or None)
+        cb.bind("<Configure>", lambda e=None: self._wrap_coll_note(), add="+")
         self.colls.bind("<<TreeviewSelect>>", lambda e=None: (self._collection_buttons(), self._collection_selected()),
                         add="+")
         self.colls.bind("<Double-1>", lambda e: self._use_collection(), add="+")
@@ -880,6 +901,7 @@ class Tab(TabBase):
         if w <= 1:
             return
         wide = w >= theme.px(WIDE_MIN)
+        self._show_layout_note()           # whole or one line, from the tab's height
         if wide == self.wide and getattr(self, "_laid", False):
             self._roles_room()             # a new height: the sash of this layout fits it again (not a user's place)
             return
@@ -1479,6 +1501,8 @@ class Tab(TabBase):
     def _drop_collection_selection(self) -> None:
         self.coll_shown = None
         self.coll_info = None
+        self.layout_note = ""
+        self._show_layout_note()
         sel = self.colls.selection()
         if sel:
             self.colls.selection_remove(*sel)
@@ -1494,6 +1518,8 @@ class Tab(TabBase):
             self._quiet_select = False
         self.coll_shown = c
         self.coll_info = None
+        self.layout_note = ""
+        self._show_layout_note()
         self._fill_details(None)
         body = self.details_body
         for w in body.winfo_children():
@@ -1523,10 +1549,59 @@ class Tab(TabBase):
             self.role_list.set_lines(d["lines"])
             self.roles_ms = (time.perf_counter() - t0) * 1000.0
             self.summary_label.configure(text=self._collection_summary(c, d))
+            self._read_layouts(c)
         self.submit(_collection_roles, self.app.ws, list(c["members"]), self.member_roles,
                     name="Reading the columns of %s" % c["name"], view="details", on_done=listed,
                     on_error=lambda exc, t: self._say("The columns of %s cannot be read: %s" % (c["name"], exc),
                                                       "error"))
+
+    def _show_layout_note(self) -> None:
+        """The Collections card's notes line: the shown collection's layouts note, or nothing. Whole on a tab of
+        COLL_NOTE_WHOLE_HEIGHT or more; below it (1280x775 at 125 %: three lines pushed the TEM datasets card out
+        of the tab, walk4) one line that names the layouts, the whole note on hover."""
+        note = self.layout_note if self.coll_shown is not None else ""
+        text = note[:1].upper() + note[1:]
+        try:
+            if note and self.frame.winfo_height() < theme.px(COLL_NOTE_WHOLE_HEIGHT):
+                from semlab.ui.project import layout_words
+                w = layout_words(note)
+                text = w[:1].upper() + w[1:] + ". Hover for the csv of each."
+            self.coll_note_text = text
+            self.coll_note.configure(text=text)
+            if bool(note) != bool(self.coll_note.winfo_manager()):
+                if note:
+                    self._wrap_coll_note()
+                    self.coll_note.grid()
+                else:
+                    self.coll_note.grid_remove()
+                # the bottom pane asks for another height: in the wide layout its sash follows (walk5 at 2048x1152:
+                # the TEM datasets card went under the tab's bottom)
+                self.debounce("roles_room", ROLES_ROOM_MS, self._roles_room)
+        except tk.TclError:
+            pass
+
+    def _wrap_coll_note(self) -> None:
+        w = self.cards["collections"].body.winfo_width()
+        room = max(theme.px(200), w - theme.px(8)) if w > 1 else theme.px(900)
+        if int(self.coll_note.cget("wraplength")) != room:
+            self.coll_note.configure(wraplength=room)
+
+    def _read_layouts(self, c: Dict[str, Any]) -> None:
+        """E-408: the layouts note of the shown collection (its facts in the context's care area, kept in the
+        workspace's cache once the Alignment or Model tab read them), under the summary; nothing for one layout
+        or a collection of one csv."""
+        cid = c["id"]
+        if len(c["members"]) < 2:
+            return
+
+        def got(note: str) -> None:
+            if self.coll_shown is None or self.coll_shown["id"] != cid or self.role_list is None:
+                return
+            self.layout_note = note
+            self._show_layout_note()
+        self.submit(_collection_layouts, self.app.ws, int(cid), self.app.state.carearea,
+                    name="Reading the layouts of %s" % c["name"], view="layouts", on_done=got,
+                    on_error=lambda exc, t: None)       # the details stand without it; Alignment says its own
 
     def _collection_summary(self, c: Dict[str, Any], d: Dict[str, Any]) -> str:
         """Rows, wafers, dies and sites summed over the members' summaries, and the features of the list."""
@@ -1726,7 +1801,8 @@ class Tab(TabBase):
                 "roles_note": str(self.roles_note.cget("text")) if self.role_list is not None else "",
                 "collection_details": None if self.coll_shown is None else {
                     "name": self.coll_shown["name"], "read": self.coll_info is not None, "ms": self.roles_ms,
-                    "members": list((self.coll_info or {}).get("names", []))},
+                    "members": list((self.coll_info or {}).get("names", [])), "layout_note": self.layout_note,
+                    "layout_note_shown": bool(self.layout_note and self.coll_note.winfo_ismapped())},
                 "collection_result": getattr(self, "coll_result", None),
                 "wide": self.wide, "files_seen": self.table._full_rows() if self.table.winfo_ismapped() else 0,
                 "names_dialog": self.app.names_dialog.page_state()

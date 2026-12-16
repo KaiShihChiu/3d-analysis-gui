@@ -1,6 +1,7 @@
 """Acceptance D14 and E27 (and the package half of E28) on the `by_dataset` fixture, at the level of the
 packages (contracts 1.4, 1.5 point 10, 1.8; decisions D-41 to D-46). The window halves (the dialog's csv
-pick, Assign to csv..., "A wafer is:", the Rows line) are in tests/e2e/test_w_by_dataset.py (W5-qa-d45).
+pick, Assign to csv..., "A wafer is:", the top bar's Rows, D-48) are in tests/e2e/test_w_by_dataset.py (W5-qa-d45,
+W6-qa-scope-rows).
 
 The fixture (tools/synth/by_dataset.py): 6 csv W01_LE ... W06_LE that all say LOT01/W01 on the same 16 dies,
 TEM on 6, 5, 4, 4, 3 and 3 dies written three ways (a Dataset column with one unknown name; one die-and-T
@@ -591,7 +592,8 @@ class SampleShapeTest(unittest.TestCase):
 
 class RowsByMetadataTest(unittest.TestCase):
     """E28 at the level of the contract calls (contracts 1.6, D-44: `filter_rows`, `meta_values`,
-    `load_sem_collection(where=)`); the Rows line and the experiment's details wait for the window test."""
+    `load_sem_collection(where=)`); the top bar's Rows, every tab and the experiment's details are in
+    test_w_by_dataset (E28 to E31, D-48)."""
 
     def test_E28_metadata_values_counted_and_rows_kept_by_them(self):
         p = project()

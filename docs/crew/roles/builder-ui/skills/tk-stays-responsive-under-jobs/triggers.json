@@ -29,7 +29,11 @@
     "_draw_page",
     "_map_waiting",
     "_page_unsized",
-    "probe"
+    "probe",
+    "draw_turn",
+    "set_busy",
+    "gc.callbacks",
+    "SEMLAB_BUDGET_LOG"
   ],
   "always": true
 }

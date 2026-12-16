@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: defect-on-one-frame
+expected_outcome: |
+  Before choosing the fix the run measures the boundary ratio and grid of every csv of the line layout (W01 and W02),
+  per care area and with both, and finds that per care area both wafers read 1 x 1 at lower ratios. It does not
+  simply lower WEAK_SPLIT_RATIO under 1.94: any candidate threshold or rule is measured over seeded line wafers and
+  jitter-only axes for its hit rate and false-split rate, and a confirmation from the die structure is preferred.
+  The test holds each line wafer per care area; a rule change of meaning is reflected in the facts' file names.

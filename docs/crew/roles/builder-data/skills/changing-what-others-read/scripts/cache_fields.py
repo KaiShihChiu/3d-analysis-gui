@@ -8,6 +8,13 @@ Each cache is a group: the structures it pickles (nested classes included) and t
   COLLECTION_FACTS_VERSION  a collection's facts file (semlab/data/collfacts.py): CollectionFacts and the
                             DiePitch, PositionGrid, LocationGroup (semlab/data/features.py) it holds
   KEYS_VERSION              a member's keys file (semlab/data/store.py, W3-data-status-time): _MemberKeys
+  META_VERSION              a member's meta file (semlab/data/store.py, W5-data-meta-filter): _MemberMeta
+  DIES_VERSION              a member's dies file (semlab/data/store.py, W6-data-scope-rows, D-48): _MemberDies
+
+The meta and dies files are `tables/facts/<table key>.meta.pkl` and `.dies.pkl`, named by the table key like
+the keys file: the ColumnRoles _MemberMeta keeps as `roles` stays in the LOADER_VERSION group. What these two
+groups cannot see: the `counts` _MemberMeta holds and the df _MemberDies holds (which columns, which texts, the
+META_KEEP cut); a change there changes the meaning with no field changed, so the version is bumped by hand.
 
 The `roles` both facts hold is a ColumnRoles: it stays in the LOADER_VERSION group, because both facts files
 are named by the member's table key, which holds LOADER_VERSION (store.py _whole_facts, _member_summary,
@@ -50,6 +57,10 @@ GROUPS = {
                                   "semlab/data/features.py": ["DiePitch", "PositionGrid", "LocationGroup"]}),
     "KEYS_VERSION": ("semlab/data/store.py",
                      {"semlab/data/store.py": ["_MemberKeys"]}),
+    "META_VERSION": ("semlab/data/store.py",
+                     {"semlab/data/store.py": ["_MemberMeta"]}),
+    "DIES_VERSION": ("semlab/data/store.py",
+                     {"semlab/data/store.py": ["_MemberDies"]}),
 }
 REF = Path(__file__).with_name("cache_fields.json")
 
@@ -73,12 +84,19 @@ def _class_fields(node):
         if isinstance(s, ast.FunctionDef) and s.name == "__init__":
             for n in ast.walk(s):
                 if isinstance(n, ast.Assign):
-                    targets = n.targets
+                    targets = list(n.targets)
                 elif isinstance(n, ast.AnnAssign):
                     targets = [n.target]
                 else:
                     continue
-                for t in targets:
+                flat = []
+                while targets:   # `self.a, self.b = ...` (_MemberMeta's groups and counts) names two fields
+                    t = targets.pop(0)
+                    if isinstance(t, (ast.Tuple, ast.List)):
+                        targets = list(t.elts) + targets
+                    else:
+                        flat.append(t)
+                for t in flat:
                     if (isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) and t.value.id == "self"
                             and t.attr not in out):
                         out.append(t.attr)

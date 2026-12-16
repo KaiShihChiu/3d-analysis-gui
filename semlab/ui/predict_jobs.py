@@ -104,7 +104,7 @@ def model_info(ctx: Any, store: Any, exp_id: int) -> Dict[str, Any]:
             "train_wafers": [tuple(w) for w in model.get("train_wafers") or []],
             "n_train_dies": len(model.get("train_dies") or []),
             "wafer_by": data.get("wafer_by"),     # D-41, D-45: None for a record made before W5
-            "where": data.get("where")}           # D-44: the Rows line's conditions (not applied here)
+            "where": data.get("where")}           # D-44: the rows it was trained on (D-48: compared with the target's)
 
 
 def wafer_rule_note(info: Dict[str, Any], target_by: str, target_name: str) -> str:
@@ -309,6 +309,7 @@ class _Acc(object):
         self.ok = {f: 0 for f in feats}
         self.out = {f: 0 for f in feats}
         self.where = {}                        # (lot, wafer) -> dict
+        self.kept_where = {}                   # type: Dict[str, List[str]]   D-48: the target's Rows condition
         self.n_imputed = 0
         self.dies = []                         # per-die frames (the map)
         self.scores = []                       # TEM rows (the score)
@@ -589,6 +590,9 @@ def _member(ctx: Any, acc: _Acc, info: Dict[str, Any], model: Any, base: Any, ta
             s = pdf
         dies = s.groupby(DIE_KEYS, as_index=False, observed=True, sort=False).agg(
             pred=("TEM_PRED", "mean"), tem=("TEM", "mean"), SEEN=("SEEN", "first"))
+    # W7 (the Radius chart): each die's radius on the wafer, read here where the csv is loaded anyway, one value
+    # per die whatever the number of rows
+    dies = dies.assign(radius=die_radius_of(frame, base.area, dies))
     sf = score_frame
     ok = np.isfinite(sf["TEM"].to_numpy(dtype=float)) & np.isfinite(sf["TEM_PRED"].to_numpy(dtype=float)) \
         if len(sf) else np.zeros(0, dtype=bool)
@@ -596,6 +600,14 @@ def _member(ctx: Any, acc: _Acc, info: Dict[str, Any], model: Any, base: Any, ta
     has_tem = pdf.loc[np.isfinite(pdf["TEM"].to_numpy(dtype=float)), DIE_KEYS].drop_duplicates()
     acc.tem_dies.update((str(x), str(y), int(c), int(d)) for x, y, c, d in has_tem.itertuples(index=False))
     ctx.progress(a + 0.35 * (b - a), "The inference output of %s: reading the csv again" % _short(table, base))
+    # D-48 (W6-data-where-tidy): under a condition inference_output writes the kept rows only; a csv that lacks a
+    # column the condition names is written whole, with a note, as before
+    where = dict(acc.kept_where or {})
+    lacks = [c for c in where if c not in table.df.columns]
+    if lacks:
+        _add(acc.out_w, ["The output holds every row of the care area: %s"
+                         % ("where names %s, which the rows do not have." % ", ".join(lacks))])
+        where = {}
     try:
         out = inference_output(table, pdf, die_predicted=die_pred, tem=tem, alignments=aligns,
                                wafer_alignments=overrides,
@@ -606,7 +618,7 @@ def _member(ctx: Any, acc: _Acc, info: Dict[str, Any], model: Any, base: Any, ta
                                                                      m or "The inference output"),
                                # E-334: what the prediction table read of `frame` (its local coordinates,
                                # groups, grids); read only when table.df is that frame (a member), else unused
-                               predict_table=tbl)
+                               predict_table=tbl, where=where or None)
     except DataError as exc:
         raise Refused("The inference output of %s cannot be made: %s" % (base.name, exc))
     ctx.check()
@@ -667,8 +679,50 @@ def _member(ctx: Any, acc: _Acc, info: Dict[str, Any], model: Any, base: Any, ta
             "columns": cols})
         _keep_frame(part, path)
         acc.n_rows += int(len(part))
-    acc.dies.append(dies[DIE_KEYS + ["pred", "tem", "SEEN"]].reset_index(drop=True))
+    acc.dies.append(dies[DIE_KEYS + ["pred", "tem", "SEEN", "radius"]].reset_index(drop=True))
     acc.scores.append(score_rows)
+
+
+def die_radius_of(frame: Any, area: Any, dies: Any) -> Any:
+    """The radius on the wafer of each die of `dies` (rows in DIE_KEYS order): the mean WAFERRADIUS of the die's rows
+    of the care area `area` in `frame` (semlab.data computes the column from WAFERXREL / WAFERYREL when a csv has
+    none, with a note); NaN where the frame has no such row or no radius. The frame is the rows the prediction read
+    (the care area, under the scope's Rows condition), so the radius is of the same rows as the prediction."""
+    import numpy as np
+    out = np.full(len(dies), np.nan)
+    if not len(dies):
+        return out
+    look = die_radius_map(frame, area)
+    for i, (a, b, c, d) in enumerate(dies[DIE_KEYS].itertuples(index=False)):
+        try:
+            out[i] = look.get((str(a), str(b), int(c), int(d)), np.nan)
+        except (TypeError, ValueError):       # a die index that is not a number
+            pass
+    return out
+
+
+def die_radius_map(frame: Any, area: Any = None) -> Dict[Tuple[str, str, int, int], float]:
+    """{(lot, wafer, x, y): the mean WAFERRADIUS of the die's rows of the care area `area`} of `frame` ({} without
+    the column). One groupby over the rows (W7: about 20 ms for 240,000 rows), in a job."""
+    if frame is None or "WAFERRADIUS" not in frame.columns or not len(frame):
+        return {}
+    f = frame
+    if "CAREAREA" in f.columns and area not in (None, ""):
+        from semlab.data import normalize_carearea
+        vals = [v for v in f["CAREAREA"].astype(str).unique().tolist()]
+        if len(vals) > 1:                     # a member's frame holds the care area only; a whole table may not
+            want = normalize_carearea(str(area))
+            keep = [v for v in vals if normalize_carearea(v) == want]
+            f = f.loc[f["CAREAREA"].astype(str).isin(keep).to_numpy()]
+    g = f[DIE_KEYS + ["WAFERRADIUS"]].groupby(DIE_KEYS, observed=True, sort=False)["WAFERRADIUS"].mean()
+    look = {}
+    for (a, b, c, d), v in g.items():
+        try:
+            if v == v:
+                look[(str(a), str(b), int(c), int(d))] = float(v)
+        except (TypeError, ValueError):       # a die index that is not a number
+            pass
+    return look
 
 
 def _frame_wafers(frame: Any, source: Optional[str]) -> List[Tuple[str, str]]:
@@ -686,20 +740,46 @@ def _short(table: Any, base: Any) -> str:
     return str(src[0][1]) if len(src) == 1 else str(getattr(base, "name", ""))
 
 
+def _scoped(fn: Any, kept: Dict[str, List[str]], *args: Any, **kwargs: Any) -> Any:
+    """A read under the data scope's Rows condition (D-48): a condition that keeps no row of the target, or
+    names a column it lacks, is a Refused with fix "rows" (Change rows... beside it), never an empty prediction."""
+    from semlab.data import DataError, WorkspaceError
+    from semlab.ui.project import NoRowKept
+    try:
+        return fn(*args, **kwargs)
+    except NoRowKept as exc:
+        raise Refused(str(exc), fix="rows")
+    except (DataError, WorkspaceError) as exc:
+        if not kept:
+            raise
+        msg = str(exc)
+        from semlab.ui.rows import where_text
+        if "where names" in msg or "do not have" in msg:
+            raise Refused("The rows cannot be kept by %s: %s" % (where_text(kept), msg), fix="rows")
+        if " meets " in msg or "has a row left" in msg or "no row" in msg.lower():
+            raise Refused("No row of the target is kept by %s (Rows in the top bar): nothing is predicted."
+                          % where_text(kept), fix="rows")
+        raise
+
+
 def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, Any], sem_key: int,
-                keep: Optional[str] = None) -> Dict[str, Any]:
+                keep: Optional[str] = None, where: Any = None) -> Dict[str, Any]:
     """Apply the experiment's final model to the SEM data `sem_key` (a csv or a collection) in the model's
     care area, one csv at a time (module docstring): the predictions at every position
     (`positions="all"`), where each wafer stands (trained or unseen, share of values outside the trained
     range, RMSE where it has TEM), the dies of every wafer for the map, one summary per csv, and each
     csv's inference output (D-28) kept in `keep` (made when None; the caller removes it). Raises Refused
-    with what is missing."""
+    with what is missing. `where` (D-48): the data scope's Rows condition of the target ({} or None: every row):
+    only the rows it keeps are predicted; a condition other than the model's is said first."""
     import numpy as np
     import pandas as pd
     from semlab.ml import FinalModel
     from semlab.ui.project import (_collection_name, carearea_text, collection_id, prepare_table,
                                    resolved_alignments)
     from semlab.ui.members import member_table, plan_collection
+    from semlab.ui.rows import clean_where
+    rows_w = clean_where(where)
+    more = {"where": rows_w} if rows_w else {}
     model = FinalModel.from_dict(info["model"])
     level = str(info.get("level") or model.level or "STR")
     ca = info.get("carearea")
@@ -709,12 +789,13 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
     ctx.progress(0.0, "Loading the target")
     cid = collection_id(sem_key)
     if cid is None:
-        base = prepare_table(ctx, ws, tables, int(sem_key), ca)
+        base = _scoped(prepare_table, rows_w, ctx, ws, tables, int(sem_key), ca, **more)
     else:
         from semlab.data import WorkspaceError
         cname, n = _collection_name(ws, cid)
         try:
-            base = plan_collection(ctx, ws, int(sem_key), ca, frac=(0.0, 0.25), names=(cname, n))
+            base = _scoped(plan_collection, rows_w, ctx, ws, int(sem_key), ca, frac=(0.0, 0.25), names=(cname, n),
+                           **more)
         except WorkspaceError as exc:
             # E-276: the collection's plan raises this when no member loads (DataError before)
             if "No member of the SEM collection loads" not in str(exc):
@@ -769,11 +850,13 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
     whole = ""
     if cid is None:
         acc = _Acc(model, level, multi=False)
+        acc.kept_where = rows_w
         ctx.progress(0.2, "Building the prediction table (every position)")
         _member(ctx, acc, info, model, base, base.table, base.df, aligns, overrides, tem, img, ({}, {}), 0, keep,
                 (0.2, 0.97))
     else:
         acc = _Acc(model, level, multi=len(base.sources) > 1)
+        acc.kept_where = rows_w
         try:
             n = len(base.sources)
             for k, (did, mname) in enumerate(base.sources):
@@ -792,8 +875,9 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
             for f in acc.files:
                 drop_file(f["path"])
             acc = _Acc(model, level, multi=len(base.sources) > 1)
+            acc.kept_where = rows_w
             ctx.progress(0.3, "Reading every csv at once (%s)" % whole)
-            prep = prepare_table(ctx, ws, tables, int(sem_key), ca)
+            prep = _scoped(prepare_table, rows_w, ctx, ws, tables, int(sem_key), ca, **more)
             resolved, _pair, overrides = resolved_alignments(ws, prep, int(tem_id))
             aligns = {k: r.spec for k, r in resolved.items()}
             _member(ctx, acc, info, model, prep, prep.table, prep.df, aligns, overrides, tem, img, ({}, {}), 0,
@@ -819,13 +903,14 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
     if rule:
         warnings.insert(0, rule)
     from semlab.ui.rows import predict_note
-    kept = predict_note(info)        # D-44: the training rows' condition is not applied to a prediction
+    kept = predict_note(info, rows_w)     # D-48: said when the target's rows are not those the model was trained on
     if kept:
         warnings.insert(0, kept)
     if whole:
         warnings.append("Every csv was read at once for this prediction: one csv alone would group its "
                         "features otherwise than the collection does (%s)." % whole)
-    dies = pd.concat(acc.dies, ignore_index=True) if acc.dies else pd.DataFrame(columns=DIE_KEYS + ["pred", "tem", "SEEN"])
+    dies = pd.concat(acc.dies, ignore_index=True) if acc.dies else \
+        pd.DataFrame(columns=DIE_KEYS + ["pred", "tem", "SEEN", "radius"])
     sf = pd.concat(acc.scores, ignore_index=True) if acc.scores else \
         pd.DataFrame(columns=DIE_KEYS + ["TEM", "TEM_PRED", "SEEN"])
     by_wafer = {}   # type: Dict[Any, Dict[str, Any]]
@@ -833,7 +918,7 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
         by_wafer[(str(lot), str(waf))] = {
             "x": g["XINDEX"].to_numpy(dtype=float), "y": g["YINDEX"].to_numpy(dtype=float),
             "pred": g["pred"].to_numpy(dtype=float), "tem": g["tem"].to_numpy(dtype=float),
-            "seen": g["SEEN"].astype(str).tolist()}
+            "seen": g["SEEN"].astype(str).tolist(), "radius": g["radius"].to_numpy(dtype=float)}
     rmse_w = {}
     if len(sf):
         for (lot, waf), g in sf.groupby(["LOTID", "WAFERID"], observed=True, sort=False):
@@ -871,10 +956,17 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
         for did, mname in _ids_and_names(ws, cid):
             if str(mname) not in got:
                 why = [owner_note(w, mname) for w in notes_of(mname, list(getattr(base, "warnings", None) or []))]
-                left.append({"name": str(mname), "note": ("No prediction: " + why[0]) if why else
-                             "No prediction: this csv gives no row in %s." % carearea_text(base.area)})
+                if why:
+                    note = "No prediction: " + why[0]
+                elif rows_w:
+                    from semlab.ui.rows import where_text
+                    note = "No prediction: no row of this csv in %s is kept by %s (Rows in the top bar)." % (
+                        carearea_text(base.area), where_text(rows_w))
+                else:
+                    note = "No prediction: this csv gives no row in %s." % carearea_text(base.area)
+                left.append({"name": str(mname), "note": note})
     return {
-        "sem_key": int(sem_key), "name": base.name, "carearea": base.area, "level": level,
+        "sem_key": int(sem_key), "name": base.name, "carearea": base.area, "level": level, "where": dict(rows_w),
         "wafers": wafers, "dies": by_wafer, "score": parts, "score_line": score_line(parts, level),
         "warnings": warnings, "columns": list(acc.columns), "added": list(acc.added), "files": files,
         "columns_by_source": dict(acc.by_source), "keep": keep, "whole": bool(whole), "left_out": left,

@@ -42,9 +42,9 @@ Lessons: L-81
 
 Read a tools.synth tree through `synth.fixture_tree(preset, seed)`: it writes each (preset, seed) once a test process and removes it at exit, and gives a copy of the truth. Treat the tree as read only; a test that changes a file writes a tree of its own. Before adding a test that writes a fixture of seconds, time the suite per test (a timing script in scratch, written again each run) and quote the total against `test_seconds` in checks/builder-data.py.
 
-Why: in W5-data-wafer-by the data suite reached 233 s, close to the check's limit then (240 s; `test_seconds=300` since), because six tests each wrote a per_wafer qa tree of about 7 s. With `fixture_tree` and one test on care area 1000 for the flow, the suite ran 202 s for 310 tests.
+Why: in W5-data-wafer-by the data suite reached 233 s, close to the check's limit then (240 s; `test_seconds=420` now), because six tests each wrote a per_wafer qa tree of about 7 s. With `fixture_tree` and one test on care area 1000 for the flow, the suite ran 202 s for 310 tests; W6 brought it to 294 s of a 300 s limit on a loaded machine before the limit moved, and 264 s for 336 tests after D-48.
 
-Example: tests/data/test_single_csv.py `ByDatasetPresetTest` reads `synth.fixture_tree("by_dataset")`; tests/data/test_wafer_by.py reads the per_wafer trees the same way.
+Example: tests/data/test_single_csv.py `ByDatasetPresetTest`, test_meta_filter.py and test_scope_rows.py read `synth.fixture_tree("by_dataset")`; tests/data/test_wafer_by.py reads the per_wafer trees the same way. sample_data is one csv per wafer since W6 (qa's); a test that needs one csv of two wafers copies `awkward/two_wafers.csv` into a folder of its own (test_single_csv `SeveralWafersTest`).
 
 Lessons: L-241
 

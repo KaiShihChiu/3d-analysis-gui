@@ -1,54 +1,50 @@
 ## as of
-- run 20261215-194449-cc8c80 (written by the hook at the hand-back)
-- 2026-12-15
+- run 20261217-001301-997aa3 (written by the hook at the hand-back)
+- 2026-12-17
 
 ## did
-- W5-ml-tests, part .1 (test_nested PerWaferTest and RepeatPassTest under D-45): done. Both read the per_wafer table the product's way under the default wafer rule. Neither pins `wafer_by="ids"`. No change to semlab/ml.
-- tests/ml/test_nested.py: a new `_PerWafer` is built once per process through `per_wafer(test)`. It no longer imports `tests.e2e.test_e_per_wafer.project()`, which still joins `tem_values` by lot and wafer. The steps:
-  - builder-data's `tests.data.synth.fixture_tree("per_wafer")`, read only.
-  - A Workspace on the tree's `sem` folder, at the default rule (by dataset).
-  - The six TEM files are loaded. A file with no lot or wafer column takes its wafer from truth.json's key, as test_anchor does.
-  - `synth.on_collection` stores them as one TEM dataset and reads them back through `Workspace.tem_for` on ALL_SEM.
-  - `load_sem_collection(ALL_SEM, carearea="500")`, then `add_local_coords` and `features_in_carearea`.
-  - The shifted wafer's own alignment is keyed by the wafer as the collection names it: `wafer_of[csv name]`, taken from SOURCE in the SEM frame, which gives `("LOT01", "LOT01_W02")`.
-- The wafer left out is now named as the collection names it: `one_die_wafer()` reads it from the frame (`LOT03|LOT03_W01`). It asserts that the csv LOT03_W01 is exactly that one wafer and that `tem_for` left no die unmatched. PerWaferTest also asserts 6 wafers. The `[e25 seeds]` and `[D-36 per_wafer]` lines print the name.
-- Asserted numbers are unchanged. Probe `.../scratchpad/crew/builder-ml/20261215-194449-cc8c80/probe.py` builds the table both ways in one process:
-  - The old way: `synth.by_ids` and `tem_values`.
-  - The D-45 way: the default rule and `tem_for`.
-  - Both give 336 rows in the same row order. The features list is equal, max |difference| over TEM and every feature is 0.0, and the NaN pattern is equal.
-  - LOWO auto on 6 wafers: final [GLR_FSW_L0, GLR_BSW_L0, SITE_AVG_CD], R2 0.9942, RMSE 0.3018, kept per fold [3,3,3,3,3,3].
-  - LOWO auto without the one-die wafer: the same final three, R2 0.9939, RMSE 0.3061, kept per fold [4,3,3,3,3]. This is the [4,3,3,3,3] the D-36 lessons quote.
-  - `[e25 seeds]`: folds keeping a zero feature, one pass 6 against repeated 2. Folds missing a true feature 0/0, finals not the true three 0/0.
-  - Both rules give the same numbers. They match the test's printed lines.
-- The rest of tests/ml: no other test reads semlab.data or a collection, names a collection's wafer, or joins TEM by lot and wafer. I grepped for semlab.data, tem_values, load_sem, Workspace and tests.data/tests.e2e: the only hits are test_nested and comments in frames.py and test_categorical.
-  - test_categorical, test_labels, test_unseen, test_validate and test_scale build their own in-memory frames with literal LOTID/WAFERID. None passes by luck.
-- Playbook Conventions: the line on the one fixture exception now names `test_nested.per_wafer()` and the D-45 rule.
+- W8-ml-profiles (D-52, D-53 level 2): built `semlab/ml/profiles.py`, exported from `semlab.ml`, and tested it in `tests/ml/test_profiles.py` (16 tests, about 8 s) on qa's `placed` preset.
+- The names I chose:
+  - `roi_profiles(image, roi=None) -> Profiles`: y, x, roi, polarity_guess, skew.
+  - `profile_peaks(profile, polarity, start) -> Peaks`: centres, lattice, pitch_px, regularity, spread_px, found, words, `nearest(px)`.
+  - `csv_axis` / `csv_axes(positions) -> CsvAxis`: values, steps, pitch, labels, even. These use site_positions' ROW/COL when the frame has them.
+  - `scale_from_pitch(pitch_px, csv_pitch, nm_per_px=None, unit=None) -> PitchScale`. Its words read "pitch 24.0 px; csv pitch 0.024 -> 1000 px per unit (csv in um at 1 nm/px)".
+  - `propose_orientation(peaks_y, peaks_x, positions) -> Orientation`, with turn 90/0/None. `shared_turn(orientations)` gives a care area that cannot tell its turn the turn of another care area of the same csv.
+  - `comb_fit(peaks, axis, row0, peak0, sign, scale=None) -> CombFit`: per-row peaks, ticks, distances, candidates one peak apart.
+  - `pin(peaks_y, peaks_x, positions, row_peak_px, col_peak_px, csv_point, image_size, arith, rotation, flip, decide_flip=True, scale=None) -> Pin`: placement, rows/cols CombFit, placed_px, grid_px, flip_decided, flip_words, words.
+  - `grid_points(row_peaks, col_peaks, row_labels, col_labels)`: level 2.
+  - `fit_sites(SitesJob) -> SitesFit` [process]: SiteFit has offset, rows_on/cols_on, rms, ok, grid_px, words.
+- Layering: semlab.ml does not import semlab.data (architecture.md). So the arithmetic is passed in as `arith`, which is the module `semlab.data.placement` or `arithmetic_of(it)` for the job. Every pixel reported comes from `arith.place`, and every placement is an `arith.Placement` that the store takes.
+- Peak centre: the middle of each bump's extent at 0.15 of its height. The profile's maximum was 0.8 px off along x on qa's pads because of the dot on the rim.
+- The csv is matched by order. Gap steps use floor(d/pitch + 1/3), so a row up to a third of a pitch out is still one step. The other sites take the comb move that puts the most rows on peaks with the smallest mean move, which keeps it within half a pitch.
 
 ## checks
-- `py -3.12 -I checks/builder-ml.py` (second run): "Ran 196 tests in 254.708s / OK (skipped=4) / OK (builder-ml)". The loop linalg scan and the groupby scan are OK. CPU baseline in that run was 24/19 %, and load was 40 % before the start.
-- The first run of the same check FAILED: "tests under tests/ml did not finish in 300 s". A discover run right after took 318.8 s, OK (skipped=4), with CPU baselines from 20 to 54 % (one at 100 %). The 4th skip there is `test_permute` E17 "budget not shown ... missed on a loaded machine" (31.95 s against 30 s at 36/100 %). The check's log prints no skip names, so I cannot say which 4 were skipped in the passing run.
-- What my change costs, measured in one process (`time_parts.py`, load 28 %):
-  - The new build, fixture tree included: 12.2 s.
-  - The old e2e `project()` build: 11.8 s.
-  - The two test bodies: 1.2 s.
-  - So the change is about the same cost as before. The 255 to 320 s spread is machine load.
-- `-m unittest tests.ml.test_nested.RepeatPassTest tests.ml.test_nested.PerWaferTest`: Ran 3, OK. Module timings at 66 % load: test_nested 33 s and test_scale 105 s, both OK.
-- tests/e2e test_e_per_wafer + test_e_edge: "Ran 30 / FAILED (failures=2, errors=22)". These are qa's files: `PerWafer.__init__` still uses `tem_values` and keys `(lot, wafer)` from truth.json. Not touched here (see Requests).
+- `.venv/Scripts/python.exe -B checks/builder-ml.py`: "Ran 212 tests in 226.123s / OK (skipped=3) / OK (builder-ml)". The loop linalg scan and the groupby scan are OK.
+- Each done-when line is printed by tests/ml/test_profiles.py:
+  - `[profiles scale]`: worst pitch scale against the truth is 0.140 % over 32 sites (limit 0.5 %). The unit and nm/px match the truth.
+  - `[profiles pin]`: the worst pinned placement is 0.243 px from the truth at any position (limit 0.5). Rotation, flip, scale and offset equal the truth's. Placement.check() passes.
+  - `[profiles sites]`: the worst own offset against site_shift_px is 0.066 px. 32 of 32 sites sit well.
+  - `[profiles turn]`: LOT06_W01 LE500 is proposed turn 90. LE1000 (28 x 28) is undecided and `shared_turn` gives it 90. The flip is UNDECIDED by the fit (even csv spacing) and the words say so. Flip x given gives the truth. A gapped synthetic grid gets flip x decided by the fit.
+  - `[profiles approximate]`: 80 pins with the csv's rows out by up to a third of a pitch give the same level-2 crossings as the exact csv.
+  - No structure: noise and flat images give found False, no peaks, "nothing is proposed", pin raises MlError, and a site is "not fitted". 40 white-noise seeds find nothing.
+  - `[profiles timing]`: profiles and peaks of 2048 x 2048 take 7.9 ms (budget 50 ms). The fit of 8 sites of 448 px takes 0.04 s (budget 2 s). One run through a spawned pool gives the same offsets.
 
 ## left
-- The check's margin is thin on a loaded machine: 255 s at 24/19 % baseline, over 300 s at 20 to 54 %. A third of the check is test_scale (105 s at 66 % load). If it times out again, put more SLOW behind SEMLAB_SLOW. That is a main decision, not taken here.
-- Carried: labels of integer-valued floats beyond int64 (1e20) overflow in the cast. DIE 50 x 40 auto takes about 1.2 s of its 2 s budget (1.23 s this run). The six-wafer seeds keep zero features in 15/240 folds.
-- Integration deferred from 20261215-172818-716054 (predict_report 164 to 24 ms) waited on this check. It is now OK.
+- Smoothed-noise profiles (1-D, harsh) gave 4 false finds in 600 (3 or 4 peaks on a comb). No false find came from white noise or from images.
+- A real gap (2 pitches) whose csv rows are each about a third of a pitch out reads as one step. This is ambiguous by construction, and the regular grid is favoured.
+- The turn of a care area whose rows and columns share one pitch comes only from another care area or from the user.
+- A flip on an even grid waits for the D-51 score (W8-ml-score) or the user.
+- Level 3 (the mean structure, refine) is W8-ml-refine.
 
 ## Discovered
-- tests/ml/test_nested.py: `_PerWafer`, `per_wafer(test)`, `wafer_keys(df)`, `one_die_wafer(test, p)`, `ONE_DIE_CSV`. The per_wafer table under D-45 for tests/ml.
-- `build_model_table` output has no SOURCE column. To name a wafer by its csv, map (LOTID, WAFERID) to SOURCE from the SEM frame first.
-- Under D-45 the per_wafer collection names its wafers `(lot, "<lot>_<wafer>")`, e.g. `("LOT03", "LOT03_W01")`, and truth.json keeps "LOT03|W01".
-- A TEM dataset created with structures in lexical order (T1, T10, T2 ...) misaligns ORD. Take the order from ORD (as `synth.on_collection` does).
+- semlab/ml/profiles.py: the whole of D-52 and D-53 level 2 (names under did). Constants: EDGE_LEVEL 0.15, MIN_REPEAT 0.25, COMB_SPREAD 0.02, MIN_PEAKS 4, SCALE_AGREE 0.03, OFF_PEAK 0.25. Private helpers: `_extent_centres`, `_match` (by-order rows to peak lattice), `_comb_shift`, `_sign_by_fit`, `_axes_of` / `_orientation_of` (turn and flip through arith.Placement.matrix).
+- tests/ml/test_profiles.py: `fixture()` (placed preset once a process, removed in tearDownModule), `Site` (csv rows, truth_px, image without the data bar, `pin_truth`), `each_carearea()`, `disturbed(xy, pitch, seed)`, `render(size, pts, radius)`.
+- In the placed truth, `positions_px` rows are [csv data row, col, row]. The image size passed to place is the file's size, before crop_bottom.
 
 ## Requests
-- to qa: tests/e2e/test_e_per_wafer `PerWafer` (and test_e_edge, which reads it) still joins `ws.tem_values` by lot and wafer and keys the shifted wafer's override `(lot, wafer)` from truth.json. Under D-45 that gives 0 matched wafers. Run result: test_e_per_wafer + test_e_edge "Ran 30 / FAILED (failures=2, errors=22)". `tests/ml/test_nested._PerWafer` shows a way that works: `synth.on_collection`, then `tem_for`, with wafers named from SOURCE. => done when: both files run green on the default wafer rule, and E25 `AutoPruneTest` passes.
+- to builder-ui: the profile screen's calls are in semlab.ml (W8-ml-profiles). Profiles: `roi_profiles(arr, roi)` on `ws.read_channel(site, ch, dataset_id=, crop_bottom=)`, then `profile_peaks(prof.y, pol, prof.y_start)` and the same for x, with the polarity preset from `prof.polarity_guess`. Scale and turn: `propose_orientation(py, px, ws.site_positions(...))` (`.words`, `.rotation`; `shared_turn` across care areas). Pick: `pin(py, px, positions_frame, row_click_px, col_click_px, clicked_position_index, image_size_of_file, semlab.data.placement, rotation, flip)`. Ticks and distances: `Pin.rows/.cols.tick_px`, `.peak_of_row`, `.distance_px`, `.candidates`, with `Pin.words`. Store: `ws.set_placement(did, ca, pin.placement)`. Other sites: `fit_sites(SitesJob(pin.placement, image_size, roi, pol, [SiteInput(site, arr, positions_frame)], arithmetic_of(semlab.data.placement)))` in the process pool, then `set_site_offset(did, site, f.offset)` => done when: the screen draws both profiles with their peaks, a pick stores `pin.placement`, the ticks and `Pin.words` show, and the other sites' `SitesFit.sites` are listed with `words`/`ok`.
+- to qa: the placed preset tests every W8-ml-profiles line except two. It has no case where the flip is decided by the fit (a csv with a missing row and column AND the same gap in the image, flipped), and no image without structure. Both are synthetic in tests/ml today. With the seeded csv error, keep the truth's placement (matrix, offset) beside the true centres, so "placement equals truth" stays testable => done when: `placed` (or a sibling preset) has a gapped flipped csv and a blank image, and the truth keeps matrix and offset per care area.
 
 ## Lessons
-- My first probe stored the TEM with `sorted()` structure names, and the old-rule table came out with R2 -0.16 against 0.994, which looked like a rule difference. The cause was ORD order, not the rule => rule: when comparing two routes to one table, build both with the same helper for every step except the one under test, and check max |difference| = 0 before reading any model number.
-- The first check run timed out at 300 s with all tests passing (318.8 s under 20 to 54 % CPU load). The rerun passed at 255 s => rule: when the check times out, time the changed tests' share in one process (old against new build) before cutting anything, and quote the CPU baseline beside each total.
+- The profile maximum of qa's pads sat 0.8 px off their centre along x because of a dot on the rim, so the first pin missed the 0.5 px tolerance (1.07 px) => rule: locate a structure on a profile by the middle of its extent near its foot, and measure peak minus truth per row on the fixture before tuning anything else.
+- The other-sites fit went one pitch off on a csv with rows a third of a pitch out, because nearest-peak matching plus a median let the comb slip => rule: match rows to peaks by order from one anchor, and choose the whole comb's move by most rows on peaks and then the smallest mean move, never row by row.

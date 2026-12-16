@@ -65,15 +65,15 @@ Example: the handoff of run 20261215-094742-ad9051 gives the warm split "unpickl
 
 Lessons: L-174, L-228
 
-### Edit with Write/Edit and run multi-step shell work as a script at a literal scratch path
+### Edit with Write/Edit and run multi-step shell work as a script at a literal scratch path, never a $VAR output path
 
-Use the Edit and Write tools for every file change. Put a loop or a multi-step job (a bench, an unfix copy, an old-against-new compare) in a script written to the scratch folder by its full path, run it in a call of its own, and confirm the result with Grep.
+Use the Edit and Write tools for every file change. Put a loop or a multi-step job (a bench, an unfix copy, an old-against-new compare) in a script written to the scratch folder by its full path, run it in a call of its own (`bash <that file>`), and confirm the result with Grep. In a shell call typed directly, spell every scratch path out in full: a redirect to `"$S/..."` is refused.
 
-Why: a Bash call holding a heredoc edit plus a grep was refused whole by the no-secrets hook, so nothing ran; a path written as `$S/...` is refused too, because the guard does not expand it.
+Why: a Bash call holding a heredoc edit plus a grep was refused whole by the no-secrets hook, so nothing ran. The owned-path guard reads the text of a call, not the value of a variable, so `> "$S/x.log"` reads as a write outside builder-data's paths; this rule already said so, and run 20261216-095459-0e31e7 still lost a call to it.
 
-Example: `measure20.py`, `cmp_align.py` and `prof_e18.py` lived in the run's scratch folder and ran as `.venv/Scripts/python.exe C:/Users/.../scratchpad/crew/builder-data/<run>/cmp_align.py`; a scratch script is written again each run, never cited as if it lasted.
+Example: `same_harness.py`, `bench_scope.py` and `warm_over_old.sh` lived in the run's scratch folder (written as `<scratch>` in a handoff) and ran as `.venv/Scripts/python.exe <scratch>/same_harness.py` or `bash <scratch>/warm_over_old.sh`, with the full path typed out; a scratch script is written again each run, never cited as if it lasted.
 
-Lessons: L-27
+Lessons: L-27, L-278
 
 ### Before a second plan item in one run, list its open design questions, and hand back after the first if any is open
 
@@ -87,7 +87,7 @@ Lessons: L-244
 
 ## Before hand-back
 
-- `py -3.12 -I checks\builder-data.py` OK, including "OK groupby scan" and "OK cache fields unchanged".
+- `py -3.12 -I checks\builder-data.py` OK within its `test_seconds=420`, including "OK groupby scan" and an OK line for each of the six cache_fields groups.
 - `.venv\Scripts\python.exe -B -W always -m unittest discover -s tests/data -t .` OK with no Warning line, quoted in the handoff.
 - Each timing quoted with its budget, its margin, the baseline CPU % and, for a speed change, the split by step before and after it (each step timed itself, with what it computes). Nothing that opens a window was run (tests/ui, the e2e modules that open the app).
 

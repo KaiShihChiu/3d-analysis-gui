@@ -16,7 +16,7 @@ collection; `ALL_SEM_KEY` is the built-in "All SEM csv".
 """
 import collections
 import threading
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from semlab.ui.state import SEPARATOR
 
@@ -209,10 +209,25 @@ def main_and_series_job(ctx: Any, ws: Any, tem_id: Optional[int], carearea: Any)
     return main_feature_of(ws, tem_id, carearea), series_of(ws, tem_id, carearea)
 
 
-def set_series_job(ctx: Any, ws: Any, tem_id: int, carearea: Any, only: Any) -> Any:
-    """Thread job: store the series choice (D-43) for the TEM dataset and care area."""
-    ws.set_alignment_series(int(tem_id), carearea, tuple(only) if only else None)
+def set_series_job(ctx: Any, ws: Any, tem_id: int, carearea: Any, only: Any, where: Any = None) -> Any:
+    """Thread job: store the series choice (D-43) for the TEM dataset and care area, with the scope's Rows
+    condition it was made under (D-48)."""
+    ws.set_alignment_series(int(tem_id), carearea, tuple(only) if only else None, **where_kw(where))
     return only
+
+
+def where_kw(where: Any) -> Dict[str, Any]:
+    """`{"where": {...}}` for a call of semlab.data under the scope's Rows condition (D-48), `{}` for every row: a
+    call without one stays the call of before, argument for argument."""
+    from semlab.ui.rows import clean_where
+    w = clean_where(where)
+    return {"where": w} if w else {}
+
+
+def prep_where(prep: Any) -> Dict[str, List[str]]:
+    """The scope's Rows condition a prepared table was read under ({} for every row)."""
+    from semlab.ui.rows import clean_where
+    return clean_where(getattr(prep, "where", None))
 
 
 def group_tip(group: Any, prep: Any, aligned: Optional[str] = None) -> str:
@@ -491,9 +506,26 @@ def context_choices(ctx: Any, ws: Any, sem_key: Optional[int]) -> Dict[str, Any]
     return out
 
 
-def prepare_table(ctx: Any, ws: Any, cache: TableCache, sem_key: int, carearea: Optional[str]) -> Prepared:
+def table_key(sem_key: Any, carearea: Optional[str], where: Any = None) -> Any:
+    """The TableCache key of the whole table of `sem_key` in a care area under the scope's condition (D-48);
+    every row's key is the one of before, `(sem_key, carearea)`."""
+    from semlab.ui.rows import clean_where, where_key
+    w = clean_where(where)
+    return (int(sem_key), carearea) if not w else (int(sem_key), carearea, "where", where_key(w))
+
+
+def prepare_table(ctx: Any, ws: Any, cache: TableCache, sem_key: int, carearea: Optional[str],
+                  where: Any = None) -> Prepared:
     """Thread job: the prepared table of the SEM data at hand (a csv or a collection) in one care area
-    (through the LRU). Every row of the result has the one care area `Prepared.area` (D-27)."""
+    (through the LRU). Every row of the result has the one care area `Prepared.area` (D-27).
+
+    `where` (D-48, the scope's Rows condition, {column: values}): only the rows it keeps, read by the load
+    (`where=` on load_sem_collection / load_sem_dataset, member by member where the care area is), before anything
+    is computed: the features, groups and positions are those of the kept rows. A condition that keeps no row (or
+    names a column the rows lack) raises `NoRowKept`."""
+    from semlab.ui.rows import clean_where
+    w = clean_where(where)
+    more = {"where": w} if w else {}
 
     def build() -> Prepared:
         from semlab.data import expand_careareas
@@ -505,8 +537,10 @@ def prepare_table(ctx: Any, ws: Any, cache: TableCache, sem_key: int, carearea: 
             ctx.progress(0.0, "Loading %d csv" % n)
             # D-31: every feature of the care area, also one a member lacks (its rows are NaN there);
             # "common" left the All SEM csv pool 3 of the 12 LE500 features (walk, W3-ui-flow)
-            table = ws.load_sem_collection(cid, features="union", cancel=ctx.cancelled, carearea=area,
-                                           progress=lambda f, m="": ctx.progress(0.7 * f, m or "Loading %d csv" % n))
+            with _kept(w, name):
+                table = ws.load_sem_collection(cid, features="union", cancel=ctx.cancelled, carearea=area,
+                                               progress=lambda f, m="": ctx.progress(0.7 * f, m or "Loading %d csv" % n),
+                                               **more)
             df, feats = table.df, list(table.features)
         elif hasattr(ws, "load_sem_dataset"):
             # W5-data-single-csv (contracts 1.8, D-41, D-45): one csv picked alone is a collection of one under
@@ -515,8 +549,10 @@ def prepare_table(ctx: Any, ws: Any, cache: TableCache, sem_key: int, carearea: 
             one = ws.one_csv_collection(int(sem_key))
             cas = list(ws.collection_careareas(one)) or [""]
             area = carearea if carearea in cas else cas[0]
-            table = ws.load_sem_dataset(int(sem_key), features="union", cancel=ctx.cancelled, carearea=area,
-                                        progress=lambda f, m="": ctx.progress(0.7 * f, m or "reading the csv"))
+            with _kept(w, _dataset_name(ws, sem_key)):
+                table = ws.load_sem_dataset(int(sem_key), features="union", cancel=ctx.cancelled, carearea=area,
+                                            progress=lambda f, m="": ctx.progress(0.7 * f, m or "reading the csv"),
+                                            **more)
             df, feats = table.df, list(table.features)
             import os
             name = os.path.splitext(os.path.basename(table.path))[0]
@@ -534,10 +570,56 @@ def prepare_table(ctx: Any, ws: Any, cache: TableCache, sem_key: int, carearea: 
                 df, feats = expand_careareas(table.df, table.features, mode="filter", carearea=area)
             import os
             name = os.path.splitext(os.path.basename(table.path))[0]
-        return _prepared_of(ctx, ws, sem_key, carearea, name, table, df, feats, area)
+            if w:           # a workspace without load_sem_dataset (tests' fakes): the rows kept as the loads keep them
+                from semlab.data import filter_rows
+                with _kept(w, name):
+                    df = filter_rows(df, w)
+                    if not len(df):
+                        raise NoRowKept("No row of %s is kept by %s." % (name, _words(w)))
+        prep = _prepared_of(ctx, ws, sem_key, carearea, name, table, df, feats, area)
+        prep.where = w
+        return prep
 
     cache.follow_names(ws)
-    return cache.get_or_build((int(sem_key), carearea), build, ctx)
+    return cache.get_or_build(table_key(sem_key, carearea, w), build, ctx)
+
+
+def _words(w: Any) -> str:
+    from semlab.ui.rows import where_words
+    return where_words(w)
+
+
+class _kept(object):
+    """`with _kept(where, name):` a load under the scope's condition that keeps no row, or names a column the rows
+    lack, raises NoRowKept in the owner's words (D-48); every other error goes through as it is."""
+
+    def __init__(self, where: Any, name: str) -> None:
+        self.where, self.name = where, name
+
+    def __enter__(self) -> "_kept":
+        return self
+
+    def __exit__(self, kind: Any, exc: Any, tb: Any) -> bool:
+        if exc is None or not self.where or isinstance(exc, NoRowKept):
+            return False
+        from semlab.data import DataError, WorkspaceError
+        if not isinstance(exc, (DataError, WorkspaceError)):
+            return False
+        msg = str(exc)
+        if "where names" in msg or "do not have" in msg and "where" in msg:
+            raise NoRowKept("The rows cannot be kept by %s: %s" % (_words(self.where), msg))
+        if " meets " in msg or "has a row left" in msg or "no row" in msg.lower():
+            raise NoRowKept("No row of %s is kept by %s." % (self.name, _words(self.where)))
+        return False
+
+
+def _dataset_name(ws: Any, sem_key: Any) -> str:
+    try:
+        sem = ws.sem_datasets()
+        hit = sem.loc[sem["id"] == int(sem_key)]
+        return str(hit["name"].iloc[0]) if len(hit) else str(sem_key)
+    except Exception:  # noqa: BLE001 - a name for words only
+        return str(sem_key)
 
 
 def _collection_name(ws: Any, cid: int) -> Tuple[str, int]:
@@ -662,6 +744,80 @@ def is_few_dies_note(warning: str) -> bool:
     return _KEPT_WHOLE in str(warning) or _ALL_ROWS in str(warning)
 
 
+# ---------------------------------------------------------------- csv of different layouts (W6-ui-small, E-408)
+
+def layout_note_of(*notes: Any) -> str:
+    """The first layouts note (contracts 1.3 "Csv of different layouts in one collection",
+    `semlab.data.features.is_layout_note`) among lists of notes, or "". `notes`: lists of strings (a table's or
+    the facts' warnings, a search's messages) or location groups (their `notes`)."""
+    from semlab.data.features import is_layout_note
+    for part in notes:
+        for n in part or []:
+            texts = getattr(n, "notes", None)
+            for t in (texts if texts is not None else [n]):
+                if isinstance(t, str) and is_layout_note(t):
+                    return t
+    return ""
+
+
+def layout_parts(note: str) -> List[Tuple[str, List[str], bool]]:
+    """The layouts a layouts note names, most csv first: [(the grid "30 x 20", its csv names, whether the note
+    cut the list with "and N more")]. [] when the note does not read as built (the words changed): then no
+    csv is picked for the user."""
+    import re
+    from semlab.data.features import LAYOUTS_DIFFER
+    text = str(note)
+    i = text.find(LAYOUTS_DIFFER + ": ")
+    j = text.find(". Together they read", i)
+    if i < 0 or j < 0:
+        return []
+    out = []        # type: List[Tuple[str, List[str], bool]]
+    for part in text[i + len(LAYOUTS_DIFFER) + 2:j].split("; "):
+        m = re.match(r"^(.+) reads? (\d+ x \d+)$", part.strip())
+        if m is None:
+            return []
+        names = [s.strip() for s in m.group(1).split(", ")]
+        cut = re.match(r"^(.+) and \d+ more$", names[-1])
+        if cut is not None:
+            names[-1] = cut.group(1)
+        out.append((m.group(2), names, cut is not None))
+    return out
+
+
+def layout_members(parts: Sequence[Tuple[str, List[str], bool]], index: int,
+                   sources: Sequence[Tuple[int, str]]) -> Tuple[List[int], bool]:
+    """The csv (dataset ids) of layout `index` of a layouts note (`layout_parts`), read from the collection's
+    members (`CollectionFacts.sources`: [(id, name)]), not from the note's words alone: the csv the note names,
+    and, when that layout's list was cut ("and N more") and no other layout's was, every member the note does
+    not name. (ids, whole): `whole` False when the list was cut and the others cannot be told apart (two lists
+    cut): then only the named csv are given."""
+    if not 0 <= index < len(parts):
+        return [], False
+    grid, names, cut = parts[index]
+    of_id = collections.OrderedDict()     # type: Dict[int, set]   a member may be given under several names
+    for i, n in sources:
+        of_id.setdefault(int(i), set()).add(str(n))
+    want = set(names)
+    ids = [i for i, ns in of_id.items() if ns & want]
+    if not cut:
+        return ids, True
+    if sum(1 for p in parts if p[2]) != 1:
+        return ids, False
+    named = set(n for p in parts for n in p[1])
+    return ids + [i for i, ns in of_id.items() if not ns & named], True
+
+
+def layout_words(note: str) -> str:
+    """The short form of a layouts note for a line that cannot hold the whole: "the csv do not share one layout
+    (30 x 20 in 4 csv, 1 x 600 in 2, 28 x 20 in 1): make one collection per layout"."""
+    parts = layout_parts(note)
+    if not parts:
+        return "the csv do not share one layout: make one collection per layout"
+    grids = ", ".join("%s in %d%s%s" % (g, len(n), "+" if cut else "", " csv" if k == 0 else "")
+                      for k, (g, n, cut) in enumerate(parts))
+    return "the csv do not share one layout (%s): make one collection per layout" % grids
+
+
 def tem_dies(tem: Any) -> Any:
     """The dies of a long TEM frame (LOTID, WAFERID, XINDEX, YINDEX), once each, in a stable order."""
     keys = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
@@ -722,50 +878,30 @@ def _member_wafers(ws: Any, sources: List[Tuple[int, str]], n_members: int, wafe
 
 
 class NoRowKept(Exception):
-    """The Rows line's conditions keep no row (or no die with TEM) of the SEM data at hand (D-44): the Model
-    tab says it in its readiness list with what to do, never as an empty table."""
+    """The scope's Rows condition keeps no row (or no die with TEM) of the SEM data at hand, or names a column its
+    rows lack (D-44, D-48): every tab says it in its empty state with "Change rows...", the Model tab in its
+    readiness list, never as an empty plot or table."""
 
 
-def kept_rows(ctx: Any, prep: Prepared, where: Any) -> Prepared:
-    """`prep` with only the rows the conditions keep (`semlab.data.filter_rows`, D-44, contracts 1.6). The
-    features, groups and die pitch stay the whole table's (a condition keeps rows, not positions); the dies,
-    wafers and sites are those of the kept rows. A table read as the dies with TEM keeps its summaries' wafers."""
-    from semlab.data import filter_rows
-    from semlab.ui.rows import clean_where, where_text
+def collection_facts_in_scope(ctx: Any, ws: Any, cid: int, area: Any, where: Any, name: str,
+                              progress: Any = None) -> Any:
+    """`Workspace.collection_facts` of the rows the scope's condition keeps (D-48: the facts follow the condition,
+    contracts 1.6 "Changed by decision D-48"); every row's facts without one. NoRowKept when nothing is kept."""
+    from semlab.ui.rows import clean_where
     w = clean_where(where)
-    ctx.check()
-    df = filter_rows(prep.df, w)
-    if not len(df):
-        raise NoRowKept("No row of %s is kept by %s." % (prep.name, where_text(w)))
-    p = Prepared(prep.dataset_id, prep.carearea, prep.name, prep.table, df, list(prep.features), list(prep.groups),
-                 prep.pitch, area=prep.area)
-    for k in ("sources", "warnings", "member_info", "few", "few_notes", "facts", "wafer_by", "csv_wafers"):
-        setattr(p, k, getattr(prep, k))
-    if prep.few:
-        p.wafers, p.wafer_source = list(prep.wafers), dict(prep.wafer_source)
-    p.where = w
-    return p
+    with _kept(w, name):
+        return ws.collection_facts(cid, carearea=area, features="union", cancel=ctx.cancelled,
+                                   progress=progress, **({"where": w} if w else {}))
 
 
 def prepare_training(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_key: int, carearea: Optional[str],
                      tem_id: Optional[int], whole: bool = True, where: Any = None) -> Optional[Prepared]:
-    """`where` (the Model tab's Rows line, D-44): {column: values}. The dies-with-TEM load takes it (`where=` on
-    `load_sem_collection`, member by member where the care area is, so the few-row load stays few); the whole
-    table of a single csv, which the other tabs share, is read once and its rows kept by `kept_rows`, so the
-    groups and grids stay the csv's. No row kept raises `NoRowKept`."""
-    from semlab.ui.rows import clean_where, where_key
-    w = clean_where(where)
-    if not w:
-        return _prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, whole)
-    cid = collection_id(sem_key)
-    if cid is not None and tem_id is not None:
-        got = _prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, False, where=w)
-        if got is not None:
-            return got
-    base = _prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, whole)
-    if base is None:
-        return None
-    return cache.get_or_build((int(sem_key), carearea, "where", where_key(w)), lambda: kept_rows(ctx, base, w), ctx)
+    """What the Model tab trains on (`_prepare_training`) under the scope's Rows condition `where` (D-48,
+    {column: values}): one path with a condition or without. A collection's facts are those of the kept rows
+    (`collection_facts(where=)`) and the dies-with-TEM load takes the same condition with them; a single csv (or no
+    TEM dataset) is the whole table of the kept rows, `prepare_table(where=)`, which the other tabs share. No row
+    kept raises `NoRowKept`."""
+    return _prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, whole, where=where)
 
 
 def _prepare_training(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_key: int, carearea: Optional[str],
@@ -782,15 +918,18 @@ def _prepare_training(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_
     is then kept under the whole key too, so it is held once).
 
     `whole=False` (the Alignment tab, W3-ui-align-large): None instead of the whole table when there is no
-    die with TEM (or no SEM row on one); the caller reads the collection's facts instead."""
+    die with TEM (or no SEM row on one); the caller reads the collection's facts instead.
+
+    `where` (D-48): the scope's Rows condition; the facts are `collection_facts(where=)` and the load takes the
+    same condition (one path, with or without one)."""
+    from semlab.ui.rows import clean_where, where_key
+    w = clean_where(where)
     cid = collection_id(sem_key)
     if cid is None or tem_id is None:
-        return prepare_table(ctx, ws, cache, sem_key, carearea) if whole else None
+        return prepare_table(ctx, ws, cache, sem_key, carearea, where=w) if whole else None
     dies = tem_dies(tem_cache.get(ws, int(tem_id), sem_key))
     if not len(dies):
-        return prepare_table(ctx, ws, cache, sem_key, carearea) if whole else None
-    from semlab.ui.rows import clean_where, where_key, where_text
-    w = clean_where(where)
+        return prepare_table(ctx, ws, cache, sem_key, carearea, where=w) if whole else None
     key = (int(sem_key), carearea, "dies", int(tem_id), dies_digest(dies)) + ((("where", where_key(w)),) if w else ())
 
     class _NoRow(Exception):
@@ -804,13 +943,13 @@ def _prepare_training(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_
         ctx.progress(0.0, "Reading the facts of %d csv" % n)
         # E-279 (contracts 1.6 / 1.8 "A load given the facts keeps the dies' rows only"): with the collection's
         # facts the load keeps the dies' rows always, also where members without TEM widen the grid
-        # (sample_data), and the tables take the features, groups and positions from the facts
-        facts = ws.collection_facts(cid, carearea=area, features="union", cancel=ctx.cancelled,
-                                    progress=lambda f, m="": ctx.progress(
-                                        0.3 * (f or 0.0), m or "Reading the facts of %d csv" % n))
+        # (sample_data), and the tables take the features, groups and positions from the facts. D-48: the facts
+        # of the rows the scope's condition keeps, and the load under the same condition
+        facts = collection_facts_in_scope(ctx, ws, cid, area, w, name, progress=lambda f, m="": ctx.progress(
+            0.3 * (f or 0.0), m or "Reading the facts of %d csv" % n))
         ctx.check()
         ctx.progress(0.3, "Reading the dies with TEM of %d csv" % n)
-        more = {"where": w} if w else {}       # D-44: the Rows line's conditions, applied member by member
+        more = {"where": w} if w else {}
         try:
             table = ws.load_sem_collection(cid, features="union", cancel=ctx.cancelled, carearea=area, dies=dies,
                                            facts=facts,
@@ -821,7 +960,7 @@ def _prepare_training(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_
             if "on the dies given" in str(exc):        # no csv has a row on a die with TEM
                 raise _NoRow()
             if w:          # the condition left no row (contracts 1.6: WorkspaceError)
-                raise NoRowKept("No row of %s with TEM is kept by %s." % (name, where_text(w)))
+                raise NoRowKept("No row of %s with TEM is kept by %s." % (name, _words(w)))
             raise
         notes = [x for x in (table.warnings or []) if is_few_dies_note(x)]
         table.warnings = [x for x in (table.warnings or []) if not is_few_dies_note(x)]
@@ -830,8 +969,7 @@ def _prepare_training(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_
         prep.few_notes = [few_dies_words(x) for x in notes]
         prep.where = w
         if any(_ALL_ROWS in x for x in notes):
-            if not w:
-                cache.put((int(sem_key), carearea), prep)      # it is the whole table: other tabs take it as it is
+            cache.put(table_key(sem_key, carearea, w), prep)   # it is the whole table: other tabs take it as it is
             return prep
         prep.few = True
         prep.wafers, prep.wafer_source = _member_wafers(ws, prep.sources, n,
@@ -846,9 +984,8 @@ def _prepare_training(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_
         if w:
             # the condition left no row on a die with TEM: said, when the dies have rows without it
             if _prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, False) is not None:
-                raise NoRowKept("The rows kept by %s hold no die with TEM." % where_text(w))
-            return None
-        return prepare_table(ctx, ws, cache, sem_key, carearea) if whole else None
+                raise NoRowKept("The rows kept by %s hold no die with TEM." % _words(w))
+        return prepare_table(ctx, ws, cache, sem_key, carearea, where=w) if whole else None
 
 
 # ---------------------------------------------------------------- the Alignment tab on a collection (W3-ui-align-large)
@@ -910,6 +1047,7 @@ class FactsPrepared(object):
         self.rows_per_site = int(facts.n_rows) / float(self.n_site_rows) if self.n_site_rows else 1.0
         self.wafer_by = str(getattr(facts, "wafer_by", "") or "ids")      # set again by prepare_alignment
         self.csv_wafers = {}          # type: Dict[Tuple[str, str], Tuple[str, str]]
+        self.where = {}               # type: Dict[str, List[str]]   the scope's Rows condition (D-48), as the facts'
         self._grids = {}              # type: Dict[str, Tuple[Any, Any]]
         self._lock = threading.Lock()
 
@@ -941,7 +1079,8 @@ class FactsPrepared(object):
                 return pts
         rows = ws.collection_die_rows(int(self.collection), pd.DataFrame([list(d)], columns=["LOTID", "WAFERID",
                                                                                              "XINDEX", "YINDEX"]),
-                                      carearea=self.area, features="union", facts=self.facts)
+                                      carearea=self.area, features="union", facts=self.facts,
+                                      **({"where": self.where} if self.where else {}))
         return self.facts.feature_grid(rows, feature)[0]
 
 
@@ -956,31 +1095,38 @@ def _holds_any(dies: Any, tem: Any) -> bool:
 
 
 def prepare_alignment(ctx: Any, ws: Any, cache: TableCache, tem_cache: Any, sem_key: int, carearea: Optional[str],
-                      tem_id: Optional[int], tolerance: bool = False) -> Any:
+                      tem_id: Optional[int], tolerance: bool = False, where: Any = None) -> Any:
     """Thread job: the Alignment tab's table (W3-ui-align-large). A collection without a typed tolerance: a
     FactsPrepared (the collection's facts and the rows of the TEM dataset's dies, never every row). A single
-    csv, or a typed tolerance: the whole table (`prepare_table`), as before."""
+    csv, or a typed tolerance: the whole table (`prepare_table`), as before. `where` (D-48): the scope's Rows
+    condition; the facts, the dies' rows and every search on them are those of the kept rows."""
+    from semlab.ui.rows import clean_where
+    w = clean_where(where)
     cid = collection_id(sem_key)
     if cid is None or tolerance:
-        return prepare_table(ctx, ws, cache, sem_key, carearea)
+        return prepare_table(ctx, ws, cache, sem_key, carearea, where=w)
     name, n = _collection_name(ws, cid)
     cas = list(ws.collection_careareas(cid)) or [""]
     area = carearea if carearea in cas else cas[0]
     ctx.progress(0.0, "Reading the facts of %d csv" % n)
-    facts = ws.collection_facts(cid, carearea=area, features="union", cancel=ctx.cancelled,
-                                progress=lambda f, m="": ctx.progress(0.6 * (f or 0.0), m or "Reading the facts of %d csv" % n))
+    facts = collection_facts_in_scope(ctx, ws, cid, area, w, name, progress=lambda f, m="": ctx.progress(
+        0.6 * (f or 0.0), m or "Reading the facts of %d csv" % n))
     ctx.check()
     df = None
     if tem_id is not None and _holds_any(facts.dies, tem_dies(tem_cache.get(ws, int(tem_id), sem_key))):
         ctx.progress(0.6, "Reading the dies with TEM of %d csv" % n)
-        tp = prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, whole=False)
+        try:
+            tp = prepare_training(ctx, ws, cache, tem_cache, sem_key, carearea, tem_id, whole=False, where=w)
+        except NoRowKept:        # the kept rows hold no die with TEM: the facts alone, as without a TEM die
+            tp = None
         if tp is not None:
             df = tp.df
     if df is None:
         import pandas as pd
         df = ws.collection_die_rows(cid, pd.DataFrame(columns=["LOTID", "WAFERID", "XINDEX", "YINDEX"]),
-                                    carearea=area, features="union", facts=facts)
+                                    carearea=area, features="union", facts=facts, **({"where": w} if w else {}))
     fp = FactsPrepared(sem_key, carearea, area, name, facts, df)
+    fp.where = w
     fp.wafer_by = str(getattr(facts, "wafer_by", "") or collection_wafer_by(ws, cid))
     fp.csv_wafers = csv_wafer_map(ws, fp.sources, fp.wafer_by)
     return fp

@@ -31,13 +31,14 @@
         {"rule": "Copy every file a scripted edit touches to the run's scratch folder first, even for one line", "lessons": ["L-87", "L-150"]},
         {"rule": "Never edit a shell script while it runs; write a new one", "lessons": ["L-218"]},
         {"rule": "Name the scratch path in full in every shell command that writes, with no cd and no variable", "lessons": ["L-163", "L-168"]},
-        {"rule": "Take every result that depends on pandas from .venv, the target, not from py -3.12", "lessons": []},
+        {"rule": "Take every number proof and every result that depends on pandas from .venv, the target, and quote the interpreter with the numbers", "lessons": ["L-285"]},
         {"rule": "Write the expected numbers before the walk, check a fixture's formula against its TEM, walk the collection too, and read each capture against them", "lessons": ["L-64", "L-89", "L-103", "L-189"]},
-        {"rule": "Walk and test every state of each tab you touched at 1280x775: Too small in any state fails", "lessons": []},
+        {"rule": "Walk and test every state of each tab you touched at 1280x775, empty states included, and read each pane in the capture, not only the state", "lessons": ["L-287"]},
         {"rule": "Make the walk check itself: assert each step's preconditions, and give each fault it finds a test or state key", "lessons": ["L-142", "L-149"]},
         {"rule": "Act on every to-check status row as the owner would before reading the model's numbers", "lessons": ["L-112"]},
         {"rule": "Never clear an evidence folder; write new captures beside the old ones", "lessons": ["L-46"]},
         {"rule": "When the check or the watcher goes red, find out whose it is, on before trees with the live and the run-start data, before reading your own code", "lessons": ["L-75", "L-232"]},
+        {"rule": "While another role edits a shared package, walk on a copy of the run-start tree with only your owned paths overlaid", "lessons": ["L-282"]},
         {"rule": "Run no walk or probe while the suite or the check runs", "lessons": ["L-263"]}
       ],
       "lessons": []
@@ -48,7 +49,7 @@
       "when": "Use when you add thread-job work, a redraw, a debounce, a draw in on_show, a stall fix or a timing test, and the Tk thread must stay responsive while jobs run, which is every run of this role.",
       "paths": ["semlab/runtime/stall.py", "semlab/ui/widgets/virtualtable.py", "tests/ui/test_stall_monitor.py", "tests/ui/helpers.py"],
       "tools": [],
-      "keywords": ["StallMonitor", "StallWithRealJobsTest", "LatencyTest", "setswitchinterval", "GIL_SWITCH_INTERVAL_S", "sleep(0)", "<Configure>", "redraw", "check_budget", "idle_lateness", "p95", "stall", "debounce", "throttle", "after_cancel", "app.release", "BUSY_JOBS", "on_show", "_draw_page", "_map_waiting", "_page_unsized", "probe"],
+      "keywords": ["StallMonitor", "StallWithRealJobsTest", "LatencyTest", "setswitchinterval", "GIL_SWITCH_INTERVAL_S", "sleep(0)", "<Configure>", "redraw", "check_budget", "idle_lateness", "p95", "stall", "debounce", "throttle", "after_cancel", "app.release", "BUSY_JOBS", "on_show", "_draw_page", "_map_waiting", "_page_unsized", "probe", "draw_turn", "set_busy", "gc.callbacks", "SEMLAB_BUDGET_LOG"],
       "rules": [
         {"rule": "Keep Tk responsive through the App's switch interval, never by yielding the GIL by hand", "lessons": ["L-10", "L-11"]},
         {"rule": "Count the Tcl calls of any per-event redraw and make it incremental", "lessons": ["L-47"]},
@@ -56,8 +57,11 @@
         {"rule": "Run timers through TabBase.debounce, release one you cancel by hand, and throttle a continuous gesture", "lessons": ["L-129", "L-140"]},
         {"rule": "Let a job the user did not just ask for wait until the search and its drawing are done", "lessons": ["L-88"]},
         {"rule": "Keep a stall or load fix only when a probe timed from App(...) shows the gap shrink, and quote the numbers either way", "lessons": ["L-161", "L-167"]},
-        {"rule": "Judge a timing only from a quiet baseline with check_budget, and count a quiet miss as a miss", "lessons": ["L-16", "L-162"]},
-        {"rule": "Keep test_state to O(1) fields, and A/B the three-jobs stall test against a before tree when a listing path or test_state changes", "lessons": ["L-231", "L-233"]}
+        {"rule": "Judge a timing only from a quiet baseline with check_budget, keep every verdict in the budget log, and count a quiet miss as a miss", "lessons": ["L-16", "L-162", "L-297"]},
+        {"rule": "Keep test_state to O(1) fields, and A/B the three-jobs stall test against a before tree when a listing path or test_state changes", "lessons": ["L-231", "L-233"]},
+        {"rule": "When a stall shows only inside the full suite, time the collector and count live Apps before changing a tab", "lessons": ["L-294"]},
+        {"rule": "Keep a card's size while it is busy or reloading: place busy words, and hold a changing line's height until its new words come", "lessons": ["L-295"]},
+        {"rule": "Run a deferred chart draw through TabBase.draw_turn, so one Tk pass runs at most one chart draw", "lessons": []}
       ],
       "lessons": []
     },
@@ -66,9 +70,11 @@
       "when": "Use when you change a tab's layout, a fold, a toolbar, a table's columns, a chart page, a note under a chart, a font or a ttk style, which must fit the short 1280x775 window at 96 and 120 dpi as well as 2048x1152.",
       "paths": ["semlab/ui/theme.py", "semlab/ui/widgets/card.py", "semlab/ui/widgets/segmented.py"],
       "tools": [],
-      "keywords": ["option_add", "font=", "Title.TLabel", "grid_remove", "Too small", "1280x775", "Card", "reflow", "scrollable", "columnconfigure", "rowconfigure", "style.configure", "winfo_height", "theme.px", "wraplength", "fit_columns", "toolbar", "_HEIGHT", "ellipsize_middle", "_fit_line", "sash", "winfo_fpixels", "DPI"],
+      "keywords": ["option_add", "font=", "Title.TLabel", "grid_remove", "Too small", "1280x775", "Card", "reflow", "scrollable", "columnconfigure", "rowconfigure", "style.configure", "winfo_height", "theme.px", "wraplength", "fit_columns", "toolbar", "_HEIGHT", "ellipsize_middle", "_fit_line", "sash", "winfo_fpixels", "DPI", "BarFit", "contextbar", "state.json", "client", "scroll bar", "_fit_setup"],
       "rules": [
-        {"rule": "Read every chart of the tab in every capture at both sizes, 1280x775 at 96 and 120 dpi; Too small there fails the walk", "lessons": ["L-102", "L-110", "L-128", "L-261"]},
+        {"rule": "Walk and test 1280x775 at 96 and 120 dpi and read every chart of the tab in every capture; Too small there fails the walk", "lessons": ["L-102", "L-110", "L-128", "L-261", "L-286"]},
+        {"rule": "Say client or frame with every window size, and write the root's winfo size into each walk's state.json", "lessons": ["L-296"]},
+        {"rule": "Keep a Configure-driven layout from rocking: reserve a toggling scroll bar's width, and run the whole tests/ui after the change", "lessons": ["L-280", "L-281"]},
         {"rule": "Walk a fixture with more rows than a table's fold when the table grows with its rows", "lessons": ["L-248"]},
         {"rule": "Give each chart its own page, keep a line under a chart to one line that folds on a short card, and fold lists before squeezing a chart", "lessons": ["L-73", "L-132", "L-262"]},
         {"rule": "Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %", "lessons": ["L-104", "L-123"]},

@@ -41,6 +41,9 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   `predict` to 1e-9, with awkward names); D-30 alpha and D-32 keep/main feature: `test_alpha_main`.
 - Alpha at an end of the grid: `test_alpha_main.AlphaEdgeTest` (`[alpha end]`) and `[scale alpha end]`
   in test_scale (main's D-30 case: 5 folds lower/flat, 3 upper/falling, pinned).
+- D-52/D-53 placement by profiles: `tests/ml/test_profiles.py` (about 8 s) on qa's `placed` preset, made once a
+  process with `tools.synth.make_fixtures(root, preset="placed")` in a temp folder; prints `[profiles scale]`,
+  `[profiles pin]`, `[profiles sites]`, `[profiles turn]`, `[profiles approximate]`, `[profiles timing]`.
 
 ## Conventions
 - Every fact computed from data (median, mean/std, selection, alpha) comes from the training rows of a
@@ -109,6 +112,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   before; budget raised to 2 s): time that case as well as 30k before building a selection change.
 - `ValidationResult.reference_check` flags a model not better than the main feature (or best single)
   alone; stored in model_json and read by `store.extras(id)["reference_check"]` (registry pops it).
+- semlab.ml never imports semlab.data (architecture.md; test_imports). The placement arithmetic
+  (`semlab.data.placement` place / Placement / site_centre) comes in as an argument (`profiles.arithmetic_of`),
+  so every pixel reported is the data layer's; tests import semlab.data to pass it.
+- A profile's maximum is not a structure's centre when the structure is asymmetric (qa's pads: 0.8 px off along x
+  from a dot on the rim); the middle of the bump's extent at 0.15 of its height is (`profiles.EDGE_LEVEL`).
 - Fold notes are counted into warnings by exact text: a note carrying numbers (the alpha-end note,
   prefix `validate._EDGE_NOTE`) is skipped there and summarised per end by `_edge_warnings`.
 

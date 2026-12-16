@@ -60,18 +60,28 @@ feature_groups {feature: the location group in words}; suggestions [{"feature", 
 Y: align again?" or ""); main_note (the request for a main feature, "" when hidden); options_shown.
 
 More actions: suggest() / choose_suggestion(index) (D-32); show_options(show) (the folded search options).
+
+D-48 (the data scope's Rows condition, `semlab.ui.scope`): the table is read under it (`App.prepared`), the status
+card's dies are matched under it (`tem_coverage(where=)`) and every alignment, series and Suggest is stored or read
+with it. test_state: where (the condition of the search shown), table_where (of the table read), no_rows (the
+empty state when the condition keeps no row, "" otherwise), in_use.found_where ({column: [values]} when the
+alignment in use was found under another condition, else None; the amber notice then says both, with "Search
+again" / "Keep it"). Actions: search_again(confirm=None) (store the best of the rows kept now for the same place,
+with the condition), keep_found().
 """
 import contextlib
+import re
 import tkinter as tk
 from tkinter import ttk
 from typing import Any, Dict, List, Optional, Tuple
 
 from semlab.ui import theme
 from semlab.ui.project import (carearea_text, csv_wafer, die_label, group_labels, group_tip, group_words,
-                               is_collection,
-                               main_and_series_job, main_feature_of, member_ids, pair_alignments,
+                               is_collection, layout_members, layout_note_of, layout_parts,
+                               main_and_series_job, main_feature_of, member_ids, pair_alignments, prep_where,
                                resolved_alignments, SERIES_AUTO, SERIES_COLS, SERIES_ROWS, series_label,
-                               series_of, series_only, series_words, set_series_job, wafer_label)
+                               series_of, series_only, series_words, set_series_job, wafer_label, where_kw)
+from semlab.ui.scope import key as scope_key
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.widgets.card import Card, card_gap, chart_busy
 from semlab.ui.widgets.searchlist import SearchList
@@ -94,7 +104,10 @@ TITLES_HEIGHT = 200
 # first: at 1280x775 (100 %) the fit was 467 x 133 px with its title and left the caption out (W4-ui-budgets
 # item 4). The title repeats the card's head ("5 Fit: <feature>"), so it is the one that gives way: 130 for
 # the title, about 25 for the caption line.
-CHART_TITLE_HEIGHT = {"fit": 155, "wmap": 120, "diagram": 120}
+# W6-ui-after-scope (E-430): the positions diagram (its row and column names above the plot, the colour bar
+# beside it) read "Too small" under its title at 159 px at 125 % (1280x750, RECIPE = A with the amber notice)
+# and drew it at 169; without its title it drew at 149. 140 (175 px at 125 %) keeps the title from 175 px only.
+CHART_TITLE_HEIGHT = {"fit": 155, "wmap": 120, "diagram": 140}
 # D-32 (ui.md 5): with no main feature stored no search starts on a feature the user did not choose
 MAIN_ASK = "Choose the feature that corresponds to this TEM: the Main feature box above, or Suggest."
 MAIN_WAIT = ("No main feature for this TEM dataset in this care area yet. Choose it above (Main feature, or "
@@ -102,6 +115,9 @@ MAIN_WAIT = ("No main feature for this TEM dataset in this care area yet. Choose
 # the panes say it short: the long text wrapped letter by letter in the narrow Positions and Fit cards and
 # ran off the candidates table at 1280x775 (walk, W3-ui-flow); the long one is self.message and the note
 MAIN_WAIT_SHORT = "No main feature yet: choose it in 2 Feature"
+# E-408: what the candidates table and the fit say when the collection's csv read different grids (the note
+# itself stands in the red notice of 4 Candidates)
+LAYOUTS_EMPTY = "No search: the csv do not share one layout"
 STATUS_OPEN_HEIGHT = 560    # the tab's height (px at 100 %) from which the status card shows its wafer table
 STATUS_MAX_ROWS = 8         # the wafer table grows with its rows up to this many, then scrolls
 STATUS_ROWS_HEIGHT = 760    # px at 100 %: a tab this high gives the table more than four rows (beside the charts)
@@ -203,15 +219,21 @@ def _search_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_i
     pair, overrides = pair_alignments(ws, prep, tem_id)
     resolved = resolve_alignments(prep.groups, project, pair)
     src = {}
+    found = {}      # D-48: the condition each stored alignment was found under, when it is not the scope's
+    wk = where_kw(prep_where(prep))
     for mid in member_ids(prep):
-        rows = ws.alignment_rows(tem_id, mid, carearea=ca)
+        rows = ws.alignment_rows(tem_id, mid, carearea=ca, **wk)
         for r in rows.itertuples():
             if str(r.carearea) == str(ca):
                 src[("pair", r.group_key, r.wafer_key or "")] = r.source
-    prow = ws.project_alignment_rows(carearea=ca)
+                if bool(getattr(r, "where_differs", False)):
+                    found[("pair", r.group_key, r.wafer_key or "")] = dict(getattr(r, "where", None) or {})
+    prow = ws.project_alignment_rows(carearea=ca, **wk)
     for r in prow.itertuples():
         if str(r.carearea) == str(ca):
             src[("project", r.group_key, "")] = r.source
+            if bool(getattr(r, "where_differs", False)):
+                found[("project", r.group_key, "")] = dict(getattr(r, "where", None) or {})
     out["groups"] = []
     out["labels"] = group_labels(ws, prep, tem_id)        # D-31 words (semlab.data.label_groups)
     for g in prep.groups:
@@ -226,13 +248,16 @@ def _search_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_i
     if group is not None:
         w = tuple(wafer) if wafer is not None else None
         if w is not None and group.key in overrides.get(w, {}):
-            in_use = {"spec": overrides[w][group.key], "origin": "this wafer",
-                      "source": src.get(("pair", group.key, _wafer_key(csv_wafer(prep, w))), "")}
+            k = ("pair", group.key, _wafer_key(csv_wafer(prep, w)))
+            in_use = {"spec": overrides[w][group.key], "origin": "this wafer", "source": src.get(k, ""),
+                      "found_where": found.get(k)}
         elif group.key in resolved:
             ra = resolved[group.key]
             kind = "pair" if ra.origin == "pair" else "project"
-            in_use = {"spec": ra.spec, "origin": ORIGIN.get(ra.origin, ra.origin),
-                      "source": src.get((kind, ra.group_key, ""), "")}
+            k = (kind, ra.group_key, "")
+            in_use = {"spec": ra.spec, "origin": ORIGIN.get(ra.origin, ra.origin), "source": src.get(k, ""),
+                      "found_where": found.get(k)}
+    out["where"] = prep_where(prep)
     out["others_using_project"] = 0
     if group is not None and group.key in project:
         n = 0
@@ -329,6 +354,13 @@ def _search_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, sem_id: int, tem_i
     return out
 
 
+def _rows_said(where: Any) -> str:
+    """D-48: "every row" or "the rows where RECIPE = A"."""
+    from semlab.ui.rows import clean_where, where_words
+    w = clean_where(where)
+    return "the rows where %s" % where_words(w) if w else "every row"
+
+
 def _central_die(dies: List[Any], wafer: Any) -> Optional[Tuple[str, str, int, int]]:
     """The die nearest the centre of the context's wafer (or of the csv's first wafer)."""
     pick = [d for d in dies if wafer is None or (d[0], d[1]) == tuple(wafer)] or list(dies)
@@ -391,18 +423,20 @@ def csv_of(prep: Any, wafer: Any) -> int:
 
 def _store_job(ctx: Any, ws: Any, what: str, prep: Any, tem_id: int, group: Dict[str, Any], spec: Any,
                score: Dict[str, Any], wafer: Any, source: str = "user", feature: str = "") -> str:
-    """`feature` (D-32): the feature the alignment was found with, "" for a search pooled over the group."""
+    """`feature` (D-32): the feature the alignment was found with, "" for a search pooled over the group. D-48:
+    stored with the scope's Rows condition the table was read under (the rows it was found on)."""
     ca = prep.area
+    wk = where_kw(prep_where(prep))
     if what == "project":
         ws.save_project_alignment(group["key"], spec, group["features"], score=score, source=source, carearea=ca,
-                                  feature=feature or "")
+                                  feature=feature or "", **wk)
     elif what == "csv":
         ws.save_alignment(tem_id, csv_of(prep, wafer), group["key"], spec, score=score, source=source, carearea=ca,
-                          feature=feature or "")
+                          feature=feature or "", **wk)
     elif what == "wafer":
         # D-41, D-45: stored for the csv under its own lot and wafer; the collection names it by the csv
         ws.save_alignment(tem_id, csv_of(prep, wafer), group["key"], spec, score=score, source=source,
-                          wafer=csv_wafer(prep, wafer), carearea=ca, feature=feature or "")
+                          wafer=csv_wafer(prep, wafer), carearea=ca, feature=feature or "", **wk)
     elif what == "delete_csv":
         for mid in ([csv_of(prep, wafer)] if wafer is not None else member_ids(prep)):
             ws.delete_alignment(tem_id, mid, group["key"], carearea=ca)
@@ -430,7 +464,7 @@ def _align_all_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, mi
         b = res.best
         ws.save_project_alignment(g.key, b.spec, g.features, score={"r2": b.r2, "n_pairs": b.n_pairs,
                                                                      "r2_chance": b.r2_chance}, source="auto",
-                                  carearea=prep.area, feature=f)
+                                  carearea=prep.area, feature=f, **where_kw(prep_where(prep)))
         done.append("%s: %s" % (g.name, b.spec.label()))
     return done
 
@@ -447,6 +481,7 @@ def _suggest_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int) -> L
     # W3-ui-align-large: on a collection's facts `df` holds the dies with TEM and the grids are the facts'
     facts = getattr(prep, "facts", None)
     kw = {"facts": facts} if facts is not None else {}
+    kw.update(where_kw(prep_where(prep)))           # D-48: facts read under the scope's Rows go with them
     only = series_of(ws, tem_id, prep.area)        # D-43: the suggestion keeps to the stored series
     if only is not None:
         kw["only"] = only
@@ -541,10 +576,11 @@ def _status_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, featu
     wafer with TEM and each wafer's own best."""
     from semlab.data import alignment_pairs, search_alignment
     ca = prep.area
+    wk = where_kw(prep_where(prep))         # D-48: a die is matched when it has a row the scope's Rows keep
     if prep.collection is not None:
-        cov = ws.tem_coverage(int(tem_id), collection_id=prep.collection, carearea=ca)
+        cov = ws.tem_coverage(int(tem_id), collection_id=prep.collection, carearea=ca, **wk)
     else:
-        cov = ws.tem_coverage(int(tem_id), dataset_id=int(prep.dataset_id), carearea=ca)
+        cov = ws.tem_coverage(int(tem_id), dataset_id=int(prep.dataset_id), carearea=ca, **wk)
     main = main_feature_of(ws, tem_id, ca)
     anchor_feature = main if main in prep.group_of else (feature if feature in prep.group_of else None)
     resolved, _pair, overrides = resolved_alignments(ws, prep, tem_id)
@@ -636,6 +672,14 @@ def _status_job(ctx: Any, ws: Any, tem_cache: Any, prep: Any, tem_id: int, featu
     return out
 
 
+def _tem_wafer_name(r: Dict[str, Any]) -> str:
+    """The name of a TEM wafer no csv here has: the csv the TEM file names (tem_coverage's note "TEM names the csv
+    'W07_LE' and no member has that name"), else its lot and wafer. On by_dataset every TEM row reads LOT01 / W01,
+    so the lot and wafer alone named the wrong wafer (W6-ui-after-scope)."""
+    m = re.search(r"the csv '([^']+)'", str(r.get("note") or ""))
+    return m.group(1) if m else wafer_label(*r["wafer"])
+
+
 def _own_best(pts: Any, tem: Any, grid: Any, feature: str, wafer: Any, min_pairs: int,
               only: Any = None) -> Dict[str, Any]:
     """One wafer's own best alignment, searched on the grid of every die (the grid the stored spec
@@ -683,10 +727,11 @@ def _use_own_job(ctx: Any, ws: Any, prep: Any, tem_id: int, group: Dict[str, Any
     if len(hit):
         h = hit.iloc[0]
         before = {"spec": h["spec"], "score": h["score"], "source": str(h["source"] or "user"),
-                  "feature": str(h["feature"] or "")}
+                  "feature": str(h["feature"] or ""),
+                  "where": dict(h["where"] or {}) if "where" in hit.columns else {}}
     score = {"r2": float(best["r2"]), "n_pairs": int(best["n_pairs"]), "r2_chance": float(best["chance"])}
     ws.save_alignment(tem_id, csv, group["key"], best["spec"], score=score, source="user",
-                      wafer=own, carearea=ca, feature=best.get("feature") or "")
+                      wafer=own, carearea=ca, feature=best.get("feature") or "", **where_kw(prep_where(prep)))
     return {"before": before, "csv": csv, "wafer": tuple(wafer), "own": own, "group": group, "carearea": ca,
             "tem_id": tem_id}
 
@@ -701,7 +746,7 @@ def _undo_own_job(ctx: Any, ws: Any, done: Dict[str, Any]) -> str:
     else:
         ws.save_alignment(done["tem_id"], done["csv"], done["group"]["key"], b["spec"], score=b["score"],
                           source=b["source"] if b["source"] in ("auto", "user") else "user", wafer=own,
-                          carearea=done["carearea"], feature=b["feature"])
+                          carearea=done["carearea"], feature=b["feature"], **where_kw(b.get("where")))
     return wafer_label(*done["wafer"])
 
 
@@ -750,6 +795,7 @@ class Tab(TabBase):
         self.message = ""
         self.fit_text = ""
         self.notice = None          # type: Optional[Dict[str, Any]]
+        self.layout_note = ""       # E-408: the collection's layouts note when it stopped the search
         self.dismissed = set()      # type: set
         s = app.settings
         self.scope = s.get("alignment.scope")        # None: decided from the number of TEM dies
@@ -965,6 +1011,7 @@ class Tab(TabBase):
                                      wraplength=P(460))
         self.notice_label.grid(row=0, column=0, columnspan=3, sticky="w")
         self.notice_buttons = []    # type: List[ttk.Button]
+        c.bind("<Configure>", self._wrap_notice, add="+")
         use = ttk.Frame(c)
         use.grid(row=3, column=0, sticky="ew", pady=(P(6), 0))
         self.use_btn = ttk.Button(use, text="Use this alignment", style="Accent.TButton",
@@ -1046,29 +1093,61 @@ class Tab(TabBase):
             return
         st = self.app.state
         if st.sem_dataset is None:
+            self.rows_some()
             self._empty("Pick a SEM dataset above")
             return
         want = self._table_for()
+        if self.prep is None and self.no_rows_text() and getattr(self, "_prep_for", None) == want \
+                and "*" not in changed:
+            return                      # D-48: the condition keeps no row; said until it changes
         if self.prep is None or getattr(self, "_prep_for", None) != want or "*" in changed:
             # W3-ui-align-large: a collection is read as its facts and the dies with TEM (no stack), unless a
             # tolerance is typed (the facts hold the automatic grid only)
+            self.rows_some()
             self.app.prepared(lambda p, w=want: (setattr(self, "_prep_for", w), self._prepared(p)),
                               key=self.key("table"), alignment=True, tolerance=want[3],
-                              on_error=lambda exc, t: self._empty("Cannot load the dataset: %s" % exc))
+                              on_error=lambda exc, t, w=want: self._prepare_failed(exc, w))
             return
         if "tem_dataset" in changed or "alignment" in changed:
             self._read_main()          # the main feature and the status belong to the TEM dataset
         self.schedule_search()
 
-    def _table_for(self) -> Tuple[Any, Any, Any, bool]:
-        """What the tab's table is read for: (SEM, care area, TEM dataset, a typed tolerance). On a single
-        csv the TEM dataset and the tolerance do not change the table (every row is read)."""
+    def _table_for(self) -> Tuple[Any, ...]:
+        """What the tab's table is read for: (SEM, care area, TEM dataset, a typed tolerance, the scope's Rows
+        condition, D-48). On a single csv the TEM dataset and the tolerance do not change the table (every row
+        is read)."""
         st = self.app.state
         coll = is_collection(st.sem_dataset)
         return (st.sem_dataset, st.carearea, st.tem_dataset if coll else None,
-                bool(coll and self._tolerance() is not None))
+                bool(coll and self._tolerance() is not None), scope_key(self.app))
+
+    def no_rows_host(self) -> Any:
+        """D-48: the "no row" note sits in the 3 Positions card (blank in that state); over the middle of the tab it
+        covered the Candidates card's left edge and its empty text at 1280 (W6-ui-after-scope)."""
+        return self.cards["positions"].body
+
+    def _prepare_failed(self, exc: BaseException, want: Any) -> None:
+        """D-48: the scope's Rows condition keeps no row: the tab's empty state says so with "Change rows...";
+        any other failure as before."""
+        self._prep_for = want
+        self.prep = None
+        if self.rows_none(exc):
+            # never the rows of another condition (D11): the feature list and the status card go too
+            self.flist.set_items([], keep_state=True)
+            self.status_data = None
+            self.status_rows = []
+            self.status_table.set_rows([])
+            self.status_table.set_empty_text("No row kept")
+            self.status_head.configure(text="")
+            self._empty(str(exc))
+            if self.charts_ready:
+                # the note sits over the Positions chart: no half-covered words under it
+                self.diagram.show_message("")
+            return
+        self._empty("Cannot load the dataset: %s" % exc)
 
     def _prepared(self, prep: Any) -> None:
+        self.rows_some()
         self.prep = prep
         g = prep.group_of
         cur = self.app.state.feature
@@ -1294,10 +1373,17 @@ class Tab(TabBase):
         # best column and the room right of it stood empty at 2048 (walk10)
         self.status_table.fit_columns()
         self._size_status_host()
-        n_ready = sum(1 for r in rows if r["die_level"] == "ready")
-        n_tem = sum(1 for r in rows if r["n_tem"])
+        # the wafers of this SEM data with TEM; a TEM wafer no csv here has (by_dataset's W07_LE) is said apart
+        # (W6-ui-after-scope: "0 of 7 wafers" on six csv)
+        here = [r for r in rows if r["n_tem"] and r["n_matched"] is not None]
+        alone = [_tem_wafer_name(r) for r in rows if r["n_tem"] and r["n_matched"] is None]
+        n_ready = sum(1 for r in here if r["die_level"] == "ready")
         a = s["anchor"]
-        head = "%s   %d of %d wafers with TEM ready at DIE level" % (carearea_text(s["carearea"]), n_ready, n_tem)
+        head = "%s   %d of %d wafers with TEM ready at DIE level" % (carearea_text(s["carearea"]), n_ready, len(here))
+        if alone:
+            head += "   %s in no csv here: %s" % (
+                "1 TEM wafer" if len(alone) == 1 else "%d TEM wafers" % len(alone),
+                ", ".join(alone[:3]) + (", ..." if len(alone) > 3 else ""))
         if a.get("group"):
             head += "   STR anchor: %s (%s)" % (a["group"], a["feature"])
         if s.get("series"):           # D-43: a missing candidate is never a puzzle
@@ -1343,7 +1429,10 @@ class Tab(TabBase):
         self._fit_own_btn()
 
     def _status_row_text(self, r: Dict[str, Any]) -> List[Any]:
-        return [wafer_label(*r["wafer"]), r["source"], r["n_tem"], "-" if r["n_matched"] is None else r["n_matched"],
+        # W7 (W6's left): a TEM wafer no csv here has is named as the TEM file names it (by_dataset's "W07_LE"),
+        # as the head line and the note do; its lot and wafer read LOT01 / W01 there, the name of another wafer
+        name = _tem_wafer_name(r) if r["n_matched"] is None and r["n_tem"] else wafer_label(*r["wafer"])
+        return [name, r["source"], r["n_tem"], "-" if r["n_matched"] is None else r["n_matched"],
                 r["die_level"] if r["die_level"] != "not matched" else (r["note"] or "not matched"),
                 _fmt(r["r2"], 2), "check" if r["check"] else "", r["own"], r["str_level"]]
 
@@ -1685,6 +1774,8 @@ class Tab(TabBase):
         self.applies.configure(text="")
         self.best_note = ""
         self.notice = None
+        self.layout_note = ""
+        self.use_btn.state(["disabled"])
         self.notice_frame.grid_remove()
         if self.charts_ready:
             # W3-ui-train-facts: one render per chart, not one per setter (the die without TEM held the
@@ -1827,6 +1918,10 @@ class Tab(TabBase):
         self._bottom_line(r)
         self.message = ""
         cands = r["candidates"]
+        # E-408 (contracts 1.3, 1.5): the collection's csv read different grids and no search ran on their stack:
+        # the note stands in the Candidates card, red, with what to do; no "No candidate reaches 3 pairs"
+        self.layout_note = "" if cands else layout_note_of(r.get("messages") or [])
+        self.use_btn.state(["!disabled"] if cands else ["disabled"])
         in_use = r.get("in_use")
         use_spec = in_use["spec"] if in_use else None
         rows = []
@@ -1839,7 +1934,8 @@ class Tab(TabBase):
                          "%+.3g" % c.slope if c.slope == c.slope else "", mark))
         self.table.set_rows(rows)
         self.table.fit_columns()
-        self.table.set_empty_text("No candidate reaches %d pairs" % int(self.opts["min_pairs"]))
+        self.table.set_empty_text(LAYOUTS_EMPTY if self.layout_note else
+                                  "No candidate reaches %d pairs" % int(self.opts["min_pairs"]))
         # the best is selected, always: with the one in use selected "Use this alignment" stored the old
         # alignment again after a re-search (the walk of W3-ui-tabs-c); the one in use is marked in Use
         pick = 0
@@ -1854,7 +1950,8 @@ class Tab(TabBase):
             self.dis_list.insert("end", die_label(k))
         self.und_label.configure(text="Undetermined: %d dies (too few pairs to tell on their own)" % r["undetermined"]
                                  if r["undetermined"] else "")
-        self.msg_label.configure(text="\n".join(r["messages"][:4]) + ("\nPositions of a die: " + r["grid"]))
+        said = [m for m in r["messages"][:4] if m != self.layout_note]       # the notice says the layouts note
+        self.msg_label.configure(text="\n".join(said + ["Positions of a die: " + r["grid"]]))
         self.grid_tip = r.get("grid_tip", "")
         s_labels = [SERIES_AUTO, SERIES_ROWS, SERIES_COLS] + ["Row %d" % i for i in range(r["n_rows"])] + \
             ["Col %d" % i for i in range(r["n_cols"])]
@@ -1868,7 +1965,8 @@ class Tab(TabBase):
         if cands:
             self._preview()
         else:
-            self.fit.show_message("No candidate reaches %d pairs" % int(self.opts["min_pairs"]))
+            self.fit.show_message(LAYOUTS_EMPTY if self.layout_note else
+                                  "No candidate reaches %d pairs" % int(self.opts["min_pairs"]))
 
     def _set_die_quiet(self, die: Any) -> None:
         self._quiet_die = tuple(die)
@@ -1923,6 +2021,8 @@ class Tab(TabBase):
                 self.realign_btn.grid()
         if self.prep is not None:
             txt += "   %s" % carearea_text(self.prep.area)     # D-27: an alignment belongs to its care area
+            if prep_where(self.prep):                        # D-48: searched and scored on the rows kept
+                txt += ", %s" % _rows_said(prep_where(self.prep))
         self.in_use_label.configure(text=txt)
         self.groups_label.configure(text="Groups: " + ";  ".join(
             "%s (%d) %s%s" % (x["name"], x["n_features"], x["label"], (" [%s]" % x["origin"]) if x["origin"] else "")
@@ -1943,7 +2043,27 @@ class Tab(TabBase):
         self.notice_buttons = []
         self.notice = None
         iu, best, g = r.get("in_use"), r.get("best"), r.get("group")
-        if iu is not None and g is not None and iu["origin"].startswith("project"):
+        lay = self.__dict__.get("layout_note") or ""
+        if lay:
+            # E-408: the note whole, and a button per layout that opens Group as collection... with its csv ticked
+            parts = layout_parts(lay)[:3]
+            self.notice = {"kind": "red", "text": lay[:1].upper() + lay[1:],
+                           "choices": ["Group the %s csv..." % grid for grid, _names, _cut in parts]}
+        elif iu is not None and g is not None and iu.get("found_where") is not None and \
+                self._where_mark(r) not in self.dismissed:
+            # D-48: the alignment in use was found on other rows: said with both conditions; it stays in use (never
+            # dropped) and is searched again only on the user's click
+            now = r.get("where") or {}
+            match = ""
+            if iu.get("r2_here") is not None and iu.get("r2_here") == iu.get("r2_here") and iu.get("exists"):
+                match = " Here it matches at R2 %s over %d dies." % (
+                    _fmt(iu["r2_here"], 2), int(iu.get("n_dies") or 0))
+            self.notice = {"kind": "amber", "choices": ["Search again", "Keep it"],
+                           "text": "The alignment in use (%s) was found on %s; the rows now are %s (top bar).%s "
+                                   "Search again stores the best of these rows for %s."
+                                   % (iu["origin"], _rows_said(iu["found_where"]), _rows_said(now), match,
+                                      "the project" if iu["origin"].startswith("project") else iu["origin"])}
+        elif iu is not None and g is not None and iu["origin"].startswith("project"):
             if not iu["exists"]:
                 # builder-data's reason (resolve_spec), never an empty chart (E-149)
                 self.notice = {"kind": "red", "choices": ["Align this csv"],
@@ -1971,13 +2091,51 @@ class Tab(TabBase):
         self.notice_label.configure(text=self.notice["text"], background=bg,
                                     foreground=theme.COLORS["warn"] if bg == AMBER else theme.COLORS["error"])
         acts = {"Keep the project's": self.act_keep_project, "Align this csv": self.act_realign_csv,
+                "Search again": self.act_search_again, "Keep it": self.act_keep_found,
                 "Open Names...": lambda: self.app.open_names(csv=self.app.state.sem_dataset)}
+        for k, ch in enumerate(self.notice["choices"] if lay else []):
+            acts[ch] = lambda k=k: self.act_group_layout(k)
+        # the red text wraps in the card's width (a long note at P(460) ran past the card at 1280x775)
+        self._wrap_notice()
         for i, ch in enumerate(self.notice["choices"]):
             fn = acts.get(ch) or (lambda ch=ch: self.act_use_preferred("csv" if "this csv" in ch else "project"))
             b = ttk.Button(self.notice_frame, text=ch, command=fn, style="Small.TButton")
             b.grid(row=1 + i // 2, column=i % 2, sticky="w", padx=(0, theme.px(4)), pady=(theme.px(2), 0))
             self.notice_buttons.append(b)
         self.notice_frame.grid(row=1, column=0, sticky="ew", pady=(theme.px(6), 0))
+
+    def _wrap_notice(self, e: Any = None) -> None:
+        """The notice's text wraps at the Candidates card's width (at most P(460), as before)."""
+        w = self.cards["candidates"].body.winfo_width()
+        room = min(theme.px(460), w - theme.px(20)) if w > 1 else theme.px(460)
+        room = max(theme.px(160), room)
+        if self.__dict__.get("_notice_wrap") != room:
+            self._notice_wrap = room
+            self.notice_label.configure(wraplength=room)
+
+    def act_group_layout(self, index: int = 0) -> bool:
+        """E-408: "Group the 30 x 20 csv...": the Registry's Group as collection... with the csv of that layout
+        ticked, read from the collection's members (`layout_members` on the facts' sources), so a note that names
+        only the first csv of a layout ("... and 3 more") still ticks every csv of it. Only when two layouts' lists
+        were cut (the others cannot be told apart) are the named csv ticked alone; the status line says so."""
+        parts = layout_parts(self.__dict__.get("layout_note") or "")
+        if not 0 <= index < len(parts) or self.app.ws is None:
+            return False
+        grid = parts[index][0]
+        # the members by the facts' names and the Registry's (the note names a csv as its rows' SOURCE)
+        sources = list(getattr(getattr(self.prep, "facts", None), "sources", None) or [])
+        mine = set(int(i) for i, _n in sources) or (set(member_ids(self.prep)) if self.prep is not None else None)
+        for r in self.app.ws.sem_datasets().itertuples():
+            if mine is None or int(r.id) in mine:
+                sources.append((int(r.id), str(r.name)))
+        ids, whole = layout_members(parts, index, sources)
+        if not ids:
+            return False
+        self.app.select_tab("registry")
+        self.app.tab("registry").act_group_collection(ids=ids)
+        self.status("Group as collection: the %d csv that read %s are ticked%s; name the collection and press OK"
+                    % (len(ids), grid, "" if whole else " (the note named only these; tick the others too)"), "info")
+        return True
 
     def _preview(self) -> None:
         r = self.result
@@ -2100,8 +2258,12 @@ class Tab(TabBase):
                                                    "origin": iu["origin"], "r2_here": iu.get("r2_here"),
                                                    "rows": iu.get("rows"), "exists": iu.get("exists"),
                                                    "here": iu.get("here"), "why": iu.get("why", ""),
-                                                   "old": iu.get("old", False)},
+                                                   "old": iu.get("old", False),
+                                                   "found_where": iu.get("found_where")},
+                "where": r.get("where", {}) if r else {}, "no_rows": self.no_rows_text(),
+                "table_where": prep_where(self.prep) if self.prep is not None else None,
                 "in_use_text": self.in_use_label.cget("text"), "notice": self.notice,
+                "layout_note": self.layout_note, "use_enabled": "disabled" not in self.use_btn.state(),
                 "use_scope": self.use_scope.get(), "can_realign": bool(self.realign_btn.winfo_ismapped()
                                                                        or self.realign_btn.grid_info()),
                 "can_go_back": bool(self.back_btn.grid_info()), "messages": list(r.get("messages", [])),
@@ -2172,7 +2334,8 @@ class Tab(TabBase):
         if only == getattr(self, "series_stored", None):
             return
         self.series_stored = only
-        self.submit(set_series_job, self.app.ws, st.tem_dataset, self.prep.area, only, name="Storing the series",
+        self.submit(set_series_job, self.app.ws, st.tem_dataset, self.prep.area, only, prep_where(self.prep),
+                    name="Storing the series",
                     view="series_store",
                     on_done=lambda o: (self.status("Series of this TEM dataset in %s: %s" % (
                         carearea_text(self.prep.area) if self.prep is not None else "", series_label(o)), "ok"),
@@ -2230,6 +2393,40 @@ class Tab(TabBase):
         if r and r.get("best") is not None and r.get("group"):
             st = self.app.state
             self.dismissed.add((st.sem_dataset, st.tem_dataset, r["group"]["key"], r["best"].spec))
+            self._notice(r)
+
+    def _where_mark(self, r: Dict[str, Any]) -> Any:
+        """The key "Keep it" dismisses the notice of an alignment found under another condition with."""
+        from semlab.ui.rows import where_key
+        st = self.app.state
+        iu = r.get("in_use") or {}
+        return (st.sem_dataset, st.tem_dataset, (r.get("group") or {}).get("key"), "where",
+                where_key(iu.get("found_where")), where_key(r.get("where")))
+
+    def act_search_again(self, confirm: Optional[bool] = None) -> bool:
+        """D-48, on the user's click only: the alignment in use was found on other rows; the best of the search on
+        the rows kept now (the candidates shown) is stored for the same place (the project, this csv or this
+        wafer), with the condition at hand. False when no candidate reaches the pairs needed (said)."""
+        r = self.result
+        if not r or r.get("group") is None:
+            return False
+        iu = r.get("in_use") or {}
+        if r.get("best") is None:
+            self.status("No candidate on the rows kept now: the alignment found on %s stays in use."
+                        % _rows_said(iu.get("found_where")), "warn")
+            return False
+        self.sel = 0
+        self.table.select([0])
+        origin = str(iu.get("origin") or "")
+        scope = "Project" if origin.startswith("project") or not origin else \
+            ("This wafer" if origin == "this wafer" else "This csv")
+        return self.act_use_alignment(scope, confirm=confirm)
+
+    def act_keep_found(self) -> None:
+        """D-48: keep the alignment found on other rows; its notice goes until the conditions change."""
+        r = self.result
+        if r and r.get("group"):
+            self.dismissed.add(self._where_mark(r))
             self._notice(r)
 
     def act_use_preferred(self, scope: str, confirm: Optional[bool] = None) -> bool:

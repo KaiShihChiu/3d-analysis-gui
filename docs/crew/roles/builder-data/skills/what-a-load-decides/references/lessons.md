@@ -41,3 +41,10 @@
 - How to apply: when a per-cell parse widens to text columns, parse the distinct values and map back by code (`semcsv._read_column`), and bench `load_sem_csv` on 30,000 rows x 44 columns before and after
 - Rule: When a per-cell parse widens to text columns, parse distinct values once and map back by code, and bench before and after
 - Source: handoff-rule of run 20261215-015855-03e724#b89f38afa3
+
+## L-250 — 2026-12-15 — [crew-builder-data] `sem_roles` reads no row, so before a csv's first load it ca
+- What: [crew-builder-data] `sem_roles` reads no row, so before a csv's first load it can only give the scan's roles, which the load may change (D-33: NOTE from feature to metadata). My first test assumed equality with `load_sem(...).roles` and failed => rule: when a no-read call replaces a read, test it before the first load and after, and report any difference to the caller
+- Why: `Workspace.sem_roles` (E-337) gives each csv's header and stored roles with no row read: 0.02 s on 20 x 237,780 against 0.57 to 0.66 s for `sniff_csv` plus `load_sem().roles`. Before a csv's first load the stored roles are the scan's, and the load decides over the whole file (D-33): by_dataset's NOTE is empty in its first 50 rows, so the scan calls it a feature and the load makes it metadata. The first test assumed equality and failed.
+- How to apply: when a call that reads no row replaces one that does, test it on a fresh workspace before the first load and again after it, assert the difference you expect (tests/data/test_meta_filter.py `SemRolesTest`), and write the difference into the Request to the caller (builder-ui's `_member_roles`) and into the contract text.
+- Rule: When a call that reads no row replaces one that reads, test it before the first load and after, and tell the caller any difference
+- Source: handoff-rule of run 20261215-183340-1191ad#74e807cdd1

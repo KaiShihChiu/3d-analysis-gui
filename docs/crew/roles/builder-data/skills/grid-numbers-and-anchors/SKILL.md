@@ -5,7 +5,7 @@ description: Use when code stores, compares, groups or writes a row or column nu
 
 # grid-numbers-and-anchors
 
-ROW and COL are ordinals inside one frame's extent: the same structure is Row 7 on LOT01_grid alone and Row 8 on the All SEM csv collection. A number stored on one frame and read on another points at the wrong cells without an error, and a spec whose anchor is kept out of equality merges wafers that differ only in place.
+ROW and COL are ordinals inside one frame's extent: on sample_data the same structure is Row 7 on LOT01's own csv (a collection of `sem/LOT01_W01.csv` and `LOT01_W02.csv`, the former LOT01_grid) and Row 8 on all csv together. A number stored on one frame and read on another points at the wrong cells without an error, and a spec whose anchor is kept out of equality merges wafers that differ only in place.
 
 ## Do first
 

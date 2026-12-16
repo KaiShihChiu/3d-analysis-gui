@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-data-what-a-load-decides
-description: "Use when you change how a load reads text as numbers, decides or keeps a column's role, or resolves a default from stored state; open it before the edit: it names the one reader to route through and the test each case needs."
+description: "Use when you change how a load reads text as numbers or decides a column's role, resolve a default from stored state, or replace a read by a call that reads no row; open it before the edit: it names the reader and each case's test."
 ---
 
 # what-a-load-decides
@@ -13,6 +13,7 @@ A load turns text into numbers and roles, and each decision there is silent: a s
 - Roles set by hand (`roles_source = 'user'`) are passed in and kept exactly; the load never replaces them.
 - Every text-to-number read goes through `schema.to_float`; booleans count as text (`schema.text_cells`).
 - A default read from stored state (care area) is computed from all sources or refused.
+- A call that reads no row (`sem_roles`) gives the scan's roles until the first load: test before and after, tell the caller.
 - Write a rule's source as its D-number or main; a rule that drops real data is a Request to main now.
 
 ## Rules
@@ -73,6 +74,16 @@ Example: `semcsv._read_column` factorizes when `len(uniq) * 4 < len(col)`.
 
 Lessons: L-106
 
+### When a call that reads no row replaces one that reads, test it before the first load and after, and tell the caller any difference
+
+A call that answers from stored state and file headers (no row read) gives what the scan stored until a load has decided over the whole file. Test it on a fresh workspace before the csv's first load and again after it, assert the difference you expect, and write that difference into the Request to the caller and into the contract text, so the caller can say whether it accepts it.
+
+Why: `Workspace.sem_roles` (E-337) reads each csv's header line and stored roles: 0.02 s on 20 x 237,780 against 0.57 to 0.66 s for `sniff_csv` plus `load_sem().roles`. Before a first load the stored roles are the scan's, and the load decides over every row (D-33): by_dataset's NOTE is empty in its first 50 rows, so the scan calls it a feature and the load makes it metadata. The first test assumed equality with `load_sem(...).roles` and failed.
+
+Example: tests/data/test_meta_filter.py `SemRolesTest.test_header_and_stored_roles_with_no_row_read` asserts the scan's roles before the load and the load's after; the Request to builder-ui for `_member_roles` (registry.py) said "by_dataset's NOTE shows as Feature until loaded".
+
+Lessons: L-250
+
 ### Compute a default that reads stored state from all sources or refuse
 
 A default such as `carearea=None` that is resolved from the workspace must give the same answer whatever was cached or summarised before: compute it from all sources (summarise what is missing) or raise DataError naming the choices. Test the call before and after a summary.
@@ -98,6 +109,7 @@ Lessons: L-105
 - A test with a late text cell (past the sample) and one with hand-set roles pass; `py -3.12 -I checks\builder-data.py` and `.venv` tests/data are OK.
 - Grep semlab/data for `[^\x00-\x7F]`: nothing new. Any new `pd.to_numeric(` in the diff reads frames already loaded (ORD, SITE, keys), never text from a file; file text goes through `to_float`.
 - After a parse change, the handoff quotes `load_sem_csv` on 30,000 rows before and after.
+- A new call that reads no row has a test before the first load and after it, and its difference is in the Request to its caller.
 
 ## References
 

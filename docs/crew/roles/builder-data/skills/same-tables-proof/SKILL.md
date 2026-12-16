@@ -10,7 +10,7 @@ The contract promises that a narrower or faster path gives the same tables: a `d
 ## Do first
 
 - Old code (scratch copy) against new on every fixture, value for value, per_wafer_edge at both care areas included; name each difference, and count a planted case apart.
-- Fewer rows: groups, tolerances, pitch and grid come from the facts (`facts=`) or a guard; count per table what a fall-back changes.
+- Fewer rows or `where=`: groups, tolerances, pitch and grid from the facts (`facts=`) or a guard; count per table the cells a fall-back changes.
 - Tests store anchored specs as the product does, keep a one-die-row case, and assert their die selection.
 
 ## Rules
@@ -25,15 +25,15 @@ Example: run 20261215-045719-6c7cd3 wrote scratch `compare_groups.py` (old featu
 
 Lessons: L-136, L-137, L-243
 
-### On fewer rows, take what is read from the points from the whole data or guard it, run the guard on every fixture, and count per table what its fall-back changes
+### On fewer rows or under a condition, take what is read from the points from the whole data or guard it, run the guard on every fixture, and count per table the cells a fall-back or a differing cached thing changes
 
-Anything decided from the positions themselves (D-35 groups, the gap tolerances of contracts 1.3, the die pitch, the grid and each point's cell in it) changes when a builder gets fewer rows. Take it from the whole data: the collection's facts (`Workspace.collection_facts`, passed as `facts=` to `load_sem_collection(dies=)` and to the three builders, contracts 1.6 and 1.8) or the member facts (`Workspace._whole_facts`). Where that is not possible, guard it, fall back to every row with a warning, and run the guard itself over every fixture, printing what it kept. Before you call a fall-back necessary, build every table (STR, DIE all and aligned, predict) on the narrow path with the guard off and count the differing cells per table: take from the whole data only the value that differs.
+Anything decided from the positions themselves (D-35 groups, the gap tolerances of contracts 1.3, the die pitch, the grid and each point's cell in it) changes when a builder gets fewer rows. Take it from the whole data: the collection's facts (`Workspace.collection_facts`, passed as `facts=` to `load_sem_collection(dies=)` and to the three builders, contracts 1.6 and 1.8) or the member facts (`Workspace._whole_facts`). Where that is not possible, guard it, fall back with a warning, and run the guard itself over every fixture, printing what it kept. Before you call a fall-back necessary, or a cached thing's reuse wrong because it differs under a new condition (`where=`, D-48), build every table (STR, DIE all and aligned, predict, suggestions) on both paths and count the differing cells per table: take from the whole data only the value that differs, and say "not exact" only with the fixture and table where a cell differs; when none does, say which case no fixture holds yet.
 
-Why: the first `dies=` filter was equal on the 20 x 238k set and on per_wafer, but per_wafer_edge's 4 kept dies per wafer read group A as a 156-row grid instead of 32, and 251 of 256 STR rows differed. The first stack check went the other way: it compared grid sizes, and on real (LOT03 has 28 rows, the stack 30) it threw the filter away. Later the default guard read every row on sample_data (82,645) where STR and DIE were equal without it; only the predict table's grid differed (14,400 rows against 14,688), and the count per table showed that the grid alone had to come from the facts.
+Why: the first `dies=` filter was equal on the 20 x 238k set and on per_wafer, but per_wafer_edge's 4 kept dies per wafer read group A as a 156-row grid instead of 32, and 251 of 256 STR rows differed. The first stack check went the other way: it compared grid sizes, and on real (LOT03 has 28 rows, the stack 30) it threw the filter away. Later the default guard read every row on sample_data where STR and DIE were equal without it; only the predict table's grid differed, and the count per table showed that the grid alone had to come from the facts. In W6-data-scope-rows the facts under RECIPE A differed from every row's in dies (30 of 96), pitch and shift, yet the STR tables and suggestions of the D-44 path were equal, 0 of 7,200 cells, at both care areas: the facts differ, the tables they feed do not on any fixture so far.
 
-Example: `store._stack_matches_facts` and `_anchors_resolve_alike` check the kept stack exactly when no facts are given; with `facts=` (W3-data-facts-grid) no check runs and sample_data reads 15,864 of 82,645 rows. tests/data/test_facts_grid.py asserts first that the default load falls back, then that the tables with facts equal every row's ("[facts grid] 15864 of 82645 rows read; STR 384 rows, DIE 24, predict 14688 rows equal").
+Example: `store._stack_matches_facts` and `_anchors_resolve_alike` check the kept stack exactly when no facts are given; with `facts=` (W3-data-facts-grid) no check runs. tests/data/test_facts_grid.py asserts first that the default load falls back, then that the tables with facts equal every row's. Since D-48 a `dies=` load without facts guards against `collection_facts(where=)`; facts of another condition raise (`rows.check_facts_where`), and tests/data/test_scope_rows.py `FactsUnderWhereTest` compares a few-row load under RECIPE A with every kept row computed from scratch (126,342 cells).
 
-Lessons: L-158, L-159, L-193
+Lessons: L-158, L-159, L-193, L-277
 
 ### A same-tables test stores anchored specs as the product does and has a one-die-row case
 
@@ -55,15 +55,15 @@ Example: `few_tem(tem, per_wafer, spread=True)` in tests/data/test_few_dies.py s
 
 Lessons: L-182
 
-### Test a multi-source input with a member that lacks part of it against the per-member results put together
+### Test a multi-source input, or a number computed beside a load, with a member that lacks part of it or loses all its rows, against the load's or the per-member results
 
-When a function starts taking a collection frame (SOURCEID), add a test where one member lacks a feature, a care area or a wafer, and assert the result equals the per-member results put together.
+When a function starts taking a collection frame (SOURCEID), add a test where one member lacks a feature, a care area or a wafer, and assert the result equals the per-member results put together. When a function computes beside a load what the load would give (counts, drops, coverage) from other files, test it against the load's own output under both wafer rules and every care area, on a collection where one member loses all its rows.
 
-Why: with `features="union"`, `location_groups` split a group when one member lacked a feature, and the builders took points from `g.features[0]` only, so that member lost the whole group; every single-csv test passed.
+Why: with `features="union"`, `location_groups` split a group when one member lacked a feature, and the builders took points from `g.features[0]` only, so that member lost the whole group; every single-csv test passed. `meta_values` under 'ids' counted every csv, because the dropped wafers were recorded after the "no row left" `continue`, so a member whose only wafer the rule dropped was counted whole; only the test against the load's `value_counts` showed it.
 
-Example: `features._source_buckets` compares per-csv groups member by member through `_combine_members`; tests/data/test_collections.py `test_collection_alignments_feed_the_builders` compares the stacked tables with the per-file tables put together, under both pandas.
+Example: tests/data/test_collections.py `test_collection_alignments_feed_the_builders` compares the stacked tables with the per-file tables put together, under both pandas. tests/data/test_meta_filter.py `MetaValuesTest.test_counts_equal_the_loads_under_both_wafer_rules` compares `Workspace.meta_values` with the load's counts (the meta files, `_MemberMeta`, read no table).
 
-Lessons: L-79
+Lessons: L-79, L-249
 
 ### A same-as-the-csv-alone comparison gives both sides the same alignments and sorts a difference before calling it a fault
 
@@ -91,7 +91,7 @@ A function that needs only keys (die sets, coverage, lot and wafer lists) drops 
 
 Why: on the 20 x 238k set `tem_coverage` held 1.15 GB while every other step stayed under 0.2 GB, because it made die sets from every row's keys after the stack; one row per (die, care area) of each member cut it under 0.2 GB. It still took 1.6 s warm: 0.4 s unpickling 20 tables and the rest per-row work on rows it then dropped (360 kept of 237,780 a member). Reading the keys file it takes 0.06 to 0.11 s, traced peak 3 MB from 73 MB, 0 differing cells.
 
-Example: `store._load_collection(..., _keys_only=True)` reads each member's keys file through `Workspace._member_keys` (`_MemberKeys`, `KEYS_VERSION`, cut by `_keys_table`, kept as `tables/facts/<table key>.keys.pkl`) and keeps one row per (die, care area) after the wafer rules; every other collection load writes a missing one through `_keep_member_keys`. `tem_coverage` and `tem_for` read it through `_tem_side`. A new file beside a cache also needs its version in `cache_fields.py` and the folder counts in tests/ updated (changing-what-others-read).
+Example: `store._load_collection(..., _keys_only=True)` reads each member's keys file through `Workspace._member_keys` (`_MemberKeys`, `KEYS_VERSION`, cut by `_keys_table`, kept as `tables/facts/<table key>.keys.pkl`) and keeps one row per (die, care area) after the wafer rules; every other collection load writes a missing one through `_keep_member_keys`. `tem_coverage` and `tem_for` read it through `_tem_side`. The meta file (`_MemberMeta`, `META_VERSION`, for `meta_values`) and the dies file (`_MemberDies`, `DIES_VERSION`, for `tem_coverage(where=)`, D-48) are built the same way beside it. A new file beside a cache also needs its version in `cache_fields.py` and the folder counts in tests/ updated (changing-what-others-read).
 
 Lessons: L-183, L-211
 
@@ -99,7 +99,7 @@ Lessons: L-183, L-211
 
 - The handoff names the fixtures compared (per_wafer_edge 500 and 1000 among them), the count of differences, and each difference as intended or a fault.
 - A new "same tables" test uses anchored stored specs, asserts its die selection, and fails on a scratch copy of the old code where it should.
-- A collection test has a member lacking part of the input; both pandas (`py -3.12` check, `.venv` tests/data) pass it.
+- A collection test has a member lacking part of the input (and, for a count beside a load, a member losing all its rows); both pandas (`py -3.12` check, `.venv` tests/data) pass it.
 - A guard's fall-back is quoted with the differing cells per table it prevents (0 in a table means that table did not need it).
 
 ## References

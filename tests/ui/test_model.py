@@ -65,6 +65,7 @@ class ModelApp(unittest.TestCase):
         if cls.app is not None:
             cls.app.close()
             cls.app.jobs.shutdown(wait=True)
+            cls.app = cls.m = None      # W6-ui-after-scope: a closed App held by its class kept its whole graph
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)
         else:
@@ -176,7 +177,7 @@ class SetupTest(ModelApp):
         want = {"registry": {"sources", "files", "details", "collections", "tem"},
                 "features": {"features", "diagram", "chart"},
                 "alignment": {"status", "die", "feature", "positions", "fit", "candidates", "stored"},
-                "model": {"level", "pool", "validation", "run", "results"}}
+                "model": {"level", "pool", "validation", "run", "run_row", "results"}}
         for name, cards in want.items():
             self.app.select_tab(name)
             self.idle()
@@ -507,13 +508,19 @@ class LatencyTest(ModelApp):
         # 50 ms; a switch paints within 50 ms; with the switches' own paint (Tcl and Windows, no Python:
         # Alignment 35-51 ms) none is over 100 ms
         med = sorted(switches)[len(switches) // 2] * 1000
+        # each switch in the verdict (W6-ui-after-scope): the check keeps the failure, not the stderr lines
         check_budget(self, med < 50.0 and worst < 100.0,
-                     "tab switch during a run (median %.0f, worst %.0f ms)" % (med, worst), base)
+                     "tab switch during a run (median %.0f, worst %.0f ms; %s)" % (
+                         med, worst, ", ".join("%s %.0f" % (tabs[k % 3], s * 1000) for k, s in enumerate(switches))),
+                     base, readings=[("ui.latency_model_run.switch_median", med, 50.0),
+                                     ("ui.latency_model_run.switch_worst", worst, 100.0)])
         check_budget(self, run_rep["p99_ms"] < 50.0 and run_rep["max_ms"] < 100.0,
                      "Tk stall of the run outside the switches (p99 %.0f, max %.0f ms)"
-                     % (run_rep["p99_ms"], run_rep["max_ms"]), base)
+                     % (run_rep["p99_ms"], run_rep["max_ms"]), base,
+                     readings=[("ui.latency_model_run.stall_p99", run_rep["p99_ms"], 50.0),
+                               ("ui.latency_model_run.stall_max", run_rep["max_ms"], 100.0)])
         check_budget(self, rep["max_ms"] < 100.0, "Tk stall during a run with the switches (max %.0f ms)"
-                     % rep["max_ms"], base)
+                     % rep["max_ms"], base, readings=[("ui.latency_model_run.stall_max_all", rep["max_ms"], 100.0)])
 
 
 if __name__ == "__main__":

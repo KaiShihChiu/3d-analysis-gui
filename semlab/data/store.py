@@ -11,9 +11,10 @@ import pickle
 import re
 import sqlite3
 import threading
+from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -25,10 +26,14 @@ from .errors import DataError, ProgressThrottle, WorkspaceError, check_cancel
 from .features import (FLAT_SHARE, GAP_RULE, GROUP_SHARE, LOCAL_FRAME, MEDIAN_RATIO, SPLIT_RATIO, WEAK_SPLIT_RATIO,
                        _combine_members, _member_labels, add_local_coords, features_in_carearea, is_layout_note,
                        location_groups, position_grid)
-from .images import (IMAGE_EXTENSIONS, ImagePattern, _builtin_channel, _ChannelSpelling, both_detector_words,
-                     check_image_pattern, guess_wafer_from_path, parse_image_name)
+from .images import (DERIVED_CHANNELS, IMAGE_EXTENSIONS, SUM_EXTERNAL, SUM_EXTERNAL_OF, ImagePattern,
+                     _builtin_channel, _ChannelSpelling, both_detector_words, channel_order, check_image_pattern,
+                     derived_key, guess_wafer_from_path, image_pixel_size, load_image_array, mean_of_images,
+                     parse_image_name, path_parts)
+from .placement import Placement, ScaleProposal, place, position_pitch, scale_candidates, site_centre
 from .schema import (DATASET, WAFER_BY, WAFERID_CSV)
-from .rows import cells_in, where_key, where_sets
+from .rows import (WHERE_ATTR, cells_in, check_facts_where, filter_rows, where_json, where_key, where_of, where_sets,
+                   where_words)
 from ._csvio import read_head
 from .schema import (CAREAREA, COL, DIE_KEYS, KEY_COLUMNS, LOTID, ORD, RELATIVEID, ROW, SITE, WAFERRADIUS, WAFERXREL, WAFERYREL, SOURCE, SOURCEID, SRCROW, STRUCTURE, TEM,
                      WAFERID, XINDEX, XLOCAL, YINDEX, YLOCAL, ColumnRoles, NameMap, map_text, natural_key, normalize_carearea,
@@ -36,8 +41,23 @@ from .schema import (CAREAREA, COL, DIE_KEYS, KEY_COLUMNS, LOTID, ORD, RELATIVEI
 from .tem import LONG_COLUMNS, dataset_cells, format_die_label
 from .semcsv import SemTable, _check_roles, rename_features, sniff_csv
 from .errors import SemCsvError
+from .labels import CsvLabels, clean_label, label_clash
 
-SCHEMA_VERSION = "6"  # 6 (W5, D-41..D-46): tem_value.dataset in its key (table rebuilt), sem_collection.wafer_by
+SCHEMA_VERSION = "10"  # 10 (W8-data-placement, D-50 step 2): tables `placement` (per SEM csv and care area: scale x
+#                       and y in pixels per csv unit, rotation, flip, offset of the site's centre from the image's
+#                       centre, who and when) and `placement_site` (a site's own offset); new tables only (made by
+#                       CREATE TABLE IF NOT EXISTS on an older workspace, nothing else changes)
+#                       9 (W8-data-image-link, D-50): columns `dataset_id` (the SEM csv an image folder belongs to,
+#                       NULL for none) and `dataset_source` ('none', 'path': proposed from the folder's lot and wafer,
+#                       'user': set by hand, never replaced by a scan) of image_folder; added in place, NULL and
+#                       'none' on every row stored before, then proposed as a scan would
+#                       8 (W7-data-csv-label, D-49): column `label` of sem_dataset (the csv's display name, NULL for
+#                       none; added in place, NULL on every row stored before). Display only: no load, key or cache
+#                       reads it.
+#                       7 (W6-data-scope-rows, D-48): column `where_json` of alignment, project_alignment and
+#                       alignment_series (the condition the record was made under; '' on the rows stored before,
+#                       as for every row), added in place
+#                       6 (W5, D-41..D-46): tem_value.dataset in its key (table rebuilt), sem_collection.wafer_by
 #                       (added, 'dataset' on the rows stored before: D-45), alignment_series (new table)
 #                       2 (W2f): file kind 'image_unmatched' and kind_source; image channel free, detector
 #                       3 (W3, D-25): sem_collection and sem_collection_member (new tables only)
@@ -70,13 +90,13 @@ ALIGNMENT_TABLE = """CREATE TABLE IF NOT EXISTS alignment (
   sem_dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE,
   carearea TEXT NOT NULL DEFAULT '', group_key TEXT NOT NULL, wafer_key TEXT NOT NULL DEFAULT '',
   spec_json TEXT NOT NULL, score_json TEXT, source TEXT NOT NULL CHECK (source IN ('auto','user')),
-  updated_at TEXT NOT NULL, feature TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL, feature TEXT NOT NULL DEFAULT '', where_json TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (tem_dataset_id, sem_dataset_id, carearea, group_key, wafer_key))"""
 PROJECT_ALIGNMENT_TABLE = """CREATE TABLE IF NOT EXISTS project_alignment (
   carearea TEXT NOT NULL DEFAULT '', group_key TEXT NOT NULL, spec_json TEXT NOT NULL,
   features_json TEXT NOT NULL, score_json TEXT,
   source TEXT NOT NULL CHECK (source IN ('auto','user')), updated_at TEXT NOT NULL,
-  feature TEXT NOT NULL DEFAULT '',
+  feature TEXT NOT NULL DEFAULT '', where_json TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (carearea, group_key))"""
 # schema 4 (D-32): the feature an alignment was found with ('' for a pooled search) is the column `feature`
 # of both tables above (added by ALTER TABLE to a schema 3 workspace); the main feature per TEM dataset and
@@ -98,8 +118,27 @@ TEM_VALUE_TABLE = """CREATE TABLE IF NOT EXISTS tem_value (
 ALIGNMENT_SERIES_TABLE = """CREATE TABLE IF NOT EXISTS alignment_series (
   tem_dataset_id INTEGER NOT NULL REFERENCES tem_dataset(id) ON DELETE CASCADE,
   carearea TEXT NOT NULL DEFAULT '', axis TEXT NOT NULL CHECK (axis IN ('row','col')), idx INTEGER,
-  set_at TEXT NOT NULL, PRIMARY KEY (tem_dataset_id, carearea))"""
+  set_at TEXT NOT NULL, where_json TEXT NOT NULL DEFAULT '', PRIMARY KEY (tem_dataset_id, carearea))"""
 ALL_SEM_WAFER_BY = "all_sem_wafer_by"   # meta key: ALL_SEM's wafer_by (D-45)
+# schema 9 (D-50): the SEM csv an image folder belongs to and how it came to it (added in place to an older table)
+FOLDER_CSV_COLUMNS = ("dataset_id INTEGER REFERENCES sem_dataset(id) ON DELETE SET NULL",
+                      "dataset_source TEXT NOT NULL DEFAULT 'none' CHECK (dataset_source IN ('none','path','user'))")
+FOLDER_SOURCES = ("none", "path", "user")
+LISTED_SITES = 20          # folder_coverage lists at most this many sites per list
+# schema 10 (D-50 step 2, W8-data-placement): a placement per SEM csv and care area (semlab.data.placement: offset_x,
+# offset_y from the image's centre to the site's centre, pixels), and a site's own offset added to it
+PLACEMENT_TABLE = """CREATE TABLE IF NOT EXISTS placement (
+  dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
+  scale_x REAL NOT NULL, scale_y REAL NOT NULL, rotation REAL NOT NULL DEFAULT 0,
+  flip TEXT NOT NULL DEFAULT 'none' CHECK (flip IN ('none','x','y')),
+  offset_x REAL NOT NULL DEFAULT 0, offset_y REAL NOT NULL DEFAULT 0,
+  set_by TEXT NOT NULL DEFAULT 'user', set_at TEXT NOT NULL, PRIMARY KEY (dataset_id, carearea))"""
+PLACEMENT_SITE_TABLE = """CREATE TABLE IF NOT EXISTS placement_site (
+  dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
+  site INTEGER NOT NULL, offset_x REAL NOT NULL, offset_y REAL NOT NULL,
+  set_by TEXT NOT NULL DEFAULT 'user', set_at TEXT NOT NULL, PRIMARY KEY (dataset_id, carearea, site))"""
+DERIVED_FOLDER = "derived"   # under the workspace's cache folder: derived channels (sumExternal), one .npy per site
+PLACED_COLUMNS = ["image_x", "image_y"]   # placed_site's pixel columns (col, row of pixel centres)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -114,7 +153,7 @@ CREATE TABLE IF NOT EXISTS sem_dataset (
   id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL UNIQUE REFERENCES file(id) ON DELETE CASCADE,
   name TEXT NOT NULL, roles_json TEXT, features_json TEXT, careareas_json TEXT,
   n_rows INTEGER, n_wafers INTEGER, n_dies INTEGER, n_sites INTEGER, summarised_at TEXT,
-  roles_source TEXT);
+  roles_source TEXT, label TEXT);
 CREATE TABLE IF NOT EXISTS sem_dataset_wafer (
   dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE,
   wafer_id INTEGER NOT NULL REFERENCES wafer(id), n_dies INTEGER, n_rows INTEGER,
@@ -129,7 +168,8 @@ CREATE TABLE IF NOT EXISTS tem_dataset (
 """ + IMAGE_TABLE + """;
 CREATE TABLE IF NOT EXISTS image_folder (
   folder TEXT PRIMARY KEY, wafer_id INTEGER REFERENCES wafer(id),
-  wafer_source TEXT NOT NULL DEFAULT 'none' CHECK (wafer_source IN ('none','path','user')));
+  wafer_source TEXT NOT NULL DEFAULT 'none' CHECK (wafer_source IN ('none','path','user')),
+  """ + FOLDER_CSV_COLUMNS[0] + """, """ + FOLDER_CSV_COLUMNS[1] + """);
 CREATE TABLE IF NOT EXISTS sem_collection (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   wafer_by TEXT NOT NULL DEFAULT 'dataset');
@@ -139,6 +179,8 @@ CREATE TABLE IF NOT EXISTS sem_collection_member (
   position INTEGER NOT NULL, PRIMARY KEY (collection_id, dataset_id));
 """ + MAIN_FEATURE_TABLE + """;
 """ + ALIGNMENT_SERIES_TABLE + """;
+""" + PLACEMENT_TABLE + """;
+""" + PLACEMENT_SITE_TABLE + """;
 """
 
 
@@ -624,6 +666,45 @@ def _kept_local(part: pd.DataFrame, rows: np.ndarray, facts: _WholeFacts) -> pd.
 
 
 _POS = "_member_row"   # a `dies=` load: each row's place in its member's table while the rules run
+# D-48 (W6-data-scope-rows): a keys read under a condition marks each (die, care area) row whether the die has a row
+# the condition keeps there (`_KEPT`), reading the csv's own wafer cell (`_WCSV`) against the member's dies file; a
+# facts read keeps the test of a condition on a feature column's values while its rows are indicators (`_LEAN_PRE`)
+_KEPT = "_where_kept"
+_WCSV = "_csv_wafer"
+_LEAN_PRE = "_where_pre"
+# D-48: a member's dies file (`<table key>.dies.pkl`, _MemberDies, beside its keys and meta files) has its own version
+DIES_VERSION = "1"
+# the condition columns a dies row is told apart by: the same on every row of a (die, care area)
+_DIE_CONSTANT = (LOTID, WAFERID, XINDEX, YINDEX, CAREAREA, WAFERID_CSV, SOURCE, SOURCEID)
+
+
+class _MemberDies(object):
+    """What tem_coverage(where=) reads of a member, without its rows (D-48): `df`, each distinct (CAREAREA, LOTID,
+    WAFERID, XINDEX, YINDEX) of the csv's own cells with each combination of its metadata columns' texts (as
+    rows.filter_rows compares them) found on its rows; a metadata column of more than META_KEEP different texts in
+    the csv is left out (`columns` names those kept)."""
+
+    def __init__(self, t: SemTable):
+        self.version = DIES_VERSION
+        df = t.df
+        cols = [c for c in t.roles.meta if c in df.columns and c not in set(t.features)]
+        keep = {}
+        for c in cols:
+            codes, uniq = pd.factorize(df[c], sort=False)
+            texts = np.array([normalize_wafer_text(u) for u in uniq] + [""], dtype=object)
+            if len(set(texts.tolist())) > META_KEEP:
+                continue
+            keep[c] = texts[np.where(np.asarray(codes) >= 0, np.asarray(codes), len(uniq))]
+        out = pd.DataFrame({CAREAREA: df[CAREAREA].astype(str).to_numpy(dtype=object) if CAREAREA in df.columns
+                            else np.full(len(df), "", dtype=object),
+                            LOTID: df[LOTID].astype(str).to_numpy(dtype=object),
+                            WAFERID: df[WAFERID].astype(str).to_numpy(dtype=object),
+                            XINDEX: pd.to_numeric(df[XINDEX]).to_numpy(dtype=np.int64),
+                            YINDEX: pd.to_numeric(df[YINDEX]).to_numpy(dtype=np.int64)})
+        for c, v in keep.items():
+            out[c] = v
+        self.columns = list(keep)
+        self.df = out.drop_duplicates().reset_index(drop=True)
 
 
 def _src_mask(src: pd.DataFrame, feats: Sequence[str], pos: np.ndarray) -> np.ndarray:
@@ -801,6 +882,60 @@ def _anchors_resolve_alike(sources, grid_w, grid_k) -> bool:
     return True
 
 
+# D-50 (W8-data-image-link): what the image viewer reads of one site, per row of the csv in one care area
+SITE_COLUMNS = [SRCROW, LOTID, WAFERID, XINDEX, YINDEX, SITE, CAREAREA, WAFERXREL, WAFERYREL, XLOCAL, YLOCAL, "group",
+                ROW, COL]
+SITE_BOOKS = 3     # books kept in memory per Workspace (each: one csv's rows of one care area, every feature)
+
+
+class _SiteBook(object):
+    """One csv's rows of one care area as `Workspace.site_positions` gives them, sorted by SITE (stable: the csv's
+    row order inside a site), with `spans` {site: (first, stop)}; built once from the collection facts and the table
+    cache, then sliced. Kept in memory only (no file): it is rebuilt from the caches when the process starts again."""
+
+    def __init__(self, df: pd.DataFrame, features: List[str], facts: CollectionFacts) -> None:
+        self.df = df
+        self.features = list(features)
+        sites = df[SITE].to_numpy(dtype=np.int64)
+        uniq, first = np.unique(sites, return_index=True)
+        stops = list(first[1:]) + [len(sites)]
+        self.spans = {int(s): (int(a), int(b)) for s, a, b in zip(uniq, first, stops)}
+        self.groups = [(g.key, g.name, g.layout) for g in facts.groups]
+        self.pitch = (float(facts.pitch.pitch_x), float(facts.pitch.pitch_y))
+        # the owner's scale question (D-50 answers): the spacing of neighbouring positions of each group's grid, x
+        # (columns) and y (rows), in the csv's own units (median step between the grid's centres; NaN for a grid
+        # of one column or one row). No unit is guessed here.
+        self.spacing = {}
+        for g in facts.groups:
+            try:
+                grid = facts.group_grid(g.key)
+            except DataError:
+                continue
+            self.spacing[g.key] = (_step(grid.col_centers), _step(grid.row_centers))
+
+
+def _step(centres) -> float:
+    c = np.sort(np.asarray(centres, dtype=np.float64))
+    c = c[np.isfinite(c)]
+    return float(np.median(np.diff(c))) if len(c) > 1 else float("nan")
+
+
+class SeriesChoice(tuple):
+    """The stored series choice of the alignment search (`Workspace.alignment_series`): the tuple (axis, index),
+    equal to the plain tuple, with `where` (the condition it was made under, {column: values}; {} for every row) and
+    `where_differs` (whether that is not the condition it was read with), D-48."""
+
+    def __new__(cls, axis: str, index: Optional[int], where: Optional[Dict[str, List[str]]] = None,
+                where_differs: bool = False):
+        out = tuple.__new__(cls, (axis, index))
+        out.where = dict(where or {})
+        out.where_differs = bool(where_differs)
+        return out
+
+    def __getnewargs__(self):
+        return (self[0], self[1], self.where, self.where_differs)
+
+
 class Workspace(object):
     def __init__(self, root: str) -> None:
         self.root = os.path.abspath(root)
@@ -815,6 +950,10 @@ class Workspace(object):
         except OSError as e:
             raise WorkspaceError("The workspace folder %s cannot be created: %s" % (self.root, e))
         self._local = threading.local()
+        # D-50: site_positions' books, (dataset, table key, care area, wafer rule) -> _SiteBook, the last SITE_BOOKS
+        self._site_books = OrderedDict()     # type: OrderedDict
+        self._books_lock = threading.Lock()
+        self._site_lists = {}                # dataset id -> (table key, {site: care areas}), for site_positions
         try:
             self._conn().executescript(SCHEMA)
         except sqlite3.Error as e:
@@ -846,6 +985,9 @@ class Workspace(object):
         self._migrate_careareas(con, sql_of)
         self._migrate_feature_column(con)
         self._migrate_w5(con, sql_of)
+        self._migrate_where_column(con)
+        self._migrate_label_column(con)
+        self._migrate_folder_csv(con)
         if not (need_file or need_image):
             return
         try:
@@ -886,6 +1028,44 @@ class Workspace(object):
             if cols and "roles_source" not in cols:
                 with self._write() as c:
                     c.execute("ALTER TABLE sem_dataset ADD COLUMN roles_source TEXT")
+        except sqlite3.Error as e:
+            raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
+
+    def _migrate_where_column(self, con) -> None:
+        """Schema 7 (D-48): `alignment`, `project_alignment` and `alignment_series` gain `where_json`, the condition
+        the record was made under ('' on every stored row: they were made on every row). A column with a constant
+        default is added in place: every row and key is kept."""
+        try:
+            for table in ("alignment", "project_alignment", "alignment_series"):
+                cols = [r[1] for r in con.execute("PRAGMA table_info(%s)" % table).fetchall()]
+                if cols and "where_json" not in cols:
+                    with self._write() as c:
+                        c.execute("ALTER TABLE %s ADD COLUMN where_json TEXT NOT NULL DEFAULT ''" % table)
+        except sqlite3.Error as e:
+            raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
+
+    def _migrate_label_column(self, con) -> None:
+        """Schema 8 (D-49): `sem_dataset` gains `label`, the csv's display name (NULL on every stored row: none).
+        Added in place: every row, id and key is kept; nothing else is written."""
+        try:
+            cols = [r[1] for r in con.execute("PRAGMA table_info(sem_dataset)").fetchall()]
+            if cols and "label" not in cols:
+                with self._write() as c:
+                    c.execute("ALTER TABLE sem_dataset ADD COLUMN label TEXT")
+        except sqlite3.Error as e:
+            raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
+
+    def _migrate_folder_csv(self, con) -> None:
+        """Schema 9 (D-50): `image_folder` gains `dataset_id` (NULL) and `dataset_source` ('none'), added in place
+        (every row and folder kept); then each folder is proposed its csv as a scan would (`_propose_folder_csv`:
+        a folder whose lot and wafer name exactly one summarised csv)."""
+        try:
+            cols = [r[1] for r in con.execute("PRAGMA table_info(image_folder)").fetchall()]
+            if cols and "dataset_id" not in cols:
+                with self._write() as c:
+                    for col in FOLDER_CSV_COLUMNS:
+                        c.execute("ALTER TABLE image_folder ADD COLUMN %s" % col)
+                    self._propose_folder_csv(c)
         except sqlite3.Error as e:
             raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
 
@@ -1204,6 +1384,7 @@ class Workspace(object):
                 con.execute("UPDATE file SET status = 'missing' WHERE id IN (%s)" % ",".join("?" * len(part)), part)
             con.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (_now(), int(source_id)))
             self._fold_image_channels(con)
+            self._propose_folder_csv(con)
         summary.n_missing = len(gone)
         report(1.0, "Scanned %d files" % summary.n_files, force=True)
         return summary
@@ -1276,6 +1457,37 @@ class Workspace(object):
                 con.execute("INSERT INTO image_folder(folder, wafer_id, wafer_source) VALUES (?, NULL, 'none')",
                             (folder,))
 
+    @staticmethod
+    def _propose_folder_csv(con) -> int:
+        """D-50: each folder the user has not linked is proposed the SEM csv its lot and wafer name, when exactly one
+        csv (summarised, its file not missing) holds that lot and wafer: dataset_source 'path'. A proposal is taken
+        back ('none') when its csv is gone, when a second csv holds the folder's wafer too, or when its csv's summary
+        no longer holds that wafer. A folder the user linked ('user', a csv or none) is never changed here. Returns
+        the number of folders changed."""
+        by_wafer, held = {}, {}
+        for wid, did in con.execute("SELECT sw.wafer_id, sw.dataset_id FROM sem_dataset_wafer sw JOIN sem_dataset d "
+                                    "ON d.id = sw.dataset_id JOIN file f ON f.id = d.file_id "
+                                    "WHERE f.status != 'missing'").fetchall():
+            by_wafer.setdefault(int(wid), set()).add(int(did))
+            held.setdefault(int(did), set()).add(int(wid))
+        gone = {int(r[0]) for r in con.execute("SELECT d.id FROM sem_dataset d JOIN file f ON f.id = d.file_id "
+                                               "WHERE f.status = 'missing'").fetchall()}
+        n = 0
+        for folder, wid, did, src in con.execute("SELECT folder, wafer_id, dataset_id, dataset_source FROM "
+                                                 "image_folder WHERE dataset_source != 'user'").fetchall():
+            names = by_wafer.get(int(wid), set()) if wid is not None else set()
+            new = (None, "none")
+            if len(names) == 1:
+                new = (next(iter(names)), "path")
+            elif (src == "path" and did is not None and wid is not None and not names and int(did) not in held
+                  and int(did) not in gone):
+                new = (int(did), "path")    # its csv is not summarised now (changed, read again later): kept
+            if (None if did is None else int(did), str(src)) != new:
+                con.execute("UPDATE image_folder SET dataset_id = ?, dataset_source = ? WHERE folder = ?",
+                            (new[0], new[1], folder))
+                n += 1
+        return n
+
     def files(self, kind: Optional[str] = None) -> pd.DataFrame:
         cols = ["id", "source_id", "path", "folder", "name", "kind", "size", "mtime", "status", "error"]
         sql = "SELECT %s FROM file" % ", ".join(cols)
@@ -1288,10 +1500,12 @@ class Workspace(object):
     # ----------------------------------------------------------------------------------- SEM datasets
 
     def sem_datasets(self) -> pd.DataFrame:
+        """One row per SEM csv, by name: id, file_id, name (the csv's own name: its identity), path, n_rows,
+        n_wafers, n_dies, n_sites, n_features, careareas, status, label (D-49: its display name, '' for none)."""
         cols = ["id", "file_id", "name", "path", "n_rows", "n_wafers", "n_dies", "n_sites", "n_features",
-                "careareas", "status"]
+                "careareas", "status", "label"]
         rows = self._query("SELECT d.id, d.file_id, d.name, f.path, d.n_rows, d.n_wafers, d.n_dies, d.n_sites, "
-                           "d.features_json, d.roles_json, d.careareas_json, f.status "
+                           "d.features_json, d.roles_json, d.careareas_json, f.status, d.label "
                            "FROM sem_dataset d JOIN file f ON f.id = d.file_id ORDER BY d.name")
         out = []
         for r in rows:
@@ -1301,10 +1515,54 @@ class Workspace(object):
                     feats = ColumnRoles.from_json(r[9]).features
                 except (DataError, ValueError, TypeError):
                     feats = []
-            out.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], len(feats), _loads_list(r[10]), r[11]))
+            out.append((r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], len(feats), _loads_list(r[10]), r[11],
+                        str(r[12] or "")))
         if not out:
             return pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
         return pd.DataFrame.from_records(out, columns=cols)
+
+    # D-49 (W7-data-csv-label): a display name per SEM csv, for reading only (semlab/data/labels.py)
+
+    def set_sem_label(self, dataset_id: int, label: Optional[str]) -> str:
+        """Give SEM csv `dataset_id` the display name `label` (stripped), or clear it with None or "" (blanks only
+        too). Returns the display name stored ('' when cleared). Refused with WorkspaceError, naming the other csv:
+        a display name another csv has, or another csv's own name (compared with case and inner blanks folded:
+        `labels.label_key`); a line break or control character inside. The csv's own name stays its identity:
+        nothing is rebuilt, no cache or facts file is touched, no number changes. [any thread]"""
+        self._need("sem_dataset", dataset_id, "SEM dataset")
+        text = clean_label(label)
+        with self._write() as con:
+            if text:
+                rows = con.execute("SELECT id, name, label FROM sem_dataset").fetchall()
+                clash = label_clash(text, int(dataset_id), [(int(r[0]), str(r[1]), r[2]) for r in rows])
+                if clash:
+                    raise WorkspaceError(clash)
+            con.execute("UPDATE sem_dataset SET label = ? WHERE id = ?", (text or None, int(dataset_id)))
+        return text
+
+    def csv_labels(self, collection_id: Optional[int] = None, dataset_id: Optional[int] = None) -> CsvLabels:
+        """The display names of a collection's members (ALL_SEM when neither id is given; one csv alone with
+        `dataset_id`, its wafers named as load_sem_dataset names them), in one call: `CsvLabels` (datasets, names,
+        wafers, sources, wafer(lot, wafer), dataset(id)). Four queries, whatever the number of wafers; no csv row is
+        read and nothing is summarised (a member not summarised gives its display name, not its wafers, as `wafers()`
+        gives none for it; `collection_careareas` summarises them). [any thread]"""
+        if collection_id is not None and dataset_id is not None:
+            raise WorkspaceError("csv_labels reads a collection or a dataset, not both.")
+        cid = self.one_csv_collection(dataset_id) if dataset_id is not None else \
+            (ALL_SEM if collection_id is None else int(collection_id))
+        members = self._members(cid)
+        ids = [d for d, _ in members]
+        labels, cells = {}, {}
+        for i in range(0, len(ids), BATCH):
+            part = ids[i:i + BATCH]
+            marks = ", ".join("?" * len(part))
+            for did, text in self._query("SELECT id, label FROM sem_dataset WHERE id IN (%s)" % marks, part):
+                labels[int(did)] = str(text or "")
+            for did, lot, waf in self._query("SELECT sw.dataset_id, w.lot, w.wafer FROM sem_dataset_wafer sw JOIN "
+                                             "wafer w ON w.id = sw.wafer_id WHERE sw.dataset_id IN (%s) "
+                                             "ORDER BY w.lot, w.wafer" % marks, part):
+                cells.setdefault(int(did), []).append((str(lot), str(waf)))
+        return CsvLabels(self._wafer_by(cid), members, labels, cells)
 
     def _sem_row(self, dataset_id: int):
         row = self._one("SELECT f.path, d.roles_json FROM sem_dataset d JOIN file f ON f.id = d.file_id "
@@ -1456,6 +1714,60 @@ class Workspace(object):
         self._write_facts(target, got)
         return got
 
+    def _member_dies(self, dataset_id: int) -> "_MemberDies":
+        """A member's dies file (D-48) when the table cache is unchanged, else from the table (and written)."""
+        key = self._sem_cache_key(dataset_id)[3]
+        target = self._facts_path(key + ".dies")
+        got = self._read_facts(target, _MemberDies, DIES_VERSION) if os.path.isfile(target) else None
+        if got is None:
+            t, key = self._load_sem_keyed(dataset_id)
+            got = self._keep_member_dies(key, t, force=True) or _MemberDies(t)
+        return got
+
+    def _keep_member_dies(self, key: Optional[str], t: SemTable, force: bool = False) -> Optional["_MemberDies"]:
+        """Write the member's dies file from its whole table `t` when it is not there yet (`force`: always); every
+        collection load of a member calls it beside the keys and meta files, so tem_coverage(where=) reads it warm."""
+        if key is None:
+            return None
+        target = self._facts_path(key + ".dies")
+        if not force and os.path.isfile(target):
+            return None
+        got = _MemberDies(t)
+        self._write_facts(target, got)
+        return got
+
+    def _keys_where(self, did: int, name: str, part: pd.DataFrame, sets: Dict[str, set]) -> np.ndarray:
+        """D-48: for each (die, care area) row of a member's keys `part` (with `_WCSV`, the csv's own wafer cell),
+        whether the die has a row there that meets `sets`. A condition column that is the same on every row of a
+        die (lot, wafer, die, care area, WAFERID_CSV, SOURCE, SOURCEID) is read on `part`; a metadata column from the
+        member's dies file (each die's combinations of values, so two columns are met on one row); another column
+        (one that varies inside a die, or a metadata column of too many values) from the member's rows."""
+        on_part = {c: s for c, s in sets.items() if c in _DIE_CONSTANT}
+        keep = _where_rows(part, None, on_part, name, did) if on_part else np.ones(len(part), dtype=bool)
+        rest = {c: s for c, s in sets.items() if c not in _DIE_CONSTANT}
+        if not rest or not keep.any():
+            return keep
+        d = self._member_dies(did)
+        if all(c in d.columns for c in rest):
+            src = d.df
+        else:
+            t = self._load_sem_keyed(did)[0]
+            src = t.df.reindex(columns=[CAREAREA, LOTID, WAFERID, XINDEX, YINDEX] + list(rest))
+            src = src.assign(**{CAREAREA: src[CAREAREA].astype(str), LOTID: src[LOTID].astype(str),
+                                WAFERID: src[WAFERID].astype(str)})
+        m = np.ones(len(src), dtype=bool)
+        for c, s in rest.items():
+            m &= cells_in(src[c], s) if c in src.columns else np.full(len(src), "" in s, dtype=bool)
+        kept = src.loc[m, [CAREAREA, LOTID, WAFERID, XINDEX, YINDEX]].drop_duplicates()
+        kept = kept.astype({XINDEX: np.int64, YINDEX: np.int64}).assign(_hit=True)
+        probe = pd.DataFrame({CAREAREA: part[CAREAREA].astype(str).to_numpy(dtype=object),
+                              LOTID: part[LOTID].astype(str).to_numpy(dtype=object),
+                              WAFERID: part[_WCSV].to_numpy(dtype=object),
+                              XINDEX: pd.to_numeric(part[XINDEX]).to_numpy(dtype=np.int64),
+                              YINDEX: pd.to_numeric(part[YINDEX]).to_numpy(dtype=np.int64)})
+        hit = probe.merge(kept, on=[CAREAREA, LOTID, WAFERID, XINDEX, YINDEX], how="left")["_hit"]
+        return keep & hit.notna().to_numpy()
+
     def _whole_facts(self, key: Optional[str], part: pd.DataFrame, feats: Sequence[str], carearea: Optional[str],
                      dropped: Sequence[Tuple[str, str]], renamed: str, whole, where: Optional[list] = None
                      ) -> _WholeFacts:
@@ -1480,11 +1792,17 @@ class Workspace(object):
     # W3-data-align-facts: the whole collection's facts for the alignment, one small file per (members, care area,
     # feature rule), beside the members' facts
 
-    def _collection_facts_name(self, collection_id: int, features: str, carearea: Optional[str]) -> str:
+    def _collection_facts_name(self, collection_id: int, features: str, carearea: Optional[str],
+                               where: Any = None) -> str:
         """The facts file's name: a hash of the format version, the members in order (id, dataset name, the key
         of its table cache: path, size, mtime, LOADER_VERSION, name map, roles), the feature rule, the care area
         and the constants the groups and grids depend on. The wafer rules' outcome, the feature list and the care
-        area's features are decided from these, so they are named through them."""
+        area's features are decided from these, so they are named through them. `where` (D-48; a mapping or a
+        `where_key` list): the condition the facts are built under, in the name when there is one."""
+        if where is None or isinstance(where, Mapping):
+            wk = where_key(where_sets(where))
+        else:
+            wk = where_key(where_sets(dict((str(c), list(v)) for c, v in where)))     # a where_key list
         members = []
         for did, name in self._members(collection_id):
             try:
@@ -1495,22 +1813,28 @@ class Workspace(object):
         from .align import ONE_CELL
         text = json.dumps([COLLECTION_FACTS_VERSION, members, features, carearea, GROUP_SHARE, SPLIT_RATIO,
                            WEAK_SPLIT_RATIO, MEDIAN_RATIO, FLAT_SHARE, ONE_CELL, self._wafer_by(collection_id)]
-                          + [["gap rule", GAP_RULE]])
+                          + [["gap rule", GAP_RULE]] + ([["where", wk]] if wk else []))
         return "collection." + hashlib.sha1(text.encode("utf-8")).hexdigest()[:20]
 
     def collection_facts(self, collection_id: int, carearea: Optional[str] = None, features: str = "union",
-                         cancel=None, progress=None) -> CollectionFacts:
+                         cancel=None, progress=None, where: Optional[Dict[str, Sequence[str]]] = None
+                         ) -> CollectionFacts:
         """What the alignment reads from every die of a collection (contracts 1.5, 1.8; W3-data-align-facts):
         the stack's die pitch and local shift, its location groups, each feature's and each group's position
         grid with its clusters' lower bounds, every die, as `load_sem_collection(collection_id, features,
         carearea=carearea)` followed by add_local_coords, features_in_carearea and location_groups would read
         them. Kept in cache/tables/facts (about 0.1 to 1 MB); a file that does not read, or of another format,
-        is built again (one pass over the members, a feature column held as float32 1/NaN). [thread]"""
+        is built again (one pass over the members, a feature column held as float32 1/NaN).
+        `where` (D-48): the facts of the rows the condition keeps, as `load_sem_collection(..., where=where)` then
+        those steps read them (the condition applied before anything is computed, as the care area is): their own
+        file (the condition is in its name), built once; `facts.where` says it. No row kept raises
+        WorkspaceError as the load does. [thread]"""
         if features not in ("common", "union"):
             raise WorkspaceError("features is 'common' or 'union', not %r." % (features,))
         if carearea is not None:
             carearea = normalize_carearea(carearea)
-        name = self._collection_facts_name(collection_id, features, carearea)
+        sets = where_sets(where)
+        name = self._collection_facts_name(collection_id, features, carearea, where=sets)
         target = self._facts_path(name)
         got = None
         if os.path.isfile(target):
@@ -1522,7 +1846,8 @@ class Workspace(object):
                 got = None
         if isinstance(got, CollectionFacts) and getattr(got, "version", None) == COLLECTION_FACTS_VERSION:
             return got
-        lean = self._load_collection(collection_id, features, cancel, progress, carearea, None, False, _lean=True)
+        lean = self._load_collection(collection_id, features, cancel, progress, carearea, None, False, _lean=True,
+                                     _where=sets or None)
         check_cancel(cancel)
         meta = list(lean.df.attrs.pop("meta", []))
         ints = list(lean.df.attrs.pop("int_columns", []))
@@ -1536,6 +1861,7 @@ class Workspace(object):
         got.source_names = dict(plan.get("source_names", lean.source_names))
         got.drop_wafers = dict(plan.get("drop_wafers", {}))
         got.key = name
+        got.where = where_key(sets)
         got.wafer_by = self._wafer_by(collection_id)
         got.carearea = carearea
         # W6-data-sample: a group whose csv read different grids is said on the collection too
@@ -1549,14 +1875,20 @@ class Workspace(object):
         return got
 
     def collection_die_rows(self, collection_id: int, dies: pd.DataFrame, carearea: Optional[str] = None,
-                            features: str = "union", facts: Optional[CollectionFacts] = None) -> pd.DataFrame:
+                            features: str = "union", facts: Optional[CollectionFacts] = None,
+                            where: Optional[Dict[str, Sequence[str]]] = None) -> pd.DataFrame:
         """The rows of a few dies as `load_sem_collection(collection_id, features, carearea=carearea).df` holds
         them (W3-data-align-facts: the Alignment tab draws a die it shows), read from the table cache of the
         members those dies come from only, without the guards of a `dies=` load: the same rows in the same order
         and the same values; LOTID, WAFERID, CAREAREA and SOURCE are categorical of their own categories. A die
-        the collection does not hold gives no row. `facts`: the collection's facts when the caller has them."""
+        the collection does not hold gives no row. `facts`: the collection's facts when the caller has them.
+        `where` (D-48): only the rows the condition keeps (`load_sem_collection(..., where=where).df`'s rows of
+        those dies; `df.attrs[rows.WHERE_ATTR]` says it); `facts` then those of `collection_facts(..., where=)`
+        (any other, every row's included, raises ConditionError naming both: W6-data-where-tidy)."""
+        sets = where_sets(where)
         if facts is None:
-            facts = self.collection_facts(collection_id, carearea=carearea, features=features)
+            facts = self.collection_facts(collection_id, carearea=carearea, features=features, where=sets or None)
+        check_facts_where(facts, sets, "collection_die_rows")
         need = [LOTID, WAFERID, XINDEX, YINDEX]
         if not isinstance(dies, pd.DataFrame) or any(c not in dies.columns for c in need):
             raise WorkspaceError("dies is a frame with the columns %s." % ", ".join(need))
@@ -1603,6 +1935,13 @@ class Workspace(object):
             out = pd.concat(parts, ignore_index=True, sort=False)
         else:
             out = pd.DataFrame({c: pd.Series([], dtype=object) for c in cols + [SOURCE, SOURCEID]})
+        if sets:
+            lack = [c for c in sets if c not in out.columns]
+            if lack:
+                raise DataError("where names %s, which the rows of the SEM collection do not have (its metadata "
+                                "columns: %s)." % (", ".join(lack), ", ".join(facts.meta) if facts.meta else "none"))
+            # D-48: the rows the condition keeps, as the load keeps them (each row tested as the stack spells it)
+            out = filter_rows(out, sets).reset_index(drop=True)
         for c in facts.int_columns:
             if c in out.columns and len(out):
                 out[c] = out[c].astype(np.int64)
@@ -1616,12 +1955,15 @@ class Workspace(object):
     # W3-data-collection-plan (E-251, E-252; D-39): predicting a collection one csv at a time
 
     def collection_plan(self, collection_id: int, carearea: Optional[str] = None, features: str = "union",
-                        cancel=None, progress=None) -> CollectionPlan:
+                        cancel=None, progress=None, where: Optional[Dict[str, Sequence[str]]] = None
+                        ) -> CollectionPlan:
         """What the collection decides on its whole members (CollectionPlan), from its facts (contracts 1.8: kept
         in cache/tables/facts, named by the members' table keys, so a changed csv, name map or roles gives a new
         plan). Warm: no csv row is read. Cold: one pass over the members builds the facts and leaves each member's
         table cache, so `load_sem_member` reads the cache. `carearea=None`: the collection's only care area
-        (DataError naming them when it has several). [thread]"""
+        (DataError naming them when it has several). `where` (D-48): the plan of the rows the condition keeps
+        (`collection_facts(..., where=)`); `plan.where` says it, and `load_sem_member(plan, ...)` takes the same
+        condition. [thread]"""
         if carearea is None:
             cas = list(self.collection_careareas(collection_id)) or [""]
             if len(cas) > 1:
@@ -1629,8 +1971,11 @@ class Workspace(object):
                                 "pass carearea=." % (len(cas), ", ".join(a if a else "(none)" for a in cas)))
             carearea = cas[0]
         facts = self.collection_facts(collection_id, carearea=normalize_carearea(carearea), features=features,
-                                      cancel=cancel, progress=progress)
-        return CollectionPlan(facts, collection_id)
+                                      cancel=cancel, progress=progress, where=where)
+        plan = CollectionPlan(facts, collection_id)
+        # D-49: the members' display names as of this call (read here, never part of the facts)
+        plan.labels = dict(self.csv_labels(collection_id).datasets)
+        return plan
 
     def load_sem_member(self, plan: CollectionPlan, dataset_id: int, cancel=None, progress=None,
                         where: Optional[Dict[str, Sequence[str]]] = None) -> Optional[SemTable]:
@@ -1642,9 +1987,11 @@ class Workspace(object):
         `files` this member's, `warnings` empty. None when the member gives no row. `where` (W5-data-meta-filter):
         only the rows `rows.filter_rows(df, where)` keeps (the stack's `load_sem_collection(..., where=)` rows of
         this member; the plan, its features among them, stays the whole collection's); None when none is
-        left. [thread]"""
+        left. D-48: a plan made under a condition (`collection_plan(..., where=)`) takes that condition only
+        (another, or none, raises DataError); `df.attrs[rows.WHERE_ATTR]` says the condition. [thread]"""
         import dataclasses
         sets = where_sets(where)
+        check_facts_where(plan, sets, "load_sem_member")
         if sets:
             lack = [c for c in sets if c not in set(plan.columns) | {SOURCE, SOURCEID}]
             if lack:
@@ -1700,6 +2047,8 @@ class Workspace(object):
                 part[c] = part[c].astype(np.float64)
         for c in (SOURCE, LOTID, WAFERID, CAREAREA):
             part[c] = part[c].astype("category")
+        if sets:
+            part.attrs[WHERE_ATTR] = where_key(sets)
         return dataclasses.replace(t, path="", df=part, roles=plan.roles, features=list(plan.features),
                                    careareas=[area], n_dropped_rows=plan.n_dropped.get(int(dataset_id), 0),
                                    warnings=[], source_names=dict(plan.source_names), sources=[(int(dataset_id), name)],
@@ -1726,13 +2075,45 @@ class Workspace(object):
             self._reguess_folders(con)
 
     def _reguess_folders(self, con) -> None:
+        """The lot and wafer of each folder not set by hand, guessed from its path again now that more lots and wafers
+        are known: a folder with none takes a guess; a folder whose guess named its wafer only (made while fewer were
+        known: qa's `placed`, images/LOT06/W01 took LOT05/W01 while only LOT05's csv were summarised, W8) takes the
+        guess made now, or none when the path no longer tells one. A guess that named both the lot and the wafer of
+        the path stays, and so does a lot and wafer the images' own names gave (a pattern with {lot} and {wafer}).
+        Then each folder is proposed its csv (`_propose_folder_csv`)."""
         known = [(r[0], r[1]) for r in con.execute("SELECT lot, wafer FROM wafer").fetchall()]
-        for (folder,) in con.execute("SELECT folder FROM image_folder WHERE wafer_source = 'none'").fetchall():
+        patterns = None
+        for folder, wid, src, lot, waf in con.execute(
+                "SELECT fo.folder, fo.wafer_id, fo.wafer_source, w.lot, w.wafer FROM image_folder fo LEFT JOIN wafer w "
+                "ON w.id = fo.wafer_id WHERE fo.wafer_source IN ('none', 'path')").fetchall():
             guess = guess_wafer_from_path(folder, known)
-            if guess is not None:
-                wid = self._wafer_id(con, guess[0], guess[1])
+            if src == "none":
+                if guess is not None:
+                    wid = self._wafer_id(con, guess[0], guess[1])
+                    con.execute("UPDATE image_folder SET wafer_id = ?, wafer_source = 'path' WHERE folder = ?",
+                                (wid, folder))
+                continue
+            now = None if wid is None else (str(lot), str(waf))
+            if guess == now:
+                continue
+            parts = path_parts(folder)
+            if now is not None and now[0] and now[0].lower() in parts and now[1].lower() in parts:
+                continue                       # the path names both: the guess was not of the wafer alone
+            row = con.execute("SELECT f.name FROM file f JOIN image i ON i.file_id = f.id WHERE f.folder = ? "
+                              "ORDER BY f.id LIMIT 1", (folder,)).fetchone()
+            if row is not None:
+                if patterns is None:
+                    patterns = self.image_patterns()
+                name = parse_image_name(str(row[0]), patterns, folder)
+                if name is not None and name.lot and name.wafer:
+                    continue                   # the images' names give the lot and wafer: not a guess
+            if guess is None:
+                con.execute("UPDATE image_folder SET wafer_id = NULL, wafer_source = 'none' WHERE folder = ?",
+                            (folder,))
+            else:
                 con.execute("UPDATE image_folder SET wafer_id = ?, wafer_source = 'path' WHERE folder = ?",
-                            (wid, folder))
+                            (self._wafer_id(con, guess[0], guess[1]), folder))
+        self._propose_folder_csv(con)
 
     def set_sem_roles(self, dataset_id: int, roles: ColumnRoles) -> None:
         self._need("sem_dataset", dataset_id, "SEM dataset")
@@ -1944,8 +2325,10 @@ class Workspace(object):
     def save_alignment(self, tem_dataset_id: int, sem_dataset_id: int, group_key: str,
                        spec: AlignmentSpec, score: Optional[Dict[str, Any]] = None,
                        source: str = "user", wafer: Optional[Tuple[str, str]] = None,
-                       carearea: Optional[str] = None, feature: str = "") -> None:
-        """`feature` (D-32): the feature the alignment was found with, '' for a pooled search."""
+                       carearea: Optional[str] = None, feature: str = "",
+                       where: Optional[Dict[str, Sequence[str]]] = None) -> None:
+        """`feature` (D-32): the feature the alignment was found with, '' for a pooled search. `where` (D-48): the
+        condition of the rows it was found on (None: every row), kept with it (`alignment_rows` gives it back)."""
         self._need("tem_dataset", tem_dataset_id, "TEM dataset")
         self._need("sem_dataset", sem_dataset_id, "SEM dataset")
         if source not in ("auto", "user"):
@@ -1954,10 +2337,10 @@ class Workspace(object):
         score_json = json.dumps(_clean_json(score)) if score is not None else None
         with self._write() as con:
             con.execute("INSERT OR REPLACE INTO alignment(tem_dataset_id, sem_dataset_id, carearea, group_key, "
-                        "wafer_key, spec_json, score_json, source, updated_at, feature) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "wafer_key, spec_json, score_json, source, updated_at, feature, where_json) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (int(tem_dataset_id), int(sem_dataset_id), ca, str(group_key), self._wafer_key(wafer),
-                         spec.to_json(), score_json, source, _now(), str(feature or "")))
+                         spec.to_json(), score_json, source, _now(), str(feature or ""), where_json(where)))
 
     def delete_alignment(self, tem_dataset_id: int, sem_dataset_id: int, group_key: str,
                          wafer: Optional[Tuple[str, str]] = None, carearea: Optional[str] = None) -> None:
@@ -2035,19 +2418,25 @@ class Workspace(object):
                 overrides.setdefault((lot, waf), {})[key] = s
         return defaults, overrides
 
-    def alignment_rows(self, tem_dataset_id: int, sem_dataset_id: int, carearea: Optional[str] = None) -> pd.DataFrame:
+    def alignment_rows(self, tem_dataset_id: int, sem_dataset_id: int, carearea: Optional[str] = None,
+                       where: Optional[Dict[str, Sequence[str]]] = None) -> pd.DataFrame:
         """The stored alignments of one care area with score and source, plus the rows kept under '?' (stored
-        before care areas were kept apart: the UI says "align again"); last column `carearea`."""
-        cols = ["group_key", "wafer_key", "spec", "score", "source", "updated_at", "carearea", "feature"]
+        before care areas were kept apart: the UI says "align again"); columns `carearea`, `feature`, then (D-48)
+        `where`, the condition it was found under ({column: values}, {} for every row), and `where_differs`,
+        whether that is not the condition `where` of this read (None: every row). An alignment found under
+        another condition is given back, marked, never left out."""
+        cols = ["group_key", "wafer_key", "spec", "score", "source", "updated_at", "carearea", "feature", "where",
+                "where_differs"]
         ca = self._sem_carearea(sem_dataset_id, carearea)
+        now = where_of(where)
         rows = self._query("SELECT group_key, wafer_key, spec_json, score_json, source, updated_at, carearea, "
-                           "feature FROM alignment WHERE tem_dataset_id = ? AND sem_dataset_id = ? "
+                           "feature, where_json FROM alignment WHERE tem_dataset_id = ? AND sem_dataset_id = ? "
                            "AND carearea IN (?, ?) ORDER BY carearea = ?, group_key, wafer_key",
                            (int(tem_dataset_id), int(sem_dataset_id), ca, UNKNOWN_CAREAREA, UNKNOWN_CAREAREA))
         out = [(r[0], r[1], AlignmentSpec.from_json(r[2]), json.loads(r[3]) if r[3] else None, r[4], r[5], r[6],
-                r[7] or "") for r in rows]
+                r[7] or "", where_of(r[8]), where_of(r[8]) != now) for r in rows]
         if not out:
-            return pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
+            return pd.DataFrame({c: pd.Series([], dtype=bool if c == "where_differs" else object) for c in cols})
         return pd.DataFrame.from_records(out, columns=cols)
 
     # ----------------------------------------------------------------- collections of SEM csv (D-25)
@@ -2219,8 +2608,10 @@ class Workspace(object):
         `where` (W5-data-meta-filter, D-44; contracts 1.6 "Rows kept by metadata"): {column: values}, the rows
         `rows.filter_rows` keeps, applied member by member where the care area is (after the wafer rules), so a
         `dies=` load stays a few-row load. A condition keeps rows, not positions: the feature list, the care
-        area's features (D-31), the wafer rules and, with `facts`, the groups, grids and die pitch are the whole
-        collection's; `where` is not in the facts' key. With `dies` and no `facts` the guard reads each member's
+        area's features (D-31) and the wafer rules are the whole collection's. D-48: `facts` with a condition are
+        `collection_facts(..., where=)` of the same condition (W6-data-where-tidy: any other, every row's
+        included, raises ConditionError, a ValueError naming both); the groups, grids and die pitch are then the
+        kept rows'. With `dies` and no `facts` the guard reads each member's
         groups on the rows the condition keeps, and falls back to `load_sem_collection(..., where=where)`. A
         column the stack does not have raises DataError naming it; no row left raises WorkspaceError. A member
         whose rows the condition all removes is still in `sources`."""
@@ -2270,7 +2661,11 @@ class Workspace(object):
         `attrs["more"]` its count of values (at least) and `attrs["note"]` the sentence; else `attrs["more"]` is 0
         and `attrs["note"]` ''. The metadata columns are the stack's: the first member's metadata that every member
         has and no member holds as a feature, and WAFERID_CSV under wafer_by 'dataset'; another column raises
-        DataError naming them. [thread]"""
+        DataError naming them.
+        D-48 (W6-data-scope-rows): the column `n_csv` says in how many csv (members) each value lies, among the
+        rows counted; `attrs["n_csv"]` is the number of csv with a row counted and `attrs["constant_in_csv"]` whether
+        the column holds one value in each of them (a missing cell being the value ''), so that a condition on it
+        keeps or leaves whole csv (with one csv per wafer: a choice of csv). From the same meta files. [thread]"""
         if collection_id is not None and dataset_id is not None:
             raise WorkspaceError("meta_values reads a collection or a dataset, not both.")
         cid = self.one_csv_collection(dataset_id) if dataset_id is not None else \
@@ -2319,6 +2714,8 @@ class Workspace(object):
             except WorkspaceError:
                 drops = {}
         total, too_many = {}, 0
+        in_csv = {}          # D-48: value -> the csv (members) holding it in the rows counted
+        csv_values = {}      # member -> the values of its rows counted (None: more than META_KEEP in a group)
         for did, name, m in metas:
             per = m.counts.get(col, {})
             gone = drops.get(int(did), set())
@@ -2331,27 +2728,41 @@ class Workspace(object):
                 if col == WAFERID_CSV:
                     v = normalize_wafer_text(waf)
                     total[v] = total.get(v, 0) + int(n)
+                    in_csv.setdefault(v, set()).add(int(did))
+                    if csv_values.get(int(did), set()) is not None:
+                        csv_values.setdefault(int(did), set()).add(v)
                     continue
                 if gi not in per:
                     continue
                 vals, cnts = per[gi]
                 if vals is None:
                     too_many = max(too_many, int(cnts))
+                    csv_values[int(did)] = None
                     continue
                 for v, c in zip(vals, cnts):
                     total[v] = total.get(v, 0) + int(c)
+                    in_csv.setdefault(v, set()).add(int(did))
+                    if csv_values.get(int(did), set()) is not None:
+                        csv_values.setdefault(int(did), set()).add(v)
         n_values = max(len(total), too_many)
+        constant = bool(csv_values) and all(v is not None and len(v) <= 1 for v in csv_values.values())
         if too_many or n_values > limit:
-            out = pd.DataFrame({"value": pd.Series([], dtype=object), "n_rows": pd.Series([], dtype=np.int64)})
+            out = pd.DataFrame({"value": pd.Series([], dtype=object), "n_rows": pd.Series([], dtype=np.int64),
+                                "n_csv": pd.Series([], dtype=np.int64)})
             out.attrs["more"] = int(n_values)
             out.attrs["note"] = "%s has more than %d different values: it is not offered as a condition." % (
                 col, limit if n_values > limit else META_KEEP)
+            out.attrs["constant_in_csv"] = False
+            out.attrs["n_csv"] = len(csv_values)
             return out
         items = sorted(total.items(), key=lambda kv: (-kv[1], kv[0]))
         out = pd.DataFrame({"value": pd.Series([k for k, _ in items], dtype=object),
-                            "n_rows": pd.Series([v for _, v in items], dtype=np.int64)})
+                            "n_rows": pd.Series([v for _, v in items], dtype=np.int64),
+                            "n_csv": pd.Series([len(in_csv.get(k, ())) for k, _ in items], dtype=np.int64)})
         out.attrs["more"] = 0
         out.attrs["note"] = ""
+        out.attrs["constant_in_csv"] = constant
+        out.attrs["n_csv"] = len(csv_values)
         return out
 
     def sem_roles(self, dataset_ids: Sequence[int]) -> Dict[int, Tuple[List[str], Optional[ColumnRoles]]]:
@@ -2379,13 +2790,14 @@ class Workspace(object):
         area) of each member (its first).
         `_lean` (collection_facts, no `dies`): the same rows, features and warnings, each feature column float32
         1.0 where the member has a value and NaN where not, no meta column (`df.attrs["meta"]` names them).
-        `_where`: load_sem_collection's `where`. `_drops` (meta_values, with `_keys_only`, which then takes a care
-        area): filled with {member id: the (lot, wafer) the wafer rules left out, as the rows spell them}."""
+        `_where`: load_sem_collection's `where`; with `_lean` (collection_facts(where=), D-48) the rows it keeps;
+        with `_keys_only` (tem_coverage(where=), D-48) the (die, care area) rows of the dies with a row it keeps,
+        read from each member's dies file (`_member_dies`). `_drops` (meta_values, with `_keys_only`, which then
+        takes a care area): filled with {member id: the (lot, wafer) the wafer rules left out, as the rows spell
+        them}."""
         sets = where_sets(_where)
         if (_keys_only or _lean) and dies is not None:
             raise WorkspaceError("A collection read for its keys or facts takes no dies.")
-        if (_keys_only or _lean) and sets:
-            raise WorkspaceError("A collection read for its keys or facts takes no where.")
         if _keys_only and carearea is not None and _drops is None:
             raise WorkspaceError("A collection read for its keys takes no care area and no dies.")
         if features not in ("common", "union"):
@@ -2395,10 +2807,12 @@ class Workspace(object):
         if _facts is not None:
             if not isinstance(_facts, CollectionFacts):
                 raise WorkspaceError("facts is a CollectionFacts (collection_facts), not %s." % type(_facts).__name__)
-            if _facts.key != self._collection_facts_name(collection_id, features, carearea):
+            if _facts.key != self._collection_facts_name(collection_id, features, carearea,
+                                                         where=getattr(_facts, "where", None)):
                 raise WorkspaceError("The facts given are not this collection's for care area %s and features=%r as "
                                      "its csv files stand now: read them again with collection_facts."
                                      % (carearea or "(none)", features))
+            check_facts_where(_facts, sets, "load_sem_collection")     # D-48: never facts of another condition
         if dies is not None:
             dies = self._dies_as_collection(collection_id, dies)    # TEM in the csv's spelling too
         want = _die_codes_by_wafer(dies) if dies is not None else None
@@ -2487,6 +2901,7 @@ class Workspace(object):
                     t, key = self._load_sem_keyed(did, cancel=cancel)
                     self._keep_member_keys(key, t)
                     self._keep_member_meta(key, t)      # W5-data-meta-filter: meta_values reads it warm
+                    self._keep_member_dies(key, t)      # D-48: tem_coverage(where=) reads it warm
             except (DataError, OSError, ValueError, KeyError, pd.errors.ParserError) as e:
                 if one_csv:
                     raise
@@ -2513,9 +2928,22 @@ class Workspace(object):
                         ind[src[f].notna().to_numpy(), j] = 1.0
                 # W3-data-facts-grid: RELATIVEID and WAFERRADIUS are not read by the facts (76 MB of the build's
                 # peak at 20 csv of 238,000 rows)
-                part = pd.concat([src.reindex(columns=[c for c in KEY_COLUMNS if c not in (RELATIVEID, WAFERRADIUS)]),
+                kcols = [c for c in KEY_COLUMNS if c not in (RELATIVEID, WAFERRADIUS)]
+                # D-48: the columns a condition names come along until it is applied (then dropped)
+                lean_extra = [c for c in sets if c in src.columns and c not in kcols and c not in feats
+                              and c != SRCROW]
+                part = pd.concat([src.reindex(columns=kcols),
                                   pd.DataFrame(ind, columns=list(feats), index=src.index),
-                                  src.reindex(columns=[SRCROW])], axis=1)
+                                  src.reindex(columns=[SRCROW] + lean_extra)], axis=1)
+                fconds = [c for c in sets if c in feats]       # a feature named: its values, not where it has one
+                if fconds:
+                    pre = np.ones(len(src), dtype=bool)
+                    for c in fconds:
+                        pre &= cells_in(src[c], sets[c]) if c in src.columns else ("" in sets[c])
+                    part[_LEAN_PRE] = pre
+                    lean_extra.append(_LEAN_PRE)
+                if WAFERID_CSV in sets and by_dataset:
+                    lean_extra.append(WAFERID_CSV)          # made by _wafers_by_dataset below
                 del ind
                 src = None
             elif want is None:
@@ -2534,9 +2962,11 @@ class Workspace(object):
                     continue
                 if not sel.all():
                     part = part.loc[sel].reset_index(drop=True)
+            if _keys_only and sets:
+                part[_WCSV] = part[WAFERID].astype(str).to_numpy(dtype=object)    # the csv's own wafer cell
             if by_dataset:
                 # D-41, D-45: the member is its wafer, named after it (one per (lot, wafer) of a csv holding several)
-                part = _wafers_by_dataset(part, name, n_csv_wafers <= 1, lean=_lean)
+                part = _wafers_by_dataset(part, name, n_csv_wafers <= 1, lean=_lean and WAFERID_CSV not in sets)
                 renamed = "wafer_by=dataset:%s:%d" % (name, min(n_csv_wafers, 2))
                 if n_csv_wafers > 1:
                     several.append((name, n_csv_wafers))
@@ -2580,7 +3010,19 @@ class Workspace(object):
                 continue
             # W5-data-meta-filter: the rows a condition keeps, where the care area is (after the wafer rules, which
             # are decided on the whole member: a condition keeps rows, not wafers)
-            wkeep = _where_rows(part, src, sets, name, did) if sets else None
+            if _keys_only and sets:
+                # D-48 (tem_coverage(where=)): every (die, care area) row stays, marked whether the die has a row the
+                # condition keeps there
+                part[_KEPT] = self._keys_where(did, name, part, sets)
+                part = part.drop(columns=[_WCSV])
+                wkeep = None
+            elif _lean and sets:
+                wkeep = _where_rows(part, None, {c: s for c, s in sets.items() if c not in feats}, name, did)
+                if _LEAN_PRE in part.columns:
+                    wkeep &= part[_LEAN_PRE].to_numpy(dtype=bool)
+                part = part.drop(columns=[c for c in lean_extra if c in part.columns])
+            else:
+                wkeep = _where_rows(part, src, sets, name, did) if sets else None
             if want is not None and _facts is not None:
                 # W3-data-facts-grid: the groups and grids are the collection's facts' (the caller builds with
                 # them), so no member is read whole and no check runs: the rows of the dies, nothing else
@@ -2692,8 +3134,10 @@ class Workspace(object):
             # W3-data-align-facts: the stack of the kept dies must read the whole collection's groups and grids
             # (contracts 1.3: the tolerances come from the gaps between the points, and a member without a die
             # with TEM still moves them); exact against the collection's facts, built once and kept
+            # D-48: under a condition the stack it must read alike is the rows the condition keeps
             facts = _facts if _facts is not None else self.collection_facts(collection_id, carearea=carearea,
-                                                                            features=features, cancel=cancel)
+                                                                            features=features, cancel=cancel,
+                                                                            where=_where)
             # W3-data-collection-plan (decision on E-260): the kept rows carry the whole collection's local frame
             # (its die pitch and shift), so add_local_coords and the grids' origin read the whole collection's
             # numbers on them, also when the kept dies lie on one die row
@@ -2718,6 +3162,8 @@ class Workspace(object):
         for c in ([] if (_keys_only or _lean) else feats):
             if out[c].dtype != np.float64:
                 out[c] = out[c].astype(np.float64)
+        if sets and not _keys_only:
+            out.attrs[WHERE_ATTR] = where_key(sets)      # D-48: the rows say the condition they were read under
         # the text keys repeat on every row: categorical keeps one copy of each (262 -> 142 MB at 20
         # members of 30,000 rows); the builders read them through astype(str), the groupbys of this package
         # pass observed=True (pandas 2.0 would add unobserved combinations)
@@ -2784,9 +3230,11 @@ class Workspace(object):
                     target.setdefault(k, s)
         return {}, overrides
 
-    def _tem_side(self, collection_id: Optional[int], dataset_id: Optional[int]) -> Dict[str, Any]:
+    def _tem_side(self, collection_id: Optional[int], dataset_id: Optional[int], where: Any = None) -> Dict[str, Any]:
         """The SEM side TEM is matched to (tem_for, tem_coverage): `df` one row per (die, care area) with
-        DIE_KEYS, CAREAREA, SOURCE (and WAFERID_CSV for a collection by dataset), from the keys files."""
+        DIE_KEYS, CAREAREA, SOURCE (and WAFERID_CSV for a collection by dataset), from the keys files. `where`
+        (D-48, tem_coverage): `df` also has `_KEPT`, whether the die has a row there the condition keeps."""
+        extra = [_KEPT] if where_sets(where) else []
         if collection_id is not None and dataset_id is not None:
             raise WorkspaceError("TEM is matched to a collection or a dataset, not both.")
         if collection_id is not None and int(collection_id) < 0:
@@ -2796,17 +3244,17 @@ class Workspace(object):
             # spells it; the dies of each care area only, from the member's keys file (W3-data-status-time)
             cid = self.one_csv_collection(dataset_id)
             by_dataset = self._wafer_by(cid) == "dataset"
-            t = self._load_collection(cid, "common", None, None, None, None, True)
+            t = self._load_collection(cid, "common", None, None, None, None, True, _where=where)
             name = t.sources[0][1] if t.sources else ""
-            df = t.df[DIE_KEYS + [CAREAREA, SOURCE] + ([WAFERID_CSV] if by_dataset else [])]
+            df = t.df[DIE_KEYS + [CAREAREA, SOURCE] + ([WAFERID_CSV] if by_dataset else []) + extra]
             return {"df": df, "what": "The csv %s" % (name or dataset_id), "side": "the csv",
                     "by_dataset": by_dataset, "one_csv": True}
         cid = ALL_SEM if collection_id is None else collection_id
         by_dataset = self._wafer_by(cid) == "dataset"
         # the same rows under the same rules, without the feature columns (W3-data-member-facts: the 20 x 238k
         # collection of every care area held 3.8 GB here for its keys)
-        t = self._load_collection(cid, "common", None, None, None, None, True)
-        df = t.df[DIE_KEYS + [CAREAREA, SOURCE] + ([WAFERID_CSV] if by_dataset else [])]
+        t = self._load_collection(cid, "common", None, None, None, None, True, _where=where)
+        df = t.df[DIE_KEYS + [CAREAREA, SOURCE] + ([WAFERID_CSV] if by_dataset else []) + extra]
         return {"df": df, "what": "The collection", "side": "the collection", "by_dataset": by_dataset,
                 "one_csv": False}
 
@@ -2952,18 +3400,24 @@ class Workspace(object):
         return n
 
     def tem_coverage(self, tem_dataset_id: int, collection_id: Optional[int] = None,
-                     dataset_id: Optional[int] = None, carearea: Optional[str] = None) -> pd.DataFrame:
+                     dataset_id: Optional[int] = None, carearea: Optional[str] = None,
+                     where: Optional[Dict[str, Sequence[str]]] = None) -> pd.DataFrame:
         """The die-level alignment (contracts 1.8, D-25): one row per wafer of the TEM dataset and of the SEM
         side (a collection, ALL_SEM by default, or one dataset), with why a TEM die is not matched. A die is
         matched when the csv has rows of it in `carearea` (D-27; None: the only care area, else DataError).
         A TEM wafer with no csv wafer of its exact text takes the numerically equal one when exactly one is
-        (D-29), with a note. `attrs["warnings"]` names members without the care area."""
+        (D-29), with a note. `attrs["warnings"]` names members without the care area.
+        `where` (D-48): a die is matched, and counted in n_sem_dies, when it has a row there that the condition
+        keeps (read from each member's keys and dies files, no row read when they are warm); a TEM die measured
+        there with no such row is noted "has no row where ..."; the wafers are matched as without it (a condition
+        keeps rows, not wafers). `attrs["where"]` says the condition (`rows.where_key`)."""
         cols = [LOTID, WAFERID, "SOURCE", "n_tem_dies", "n_matched", "unmatched", "n_sem_dies", "note"]
         if collection_id is not None and dataset_id is not None:
             raise WorkspaceError("tem_coverage takes a collection or a dataset, not both.")
         tem = self.tem_values(tem_dataset_id)
         warnings = []
-        sd_ = self._tem_side(collection_id, dataset_id)
+        sets = where_sets(where)
+        sd_ = self._tem_side(collection_id, dataset_id, where=sets or None)
         df, what, side = sd_["df"], sd_["what"], sd_["side"]
         areas = sort_careareas(df[CAREAREA].unique().tolist())
         ca = self._pick_carearea(carearea, areas, what)
@@ -2978,7 +3432,14 @@ class Workspace(object):
             all_dies[(lot, waf)] = set(zip(g[XINDEX].astype(int).tolist(), g[YINDEX].astype(int).tolist()))
             sem_src[(lot, waf)] = ", ".join(sorted(set(g[SOURCE].astype(str))))
             sem_dies[(lot, waf)] = set()
-        ind = df.loc[df[CAREAREA] == ca, DIE_KEYS].drop_duplicates()
+        in_ca = (df[CAREAREA] == ca).to_numpy()
+        ca_dies = {}      # D-48: the dies measured in the care area, with or without a row the condition keeps
+        if sets:
+            ind = df.loc[in_ca, DIE_KEYS].drop_duplicates()
+            for (lot, waf), g in ind.groupby([LOTID, WAFERID], sort=True, observed=True):
+                ca_dies[(lot, waf)] = set(zip(g[XINDEX].astype(int).tolist(), g[YINDEX].astype(int).tolist()))
+            in_ca = in_ca & df[_KEPT].to_numpy(dtype=bool)
+        ind = df.loc[in_ca, DIE_KEYS].drop_duplicates()
         for (lot, waf), g in ind.groupby([LOTID, WAFERID], sort=True, observed=True):
             sem_dies[(lot, waf)] = set(zip(g[XINDEX].astype(int).tolist(), g[YINDEX].astype(int).tolist()))
         rows = []
@@ -2999,13 +3460,17 @@ class Workspace(object):
             if as_sem:      # matched through a csv dataset (D-41, D-42): the row is the csv's wafer
                 lot, waf = key
             absent = [d for d in unmatched if d not in all_dies[key]]
-            other = [d for d in unmatched if d in all_dies[key]]
+            kept_out = [d for d in unmatched if d in ca_dies.get(key, ())] if sets else []
+            other = [d for d in unmatched if d in all_dies[key] and d not in set(kept_out)]
             if absent:
                 notes.append("wafer found, die%s %s %s not in it" % ("s" if len(absent) > 1 else "", _dies_text(absent),
                                                                     "are" if len(absent) > 1 else "is"))
             if other:
                 notes.append("die%s %s %s not measured in %s" % ("s" if len(other) > 1 else "", _dies_text(other),
                                                                 "were" if len(other) > 1 else "was", ca or "(blank)"))
+            if kept_out:
+                notes.append("die%s %s ha%s no row where %s" % ("s" if len(kept_out) > 1 else "", _dies_text(kept_out),
+                                                               "ve" if len(kept_out) > 1 else "s", where_words(sets)))
             rows.append((lot, waf, sem_src[key], len(td), len(td) - len(unmatched), unmatched, len(sd),
                          "; ".join(notes)))
         for w in sorted(w for w in sem_dies if w not in used):
@@ -3018,6 +3483,8 @@ class Workspace(object):
                 out[c] = out[c].astype(np.int64)
         out.attrs["warnings"] = warnings
         out.attrs["carearea"] = ca
+        if sets:
+            out.attrs["where"] = where_key(sets)
         return out
 
     def append_tem_values(self, tem_dataset_id: int, values: pd.DataFrame) -> pd.DataFrame:
@@ -3077,9 +3544,11 @@ class Workspace(object):
 
     def save_project_alignment(self, group_key: str, spec: AlignmentSpec, features: Sequence[str],
                                score: Optional[Dict[str, Any]] = None, source: str = "user",
-                               carearea: Optional[str] = None, feature: str = "") -> None:
+                               carearea: Optional[str] = None, feature: str = "",
+                               where: Optional[Dict[str, Sequence[str]]] = None) -> None:
         """Store (or replace) the alignment of one location group for the whole project, in one care area.
-        `feature` (D-32): the feature it was found with, '' for a pooled search."""
+        `feature` (D-32): the feature it was found with, '' for a pooled search. `where` (D-48): the condition of
+        the rows it was found on (None: every row), kept with it (`project_alignment_rows` gives it back)."""
         if source not in ("auto", "user"):
             raise WorkspaceError("The source of an alignment is 'auto' or 'user', not %r." % (source,))
         if not str(group_key):
@@ -3088,9 +3557,9 @@ class Workspace(object):
         score_json = json.dumps(_clean_json(score)) if score is not None else None
         with self._write() as con:
             con.execute("INSERT OR REPLACE INTO project_alignment(carearea, group_key, spec_json, features_json, "
-                        "score_json, source, updated_at, feature) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        "score_json, source, updated_at, feature, where_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (ca, str(group_key), spec.to_json(), json.dumps([str(f) for f in features]), score_json,
-                         source, _now(), str(feature or "")))
+                         source, _now(), str(feature or ""), where_json(where)))
 
     def delete_project_alignment(self, group_key: str, carearea: Optional[str] = None) -> None:
         """Remove the project's alignment of one group in one care area (no error when there is none)."""
@@ -3110,18 +3579,22 @@ class Workspace(object):
                 continue
         return out
 
-    def project_alignment_rows(self, carearea: Optional[str] = None) -> pd.DataFrame:
+    def project_alignment_rows(self, carearea: Optional[str] = None,
+                               where: Optional[Dict[str, Sequence[str]]] = None) -> pd.DataFrame:
         """The project alignments of one care area with features, score and source, plus the rows kept under
-        '?' (stored before care areas were kept apart); last column `carearea`."""
-        cols = ["group_key", "spec", "features", "score", "source", "updated_at", "carearea", "feature"]
+        '?' (stored before care areas were kept apart); columns `carearea`, `feature`, then (D-48) `where` and
+        `where_differs` as on alignment_rows."""
+        cols = ["group_key", "spec", "features", "score", "source", "updated_at", "carearea", "feature", "where",
+                "where_differs"]
         ca = self._project_carearea(carearea)
+        now = where_of(where)
         rows = self._query("SELECT group_key, spec_json, features_json, score_json, source, updated_at, carearea, "
-                           "feature FROM project_alignment WHERE carearea IN (?, ?) ORDER BY carearea = ?, group_key",
-                           (ca, UNKNOWN_CAREAREA, UNKNOWN_CAREAREA))
+                           "feature, where_json FROM project_alignment WHERE carearea IN (?, ?) "
+                           "ORDER BY carearea = ?, group_key", (ca, UNKNOWN_CAREAREA, UNKNOWN_CAREAREA))
         out = [(r[0], AlignmentSpec.from_json(r[1]), _loads_list(r[2]), json.loads(r[3]) if r[3] else None,
-                r[4], r[5], r[6], r[7] or "") for r in rows]
+                r[4], r[5], r[6], r[7] or "", where_of(r[8]), where_of(r[8]) != now) for r in rows]
         if not out:
-            return pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
+            return pd.DataFrame({c: pd.Series([], dtype=bool if c == "where_differs" else object) for c in cols})
         return pd.DataFrame.from_records(out, columns=cols)
 
     # ------------------------------------------------------------------- the main feature (D-32)
@@ -3151,10 +3624,12 @@ class Workspace(object):
     # ------------------------------------------------------- the series choice of the alignment search (D-43)
 
     def set_alignment_series(self, tem_dataset_id: int, carearea: Optional[str],
-                             only: Optional[Tuple[str, Optional[int]]]) -> None:
+                             only: Optional[Tuple[str, Optional[int]]],
+                             where: Optional[Dict[str, Sequence[str]]] = None) -> None:
         """What every automatic search of this TEM dataset in this care area keeps to (search_alignment's `only`):
         ('row', None) rows only, ('col', None) columns only, ('row', r) / ('col', c) one series; None is Auto.
-        `carearea=None` as on the main feature: the project's only care area, else DataError."""
+        `carearea=None` as on the main feature: the project's only care area, else DataError. `where` (D-48): the
+        condition of the rows whose grid the choice was made on (a series number is a place on that grid)."""
         from .align import check_only
         self._need("tem_dataset", tem_dataset_id, "TEM dataset")
         only = check_only(only)
@@ -3164,19 +3639,23 @@ class Workspace(object):
                 con.execute("DELETE FROM alignment_series WHERE tem_dataset_id = ? AND carearea = ?",
                             (int(tem_dataset_id), ca))
             else:
-                con.execute("INSERT OR REPLACE INTO alignment_series(tem_dataset_id, carearea, axis, idx, set_at) "
-                            "VALUES (?, ?, ?, ?, ?)", (int(tem_dataset_id), ca, only[0], only[1], _now()))
+                con.execute("INSERT OR REPLACE INTO alignment_series(tem_dataset_id, carearea, axis, idx, set_at, "
+                            "where_json) VALUES (?, ?, ?, ?, ?, ?)",
+                            (int(tem_dataset_id), ca, only[0], only[1], _now(), where_json(where)))
 
-    def alignment_series(self, tem_dataset_id: int, carearea: Optional[str] = None
-                         ) -> Optional[Tuple[str, Optional[int]]]:
-        """The stored series choice (set_alignment_series), None for Auto."""
+    def alignment_series(self, tem_dataset_id: int, carearea: Optional[str] = None,
+                         where: Optional[Dict[str, Sequence[str]]] = None) -> Optional["SeriesChoice"]:
+        """The stored series choice (set_alignment_series), None for Auto. D-48: a SeriesChoice, the tuple
+        (axis, index) as before (equal to the plain tuple) with `.where`, the condition it was made under ({} for
+        every row), and `.where_differs`, whether that is not `where` (None: every row)."""
         self._need("tem_dataset", tem_dataset_id, "TEM dataset")
         ca = self._project_carearea(carearea)
-        row = self._one("SELECT axis, idx FROM alignment_series WHERE tem_dataset_id = ? AND carearea = ?",
+        row = self._one("SELECT axis, idx, where_json FROM alignment_series WHERE tem_dataset_id = ? AND carearea = ?",
                         (int(tem_dataset_id), ca))
         if row is None:
             return None
-        return str(row[0]), (None if row[1] is None else int(row[1]))
+        return SeriesChoice(str(row[0]), None if row[1] is None else int(row[1]), where_of(row[2]),
+                            where_of(row[2]) != where_of(where))
 
     def main_features(self) -> pd.DataFrame:
         """Every stored main feature: tem_dataset_id, tem_name, carearea, feature, set_at (by name, care area)."""
@@ -3323,6 +3802,7 @@ class Workspace(object):
                 done.add(key)
                 self._image_folder(con, folder, img, known_wafers)
             self._fold_image_channels(con)
+            self._propose_folder_csv(con)
         return summary
 
     def set_file_kind(self, file_id: int, kind: str, roles: Optional[ColumnRoles] = None) -> None:
@@ -3371,7 +3851,11 @@ class Workspace(object):
     # ----------------------------------------------------------------------------------------- images
 
     def images(self, lot: Optional[str] = None, wafer: Optional[str] = None,
-               channel: Optional[str] = None) -> pd.DataFrame:
+               channel: Optional[str] = None, dataset_id: Optional[int] = None) -> pd.DataFrame:
+        """The registered images (files not missing), by folder, site and channel: columns id, path, folder, name,
+        channel, site, LOTID, WAFERID (the folder's lot and wafer, '' for none), detector. `lot`, `wafer`: of the
+        folder (the Images tab's filter before D-50, kept); `channel` (any case); `dataset_id` (D-50): the images
+        of the folders linked to that SEM csv (`set_folder_csv`, or proposed), the call to use since W8."""
         cols = ["id", "path", "folder", "name", "channel", "site", LOTID, WAFERID, "detector"]
         sql = ("SELECT i.id, f.path, f.folder, f.name, i.channel, i.site, COALESCE(w.lot, ''), COALESCE(w.wafer, ''), "
                "i.detector FROM image i JOIN file f ON f.id = i.file_id "
@@ -3387,22 +3871,706 @@ class Workspace(object):
         if channel is not None:
             sql += " AND i.channel = ? COLLATE NOCASE"   # D-37: one channel whatever its case
             params.append(str(channel))
+        if dataset_id is not None:
+            sql += " AND fo.dataset_id = ?"
+            params.append(int(dataset_id))
         df = self._frame(sql + " ORDER BY f.folder, i.site, i.channel", params, cols)
         if len(df):
             df["site"] = df["site"].astype(np.int64)
         return df
 
     def image_folders(self) -> pd.DataFrame:
-        cols = ["folder", "n_images", LOTID, WAFERID, "wafer_source"]
-        return self._frame("SELECT fo.folder, (SELECT COUNT(*) FROM image i JOIN file f ON f.id = i.file_id "
+        """One row per image folder: folder, n_images (files not missing), LOTID, WAFERID, wafer_source (the lot and
+        wafer of before D-50: 'none', 'path', 'user'), then (D-50, schema 9) the SEM csv it belongs to: dataset_id
+        (int, or None for none), dataset_name (the csv's own name, '' for none), dataset_label (its display name of
+        D-49, '' for none) and dataset_source ('none', 'path': proposed from the folder's lot and wafer, 'user': set
+        with `set_folder_csv`, a csv or none). [any thread]"""
+        cols = ["folder", "n_images", LOTID, WAFERID, "wafer_source", "dataset_id", "dataset_name", "dataset_label",
+                "dataset_source"]
+        rows = self._query("SELECT fo.folder, (SELECT COUNT(*) FROM image i JOIN file f ON f.id = i.file_id "
                            "WHERE f.folder = fo.folder AND f.status != 'missing'), COALESCE(w.lot, ''), "
-                           "COALESCE(w.wafer, ''), fo.wafer_source FROM image_folder fo "
-                           "LEFT JOIN wafer w ON w.id = fo.wafer_id ORDER BY fo.folder", (), cols)
+                           "COALESCE(w.wafer, ''), fo.wafer_source, d.id, COALESCE(d.name, ''), COALESCE(d.label, ''), "
+                           "fo.dataset_source FROM image_folder fo LEFT JOIN wafer w ON w.id = fo.wafer_id "
+                           "LEFT JOIN sem_dataset d ON d.id = fo.dataset_id ORDER BY fo.folder")
+        if not rows:
+            return pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
+        df = pd.DataFrame.from_records(rows, columns=cols)
+        df["dataset_id"] = pd.Series([None if v is None or v != v else int(v) for v in df["dataset_id"]],
+                                     dtype=object, index=df.index)
+        return df
 
     def set_folder_wafer(self, folder: str, lot: str, wafer: str) -> None:
+        """The lot and wafer of an image folder, by hand (wafer_source 'user'). Kept for the Images tab as it is
+        before D-50: the link of a folder to its csv is `set_folder_csv` (a folder not linked by hand is proposed
+        the csv its new lot and wafer name)."""
         with self._write() as con:
             row = con.execute("SELECT 1 FROM image_folder WHERE folder = ?", (folder,)).fetchone()
             if row is None:
                 raise WorkspaceError("There is no image folder %s in the workspace." % folder)
             wid = self._wafer_id(con, lot, wafer)
             con.execute("UPDATE image_folder SET wafer_id = ?, wafer_source = 'user' WHERE folder = ?", (wid, folder))
+            self._propose_folder_csv(con)
+
+    # D-50 (W8-data-image-link): an image folder belongs to a SEM csv; inside the link an image finds its rows by SITE
+
+    def set_folder_csv(self, folder: str, dataset_id: Optional[int], proposal: bool = False) -> Tuple[Optional[int], str]:
+        """Link the image folder `folder` to SEM csv `dataset_id` by hand (dataset_source 'user'); None: the folder
+        belongs to no csv, also by hand. Either is kept by every later scan, summary and wafer change. `proposal`:
+        the folder goes back to what the path proposes (`dataset_id` is not read): the csv its lot and wafer name
+        ('path') or none ('none'). Returns (dataset id or None, dataset_source) as stored. A folder or csv the
+        workspace does not hold raises WorkspaceError. Nothing else is written. [any thread]"""
+        if not proposal and dataset_id is not None:
+            self._need("sem_dataset", dataset_id, "SEM dataset")
+        with self._write() as con:
+            if con.execute("SELECT 1 FROM image_folder WHERE folder = ?", (folder,)).fetchone() is None:
+                raise WorkspaceError("There is no image folder %s in the workspace." % folder)
+            if proposal:
+                con.execute("UPDATE image_folder SET dataset_id = NULL, dataset_source = 'none' WHERE folder = ?",
+                            (folder,))
+                self._propose_folder_csv(con)
+            else:
+                con.execute("UPDATE image_folder SET dataset_id = ?, dataset_source = 'user' WHERE folder = ?",
+                            (None if dataset_id is None else int(dataset_id), folder))
+            row = con.execute("SELECT dataset_id, dataset_source FROM image_folder WHERE folder = ?",
+                              (folder,)).fetchone()
+        return (None if row[0] is None else int(row[0])), str(row[1])
+
+    def _folder_link(self, folder: str, dataset_id: Optional[int]) -> int:
+        row = self._one("SELECT dataset_id FROM image_folder WHERE folder = ?", (folder,))
+        if row is None:
+            raise WorkspaceError("There is no image folder %s in the workspace." % folder)
+        if dataset_id is None:
+            if row[0] is None:
+                raise WorkspaceError("The image folder %s belongs to no SEM csv: link it first (set_folder_csv)."
+                                     % folder)
+            dataset_id = int(row[0])
+        self._need("sem_dataset", dataset_id, "SEM dataset")
+        return int(dataset_id)
+
+    def csv_sites(self, dataset_id: int) -> pd.DataFrame:
+        """The sites of SEM csv `dataset_id`: one row per (LOTID, WAFERID, SITE) as the file's cells say (SITE >= 0;
+        a csv without a site column has none), with `careareas` (the sorted care areas the site has rows in). Read
+        from the csv's keys file (`<table key>.keys.pkl`, one row per die and care area, no row of the csv) when its
+        summary's n_sites says those rows hold every site (one site per die, the owner's data); else (several sites
+        in a die, or no summary) from its table cache, the whole table. `attrs["sites_from"]` says which ('keys' or
+        'table'). A csv not summarised is summarised first (that reads its table once). [thread]"""
+        self._need("sem_dataset", dataset_id, "SEM dataset")
+        row = self._one("SELECT n_sites FROM sem_dataset WHERE id = ?", (int(dataset_id),))
+        if row is None or row[0] is None:
+            self.summarise_sem(dataset_id)
+            row = self._one("SELECT n_sites FROM sem_dataset WHERE id = ?", (int(dataset_id),))
+        n_sites = int(row[0]) if row and row[0] is not None else -1
+        df = self._member_keys(dataset_id)[0].df
+        out = self._site_rows(df)
+        source = "keys"
+        if len(out) != n_sites:
+            out = self._site_rows(self.load_sem(dataset_id).df)
+            source = "table"
+        out.attrs["sites_from"] = source
+        return out
+
+    @staticmethod
+    def _site_rows(df: pd.DataFrame) -> pd.DataFrame:
+        cols = [LOTID, WAFERID, SITE, "careareas"]
+        if SITE not in df.columns or not len(df):
+            return pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
+        site = pd.to_numeric(df[SITE], errors="coerce").to_numpy(dtype=np.float64)
+        keep = np.isfinite(site) & (site >= 0)
+        lot = df[LOTID].astype(str).to_numpy()[keep] if LOTID in df.columns else np.full(int(keep.sum()), "")
+        waf = df[WAFERID].astype(str).to_numpy()[keep] if WAFERID in df.columns else np.full(int(keep.sum()), "")
+        ca = df[CAREAREA].astype(str).to_numpy()[keep] if CAREAREA in df.columns else np.full(int(keep.sum()), "")
+        part = pd.DataFrame({LOTID: lot, WAFERID: waf, SITE: site[keep].astype(np.int64), CAREAREA: ca})
+        held = {}      # (lot, wafer, site) -> its care areas (a loop over the distinct rows: sites x care areas)
+        for lo, wa, si, c in part.drop_duplicates().itertuples(index=False):
+            held.setdefault((lo, wa, int(si)), set()).add(normalize_carearea(c))
+        keys = sorted(held, key=lambda k: (natural_key(k[0]), natural_key(k[1]), k[2]))
+        return pd.DataFrame({LOTID: [k[0] for k in keys], WAFERID: [k[1] for k in keys],
+                             SITE: np.array([k[2] for k in keys], dtype=np.int64),
+                             "careareas": [sort_careareas(held[k]) for k in keys]}, columns=cols)
+
+    def folder_coverage(self, folder: str, dataset_id: Optional[int] = None) -> pd.DataFrame:
+        """What the link of image folder `folder` to its SEM csv covers (D-50), per channel, in one call: the csv the
+        folder belongs to, or `dataset_id` (a csv the user is about to pick). Rows: channel '' and carearea '' (every
+        image against every site of the csv) first, then each channel in name order (carearea ''), then each care
+        area of the csv (channel '': every image against the sites with rows in that care area); columns
+        - channel, carearea, n_images (the folder's images, files not missing), n_sites (distinct sites of those
+          images);
+        - n_matched: those sites the csv has; n_lacking, lacking: sites of the images the csv lacks (the count, and
+          a list of at most LISTED_SITES, ascending);
+        - n_no_image, no_image: sites of the csv with no image (of that channel): the count and the first
+          LISTED_SITES.
+        A site is a SITE number: the csv's sites are those of every care area and wafer it holds (`csv_sites`, the
+        keys file when it holds every site). `attrs`: dataset_id, n_csv_sites, sites_from ('keys' or 'table'),
+        careareas (the csv's), n_wafers, n_shared_sites and shared_sites (site numbers with rows under two or more
+        care areas, the first LISTED_SITES: named, never resolved by a guess), note ('' or sentences: a csv without
+        sites, a csv of several wafers whose site numbers may name a site on each, shared site numbers). [thread]"""
+        did = self._folder_link(folder, dataset_id)
+        sites = self.csv_sites(did)
+        csv_set = np.unique(sites[SITE].to_numpy(dtype=np.int64)) if len(sites) else np.array([], dtype=np.int64)
+        rows = self._query("SELECT i.channel, i.site FROM image i JOIN file f ON f.id = i.file_id "
+                           "WHERE f.folder = ? AND f.status != 'missing'", (folder,))
+        ch = np.array([str(r[0]) for r in rows], dtype=object)
+        st = np.array([int(r[1]) for r in rows], dtype=np.int64)
+        out = []
+        areas_of = {}       # site number -> its care areas over the csv's wafers
+        for s, a in zip(sites[SITE].tolist(), sites["careareas"].tolist()):
+            areas_of.setdefault(int(s), set()).update(a)
+        areas = sort_careareas({a for v in areas_of.values() for a in v})
+
+        def one(name: str, area: str, mask: np.ndarray, csv_part: np.ndarray):
+            img_sites = np.unique(st[mask])
+            matched = np.isin(img_sites, csv_part)
+            lacking = img_sites[~matched]
+            without = csv_part[~np.isin(csv_part, img_sites)]
+            out.append({"channel": name, "carearea": area, "n_images": int(mask.sum()), "n_sites": int(len(img_sites)),
+                        "n_matched": int(matched.sum()), "n_lacking": int(len(lacking)),
+                        "lacking": [int(x) for x in lacking[:LISTED_SITES]], "n_no_image": int(len(without)),
+                        "no_image": [int(x) for x in without[:LISTED_SITES]]})
+        every = np.ones(len(st), dtype=bool)
+        one("", "", every, csv_set)
+        # the channels are those the folder's images have (no fixed list: a derived channel may join them later)
+        for c in sorted(set(ch.tolist()), key=lambda s: (s.lower(), s)):
+            one(c, "", ch == c, csv_set)
+        for a in areas:      # D-50 answers: one folder holds every care area; a site's care area is its rows'
+            one("", a, every, np.array(sorted(s for s, v in areas_of.items() if a in v), dtype=np.int64))
+        df = pd.DataFrame(out, columns=["channel", "carearea", "n_images", "n_sites", "n_matched", "n_lacking",
+                                        "lacking", "n_no_image", "no_image"])
+        n_wafers = int(len(sites[[LOTID, WAFERID]].drop_duplicates())) if len(sites) else 0
+        shared = sorted(s for s, v in areas_of.items() if len(v) > 1)
+        notes = []
+        if not len(sites):
+            notes.append("The csv has no site numbers: no image finds its rows.")
+        if n_wafers > 1:
+            notes.append("The csv holds %d wafers: a site number may name a site on each of them." % n_wafers)
+        if shared:
+            notes.append("%d site number%s of the csv %s rows under more than one care area (%s%s): such a site is "
+                         "counted under each, and its positions are read for a care area named." % (
+                             len(shared), "" if len(shared) == 1 else "s", "has" if len(shared) == 1 else "have",
+                             ", ".join(str(s) for s in shared[:LISTED_SITES]),
+                             " and %d more" % (len(shared) - LISTED_SITES) if len(shared) > LISTED_SITES else ""))
+        df.attrs.update({"dataset_id": did, "n_csv_sites": int(len(csv_set)), "sites_from": sites.attrs["sites_from"],
+                         "careareas": areas, "n_wafers": n_wafers, "n_shared_sites": len(shared),
+                         "shared_sites": shared[:LISTED_SITES], "note": " ".join(notes)})
+        return df
+
+    def site_positions(self, dataset_id: int, site: int, carearea: Optional[str] = None,
+                       features: Optional[Sequence[str]] = None) -> pd.DataFrame:
+        """The positions of one site of SEM csv `dataset_id` in one care area, for the image viewer (D-50): one row
+        per csv row of that site, in the csv's row order, with the columns SITE_COLUMNS (SRCROW, LOTID, WAFERID,
+        XINDEX, YINDEX, SITE, CAREAREA, WAFERXREL, WAFERYREL: the physical position, XLOCAL, YLOCAL: in the die,
+        `group`: the key of the location group the row is a point of ('' for none), ROW, COL: its cell on that
+        group's grid, -1 for none) and then the values of `features` (in the order asked). The rows, wafer
+        spelling and numbers are those the tables read: `load_sem_dataset(dataset_id, features="union",
+        carearea=)`'s rows, XLOCAL / YLOCAL / groups / grids of `collection_facts(one_csv_collection(dataset_id))`
+        (add_local_coords and location_groups on the whole csv in that care area). A row that is a point of two
+        groups takes the first, a structure group before a site-average one.
+        `carearea` (the owner, D-50: one folder holds every care area of a wafer; a site's care area is that of the
+        csv rows with its SITE): None is the care area the site's rows have (`csv_sites`); a site whose rows are
+        under two or more care areas is not guessed: DataError naming them (pass carearea=). A site the csv (or the
+        care area) does not hold gives no row (`attrs["note"]` says it). A feature the csv does not have raises
+        WorkspaceError. `attrs`: dataset_id, carearea (the one read), site, groups [(key, name, layout)], pitch (x,
+        y: the die pitch), spacing {group key: (x, y)} (the step between neighbouring positions of the group's grid,
+        NaN for one column or row), extent (x, y: max minus min of WAFERXREL and WAFERYREL over the site's rows, NaN
+        for none), note. Every length is in the csv's own units: no unit is guessed.
+        Cost: the first call for a csv and care area builds its book from the caches (the collection facts and the
+        table cache; cold, the csv is read and the facts built, as the Alignment tab's first read); later calls of
+        any site slice it (SITE_BOOKS books are kept in memory, per Workspace). [thread]"""
+        self._need("sem_dataset", dataset_id, "SEM dataset")
+        want = [str(f) for f in (features or [])]
+        if carearea is not None:
+            ca = self._pick_carearea(carearea, [], "")
+        else:
+            areas = self._site_careareas(int(dataset_id)).get(int(site), [])
+            if len(areas) > 1:
+                raise DataError("Site %d of the csv has rows under %d care areas (%s): it is not guessed which, pass "
+                                "carearea=." % (int(site), len(areas), ", ".join(a if a else "(none)" for a in areas)))
+            if not areas:
+                out = pd.DataFrame({c: pd.Series([], dtype=object) for c in SITE_COLUMNS + want})
+                out.attrs.update({"dataset_id": int(dataset_id), "carearea": "", "site": int(site), "groups": [],
+                                  "pitch": (float("nan"), float("nan")), "spacing": {},
+                                  "extent": (float("nan"), float("nan")),
+                                  "note": "The csv has no row of site %d." % int(site)})
+                return out
+            ca = areas[0]
+        book = self._site_book(int(dataset_id), ca)
+        lack = [f for f in want if f not in book.features]
+        if lack:
+            raise WorkspaceError("The csv has no feature %s (in care area %s)." % (", ".join(lack), ca or "(none)"))
+        span = book.spans.get(int(site))
+        cols = SITE_COLUMNS + want
+        if span is None:
+            out = book.df.iloc[0:0][cols].copy()
+            note = "The csv has no row of site %d in care area %s." % (int(site), ca or "(none)")
+        else:
+            out = book.df.iloc[span[0]:span[1]][cols].reset_index(drop=True)
+            note = ""
+        if len(out):
+            x, y = out[WAFERXREL].to_numpy(), out[WAFERYREL].to_numpy()
+            extent = (float(np.nanmax(x) - np.nanmin(x)), float(np.nanmax(y) - np.nanmin(y)))
+        else:
+            extent = (float("nan"), float("nan"))
+        out.attrs.update({"dataset_id": int(dataset_id), "carearea": ca, "site": int(site),
+                          "groups": list(book.groups), "pitch": book.pitch, "spacing": dict(book.spacing),
+                          "extent": extent, "note": note})
+        return out
+
+    def _site_careareas(self, dataset_id: int) -> Dict[int, List[str]]:
+        """{site number: its care areas over every wafer of the csv} from `csv_sites`, kept in memory per table key
+        (site_positions without a care area reads it at each call)."""
+        key = self._sem_cache_key(dataset_id)[3]
+        with self._books_lock:
+            hit = self._site_lists.get(dataset_id)
+        if hit is not None and hit[0] == key:
+            return hit[1]
+        sites = self.csv_sites(dataset_id)
+        got = {}     # type: Dict[int, set]
+        for s, areas in zip(sites[SITE].tolist(), sites["careareas"].tolist()):
+            got.setdefault(int(s), set()).update(areas)
+        out = {s: sort_careareas(a) for s, a in got.items()}
+        with self._books_lock:
+            self._site_lists[dataset_id] = (key, out)
+        return out
+
+    def _site_book(self, dataset_id: int, ca: str) -> _SiteBook:
+        cid = self.one_csv_collection(dataset_id)
+        key = (dataset_id, self._sem_cache_key(dataset_id)[3], ca, self._wafer_by(cid), GAP_RULE)
+        with self._books_lock:
+            hit = self._site_books.get(key)
+            if hit is not None:
+                self._site_books.move_to_end(key)
+                return hit
+        facts = self.collection_facts(cid, carearea=ca)
+        rows = self.collection_die_rows(cid, facts.dies[DIE_KEYS], carearea=ca, facts=facts)
+        local = facts.local(rows)
+        n = len(local)
+        grp = np.full(n, "", dtype=object)
+        r_of = np.full(n, -1, dtype=np.int64)
+        c_of = np.full(n, -1, dtype=np.int64)
+        done = np.zeros(n, dtype=bool)
+        order = [g for g in facts.groups if g.layout != "site"] + [g for g in facts.groups if g.layout == "site"]
+        for g in order:                          # a loop over the groups (a few)
+            fs = [f for f in g.features if f in local.columns]
+            if not fs or not n:
+                continue
+            m = local[fs].notna().any(axis=1).to_numpy() & ~done
+            if not m.any():
+                continue
+            pts, _grid = facts.group_points(local.loc[m, [XLOCAL, YLOCAL]], g.key)
+            grp[m] = g.key
+            r_of[m] = pts[ROW].to_numpy(dtype=np.int64)
+            c_of[m] = pts[COL].to_numpy(dtype=np.int64)
+            done |= m
+        data = {}
+        for c in SITE_COLUMNS:
+            if c == "group":
+                data[c] = grp
+            elif c == ROW:
+                data[c] = r_of
+            elif c == COL:
+                data[c] = c_of
+            elif c in (LOTID, WAFERID, CAREAREA):
+                data[c] = local[c].astype(str).to_numpy(dtype=object) if c in local.columns else np.full(n, "", object)
+            elif c in (SRCROW, XINDEX, YINDEX, SITE):
+                v = pd.to_numeric(local[c], errors="coerce") if c in local.columns else pd.Series(np.full(n, -1))
+                data[c] = v.fillna(-1).to_numpy().astype(np.int64)
+            else:
+                data[c] = local[c].to_numpy(dtype=np.float64)
+        feats = [f for f in facts.features if f in local.columns]
+        for f in feats:
+            data[f] = local[f].to_numpy(dtype=np.float64)
+        df = pd.DataFrame(data, columns=SITE_COLUMNS + feats)
+        df = df.iloc[np.argsort(df[SITE].to_numpy(), kind="mergesort")].reset_index(drop=True)
+        book = _SiteBook(df, feats, facts)
+        with self._books_lock:
+            self._site_books[key] = book
+            self._site_books.move_to_end(key)
+            while len(self._site_books) > SITE_BOOKS:
+                self._site_books.popitem(last=False)
+        return book
+
+    # D-50 step 2 (W8-data-placement): the placement of a csv's positions on its images, per csv and care area; the
+    # proposals (never stored by the program); the derived channel sumExternal. The arithmetic is semlab.data.placement.
+
+    def _csv_carearea(self, dataset_id: int, carearea: Optional[str]) -> str:
+        """The care area a placement of csv `dataset_id` is kept under: `carearea` spelled once (D-29), checked against
+        the csv's summary when it has one; None: the csv's only care area (DataError naming them when it has two)."""
+        self._need("sem_dataset", dataset_id, "SEM dataset")
+        row = self._one("SELECT careareas_json FROM sem_dataset WHERE id = ?", (int(dataset_id),))
+        areas = [normalize_carearea(a) for a in _loads_list(row[0] if row else None)]
+        ca = self._pick_carearea(carearea, areas, "The csv")
+        if carearea is not None and row is not None and row[0] and ca not in areas:
+            raise WorkspaceError("The csv has no care area %s (it has %s)." % (
+                ca or "(none)", ", ".join(a if a else "(none)" for a in sort_careareas(areas)) or "none"))
+        return ca
+
+    def _site_carearea(self, dataset_id: int, site: int, carearea: Optional[str]) -> str:
+        """The care area of site `site` as site_positions reads it: `carearea` when given, else the one its rows have
+        (DataError naming them when they have two or more; '' when the csv has no row of it)."""
+        if carearea is not None:
+            return self._csv_carearea(dataset_id, carearea)
+        self._need("sem_dataset", dataset_id, "SEM dataset")
+        areas = self._site_careareas(int(dataset_id)).get(int(site), [])
+        if len(areas) > 1:
+            raise DataError("Site %d of the csv has rows under %d care areas (%s): it is not guessed which, pass "
+                            "carearea=." % (int(site), len(areas), ", ".join(a if a else "(none)" for a in areas)))
+        return areas[0] if areas else ""
+
+    def set_placement(self, dataset_id: int, carearea: Optional[str], placement: Placement,
+                      set_by: str = "user") -> Placement:
+        """Store `placement` for SEM csv `dataset_id` and care area `carearea` (None: the csv's only one), replacing
+        the one stored; the sites' own offsets stay. `set_by` (free text: 'user', 'two points', ...) and the time are
+        stored with it. Returns the placement as stored. DataError for a placement that cannot be used (a scale not
+        positive, a flip not 'none', 'x' or 'y'). The program never calls this by itself (D-50). [any thread]"""
+        p = Placement(float(placement.scale_x), float(placement.scale_y), float(placement.rotation), str(placement.flip),
+                      float(placement.offset_x), float(placement.offset_y), str(set_by or "user"), _now()).check()
+        ca = self._csv_carearea(dataset_id, carearea)
+        with self._write() as con:
+            con.execute("INSERT OR REPLACE INTO placement(dataset_id, carearea, scale_x, scale_y, rotation, flip, "
+                        "offset_x, offset_y, set_by, set_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (int(dataset_id), ca, p.scale_x, p.scale_y, p.rotation, p.flip, p.offset_x, p.offset_y,
+                         p.set_by, p.set_at))
+        return p
+
+    def placement(self, dataset_id: int, carearea: Optional[str] = None) -> Optional[Placement]:
+        """The placement stored for SEM csv `dataset_id` and care area `carearea` (None: the csv's only one), or None
+        when none is stored. [any thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        row = self._one("SELECT scale_x, scale_y, rotation, flip, offset_x, offset_y, set_by, set_at FROM placement "
+                        "WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca))
+        if row is None:
+            return None
+        return Placement(float(row[0]), float(row[1]), float(row[2]), str(row[3]), float(row[4]), float(row[5]),
+                         str(row[6]), str(row[7]))
+
+    def placements(self, dataset_id: Optional[int] = None) -> pd.DataFrame:
+        """Every stored placement (of csv `dataset_id`, or of all): columns dataset_id, carearea, scale_x, scale_y,
+        rotation, flip, offset_x, offset_y, set_by, set_at, n_site_offsets (sites with an offset of their own).
+        [any thread]"""
+        cols = ["dataset_id", "carearea", "scale_x", "scale_y", "rotation", "flip", "offset_x", "offset_y", "set_by",
+                "set_at", "n_site_offsets"]
+        sql = ("SELECT p.dataset_id, p.carearea, p.scale_x, p.scale_y, p.rotation, p.flip, p.offset_x, p.offset_y, "
+               "p.set_by, p.set_at, (SELECT COUNT(*) FROM placement_site s WHERE s.dataset_id = p.dataset_id AND "
+               "s.carearea = p.carearea) FROM placement p")
+        params = []
+        if dataset_id is not None:
+            sql += " WHERE p.dataset_id = ?"
+            params.append(int(dataset_id))
+        return self._frame(sql + " ORDER BY p.dataset_id, p.carearea", params, cols)
+
+    def clear_placement(self, dataset_id: int, carearea: Optional[str] = None) -> bool:
+        """Remove the placement of SEM csv `dataset_id` and care area `carearea` (None: the csv's only one) and its
+        sites' own offsets. Returns whether one was stored. [any thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        with self._write() as con:
+            n = con.execute("DELETE FROM placement WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca)).rowcount
+            con.execute("DELETE FROM placement_site WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca))
+        return bool(n)
+
+    def set_site_offset(self, dataset_id: int, site: int, offset: Sequence[float], carearea: Optional[str] = None,
+                        set_by: str = "user") -> Tuple[float, float]:
+        """Site `site` of SEM csv `dataset_id` keeps an offset of its own (x, y pixels, added to its care area's
+        placement offset: a stage shift). `carearea`: None is the site's own, as site_positions reads it. The care
+        area must have a stored placement (WorkspaceError otherwise). Returns the offset stored. [thread]"""
+        try:
+            ox, oy = float(offset[0]), float(offset[1])
+        except (TypeError, ValueError, IndexError):
+            raise DataError("A site's offset is (x, y) in pixels, not %r." % (offset,))
+        if not (math.isfinite(ox) and math.isfinite(oy)):
+            raise DataError("A site's offset is (x, y) in pixels, not %r." % (offset,))
+        ca = self._site_carearea(dataset_id, site, carearea)
+        with self._write() as con:
+            if con.execute("SELECT 1 FROM placement WHERE dataset_id = ? AND carearea = ?",
+                           (int(dataset_id), ca)).fetchone() is None:
+                raise WorkspaceError("The csv has no placement stored in care area %s: store one before a site's own "
+                                     "offset." % (ca or "(none)"))
+            con.execute("INSERT OR REPLACE INTO placement_site(dataset_id, carearea, site, offset_x, offset_y, set_by, "
+                        "set_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (int(dataset_id), ca, int(site), ox, oy,
+                                                                str(set_by or "user"), _now()))
+        return ox, oy
+
+    def clear_site_offset(self, dataset_id: int, site: int, carearea: Optional[str] = None) -> bool:
+        """Site `site` goes back to its care area's placement. Returns whether it had an offset. [thread]"""
+        ca = self._site_carearea(dataset_id, site, carearea)
+        with self._write() as con:
+            n = con.execute("DELETE FROM placement_site WHERE dataset_id = ? AND carearea = ? AND site = ?",
+                            (int(dataset_id), ca, int(site))).rowcount
+        return bool(n)
+
+    def site_offsets(self, dataset_id: int, carearea: Optional[str] = None) -> pd.DataFrame:
+        """The sites of SEM csv `dataset_id` and care area `carearea` (None: the csv's only one) with an offset of
+        their own: columns site, offset_x, offset_y, set_by, set_at, by site. [any thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        df = self._frame("SELECT site, offset_x, offset_y, set_by, set_at FROM placement_site WHERE dataset_id = ? "
+                         "AND carearea = ? ORDER BY site", (int(dataset_id), ca),
+                         ["site", "offset_x", "offset_y", "set_by", "set_at"])
+        if len(df):
+            df["site"] = df["site"].astype(np.int64)
+        return df
+
+    def _site_offset(self, dataset_id: int, ca: str, site: int) -> Tuple[float, float]:
+        row = self._one("SELECT offset_x, offset_y FROM placement_site WHERE dataset_id = ? AND carearea = ? AND "
+                        "site = ?", (int(dataset_id), ca, int(site)))
+        return (0.0, 0.0) if row is None else (float(row[0]), float(row[1]))
+
+    def placed_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
+                    features: Optional[Sequence[str]] = None, image_size: Optional[Sequence[int]] = None,
+                    placement: Optional[Placement] = None, site_offset: Optional[Sequence[float]] = None
+                    ) -> pd.DataFrame:
+        """`site_positions(dataset_id, site, carearea, features)` with the pixel of each position on the site's image:
+        columns image_x, image_y (col, row of pixel centres; `placement.place`). `placement`: the stored one of the
+        site's care area by default (WorkspaceError when none is stored); `site_offset`: the site's stored one by
+        default ((0, 0) for none); `image_size` (width, height): the size of the site's image in the csv's folders
+        by default (its header only). The reference point is `site_centre` of every row of the site in that care
+        area. attrs: those of site_positions, and placement, site_offset, centre, image_size. [thread]"""
+        pos = self.site_positions(dataset_id, site, carearea=carearea, features=features)
+        ca = pos.attrs["carearea"]
+        if placement is None:
+            placement = self.placement(dataset_id, ca)
+            if placement is None:
+                raise WorkspaceError("The csv has no placement stored in care area %s: store one, or pass placement= "
+                                     "(propose_scales gives a start)." % (ca or "(none)"))
+        if site_offset is None:
+            site_offset = self._site_offset(dataset_id, ca, site)
+        if image_size is None:
+            image_size = self._image_size(self._site_files(int(site), dataset_id=int(dataset_id)), int(site))
+        out = pos.copy()
+        out.attrs = dict(pos.attrs)
+        if len(pos):
+            centre = site_centre(pos)
+            px = place(pos, placement, image_size, centre, site_offset)
+        else:
+            centre = (float("nan"), float("nan"))
+            px = np.zeros((0, 2))
+        out[PLACED_COLUMNS[0]] = px[:, 0]
+        out[PLACED_COLUMNS[1]] = px[:, 1]
+        out.attrs.update({"placement": placement, "site_offset": (float(site_offset[0]), float(site_offset[1])),
+                          "centre": centre, "image_size": (int(image_size[0]), int(image_size[1]))})
+        return out
+
+    @staticmethod
+    def _image_size(files: pd.DataFrame, site: int) -> Tuple[int, int]:
+        """(width, height) of the first readable file of `files` (the header only)."""
+        from PIL import Image
+        for p in files["path"]:
+            try:
+                with Image.open(p) as img:
+                    return int(img.size[0]), int(img.size[1])
+            except Exception:  # noqa: BLE001 - Pillow raises many types; the next file is tried
+                continue
+        raise WorkspaceError("Site %d has no readable image in the csv's folders: pass image_size=." % int(site))
+
+    def propose_scales(self, dataset_id: int, site: int, carearea: Optional[str] = None, image: Optional[str] = None,
+                       nm_per_px=None, unit: Optional[str] = None) -> ScaleProposal:
+        """The scale candidates for site `site` of SEM csv `dataset_id` (D-50 answer 2; `placement.scale_candidates`),
+        never stored: the site's positions in its care area (as site_positions reads them, every row), the image
+        `image` (a path) or else the site's files in the csv's folders (the first that states a pixel size in its
+        tags, else the first: the channels of a site share one frame, D-50 answer 4), its size from its header and
+        its pixel size from its tags (`image_pixel_size`); `nm_per_px` typed by the user and `unit` ('um', 'mm')
+        chosen by the user narrow them (both: exactly one). Each candidate's placement puts the site's centre on the
+        image's centre. No image content is read. WorkspaceError when the site has no image and none is given;
+        DataError when it has no position. [thread]"""
+        pos = self.site_positions(dataset_id, site, carearea=carearea)
+        if not len(pos):
+            raise DataError(pos.attrs.get("note") or "The csv has no row of site %d." % int(site))
+        if image is None:
+            files = self._site_files(int(site), dataset_id=int(dataset_id))
+            if not len(files):
+                raise WorkspaceError("Site %d has no image in the folders of the csv: link a folder (set_folder_csv) "
+                                     "or pass image=." % int(site))
+            chosen = None
+            for p in files["path"]:
+                try:
+                    ps = image_pixel_size(p)
+                except DataError:
+                    continue
+                if chosen is None:
+                    chosen = (p, ps)
+                if ps.known:
+                    chosen = (p, ps)
+                    break
+            if chosen is None:
+                raise WorkspaceError("Site %d has no readable image in the csv's folders." % int(site))
+            image, ps = chosen
+        else:
+            ps = image_pixel_size(image)
+        size = self._image_size(pd.DataFrame({"path": [image]}), int(site))
+        return scale_candidates(pos, size, pixel_size=ps, nm_per_px=nm_per_px, unit=unit, pitch=position_pitch(pos))
+
+    # sumExternal (D-50 answer 4): the mean of a site's four Topography images, a channel listed after the file
+    # channels, read by read_channel as a file channel is, kept under cache/derived (key: the four files' path, size,
+    # mtime and images.DERIVED_VERSION)
+
+    def _site_files(self, site: Optional[int], dataset_id: Optional[int] = None,
+                    folder: Optional[str] = None) -> pd.DataFrame:
+        """The image files (not missing) of site `site` (None: every site) in the folders of csv `dataset_id`, or in
+        `folder`, or (neither) in every folder: columns folder, site, channel, path, by folder, site, channel."""
+        sql = ("SELECT f.folder, i.site, i.channel, f.path FROM image i JOIN file f ON f.id = i.file_id "
+               "LEFT JOIN image_folder fo ON fo.folder = f.folder WHERE f.status != 'missing'")
+        params = []
+        if dataset_id is not None and folder is not None:
+            raise WorkspaceError("Name the csv or the folder of a site's images, not both.")
+        if dataset_id is not None:
+            self._need("sem_dataset", dataset_id, "SEM dataset")
+            sql += " AND fo.dataset_id = ?"
+            params.append(int(dataset_id))
+        elif folder is not None:
+            sql += " AND f.folder = ?"
+            params.append(str(folder))
+        if site is not None:
+            sql += " AND i.site = ?"
+            params.append(int(site))
+        df = self._frame(sql + " ORDER BY f.folder, i.site, i.channel, f.path", params,
+                         ["folder", "site", "channel", "path"])
+        if len(df):
+            df["site"] = df["site"].astype(np.int64)
+        return df
+
+    def image_channels(self, dataset_id: Optional[int] = None, folder: Optional[str] = None) -> List[str]:
+        """The channels of the images in the folders of csv `dataset_id`, or in `folder`, or (neither) of every
+        image, in D-15's order (`images.channel_order`: internal, topo<N>, other file channels), then sumExternal
+        when a site there has the four Topography images (topo1..topo4; a site is a folder's site when no csv is
+        named). A file channel spelled sumExternal (a project's pattern) is listed once, as the file's. [any thread]"""
+        files = self._site_files(None, dataset_id=dataset_id, folder=folder)
+        chans = sorted(set(str(c) for c in files["channel"]), key=channel_order) if len(files) else []
+        if SUM_EXTERNAL not in chans and len(files):
+            group = ["site"] if dataset_id is not None else ["folder", "site"]
+            topo = files.loc[files["channel"].isin(list(SUM_EXTERNAL_OF))]
+            if len(topo) and int(topo.groupby(group, observed=True)["channel"].nunique().max()) == len(SUM_EXTERNAL_OF):
+                chans.append(SUM_EXTERNAL)
+        return chans
+
+    def site_channels(self, site: int, dataset_id: Optional[int] = None, folder: Optional[str] = None
+                      ) -> pd.DataFrame:
+        """The channels of site `site` in the folders of csv `dataset_id`, or in `folder`: one row per file (channel
+        order of D-15), then sumExternal. Columns channel, path ('' for a derived channel), derived, available
+        (whether read_channel can read it: a file channel held by one file; sumExternal when the four Topography
+        images are there, one file each), cached (sumExternal's mean already in the workspace cache; True for a
+        file), missing (sumExternal: the Topography channels the site lacks), note ('' or one sentence). [thread]"""
+        files = self._site_files(int(site), dataset_id=dataset_id, folder=folder)
+        counts = files["channel"].value_counts().to_dict() if len(files) else {}
+        rows = []
+        order = sorted(range(len(files)), key=lambda i: (channel_order(str(files["channel"].iloc[i])),
+                                                        str(files["path"].iloc[i])))
+        for i in order:
+            ch, p = str(files["channel"].iloc[i]), str(files["path"].iloc[i])
+            two = counts.get(ch, 0) > 1
+            rows.append({"channel": ch, "path": p, "derived": False, "available": not two, "cached": True,
+                         "missing": [], "note": ("%d files of channel %s for site %d: name the folder" % (
+                             counts[ch], ch, int(site))) if two else ""})
+        if SUM_EXTERNAL not in counts:
+            got = self._sum_external_files(files, int(site))
+            rows.append({"channel": SUM_EXTERNAL, "path": "", "derived": True, "available": got[0] is not None,
+                         "cached": got[0] is not None and os.path.isfile(self._derived_path(got[0])),
+                         "missing": got[1], "note": got[2]})
+        return pd.DataFrame(rows, columns=["channel", "path", "derived", "available", "cached", "missing", "note"])
+
+    @staticmethod
+    def _sum_external_files(files: pd.DataFrame, site: int) -> Tuple[Optional[List[str]], List[str], str]:
+        """(the four Topography files in topo1..topo4 order, or None; the channels missing; a note) of one site."""
+        by = {}
+        for ch, p in zip(files["channel"], files["path"]):
+            by.setdefault(str(ch), []).append(str(p))
+        missing = [c for c in SUM_EXTERNAL_OF if c not in by]
+        if missing:
+            return None, missing, "Site %d has no %s: it lacks %s (the mean of %s)." % (
+                site, SUM_EXTERNAL, ", ".join(missing), ", ".join(SUM_EXTERNAL_OF))
+        two = [c for c in SUM_EXTERNAL_OF if len(by[c]) > 1]
+        if two:
+            return None, [], "Site %d has %s twice or more (%s): name the folder." % (
+                site, ", ".join(two), "; ".join(os.path.basename(p) for c in two for p in by[c]))
+        return [by[c][0] for c in SUM_EXTERNAL_OF], [], ""
+
+    def _derived_path(self, paths: Sequence[str]) -> str:
+        return os.path.join(self.cache_dir, DERIVED_FOLDER, derived_key(SUM_EXTERNAL, paths) + ".npy")
+
+    def _sum_external(self, paths: Sequence[str]) -> Tuple[np.ndarray, bool]:
+        """(sumExternal of the four files, whether it was computed now): read from cache/derived, else the mean taken
+        (`images.mean_of_images`) and written there (temp file, os.replace)."""
+        out = self._derived_path(paths)
+        if os.path.isfile(out):
+            try:
+                arr = np.load(out, allow_pickle=False)
+                if arr.ndim == 2 and arr.dtype == np.float32:
+                    return arr, False
+            except (OSError, ValueError):
+                pass                                   # unreadable: taken again and written over
+        arr = mean_of_images(paths)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        tmp = "%s.%d.%d.tmp" % (out, os.getpid(), threading.get_ident())
+        try:
+            with open(tmp, "wb") as fh:
+                np.save(fh, arr, allow_pickle=False)
+            try:
+                os.replace(tmp, out)
+            except PermissionError:
+                if not os.path.isfile(out):
+                    raise
+        except OSError as e:
+            raise WorkspaceError("sumExternal cannot be kept in %s: %s" % (os.path.dirname(out), e))
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+        return arr, True
+
+    def read_channel(self, site: int, channel: str, dataset_id: Optional[int] = None, folder: Optional[str] = None,
+                     crop_bottom: int = 0) -> np.ndarray:
+        """The image of channel `channel` of site `site` in the folders of csv `dataset_id`, or in `folder`, as a 2-D
+        float32 array in the file's gray units (`load_image_array`; `crop_bottom` rows cut off). sumExternal is read
+        the same way: the mean of the site's four Topography images (float32, exact for 8 and 16-bit files: see
+        images.mean_of_images), taken on the first read and kept in the workspace cache, read back from there while
+        none of the four files changes. DataError: a channel the site lacks, two files of one channel (name the
+        folder), sumExternal of a site lacking a Topography image (the message names it). Call it in a job: a first
+        sumExternal reads four files. [thread]"""
+        if dataset_id is None and folder is None:
+            raise WorkspaceError("Name the csv (dataset_id=) or the folder (folder=) of the site's images.")
+        files = self._site_files(int(site), dataset_id=dataset_id, folder=folder)
+        ch = str(channel)
+        own = files.loc[files["channel"].str.lower() == ch.lower()] if len(files) else files
+        if ch in DERIVED_CHANNELS and not len(own):
+            paths, _missing, note = self._sum_external_files(files, int(site))
+            if paths is None:
+                raise DataError(note)
+            arr = self._sum_external(paths)[0]
+        else:
+            if not len(own):
+                raise DataError("Site %d has no image of channel %s here." % (int(site), ch))
+            if len(own) > 1:
+                raise DataError("Site %d has %d files of channel %s (%s): name the folder." % (
+                    int(site), len(own), ch, "; ".join(str(p) for p in own["path"])))
+            return load_image_array(str(own["path"].iloc[0]), crop_bottom=crop_bottom)
+        crop = int(crop_bottom or 0)
+        if crop > 0:
+            if crop >= arr.shape[0]:
+                raise DataError("Cropping %d rows leaves nothing of %s (%d rows)." % (crop, SUM_EXTERNAL, arr.shape[0]))
+            arr = arr[:-crop]
+        return np.ascontiguousarray(arr)
+
+    def build_sum_external(self, dataset_id: Optional[int] = None, folder: Optional[str] = None,
+                           sites: Optional[Sequence[int]] = None, cancel=None, progress=None) -> Dict[str, Any]:
+        """Take sumExternal of every site (or of `sites`) in the folders of csv `dataset_id`, or in `folder`, that
+        lacks it in the cache: a job ahead of the viewer and the feature extraction. Returns {"computed": n, "cached":
+        n, "lacking": {site: note}} (a site without its four Topography images, or with one twice). [thread]"""
+        if dataset_id is None and folder is None:
+            raise WorkspaceError("Name the csv (dataset_id=) or the folder (folder=) of the images.")
+        files = self._site_files(None, dataset_id=dataset_id, folder=folder)
+        want = sorted(set(int(s) for s in files["site"])) if len(files) else []
+        if sites is not None:
+            keep = set(int(s) for s in sites)
+            want = [s for s in want if s in keep] + sorted(keep - set(want))
+        report = ProgressThrottle(progress)
+        out = {"computed": 0, "cached": 0, "lacking": {}}
+        for i, s in enumerate(want):                    # a loop over sites (files)
+            check_cancel(cancel)
+            paths, _missing, note = self._sum_external_files(files.loc[files["site"] == s], s)
+            if paths is None:
+                out["lacking"][s] = note
+            elif self._sum_external(paths)[1]:
+                out["computed"] += 1
+            else:
+                out["cached"] += 1
+            report((i + 1) / float(max(1, len(want))), "%s of site %d" % (SUM_EXTERNAL, s))
+        report(1.0, "%s: %d sites" % (SUM_EXTERNAL, len(want)), force=True)
+        return out

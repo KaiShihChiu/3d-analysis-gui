@@ -8,6 +8,7 @@ import pandas as pd
 
 from .align import AlignmentSpec, resolve_spec, spec_positions
 from .errors import AlignmentError, DataError
+from .rows import rows_in_scope
 from .features import (AGG_HOWS, add_local_coords, check_one_carearea, die_aggregate, label_groups,
                        location_groups, position_grid)
 from .schema import (COL, DIE_KEYS, LOTID, N_TEM, ORD, ROW, SITE, SITE_KEYS, STRUCTURE, TEM, WAFERID, WAFERXREL,
@@ -248,12 +249,15 @@ def build_model_table(df: pd.DataFrame, features: Sequence[str], tem: pd.DataFra
                       alignments: Dict[str, AlignmentSpec],
                       wafer_alignments: Optional[Dict[Tuple[str, str], Dict[str, AlignmentSpec]]] = None,
                       tol_x: Optional[float] = None, tol_y: Optional[float] = None,
-                      single_how: str = "mean", facts=None) -> ModelTable:
+                      single_how: str = "mean", facts=None, where=None) -> ModelTable:
     """STR level (contracts 1.6). `facts` (W3-data-facts-grid): the CollectionFacts of the collection the rows
     come from (Workspace.collection_facts); the local coordinates, the location groups and, with automatic
     tolerances, every grid are then the whole collection's, so the rows of a few dies give the table of
-    every row."""
+    every row. `where` (D-48): the rows the condition keeps (`rows.filter_rows`; None: `df` as given), before
+    anything is computed; `facts` then those of `Workspace.collection_facts(..., where=)` (facts of any other
+    condition, every row's included, raise ConditionError, a ValueError naming both: W6-data-where-tidy)."""
     check_one_carearea(df, features, "build_model_table")  # D-27
+    df = rows_in_scope(df, where, facts, "build_model_table")
     _check_facts(df, facts)
     for c in DIE_KEYS + [ORD, TEM]:
         if c not in tem.columns:
@@ -563,10 +567,11 @@ def build_die_table(df: pd.DataFrame, features: Sequence[str], tem: Optional[pd.
                     alignments: Optional[Dict[str, AlignmentSpec]] = None,
                     wafer_alignments: Optional[Dict[Tuple[str, str], Dict[str, AlignmentSpec]]] = None,
                     how: str = "mean", tol_x: Optional[float] = None,
-                    tol_y: Optional[float] = None, facts=None) -> ModelTable:
+                    tol_y: Optional[float] = None, facts=None, where=None) -> ModelTable:
     """DIE level (contracts 1.6, Two levels): one row per die of `df`, with or without TEM. `facts`: as in
-    build_model_table (the whole collection's groups and grids)."""
+    build_model_table (the whole collection's groups and grids). `where` (D-48): as in build_model_table."""
     check_one_carearea(df, features, "build_die_table")  # D-27
+    df = rows_in_scope(df, where, facts, "build_die_table")
     if die_features not in ("all", "aligned"):
         raise DataError("die_features is 'all' or 'aligned', not %r." % (die_features,))
     if how not in AGG_HOWS:
@@ -688,12 +693,14 @@ def build_predict_table(df: pd.DataFrame, features: Sequence[str],
                         wafer_alignments: Optional[Dict[Tuple[str, str], Dict[str, AlignmentSpec]]] = None,
                         positions: str = "series", tem: Optional[pd.DataFrame] = None,
                         tol_x: Optional[float] = None, tol_y: Optional[float] = None,
-                        single_how: str = "mean", facts=None, groups=None) -> ModelTable:
+                        single_how: str = "mean", facts=None, groups=None, where=None) -> ModelTable:
     """The STR-level rows of every die, for applying a model (contracts 1.6, Two levels). `facts`: as in
     build_model_table; ROW, COL, XLOCAL and YLOCAL are then the whole collection's grid's. `groups`
     (W3-data-predict-time): `location_groups(df, features)` as the caller already has it (the member's own
-    groups of D-39); not read with `facts`; None computes them."""
+    groups of D-39); not read with `facts`; None computes them. `where` (D-48): as in build_model_table (the
+    caller's `groups` are then those of the kept rows)."""
     check_one_carearea(df, features, "build_predict_table")  # D-27
+    df = rows_in_scope(df, where, facts, "build_predict_table")
     if positions not in ("series", "all"):
         raise DataError("positions is 'series' or 'all', not %r." % (positions,))
     alignments = dict(alignments or {})

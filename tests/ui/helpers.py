@@ -89,16 +89,55 @@ def baseline_text(baselines):
         "/".join("%.0f" % b.get("cpu_pct", float("nan")) for b in baselines), _timing.CPU_LOADED_PCT)
 
 
-def check_budget(testcase, ok, what, baselines):
-    """A met budget passes. A missed one fails only when every baseline taken around the measurement
-    was quiet; on a loaded machine it is a budget not shown: skipped with the measured load named (a
-    failure under SEMLAB_E2E_STRICT, as in tests/_timing.py). The verdict and the baselines are
-    printed either way, so no outcome is silent."""
+def _budget_log(testcase, verdict, what, text):
+    """With SEMLAB_BUDGET_LOG set, every verdict of check_budget is appended to that file, met ones too: the role
+    check keeps the last 25 lines of the run only, and a proof of three runs quotes what each measured
+    (W6-ui-after-scope)."""
+    path = os.environ.get("SEMLAB_BUDGET_LOG")
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("%s [%s] %s; %s\n" % (testcase.id(), verdict, what, text))
+    except OSError:
+        pass
+
+
+def _quiet_for_timing(baselines):
+    """Our idle-Tk baselines in tests/_timing.py's form (CPU and a lateness p95), for `judge_reading`."""
+    return [{"cpu_pct": b.get("cpu_pct", float("nan")), "late_p95_ms": b["p95_ms"]} for b in baselines]
+
+
+def check_budget(testcase, ok, what, baselines, readings=None):
+    """A met budget passes. A miss on a loaded machine is a budget not shown: skipped with the measured
+    load named (a failure under SEMLAB_E2E_STRICT, as in tests/_timing.py). A miss on a quiet machine is
+    judged by the owner's rule of 2026-12-17 (`tests/_timing.judge_reading`) when `readings` names the
+    measured numbers, [(stable key, value, budget), ...] with the key fixed from run to run
+    ("ui.stall_real_jobs.p99"): over the budget but inside median + 5 sd of that key's own quiet readings
+    (or with fewer than 5 of them) it is noted and the test passes; beyond, it fails as an outlier. Without
+    `readings` a quiet miss fails. Quiet readings within the budget are recorded too, so the history holds
+    the ordinary values. The verdict and the baselines are printed either way, so no outcome is silent."""
     text = baseline_text(baselines)
+    loaded = any(is_loaded(b) for b in baselines)
+    if loaded or not readings:              # quiet with readings: judge_reading logs each number itself
+        _budget_log(testcase, "met" if ok else ("not shown" if loaded else "missed"), what, text)
+    if readings and not loaded:
+        tb = _quiet_for_timing(baselines)
+        verdicts = []
+        for key, value, budget in readings:
+            if ok and value > budget:       # a strict "<" met at the limit: nothing to judge
+                value = budget
+            verdicts.append(_timing.judge_reading(testcase, key, float(value), float(budget),
+                                                  "%s = %.4g (budget %g): %s; %s" % (key, value, budget, what, text),
+                                                  tb))
+        if not ok:
+            print("\n  [budget noted] %s; %s (%s)" % (what, text, ", ".join(
+                "%s %s" % (r[0], v) for r, v in zip(readings, verdicts))), end="")
+            return
     if ok:
         print("\n  [budget met] %s; %s" % (what, text), end="")
         return
-    if any(is_loaded(b) for b in baselines):
+    if loaded:
         print("\n  [budget not shown] %s; %s" % (what, text), end="")
         _timing._skip("budget not shown: %s missed on a loaded machine (%s)" % (what, text))
     testcase.fail("%s missed on a quiet machine (%s)" % (what, text))

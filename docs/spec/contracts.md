@@ -32,6 +32,7 @@ class SemCsvError(DataError): ...          # not a usable SEM csv (says which re
 class TemCsvError(DataError): ...          # mapping does not fit the file
 class WorkspaceError(DataError): ...       # database missing, locked beyond the timeout, bad id
 class AlignmentError(DataError): ...       # bad arguments to the alignment functions
+class ConditionError(DataError, ValueError): ...  # facts, rows or points of one rows condition given with another (1.6)
 class Cancelled(Exception): ...            # raised when cancel() returned true
 ```
 
@@ -368,8 +369,9 @@ The UI shows the grid it found and the tolerance field is there for that case.
 found on the pooled points of a location group, so csv that measure the same feature names on
 different layouts (the sample's `sem/` 30 by 20 and `line/` 1 by 600) pool into a grid none of
 them has (31 by 2), and a search on it returned a fit (Column 0, R2 0.46) with no word. Now the
-per-member grids are compared when the collection's facts are built (0.027 s on 20 csv, no table
-read): when they differ, the group's notes and `CollectionFacts.warnings` carry
+per-member grids are compared whenever a stack of two or more csv is grouped (`_location_groups`:
+so a plain `location_groups` call and the builders' report warnings carry the note too, not only
+the collection's facts; 0.027 s on 20 csv, no table read): when they differ, the group's notes and `CollectionFacts.warnings` carry
 `features.LAYOUTS_DIFFER` ("the csv do not share one layout: LOT01_W01, ... read 30 x 20;
 LOT04_W01, LOT04_W02 read 1 x 600; ... Together they read one grid of 31 x 2, which none of them
 has, so no alignment is searched on it"), `CollectionFacts.layout_note(feature=, group_key=)`
@@ -794,7 +796,58 @@ def join_site_features(table: pd.DataFrame, site_features: pd.DataFrame) -> pd.D
   "more than 200 values" of one that has more (such a column cannot be a condition).
   The conditions go into the experiment's record (`data["where"]`, 2.5).
   Two things settled before the build (builder-data's questions, W5-data-single-csv):
-  - **`where` does not change what the facts say.** The groups, the grids and the die pitch
+  - **Changed by decision D-48 (2026-12-16, as built by builder-data W6-data-scope-rows; logs
+    read by main): the facts follow the condition.** The owner was not sure of the filter in
+    the Model tab alone; main's answer is that the condition belongs to the data scope, as the
+    care area does, so it is applied before anything is computed, the facts included.
+    - `collection_facts(..., where=)` are the facts of the kept rows, in a file of their own
+      (`CollectionFacts.where`); `collection_plan(where=)` the same (`plan.where`). Facts of
+      another condition given to a load, a builder or a search raise `DataError`
+      (`search_alignment`: `AlignmentError`). Facts of every row given with a condition were
+      still taken (the D-44 path of the point after next) until W6-data-where-tidy; they are
+      refused now (the next point). On
+      `by_dataset` the condition's facts differ from every row's in dies (30 of 96), pitch and
+      shift, and the tables of both paths are equal (0 of 7,200 cells); no fixture yet has a
+      condition that keeps other positions, which is where the two would part.
+    - `where=` is also on `collection_die_rows`, `tem_coverage` (notes "die(s) ... no row where
+      RECIPE = A", `attrs["where"]`), `suggest_main_feature`, `search_alignment`,
+      `alignment_pairs`, the three builders and `die_aggregate`. A frame read under a condition
+      carries it in `attrs[rows.WHERE_ATTR]`. Words: `where_words(w)` ("RECIPE = A and TOOL =
+      T1, T2"; "every row"), `same_where(a, b)`, `where_of(x)`, `where_json(w)`.
+    - A stored alignment says the condition it was found under: `where_json` on the three
+      alignment tables (`SCHEMA_VERSION` 6 to 7, in place; stored rows read as "every row");
+      `save_alignment`, `save_project_alignment`, `set_alignment_series` take `where=`;
+      `alignment_rows(..., where=)` and `project_alignment_rows(..., where=)` add the columns
+      `where` and `where_differs`; `alignment_series(..., where=)` returns a `SeriesChoice`
+      (equal to the `(axis, index)` tuple, with `.where` and `.where_differs`). A stored
+      alignment is never left out of a read.
+    - `meta_values` adds the column `n_csv` and `attrs["n_csv"]`, `attrs["constant_in_csv"]`
+      (a column constant inside every csv is a choice of csv), from the same meta files.
+    - `COLLECTION_FACTS_VERSION` 4 to 5 (each collection's facts rebuilt once, 6.3 s on the 20
+      set); a member dies file `<table key>.dies.pkl` (`DIES_VERSION` "1"), written by a csv's
+      next load. A workspace of the code before opens: 7 files written at the first open, 0 at
+      the second, its stored alignments read with no condition.
+    - Measured: with `where=None`, code before against code after: by_dataset 3,188,091 and
+      1,742,930 values, the 20 set 70,844,239 values, 0 different. Under RECIPE A a few-row load
+      with the condition's facts equals every kept row computed from scratch (126,342 cells).
+      On 20 x 237,780, machine not quiet: the list's first show 0.158 s with no table read; the
+      load 2.41 to 2.54 s with the condition against 2.47 to 2.77 s without; `tem_coverage`
+      0.14 s against 0.07 s; the first `collection_facts` under a new condition 3.65 s once,
+      then 3 ms (a new care area costs the same).
+  - **Facts and condition agree (W6-data-where-tidy, E-428; main's decision, 2026-12-16).** Facts
+    given with a condition are those of the same condition (`Workspace.collection_facts(...,
+    where=)`; the same rows by their text, `same_where`). Facts of another condition, every row's
+    included (the D-44 path of the next point), raise `ConditionError`, a `DataError` and a
+    `ValueError`, whose message names both conditions ("...the collection's facts were built on
+    every row, and the rows asked are the rows where RECIPE = A..."). So do a plan given to
+    `load_sem_member` with another condition, rows carrying another condition given to
+    `CollectionFacts.feature_grid` / `group_points`, and the points of those (which always carry
+    the facts' condition, `[]` for every row) given to `search_alignment` / `alignment_pairs`
+    under another `where` (`AlignmentConditionError`, an `AlignmentError` too). `where=None` (or
+    `{}`) with facts of every row is the call of before. The window gives facts of its own
+    condition everywhere (`semlab.ui.project.collection_facts_in_scope`), so no caller of the
+    package meets the refusal; `tests/data/test_where_tidy.py` holds it.
+  - **(D-44, before D-48; refused since W6-data-where-tidy) `where` does not change what the facts say.** The groups, the grids and the die pitch
     describe where a csv measures, and a condition on a metadata column keeps rows, not
     positions: with `where=` and `facts=` together the loads and the builders keep the whole
     collection's groups and grids, as a load with `dies=` does, and `where` is not in the facts'
@@ -917,7 +970,7 @@ blocks of 1.3, 1.6 and 1.8 where they differ:
   sites per die the search as built finds no candidate: under the 3-pair minimum). Measured: 12
   features and 24 dies with TEM in 0.49 s; 50 dies of 600 positions in 0.48 s; with unrelated TEM
   none of 12 features stands above its chance level. Workspace schema "4".
-- Inference output: `inference_output(..., carearea=None)` last; `SEEN` is taken per die from a
+- Inference output: `inference_output(..., carearea=None, predict_table=None, where=None)` last (`where`: below, with the signature); `SEEN` is taken per die from a
   `SEEN` column of `predicted` when it has one; `SemTable.files` (size and mtime per file) and
   `SRCROW`; `LOADER_VERSION` "4". Measured: 33,050 rows built and written in 0.69 s. `ROW` and `COL`
   are on each aligned group's own grid and empty for site groups. Not measured: 20 csv (budget 30
@@ -999,10 +1052,26 @@ def inference_output(sem: SemTable, predicted: pd.DataFrame,
                      tem: Optional[pd.DataFrame] = None,
                      alignments: Optional[Dict[str, AlignmentSpec]] = None,
                      wafer_alignments=None, extra: Optional[Dict[str, Any]] = None,
-                     cancel=None, progress=None) -> pd.DataFrame                          # [thread]
+                     cancel=None, progress=None, carearea: Optional[str] = None,
+                     predict_table=None, where=None) -> pd.DataFrame                      # [thread]
 def write_inference_csv(frame: pd.DataFrame, folder: str, split: str = "source",
                         cancel=None, progress=None) -> List[str]                          # [thread]
 ```
+- **`where` (D-48, W6-data-where-tidy): the scope's rows condition.** The output then holds only
+  the rows of the care area that `filter_rows(sem.df, where)` keeps, in the order of before.
+  `sem.df` may be read under the same condition or with every row; read under another
+  (`attrs[WHERE_ATTR]`) it raises `ConditionError` naming both; a column the rows lack raises
+  `DataError`; a value no row has gives an output of no row. `attrs` add `WHERE_ATTR` and
+  `rows_not_kept` (the care area's rows the condition leaves out); the warning on other care
+  areas counts only those, and the progress line "Inference output: N rows" counts the rows
+  written. `SEEN` is taken per die as before. None or `{}`: the output of before.
+  Measured (Python 3.8.20 `.venv`, pandas 2.0.3): `where=None` equals the code before on
+  `by_dataset` (30 outputs, 13,762,560 values) and on the 20 csv (22 outputs, 178,470,000 values),
+  0 different. Under a condition the output equals the output of every row filtered by its own
+  cells: RECIPE A on `by_dataset` (19,860 of 63,552 rows at 500, 10,860 of 34,752 at 1000) and
+  WAFERID_CSV W01 on the 20 csv (1,189,800 of 2,379,600 rows; 16.50 s against 17.02 s without,
+  not on a quiet machine). The window passes `where=` since W6-ui-after-scope (its own filter,
+  `predict_jobs._kept_rows`, is gone).
 - **One output row per row of the original csv** (of the care area the model was trained on), in
   the file's order, for every die of the target: the dies with TEM and the dies without.
 - **Every column of the file that is not a feature is there, under the file's own header and with
@@ -1194,6 +1263,52 @@ def make_thumbnail(path: str, size: int, cache_dir: str) -> str                 
 - `make_thumbnail` writes a PNG of at most `size` pixels on its longer side into `cache_dir`, named by
   the key in `architecture.md` section 4, and returns its path; an existing file is returned as it is.
 
+- **What a file says about its own scale (D-50).** `image_pixel_size(path) -> PixelSize` (`x_nm`,
+  `y_nm`: nanometres per pixel or None; `source`: 'fei', 'zeiss', 'imagej' or 'unknown'; `note`: a
+  sentence for the user; `known`). It reads the header only (Pillow): the FEI / Thermo Fisher tag
+  (34682 or 34680, PixelWidth and PixelHeight), the Zeiss SmartSEM tag (34118), an ImageJ
+  description with its resolution. A resolution in inches or centimetres is a print resolution:
+  said in the note, not used. Nothing is guessed; the user may type the pixel size (the owner,
+  2026-12-16: usually 1 or 0.5 nm per pixel).
+
+- **Placement of csv positions on a site's image (D-50 step 2, W8-data-placement;
+  `semlab.data.placement`, plain functions, no workspace).** `Placement(scale_x, scale_y,
+  rotation=0.0, flip='none', offset_x=0.0, offset_y=0.0, set_by='', set_at='')`: pixels per csv
+  unit along the csv's x and y; `rotation` in degrees, counterclockwise as seen on the image;
+  `flip` 'none', 'x' or 'y', applied before the turn; the offset in pixels from the image's centre
+  to the site's reference point. The one arithmetic, used by the viewer, the score and the
+  features:
+
+      pixel = A (p - c) + image centre + offset + site offset
+      A = turn @ flip @ [[sx, 0], [0, -sy]]      (image rows grow downward)
+
+  with `c = site_centre(positions)`, the middle of the extent of the site's every position in its
+  care area (a csv position is the centre of its structure: the owner, 2026-12-16).
+  `place(positions, placement, image_size, centre, site_offset=None)` gives pixels (col, row);
+  `unplace` is its inverse; `placement_matrix`, `site_centre`, `image_centre` are its parts.
+  - `scale_candidates(positions, image_size, pixel_size=None, nm_per_px=None, unit=None,
+    pitch=None) -> ScaleProposal`: each csv unit ('um', 'mm'; or `unit` alone) times each pixel
+    size: `nm_per_px` typed by the user alone; else the file's own (`image_pixel_size`) when it
+    states one; else 1 and 0.5 nm per pixel (the owner's). A candidate is dropped when the site
+    does not fit the image (its extent plus one pitch, either way round) or its neighbours would
+    be under 2 pixels apart (`MIN_PITCH_PX`). A typed pixel size with a chosen unit gives exactly
+    one scale, kept whatever it measures; its words say when it does not fit. The likeliest (the
+    one that fills the image most) comes first; each `ScaleCandidate` has `words` for the user and
+    the `placement` that puts the site's centre on the image's centre. Nothing is stored.
+  - `fit_two_points(positions, pixels, image_size, centre, flip='none', site_offset=None)`: the
+    placement that sends two csv positions to two pixels: one scale, a rotation (any angle; within
+    0.001 degree of a multiple of 90 it is that multiple) and the offset. `DataError` when the
+    two positions or the two pixels coincide.
+  - **sumExternal (the owner, 2026-12-16).** `SUM_EXTERNAL = "sumExternal"`: the mean of the four
+    Topography images of a site (`mean_of_images`: float32 in the files' gray units, exact for
+    8-bit and 16-bit since a mean of four integers is a multiple of 0.25), listed after the file
+    channels (`channel_order`).
+  - Measured on qa's `placed` fixture (Python 3.8.20 `.venv`, tests/data/test_placement.py):
+    `place` with the truth's values and site shifts gives every one of 780 positions within
+    0.00005 px; the two-point fit gives the truth's matrix within 4.5e-07 relative; the candidates
+    are the truth's (one, two, two, one), the true scale first; a tagged file gives the true scale
+    alone; sumExternal equals the mean of its four files pixel for pixel on all 28 sites.
+
 ### 1.8 The workspace
 
 ```python
@@ -1224,7 +1339,10 @@ class Workspace:
 
     # SEM datasets
     def sem_datasets(self) -> pd.DataFrame
-        # id, file_id, name, path, n_rows, n_wafers, n_dies, n_sites, n_features, careareas (list), status
+        # id, file_id, name, path, n_rows, n_wafers, n_dies, n_sites, n_features, careareas (list), status, label
+    def set_sem_label(self, dataset_id: int, label: Optional[str]) -> str            # D-49: display name; '' clears
+    def csv_labels(self, collection_id: Optional[int] = None,
+                   dataset_id: Optional[int] = None) -> CsvLabels                   # D-49: one call per collection
     def load_sem(self, dataset_id: int, cancel=None, progress=None) -> SemTable    # through the cache
     def summarise_sem(self, dataset_id: int, cancel=None, progress=None) -> None   # fills the counts and wafers
     def set_sem_roles(self, dataset_id: int, roles: ColumnRoles) -> None
@@ -1273,9 +1391,117 @@ class Workspace:
     def images(self, lot: Optional[str] = None, wafer: Optional[str] = None,
                channel: Optional[str] = None) -> pd.DataFrame
         # id, path, folder, name, channel, site, LOTID, WAFERID ("" when the folder has no wafer)
-    def image_folders(self) -> pd.DataFrame          # folder, n_images, LOTID, WAFERID, wafer_source
+    def image_folders(self) -> pd.DataFrame          # folder, n_images, LOTID, WAFERID, wafer_source,
+                                                     # dataset_id, dataset_name, dataset_label, dataset_source
     def set_folder_wafer(self, folder: str, lot: str, wafer: str) -> None
+    # D-50: an image folder belongs to a SEM csv
+    def set_folder_csv(self, folder: str, dataset_id: Optional[int],
+                       proposal: bool = False) -> Tuple[Optional[int], str]
+    def csv_sites(self, dataset_id: int) -> pd.DataFrame                     # LOTID, WAFERID, SITE, careareas
+    def folder_coverage(self, folder: str, dataset_id: Optional[int] = None) -> pd.DataFrame
+    def site_positions(self, dataset_id: int, site: int, carearea: Optional[str] = None,
+                       features: Optional[Sequence[str]] = None) -> pd.DataFrame
+    # D-50 step 2 (schema 10: tables `placement`, `placement_site`)
+    def set_placement(self, dataset_id: int, carearea: Optional[str], placement: Placement,
+                      set_by: str = "user") -> Placement
+    def placement(self, dataset_id: int, carearea: Optional[str] = None) -> Optional[Placement]
+    def placements(self, dataset_id: Optional[int] = None) -> pd.DataFrame
+    def clear_placement(self, dataset_id: int, carearea: Optional[str] = None) -> bool
+    def set_site_offset(self, dataset_id: int, site: int, offset: Sequence[float],
+                        carearea: Optional[str] = None, set_by: str = "user") -> Tuple[float, float]
+    def clear_site_offset(self, dataset_id: int, site: int, carearea: Optional[str] = None) -> bool
+    def site_offsets(self, dataset_id: int, carearea: Optional[str] = None) -> pd.DataFrame
+    def placed_site(self, dataset_id: int, site: int, carearea: Optional[str] = None, ...) -> pd.DataFrame
+        # site_positions' columns + image_x, image_y; attrs placement, site_offset, centre, image_size
+    def propose_scales(self, dataset_id: int, site: int, carearea: Optional[str] = None,
+                       image: Optional[str] = None, nm_per_px=None, unit: Optional[str] = None) -> ScaleProposal
+    def image_channels(self, dataset_id: Optional[int] = None, folder: Optional[str] = None) -> List[str]
+    def site_channels(self, site: int, dataset_id: Optional[int] = None,
+                      folder: Optional[str] = None) -> pd.DataFrame           # cached, missing
+    def read_channel(self, site: int, channel: str, dataset_id: Optional[int] = None,
+                     folder: Optional[str] = None, crop_bottom: int = 0) -> np.ndarray   # [thread]
+    def build_sum_external(self, dataset_id: Optional[int] = None, folder: Optional[str] = None,
+                           sites: Optional[Sequence[int]] = None, cancel=None, progress=None) -> Dict[str, Any]
 ```
+- **An image folder belongs to a SEM csv (D-50, W8-data-image-link; schema 9:
+  `image_folder.dataset_id`, `dataset_source`).** `image_folders()` gives per folder the csv it
+  belongs to: `dataset_id` (None for none), `dataset_name` (the csv's own name), `dataset_label`
+  (its display name, D-49) and `dataset_source`: 'user' (set with `set_folder_csv`, a csv or
+  none; kept by every later scan, summary and wafer change), 'path' (proposed: the folder's lot
+  and wafer name exactly one summarised csv; dropped when a second csv holds that wafer, the csv
+  no longer holds it, or the csv is gone) or 'none'. `set_folder_csv(folder, dataset_id)` links
+  by hand, `dataset_id=None` says "no csv" by hand, `proposal=True` goes back to what the path
+  proposes; it returns what is stored; an unknown folder or csv raises `WorkspaceError`.
+  `images(..., dataset_id=)` lists the images of a csv's folders; `set_folder_wafer` and
+  `images(lot, wafer)` work as before. A schema 8 workspace opens, keeps every folder with its
+  lot and wafer and gets its proposals.
+  - `csv_sites(dataset_id)`: one row per (LOTID, WAFERID, SITE) with `careareas`, from the csv's
+    keys file when its summary says that file holds every site (one site per die, the owner's
+    data), else from the table cache; `attrs["sites_from"]` says which.
+  - `folder_coverage(folder, dataset_id=None)`: what the link covers, in one call: a row for all
+    images, a row per channel, a row per care area of the csv; columns `channel`, `carearea`,
+    `n_images`, `n_sites`, `n_matched`, `n_lacking`, `lacking` (at most 20), `n_no_image`,
+    `no_image` (the first 20). `attrs`: `dataset_id`, `n_csv_sites`, `sites_from`, `careareas`,
+    `n_wafers`, `n_shared_sites`, `shared_sites` (site numbers with rows under two or more care
+    areas: named, never resolved by a guess), `note`. The owner's data has one care area per site
+    number (one folder holds every channel and landing energy of a wafer, told apart by site).
+  - `site_positions(dataset_id, site, carearea=None, features=None)`: the positions of one site
+    for the viewer, one row per csv row of the site in the csv's order: `SRCROW`, `LOTID`,
+    `WAFERID`, `XINDEX`, `YINDEX`, `SITE`, `CAREAREA`, `WAFERXREL`, `WAFERYREL`, `XLOCAL`,
+    `YLOCAL`, `group`, `ROW`, `COL`, then the features asked for; the numbers are those the
+    tables read. `carearea=None` is the care area the site's rows have; a site under two care
+    areas raises `DataError` naming them. `attrs`: `carearea`, `site`, `groups`, `pitch`,
+    `spacing` {group: (x, y)} (the step between neighbouring positions), `extent` (x, y of the
+    site), `note`; every length in the csv's own units, no unit guessed. Measured (Python 3.8.20
+    `.venv`): on a csv of 237,780 rows the first call 0.53 s (facts cold, table cache warm),
+    0.22 s after reopening, then 5.7 ms at worst per site (budget 50 ms); on the `real` preset
+    0.098 s, 0.043 s, 1.0 ms. Coverage 0.078 s the first time, 0.013 s after.
+  - Known and left: a linked csv deleted later reads as "no csv, by hand"; six csv that share one
+    lot and wafer get no proposal (only lot and wafer are matched from a path); in a csv of
+    several wafers a site number may name a site on each, and the calls return every wafer and say
+    so.
+- **Placements in the workspace (D-50 step 2, W8-data-placement; schema 10).** A placement is
+  stored per SEM csv and care area (`set_placement`, `placement`, `placements`,
+  `clear_placement`), with an optional offset of its own per site, added to the care area's
+  (`set_site_offset`, `clear_site_offset`, `site_offsets`). The program stores none by itself:
+  `propose_scales` only offers (the file's tag, a typed `nm_per_px`, a chosen `unit`).
+  `placed_site` gives a site's positions with their pixels under the stored placement or one
+  given. A site whose number is under two care areas is refused as in `site_positions`. A
+  schema 9 workspace opens and gains the two tables.
+  - `image_channels` lists a csv's or folder's channels, sumExternal last when a site has the
+    four Topography images; `site_channels` says per channel whether it is `cached` and what is
+    `missing`; `read_channel(site, channel, ...)` reads a file channel or sumExternal as an array
+    (float32 for sumExternal), in a thread; the mean is kept in the workspace cache under a key of
+    the four files' path, size and mtime (`build_sum_external` fills it for many sites as a job).
+  - A folder whose wafer was guessed from the wafer alone is guessed again when more lots are
+    known (`_reguess_folders`; qa's finding on the `placed` preset: LOT06's folders were proposed
+    for LOT05's csv); folders set by hand or named by lot and wafer are left alone.
+  - Known and left: the reference point moves when a whole outer row or column of a site is
+    missing from the csv.
+- **Display names (D-49, W7-data-csv-label).** A SEM csv may carry a display name
+  (`sem_dataset.label`, schema 8; `sem_datasets()['label']`, '' for none), for reading only. The
+  csv's own name (`name`) stays its identity: TEM matching (the Dataset column), keys, table and
+  facts caches, stored alignments, records and saved files use it, and no load, key or cache reads
+  the display name, so setting, changing or clearing one rebuilds nothing and changes no number.
+  `set_sem_label(dataset_id, label)` stores the text stripped (None, '' or blanks clear it) and
+  returns what it stored; a display name another csv has, or another csv's own name (compared with
+  case and inner blanks folded), raises WorkspaceError naming that csv, as does a line break or
+  control character. `csv_labels(collection_id=None, dataset_id=None)` gives a collection's (ALL_SEM
+  by default; one csv alone with `dataset_id`) display names in one call, from the workspace only:
+  `CsvLabels.datasets` {dataset id: display name} (members with one), `names` {dataset id: own
+  name}, `wafers` {(LOTID, WAFERID) as the collection's rows name the wafer: display name, or
+  `<display name>:<wafer id>` for a csv holding several wafers; by 'ids' a wafer two members hold
+  takes the first's}, `sources` {(LOTID, WAFERID): (dataset id, own name, lot cell, wafer cell)},
+  `wafer_by`, and `wafer(lot, wafer)` / `dataset(id)` ('' for none). The wafers come from the
+  members' summaries (none for a member not summarised). `CollectionPlan.labels` is {dataset id:
+  display name} as of the `collection_plan` call. `sem_datasets()` gains a last column `label`.
+  `SCHEMA_VERSION` 7 to 8: `sem_dataset.label` added in place, NULL on every stored row; nothing
+  else is written. Proved display only (Python 3.8.20 `.venv`): on `by_dataset` and on the sample,
+  with two csv named, the facts, plan, loads, TEM matching, coverage, the three modelling tables,
+  the inference output (4,933,320 and 6,252,676 cells) and the saved files are equal to before, and
+  no cache file (31 and 26) is written again. Known and left: a csv scanned later whose own name
+  equals an existing display name is not refused (a scan names files), nor is a display name equal
+  to another csv's "LOT / WAFER" text.
 - `scan_source` walks the path (nested folders when the source is recursive), upserts `file` rows,
   marks files that vanished `missing`, creates `sem_dataset` rows (name: the file name without its
   extension, made unique with ` (2)`) with detected roles, `image` and `image_folder` rows (wafer
@@ -2365,6 +2591,10 @@ class ExperimentStore:
   calls `save`, the UI adds the key columns of each row (`LOTID, WAFERID, XINDEX, YINDEX, STRUCTURE,
   SITE`, looked up through `row`) to `result.predictions`, so a stored experiment can be drawn on a
   wafer map and read without the original table. `predictions(exp_id)` returns what was written.
+  Since W7-ui-fit-and-radius the UI adds `WAFERRADIUS` as well: the die's radius on the wafer (the
+  mean `WAFERRADIUS` of the die's rows read for the run, the same on every row of the die), so a
+  stored run draws its dies against the wafer radius; a run saved before has no such column and
+  its Radius view says so.
 - **Levels (decision D-12).** `ExperimentRecord` gains `level: str` (`'STR'` for records written
   before) and `cross: Optional[Dict[str, Any]]` (`level`, `how`, `metrics`, `warnings`); `list()` gains
   the columns `level`, `cross_r2`, `cross_rmse`; `save` writes `cross.predictions` to
@@ -2706,6 +2936,19 @@ Accepted as built (2026-12-14, builder-plot W2g-plot-scale), with one change sti
     - `set_busy`: an amber line at the frame; the text only where it fits in the title row.
     - Kept inside, as the data's own: a value written on its mark (bar values, die values, heat
       map cells) and the die map's row and column guide lines (grid).
+    - **The grid keeps its density (W6-plot-grid, 2026-12-16; main's finding from the before and
+      after captures).** Moving the legend and the caption out made the plot a few pixels
+      shorter; the tick rule then asked for 5 ticks where it had asked for 6, the nearest round
+      step for 5 is twice as wide, and the y axis of the parity chart at 480 by 360 fell from 7
+      ticks to 3, its grid lines with them (the grid is drawn at the ticks; nothing hid it).
+      `_numeric_ticks` now tries one more tick and keeps the count closer to what the height
+      asks for (one tick per 42 px times the factor): parity and scatter 7 lines again, the die
+      map at 900 by 520 9 again, box and bars more than before. Not restored, the plot being
+      honestly shorter: the die map at 480 by 360 on a 125 % display (3, was 4) and the
+      histogram (4, was 5). `tests/plot/test_grid.py`: one grid line per tick, inside the plot
+      and spanning it; at least 0.6 of the lines the height asks for (fails on the tree before
+      the fix: parity 0.51, die map 0.59). Paint times unchanged (scatter of 5,000 points 22.6
+      to 23.0 ms, die map switch 7.8 to 8.4 ms).
     - When room runs out, in this order: the size factor falls to the display's floor, legend
       entries go, the legend, the caption, then the widget's own labels. What is left out stays
       out. `export_png` follows the same layout.

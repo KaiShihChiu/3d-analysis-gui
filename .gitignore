@@ -9,3 +9,7 @@ __pycache__/
 /.cache/
 .claude/settings.local.json
 .claude/crew/.state/
+
+# quiet readings of the timing budgets (tests/_timing.py); per machine
+.budget_history.json
+.budget_history.json.*.tmp

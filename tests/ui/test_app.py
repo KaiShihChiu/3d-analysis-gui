@@ -51,7 +51,8 @@ class StartupTimeTest(unittest.TestCase):
                 baseline = idle_lateness(root)
             finally:
                 root.destroy()
-            check_budget(self, False, "startup budget (mapped under 1.5 s, was %.2f s)" % mapped, [baseline])
+            check_budget(self, False, "startup budget (mapped under 1.5 s, was %.2f s)" % mapped, [baseline],
+                         readings=[("ui.startup.mapped_s", mapped, 1.5)])
 
 
 class AppTestBase(unittest.TestCase):
@@ -144,7 +145,9 @@ class StallUnderLoadTest(AppTestBase):
             self.assertEqual(len(starts.get(h.id, ())), 1, "job %s started %r" % (h.name, starts.get(h.id)))
         self.assertGreater(rep["n"], 100)
         check_budget(self, rep["p99_ms"] < 50.0 and rep["max_ms"] < 100.0,
-                     "stall budget (p99 < 50 ms, max < 100 ms)", [before, after])
+                     "stall budget (p99 < 50 ms, max < 100 ms)", [before, after],
+                     readings=[("ui.stall_demo_jobs.p99", rep["p99_ms"], 50.0),
+                               ("ui.stall_demo_jobs.max", rep["max_ms"], 100.0)])
 
 
 class TabsTest(AppTestBase):

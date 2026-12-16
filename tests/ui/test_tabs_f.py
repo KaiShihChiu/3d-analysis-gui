@@ -5,6 +5,69 @@ import unittest
 from tests.ui.helpers import background_root
 
 
+class LayoutWordsTest(unittest.TestCase):
+    """W6-ui-small item 1 (E-408): the layouts note read for its layouts and said in the Model's readiness."""
+
+    def note(self, cut=False):
+        from semlab.data.features import LAYOUTS_DIFFER
+        first = "A1, A2, A3, A4, A5, A6 and 3 more" if cut else "LOT01_W01, LOT01_W02, LOT02_W01, LOT02_W02"
+        return ("GLR_FSW_L0, GLR_BSW_L0, GLR_TCD_L0 ...: %s: %s read 30 x 20; LOT04_W01, LOT04_W02 read 1 x 600; "
+                "LOT03_W01 reads 28 x 20. Together they read one grid of 31 x 2, which none of them has, so no alignment "
+                "is searched on it: put the csv of each layout in a collection of their own." % (LAYOUTS_DIFFER, first))
+
+    def test_the_note_is_read_for_its_layouts(self):
+        from semlab.ui.project import layout_note_of, layout_parts, layout_words
+        n = self.note()
+        self.assertEqual(layout_parts(n), [("30 x 20", ["LOT01_W01", "LOT01_W02", "LOT02_W01", "LOT02_W02"], False),
+                                           ("1 x 600", ["LOT04_W01", "LOT04_W02"], False),
+                                           ("28 x 20", ["LOT03_W01"], False)])
+        self.assertEqual(layout_parts(self.note(cut=True))[0], ("30 x 20", ["A1", "A2", "A3", "A4", "A5", "A6"], True))
+        self.assertEqual(layout_parts("something else"), [])
+        self.assertIn("(30 x 20 in 4 csv, 1 x 600 in 2, 28 x 20 in 1)", layout_words(n))
+
+        class Group(object):
+            notes = ["GLR_BSW_L0 has no value at 5 of 600 positions", n]
+        self.assertEqual(layout_note_of(["a warning"], [Group()]), n)
+        self.assertEqual(layout_note_of(["a warning"], []), "")
+
+    def test_readiness_says_why_the_positions_cannot_be_aligned(self):
+        from semlab.ui.tabs.model_jobs import readiness_lines
+        facts = {"groups": [{"name": "G1", "aligned": False}], "dies_with_tem": 24, "wafers_with_tem": 2,
+                 "sites": 24, "collection": 0, "layout_note": ""}
+        line = [x for x in readiness_lines(facts, "STR", [], "all", True, True) if x["fix"] == "alignment"][0]
+        self.assertEqual(line["text"], "The TEM positions are not aligned yet")
+        facts["layout_note"] = self.note()
+        line = [x for x in readiness_lines(facts, "STR", [], "all", True, True) if x["fix"] == "alignment"][0]
+        self.assertFalse(line["ok"])
+        # W6-ui-scope-rows: the short form on the line (the whole filled the card at 1280x775), the whole behind
+        # "more..." (its tooltip) and in the Alignment tab
+        self.assertEqual(line["text"], "The TEM positions cannot be aligned on these SEM data: the csv do not share "
+                                       "one layout (30 x 20 in 4 csv, 1 x 600 in 2, 28 x 20 in 1): make one "
+                                       "collection per layout")
+        n = self.note()
+        self.assertEqual(line["tip"], n[:1].upper() + n[1:])
+        facts["groups"][0]["aligned"] = True          # aligned (another collection's alignment taken): as before
+        line = [x for x in readiness_lines(facts, "STR", [], "all", True, True) if x["fix"] == "alignment"][0]
+        self.assertEqual(line["text"], "TEM positions aligned (G1)")
+        self.assertNotIn("tip", line)
+
+    def test_a_cut_layout_list_still_names_every_csv_of_its_layout(self):
+        """W6-ui-scope-rows: "Group the 30 x 20 csv..." ticks every csv of that layout, read from the members (the
+        facts' sources), not from the note's words, which name six and say "and N more"."""
+        from semlab.ui.project import layout_members, layout_parts
+        parts = layout_parts(self.note(cut=True))
+        members = [(10 + i, "A%d" % i) for i in range(1, 10)] + [(30, "LOT04_W01"), (31, "LOT04_W02"),
+                                                                  (40, "LOT03_W01")]
+        self.assertEqual(layout_members(parts, 0, members), ([11, 12, 13, 14, 15, 16, 17, 18, 19], True))
+        self.assertEqual(layout_members(parts, 1, members), ([30, 31], True))
+        # a member known under two names (the facts' and the Registry's) counts once
+        self.assertEqual(layout_members(parts, 2, members + [(40, "LOT03_W01.csv")]), ([40], True))
+        # two lists cut: the others cannot be told apart, only the named csv
+        two = [parts[0], ("1 x 600", ["LOT04_W01"], True), parts[2]]
+        self.assertEqual(layout_members(two, 0, members), ([11, 12, 13, 14, 15, 16], False))
+        self.assertEqual(layout_members(parts, 7, members), ([], False))
+
+
 class WordsTest(unittest.TestCase):
     def test_counts_of_one_are_singular(self):
         from semlab.ui.words import count

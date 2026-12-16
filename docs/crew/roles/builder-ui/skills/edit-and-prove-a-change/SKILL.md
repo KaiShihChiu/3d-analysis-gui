@@ -10,10 +10,10 @@ There is no git history in this repository: a file a script damages is rebuilt b
 ## Do first
 
 - A script edits a file: copy it to `<scratch>/bak/` first; shell writes name the full scratch path.
-- Pandas results from `.venv` (2.0.3); groupby with `observed=True`.
+- Proofs and pandas results from `.venv` (3.8, pandas 2.0.3), the interpreter quoted; groupby `observed=True`.
 - shots.txt first; walk asserts each step's input; read every capture at both sizes.
-- "Too small" at 1280x775 in any state of a touched tab fails; the test loops over the states.
-- Red mid-run: other roles' changes first (before trees on live and run-start data). No walk beside a suite.
+- "Too small" or a stale word in any state of a touched tab fails, empty states too; the test loops over the states.
+- Red mid-run, or a role editing a shared package: run-start trees with your paths overlaid. No walk beside a suite.
 
 ## Rules
 
@@ -47,13 +47,15 @@ Example: `cp semlab/ui/project.py <scratch>/crew/builder-ui/<run>/bak/project.py
 
 Lessons: L-163, L-168
 
-### Take every result that depends on pandas from .venv, the target, not from py -3.12
+### Take every number proof and every result that depends on pandas from .venv, the target, and quote the interpreter with the numbers
 
-Run the walk, and any test or probe whose result passes through pandas, with `.venv\Scripts\python.exe`. A `py -3.12` run may be added; it never replaces the target's run as evidence. Give every groupby whose keys may be categorical (LOTID, WAFERID, CAREAREA of a collection frame) an explicit `observed=True`.
+Run the walk, every number proof (r2, rmse, n against the brief) and any test or probe whose result passes through pandas with `.venv\Scripts\python.exe`, and write the interpreter beside the numbers in the handoff ("Python 3.8 from .venv"). A `py -3.12` run may be added; it never replaces the target's run as evidence, and a number that differs from the brief under it is first run on the run-start tree under the same interpreter before it is called a change. Give every groupby whose keys may be categorical (LOTID, WAFERID, CAREAREA of a collection frame) an explicit `observed=True`.
 
-Why: `.venv` has pandas 2.0.3, `py -3.12` has pandas 3.0.1. A groupby on categorical keys without `observed=True` returned phantom groups (every lot x wafer x die product) only on the target; builder-ui's walk showed a phantom "LOT03 / W02" wafer map of empty dies. The groupby scan is now a step of three checks (builder-ui, builder-data, builder-ml).
+Why: `.venv` has Python 3.8 and pandas 2.0.3, `py -3.12` has pandas 3.0.1. A groupby on categorical keys without `observed=True` returned phantom groups (every lot x wafer x die product) only on the target; builder-ui's walk showed a phantom "LOT03 / W02" wafer map of empty dies. In W6-ui-scope-rows the Rows proof matched the brief exactly under `.venv` and differed in the 12th digit under 3.12, on the new code and the run-start tree alike: the interpreter's difference, which a proof without its interpreter named would have read as the code's.
 
-Example: `semlab/ui/tabs/features.py` `_die_means` and `registry.py` group with `observed=True`; `python docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/scripts/groupby_scan.py --repo .` prints `OK groupby scan: N file(s), 0 finding(s)` for semlab/ui and semlab/runtime. A line that must stay carries `# observed-ok: <reason>`.
+Example: the W6-ui-scope-rows proof on by_dataset under `.venv` 3.8: RECIPE = A gives r2 0.988156181950, rmse 0.461590091504, n 144. `semlab/ui/tabs/features.py` `_die_means` and `registry.py` group with `observed=True`; `python docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/scripts/groupby_scan.py --repo .` prints `OK groupby scan: N file(s), 0 finding(s)` for semlab/ui and semlab/runtime. A line that must stay carries `# observed-ok: <reason>`.
+
+Lessons: L-285
 
 ### Write the expected numbers before the walk, check a fixture's formula against its TEM, walk the collection too, and read each capture against them
 
@@ -65,13 +67,15 @@ Example: `<scratch>/walk1/shots.txt` "08 model setup. Expected 12 features in th
 
 Lessons: L-64, L-89, L-103, L-189
 
-### Walk and test every state of each tab you touched at 1280x775: Too small in any state fails
+### Walk and test every state of each tab you touched at 1280x775, empty states included, and read each pane in the capture, not only the state
 
-A tab has states a walk does not pass through by itself: an alignment in use or none, options open or folded, a status table shown or hidden, a note line or none. List them for each tab the change touches, walk each at 1280x775 (and 2048x1152), and read every chart in each: "Too small" in any of them fails the walk. The test that holds the fix loops over the same states. At interface 150 % on 1280x775, D-40 allows a chart to say Too small; at 100 % it does not.
+A tab has states a walk does not pass through by itself: an alignment in use or none, options open or folded, a status table shown or hidden, a note line or none, and its empty states (no row kept, no alignment, no data). List them for each tab the change touches, walk each at 1280x775 (and 2048x1152), and read every chart and pane in each capture: "Too small" in any of them fails the walk, and so does a title or chart word left from the state before. An empty state's note covers part of the tab; read what stands around and behind it, titles and captions included, and clear each in the code that shows the note. The test that holds the fix loops over the same states. At interface 150 % on 1280x775, D-40 allows a chart to say Too small; at 100 % it does not.
 
-Why: the main's finding of 2026-12-15: a regression passed the suite because its test covered one state. In W3-ui-train-facts the old alignment.py drew the fit "Too small" at 1280x775 only with no alignment in use (the Die card was tall enough for the titles, the fit got 140 px), while the state the walks had reached was "in use".
+Why: the main's finding of 2026-12-15: a regression passed the suite because its test covered one state. In W3-ui-train-facts the old alignment.py drew the fit "Too small" at 1280x775 only with no alignment in use (the Die card was tall enough for the titles, the fit got 140 px), while the state the walks had reached was "in use". In W6-ui-scope-rows the no-row state cleared the tables and test_state said `no_rows`, yet walk2 still showed the earlier Features diagram title and Alignment chart words half covered by the note: a state dict says what the code set, only a capture shows what it left.
 
-Example: tests/ui/test_tabs.py `AlignmentRoomTest.test_no_chart_says_too_small_at_1280x775_with_or_without_an_alignment_in_use` loops `for state in ("none in use", "in use")` and asserts no canvas of wmap, diagram and fit holds "Too small"; on the old alignment.py it fails with "fit: (315, 143, True, 2)". Walk5 of that run covered 4 scenarios x 2 states at c1 and c3.
+Example: tests/ui/test_tabs.py `AlignmentRoomTest.test_no_chart_says_too_small_at_1280x775_with_or_without_an_alignment_in_use` loops `for state in ("none in use", "in use")` and asserts no canvas of wmap, diagram and fit holds "Too small"; on the old alignment.py it fails with "fit: (315, 143, True, 2)". For the no-row state (`app.scope.test_action("apply", where={"TOOL": ["NOPE"]})`), walk3 of W6-ui-scope-rows read the Features chart card and the Alignment Positions chart blank under the note, and `SmallWindow.test_2_the_no_row_note_stays_in_one_card` asserts the note crosses no other card.
+
+Lessons: L-287
 
 ### Make the walk check itself: assert each step's preconditions, and give each fault it finds a test or state key
 
@@ -113,6 +117,16 @@ Example: `ls -lt semlab/data semlab/ml semlab/plot | head`; in W5-ui-registry th
 
 Lessons: L-75, L-232
 
+### While another role edits a shared package, walk on a copy of the run-start tree with only your owned paths overlaid
+
+At the run's start copy semlab/ into the run's scratch folder. When another role's package (semlab/data, semlab/ml, semlab/plot) changes under the run, copy your owned paths (semlab/ui, semlab/runtime, tests/ui) over that copy before each walk, run the walk with PYTHONPATH on it, and name in the handoff the tree each walk ran on. The walk then proves your change and not their half-made one; their work reaches your walk at integration.
+
+Why: in W6-ui-small builder-data was editing semlab/data during the role's walks and the live tree broke for about 10 minutes; walks on the live tree would have shown their breakage as yours, or shown nothing. On the run-start data with the live ui overlaid every step read errors [].
+
+Example: W6-ui-small's walks ran on a scratch tree, the run-start semlab/data with the live semlab/ui, semlab/runtime and tests/ui copied over it before each walk, and its handoff said so under checks ("because builder-data was editing semlab/data during the run"). Write the copy step again each run: the scratch folder goes at integration.
+
+Lessons: L-282
+
 ### Run no walk or probe while the suite or the check runs
 
 A walk, a probe or a second suite beside `checks/builder-ui.py` or the tests/ui suite loads the machine the suite times, and its waits time out. Run them before or after, and name in the handoff what else ran beside the suite (other roles' checks included).
@@ -126,8 +140,8 @@ Lessons: L-263
 ## Before hand-back
 
 - `python docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/scripts/groupby_scan.py --repo .` prints OK, or every finding is fixed or marked `# observed-ok: <reason>`.
-- The handoff names the interpreter of each result (`.venv` or `py -3.12`), the walk folder at both sizes and, per step, expected against seen from shots.txt.
-- The handoff lists the states walked per touched tab at 1280x775, with no "Too small" in any (D-40 excepted at interface 150 %).
+- The handoff names the interpreter of each result (`.venv` or `py -3.12`), the tree each walk ran on, the walk folder at both sizes and, per step, expected against seen from shots.txt.
+- The handoff lists the states walked per touched tab at 1280x775, empty states included, with no "Too small" and no stale word in any (D-40 excepted at interface 150 %).
 - Every file you edited by script has its copy under `<scratch>/bak/`, one-line edits included.
 - The role's check (`checks/builder-ui.py`, `test_seconds=900`) passed, with no walk or probe beside it; a long case is a `SEMLAB_SLOW=1` test or a scratch script, not a new default test.
 - The walk's log has no step written as failed, or the handoff names each failed step and does not quote its numbers as results.

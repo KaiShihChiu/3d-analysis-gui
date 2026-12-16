@@ -104,3 +104,31 @@
 - How to apply: text moved out of a chart goes to a line that folds on a short card or is cut with a tooltip; after each move rerun the walk at the tightest setting (1280x775 at 120 dpi) and read the chart's `shown` (caption in `outside`, nothing in `left_out`)
 - Rule: Text moved out of a chart goes to a line that folds on a short card, and the walk is rerun at the tightest setting after each move
 - Source: handoff-rule of run 20261215-203037-623463#5efd3b1d4b
+
+## L-280 — 2026-12-16 — [crew-builder-ui] The pinned Run row passed every targeted test and every walk,
+- What: [crew-builder-ui] The pinned Run row passed every targeted test and every walk, but made the full tests/ui hang in another module's test; its stack showed only `update` => rule: after a change to a <Configure>-driven layout, run the whole tests/ui before hand-back, and when it hangs log the callbacks per function and the handler's sizes.
+- Why: in W6-ui-small (run 20261216-095507-c64356) the Run row pinned under the Model setup canvas made test_tabs_e test_d36 hang at its first `idle()` after `select_tab("model")`, and check1 to check9 failed on the 900 s limit. The setup column went back and forth, about 7,000 Tk callbacks a minute (553 <-> 543 px wide, 584 <-> 601 px high in a 597 px canvas). faulthandler stacks showed only `update`; a sitecustomize on PYTHONPATH that counted callbacks per function and logged the handler's sizes named `_fit_setup`.
+- How to apply: after any change to a handler bound to `<Configure>` (a fit, a fold, a sash refit), run the whole tests/ui through `checks/builder-ui.py` before hand-back, not only the targeted tests. When it hangs, write again a sitecustomize.py on PYTHONPATH that wraps Tk callbacks, counts them per function and logs the sizes the looping handler reads; then make the handler's output stop changing its own input.
+- Rule: After a change to a Configure-driven layout run the whole tests/ui before hand-back, and log callbacks per function and the handler's sizes when it hangs
+- Source: handoff-rule of run 20261216-095507-c64356#42a74ba74b
+
+## L-281 — 2026-12-16 — [crew-builder-ui] A scrolled column whose scroll bar comes and goes changed its
+- What: [crew-builder-ui] A scrolled column whose scroll bar comes and goes changed its own width, and with wrapping lines near the fold it never settled. => rule: a canvas column with a scroll bar that toggles keeps the bar's width reserved, so its width never depends on the bar.
+- Why: in W6-ui-small (run 20261216-095507-c64356) the Model setup column's scroll bar came, the column got narrower and its lines wrapped taller; then the bar went, the column got wider and shorter, and so on for ever: the hang of L-280. With the bar's column kept, check10 and check11 were green.
+- How to apply: a canvas column whose scroll bar shows and hides gives the bar's grid column a minsize of the bar's width, as `semlab/ui/tabs/model.py` `_fit_setup` does (`outer.columnconfigure(1, minsize=sbw)`), so the content's width never depends on whether the bar shows; the pane is then about 14 px (at 96 dpi) wider when no bar shows.
+- Rule: Reserve a toggling scroll bar's width in its grid column, so a scrolled column's width never depends on the bar
+- Source: handoff-rule of run 20261216-095507-c64356#f2e54886a7
+
+## L-286 — 2026-12-16 — [crew-builder-ui] Adding the Rows control pushed the top bar to two rows at 1280
+- What: [crew-builder-ui] Adding the Rows control pushed the top bar to two rows at 1280x775/120, and the Alignment charts below then read "Too small"; the 96 dpi bar-fit test did not see it => rule: when a control is added to the top bar, run the bar-fit test at 120 dpi as well as 96.
+- Why: in W6-ui-scope-rows (run 20261216-151353-0538b2) the bar asked 1355 px at 1280x775/120 and took two rows, 36 px taken from the tabs, while at 96 dpi it asked 996 px; Care area went from 14 to 9 characters, TEM from 18 to 15 and the gap from 16 to 12 px before it fitted in one row (1263 of 1280 px).
+- How to apply: a control added to the top bar (`semlab/ui/widgets/contextbar.py`) is tested by `tests/ui/test_scope_rows.py` `BarFit` and `BarFit120` (one row, each control whole); any new fit test gets a 120 dpi subclass beside its 96 one, as `SmallWindow120` and `AlignmentRoom125Test` do.
+- Rule: Run every fit test of the top bar or a room at 120 dpi as well as 96
+- Source: handoff-rule of run 20261216-151353-0538b2#b523b1c7f2
+
+## L-296 — 2026-12-16 — [crew-builder-ui] My walk3 capture was 775 px with its menu bar (a 750 px client
+- What: [crew-builder-ui] My walk3 capture was 775 px with its menu bar (a 750 px client), and qa read it as 1280x775 => rule: every walk writes the root's winfo size into its state.json, and I say "client" or "frame" with a size.
+- Why: in W6-ui-after-scope (run 20261216-180211-3e81fb) the probe at 120 dpi read the Alignment Positions diagram "Too small" only with a 750 px client (159 px under its title); the earlier walk3 capture called 1280x775 was 775 px tall with the menu bar, a 750 px client, so qa and the role had looked at different windows. The frame with its menu bar is 800 px at a 775 px client.
+- How to apply: every walk writes `root.winfo_width()` and `root.winfo_height()` (the client) into its state.json, and shots.txt and the handoff say "client" or "frame" with each size; in tests/ui, 1280x775 is the client (`app.root.geometry("1280x775")`, `tests/ui/test_scope_rows.py` `SmallWindow`).
+- Rule: Write the root's winfo size into every walk's state.json and say client or frame with each size
+- Source: handoff-rule of run 20261216-180211-3e81fb#7d0d289f66

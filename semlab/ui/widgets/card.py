@@ -113,12 +113,32 @@ class Card(ttk.Frame):
         if busy:
             if lab is None:
                 lab = self.busy_label = ttk.Label(self.head, text="", style="CardMuted.TLabel")
+                self.head.bind("<Configure>", lambda e: self._place_busy(), add="+")
             lab.configure(text=text)
             if not lab.winfo_manager():
                 # in the title line only (a card without one does not grow a line: the chart would jump)
-                lab.pack(side="left", padx=(theme.px(10), 0), after=self.title_label)
+                self._place_busy()
         elif lab is not None and lab.winfo_manager():
-            lab.pack_forget()
+            lab.place_forget()
+
+    def _place_busy(self) -> None:
+        """The busy words are placed, not packed, so the card never changes size for them (W6-ui-after-scope:
+        packed after the Features tab's "Die ... 600 points grid 30 rows x 20 cols" title they widened the left
+        column by 99 px, and every change of care area or Rows redrew the seven charts twice, 50 to 70 ms of Tk
+        each). After what stands at the left of the title line; left of the actions; over the title's end when
+        the line has no room."""
+        lab = self.__dict__.get("busy_label")
+        if lab is None or not self.__dict__.get("_busy_of"):
+            return
+        head = self.head
+        end = 0
+        for w in head.pack_slaves():
+            if w is not self.actions and w.winfo_ismapped():
+                end = max(end, w.winfo_x() + w.winfo_width())
+        room_end = head.winfo_width() - self.actions.winfo_reqwidth() - theme.px(4)
+        x = min(end + theme.px(10), room_end - lab.winfo_reqwidth())
+        lab.place(x=max(0, x), rely=0.5, anchor="w")
+        lab.lift()
 
     def busy_text(self) -> str:
         """What the title line says of a busy chart ("" when none is busy)."""

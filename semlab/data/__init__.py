@@ -1,7 +1,7 @@
 """semlab.data: registry, loaders, positions, alignment and the modelling table. No tkinter.
 
 Everything of contracts.md section 1 is importable from here."""
-from .errors import AlignmentError, Cancelled, DataError, SemCsvError, TemCsvError, WorkspaceError
+from .errors import AlignmentError, Cancelled, ConditionError, DataError, SemCsvError, TemCsvError, WorkspaceError
 from .schema import ColumnRoles, NameMap, detect_roles, normalize_carearea
 from .semcsv import CsvSniff, SemTable, load_sem_csv, preview_names, rename_features, sniff_csv
 from .features import (DiePitch, LocationGroup, PositionGrid, add_local_coords, die_aggregate,
@@ -15,16 +15,20 @@ from .align import (AlignmentResult, AlignmentSpec, Candidate, ResolvedAlignment
 from .dataset import (LEVELS, ModelTable, build_die_table, build_model_table, build_predict_table,
                       join_site_features)
 from .inference import inference_output, write_inference_csv
-from .rows import filter_rows
-from .images import (DEFAULT_IMAGE_PATTERNS, IMAGE_EXTENSIONS, ImageName, ImagePattern, check_image_pattern,
-                     fold_channel, guess_wafer_from_path, load_image_array, make_thumbnail, parse_image_name,
+from .rows import WHERE_ATTR, filter_rows, same_where, where_json, where_of, where_words
+from .images import (DEFAULT_IMAGE_PATTERNS, IMAGE_EXTENSIONS, SUM_EXTERNAL, SUM_EXTERNAL_OF, ImageName,
+                     ImagePattern, channel_order, check_image_pattern, fold_channel, guess_wafer_from_path,
+                     image_pixel_size, load_image_array, make_thumbnail, mean_of_images, parse_image_name, PixelSize,
                      preview_image_patterns, suggest_image_pattern, to_display_image)
+from .placement import (Placement, ScaleCandidate, ScaleProposal, fit_two_points, image_centre, place,
+                        placement_matrix, position_pitch, scale_candidates, site_centre, unplace)
 from .cache import clear_table_cache, load_sem_cached
-from .store import ALL_SEM, ScanSummary, Workspace
+from .store import ALL_SEM, ScanSummary, SeriesChoice, Workspace
 from .collfacts import CollectionFacts, CollectionPlan
+from .labels import CsvLabels
 
 __all__ = [
-    "DataError", "SemCsvError", "TemCsvError", "WorkspaceError", "AlignmentError", "Cancelled",
+    "DataError", "SemCsvError", "TemCsvError", "WorkspaceError", "AlignmentError", "Cancelled", "ConditionError",
     "ColumnRoles", "detect_roles", "CsvSniff", "sniff_csv", "SemTable", "load_sem_csv",
     "NameMap", "rename_features", "preview_names",
     "expand_careareas", "LocationGroup", "location_groups", "DiePitch", "add_local_coords",
@@ -36,10 +40,13 @@ __all__ = [
     "ResolvedAlignment", "resolve_alignments", "chance_r2", "suggest_main_feature",
     "SeriesAnchor", "anchor_spec", "resolve_spec",
     "ModelTable", "build_model_table", "join_site_features", "LEVELS", "build_die_table", "build_predict_table",
-    "filter_rows",
+    "filter_rows", "where_json", "where_of", "same_where", "where_words", "WHERE_ATTR", "SeriesChoice",
     "ImageName", "parse_image_name", "guess_wafer_from_path", "load_image_array", "to_display_image",
     "make_thumbnail", "ImagePattern", "DEFAULT_IMAGE_PATTERNS", "IMAGE_EXTENSIONS", "check_image_pattern",
-    "suggest_image_pattern", "preview_image_patterns", "fold_channel",
-    "ScanSummary", "Workspace", "ALL_SEM", "normalize_carearea", "CollectionFacts", "CollectionPlan",
+    "suggest_image_pattern", "preview_image_patterns", "fold_channel", "image_pixel_size", "PixelSize",
+    "ScanSummary", "Workspace", "ALL_SEM", "normalize_carearea", "CollectionFacts", "CollectionPlan", "CsvLabels",
     "load_sem_cached", "clear_table_cache",
+    "SUM_EXTERNAL", "SUM_EXTERNAL_OF", "channel_order", "mean_of_images",
+    "Placement", "ScaleCandidate", "ScaleProposal", "place", "unplace", "site_centre", "image_centre",
+    "placement_matrix", "position_pitch", "scale_candidates", "fit_two_points",
 ]

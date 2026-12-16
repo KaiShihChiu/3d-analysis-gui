@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-data-contract-statistics
-description: "Use when you code or test a tolerance, cut-off, scored search or chance level from the contract; open it before coding: such rules broke on the 600-line group, and scripts/chance_bound.py gives the count to assert."
+description: "Use when you code, test or fix a tolerance, gap rule, cut-off, scored search or chance level, or a grid defect is reported on one frame; open it first: such rules broke on the 600-line, and scripts/chance_bound.py gives the count."
 ---
 
 # contract-statistics
@@ -15,6 +15,7 @@ The contract's thresholds were written before real-scale data existed. Built as 
 - For a scored search, add a test in which only a degenerate or chance candidate can win.
 - Report the best score against `chance_r2` for the number of candidates tried.
 - Assert a chance guard at its rate (`scripts/chance_bound.py <n>`), never as zero passing.
+- A defect on one frame: measure every frame of that layout first; a thin margin: hit and false-split rates over seeds.
 
 ## Rules
 
@@ -48,9 +49,20 @@ Example: tests/data/test_project.py asserts `int(res.by_die["determined"].sum())
 
 Lessons: L-32
 
+### Before fixing a tolerance reported on one frame, measure every frame of that layout, and each candidate fix's hit and false-split rates over seeds
+
+A defect is reported on one frame; the product may read others. Compute the statistic (boundary ratio, medians, grid shape) on every csv of that layout alone, per care area and with both, and over ALL_SEM, and fix for the worst frame. Then, when a threshold misses by a thin margin, write a seeded study of the case and of the case it must not split (jitter-only axes), and report each candidate fix's hit rate and false-split rate over a few hundred seeds. Prefer a confirmation the data's structure gives over moving the number, and put a change of the rule's meaning into the facts' file names.
+
+Why: E-392 reported LOT04_W02 of the 600-line as 1 x 1 on both care areas together (ratio 1.938 against the weak threshold 2; W01 2.508). Per care area, the product's path, both wafers read 1 x 1 at ratios 1.31 to 1.76, so a fix sized to the reported frame would have left them wrong. Over 200 seeds one such wafer has a ratio of 1.18 / 1.54 / 1.83 (p1 / p50 / p99): a threshold of 1.25 missed 5 % of wafers and split jitter-only axes up to 9 % of the time, while the die-structure check split 100 % and added 0 false splits (2 to 2000 dies, 2 to 60 points per die).
+
+Example: `features.GAP_RULE = 2` and `_clusters_are_positions` (in `_gap_tol`): below ratio 2 a split is taken when the medians are `MEDIAN_RATIO` (16) apart and its clusters are positions. `store._whole_facts` and `_collection_facts_name` hold `["gap rule", GAP_RULE]` in their names, so every facts file is rebuilt once. tests/data/test_scale.py `OneWaferLineTest` holds each line wafer per care area; the 990-record grid comparison against the old code named the 14 records that changed, all of one line wafer.
+
+Lessons: L-272, L-273
+
 ## Before hand-back
 
-- The handoff quotes the measured statistic for each shape the contract lists.
+- The handoff quotes the measured statistic for each shape the contract lists, and for a reported defect every frame of that layout (per care area and both).
+- A changed threshold or split rule: its hit rate and false-split rate over seeds are quoted beside the old rule's.
 - Every new search or guard has a chance-only test; its bound came from `scripts/chance_bound.py`.
 - `py -3.12 -I checks/builder-data.py` is OK (it runs tests/data, which opens no window), and tests/data under `.venv` too.
 

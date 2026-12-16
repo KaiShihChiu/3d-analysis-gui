@@ -50,6 +50,39 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertTrue(helpers.is_loaded(base(6.0, float("nan"))))
         self.assertFalse(helpers.is_loaded(base(6.0, 5.0)))
 
+    def test_readings_go_through_the_owners_outlier_rule(self):
+        """2026-12-17: a quiet miss with `readings` is judged by tests/_timing.judge_reading: noted (the test
+        passes) inside median + 5 sd of the key's own quiet readings or with fewer than 5, an outlier fails."""
+        import os
+        import tempfile
+        q = _timing.CPU_LOADED_PCT - 5.0
+        quiet = [base(6.0, q), base(6.5, q)]
+        tmp = tempfile.mkdtemp(prefix="semlab-budget-rule-")
+        hist = os.path.join(tmp, "history.json")
+        try:
+            with mock.patch.dict(os.environ, {"SEMLAB_BUDGET_HISTORY": hist, "SEMLAB_BUDGET_LOG": ""}):
+                key = "ui.test_rule.p99"
+                # few readings yet: a miss is noted, the test goes on
+                helpers.check_budget(_Probe(), False, "x budget", quiet, readings=[(key, 55.0, 50.0)])
+                for v in (20.0, 22.0, 21.0, 23.0, 22.0):           # met readings are recorded too
+                    helpers.check_budget(_Probe(), True, "x budget", quiet, readings=[(key, v, 50.0)])
+                self.assertEqual(len(_timing._history()[key]), 6)
+                # median 22, sd of (55, 20, 22, 21, 23, 22) about 13.4: limit about 89
+                helpers.check_budget(_Probe(), False, "x budget", quiet, readings=[(key, 60.0, 50.0)])
+                with self.assertRaises(AssertionError) as cm:
+                    helpers.check_budget(_Probe(), False, "x budget", quiet, readings=[(key, 400.0, 50.0)])
+                self.assertIn("outlier", str(cm.exception))
+                # loaded: not shown, nothing recorded
+                n = len(_timing._history()[key])
+                with mock.patch.object(_timing, "STRICT", False):
+                    with self.assertRaises(unittest.SkipTest):
+                        helpers.check_budget(_Probe(), False, "x budget", [base(6.0, 90.0)],
+                                             readings=[(key, 400.0, 50.0)])
+                self.assertEqual(len(_timing._history()[key]), n)
+        finally:
+            import shutil
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_strict_turns_not_shown_into_a_failure(self):
         with mock.patch.object(_timing, "STRICT", True):
             with self.assertRaises(AssertionError) as cm:

@@ -163,12 +163,17 @@ class RoleList(ttk.Frame):
         self.shown_label.configure(text="%d column%s" % (n, "" if n == 1 else "s") if v == n else "%d of %d" % (v, n))
 
     def _filter_typed(self) -> None:
+        if getattr(self, "_destroyed", False):
+            return          # the variable outlives the list: a write after destroy schedules nothing
         if self._filter_after is not None:
             self.after_cancel(self._filter_after)
         self._filter_after = self.after(120, self._filter_apply)
 
     def _filter_apply(self) -> None:
         self._filter_after = None
+        # W7 check D: a filter timer that fired after its list was replaced raised "invalid command name"
+        if getattr(self, "_destroyed", False) or not self.table.winfo_exists():
+            return
         self.set_filter(self.filter_var.get())
 
     def set_filter(self, text: str) -> None:
@@ -376,6 +381,7 @@ class RoleList(ttk.Frame):
                 "seen": self.table._full_rows() if self.table.winfo_ismapped() else 0}   # whole lines on screen
 
     def destroy(self) -> None:
+        self._destroyed = True
         self.close_picker()
         if self._filter_after is not None:
             try:

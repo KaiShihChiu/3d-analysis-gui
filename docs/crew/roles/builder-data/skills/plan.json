@@ -18,11 +18,12 @@
           ]
         },
         {
-          "rule": "On fewer rows, take what is read from the points from the whole data or guard it, run the guard on every fixture, and count per table what its fall-back changes",
+          "rule": "On fewer rows or under a condition, take what is read from the points from the whole data or guard it, run the guard on every fixture, and count per table the cells a fall-back or a differing cached thing changes",
           "lessons": [
             "L-158",
             "L-159",
-            "L-193"
+            "L-193",
+            "L-277"
           ]
         },
         {
@@ -38,9 +39,10 @@
           ]
         },
         {
-          "rule": "Test a multi-source input with a member that lacks part of it against the per-member results put together",
+          "rule": "Test a multi-source input, or a number computed beside a load, with a member that lacks part of it or loses all its rows, against the load's or the per-member results",
           "lessons": [
-            "L-79"
+            "L-79",
+            "L-249"
           ]
         },
         {
@@ -118,9 +120,10 @@
           ]
         },
         {
-          "rule": "Edit with Write/Edit and run multi-step shell work as a script at a literal scratch path",
+          "rule": "Edit with Write/Edit and run multi-step shell work as a script at a literal scratch path, never a $VAR output path",
           "lessons": [
-            "L-27"
+            "L-27",
+            "L-278"
           ]
         }
       ],
@@ -184,7 +187,7 @@
     },
     {
       "topic": "what-a-load-decides",
-      "when": "Use when you change how a load reads text as numbers, decides or keeps a column's role, or resolves a default from stored state; open it before the edit: it names the one reader to route through and the test each case needs.",
+      "when": "Use when you change how a load reads text as numbers or decides a column's role, resolve a default from stored state, or replace a read by a call that reads no row; open it before the edit: it names the reader and each case's test.",
       "paths": [
         "tests/data/test_text_columns.py"
       ],
@@ -204,7 +207,9 @@
         "_read_column",
         "carearea=None",
         "_project_carearea",
-        "detect_roles"
+        "detect_roles",
+        "sem_roles",
+        "no row read"
       ],
       "rules": [
         {
@@ -237,6 +242,12 @@
           "rule": "When a per-cell parse widens to text columns, parse distinct values once and bench before and after",
           "lessons": [
             "L-106"
+          ]
+        },
+        {
+          "rule": "When a call that reads no row replaces one that reads, test it before the first load and after, and tell the caller any difference",
+          "lessons": [
+            "L-250"
           ]
         },
         {
@@ -315,7 +326,7 @@
     },
     {
       "topic": "contract-statistics",
-      "when": "Use when you code or test a tolerance, cut-off, scored search or chance level from the contract; open it before coding: such rules broke on the 600-line group, and scripts/chance_bound.py gives the count to assert.",
+      "when": "Use when you code, test or fix a tolerance, gap rule, cut-off, scored search or chance level, or a grid defect is reported on one frame; open it first: such rules broke on the 600-line, and scripts/chance_bound.py gives the count.",
       "paths": [
         "tests/data/test_align.py",
         "tests/data/test_scale.py"
@@ -329,7 +340,11 @@
         "MIN_OVERLAP",
         "determined",
         "chance level",
-        "cut-off"
+        "cut-off",
+        "GAP_RULE",
+        "_clusters_are_positions",
+        "gap ratio",
+        "seeds"
       ],
       "rules": [
         {
@@ -349,6 +364,13 @@
           "rule": "Assert a chance guard at the rate it is built for, never as none passing",
           "lessons": [
             "L-32"
+          ]
+        },
+        {
+          "rule": "Before fixing a tolerance reported on one frame, measure every frame of that layout, and each candidate fix's hit and false-split rates over seeds",
+          "lessons": [
+            "L-272",
+            "L-273"
           ]
         }
       ],
@@ -395,7 +417,7 @@
     },
     {
       "topic": "data-code-map",
-      "when": "Use when you look for which module of semlab/data or tests/data holds a function, a cache file or a fixture, before a Grep or Glob over the package.",
+      "when": "Use when you look for where a function, cache file, version or fixture of semlab/data or tests/data lives, or what a call takes since D-48 (where=); open it before a Grep or Glob: it names the module and the signature.",
       "paths": [],
       "tools": [
         "Glob"

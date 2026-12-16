@@ -6,7 +6,7 @@ pairs, centred per die when several dies take part."""
 import functools
 import json
 from dataclasses import asdict, dataclass, field, replace
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -541,6 +541,28 @@ def chance_r2(n_pairs, n_dies, n_candidates: int) -> np.ndarray:
 
 # ------------------------------------------------------------------------------------------------ search
 
+def _points_in_scope(points: pd.DataFrame, where, what: str) -> pd.DataFrame:
+    """D-48: the points a search or its pairs read under `where`. None: the points as given (as before). A condition
+    ({} for every row): points holding every column it names are filtered by it (`rows.filter_rows`); points that
+    say the condition they were made under (`rows.WHERE_ATTR`: `CollectionFacts.feature_grid` / `group_points`
+    under facts built with one) must say this one, else AlignmentError naming both; points that say none are
+    taken as made from the rows of a read under it."""
+    if where is None:
+        return points
+    from .errors import AlignmentConditionError
+    from .rows import carried_where, filter_rows, rows_words, where_of, where_sets
+    sets = where_sets(where)
+    got = carried_where(points)
+    if got is not None and where_of(got) != where_of(sets):
+        # W6-data-where-tidy: points of every row's facts ([]) under a condition too (an AlignmentError and a
+        # ValueError, naming both conditions)
+        raise AlignmentConditionError("%s: the points were made on %s, not on %s: make them again under the "
+                                      "condition at hand." % (what, rows_words(got), rows_words(sets)))
+    if sets and got is None and all(c in points.columns for c in sets):
+        return filter_rows(points, sets)
+    return points
+
+
 def check_only(only) -> Optional[Tuple[str, Optional[int]]]:
     """`only` of search_alignment as (axis, index) with index an int or None (D-43: every series of the axis);
     AlignmentError for anything else. None stays None (Auto)."""
@@ -561,8 +583,10 @@ def search_alignment(points: pd.DataFrame, tem: pd.DataFrame, grid: PositionGrid
                      min_pairs: int = 3, allow_partial: bool = False,
                      die: Optional[Tuple[str, str, int, int]] = None,
                      slope_sign: int = 0,
-                     only: Optional[Tuple[str, Optional[int]]] = None) -> AlignmentResult:
+                     only: Optional[Tuple[str, Optional[int]]] = None,
+                     where: Optional[Mapping[str, Sequence[str]]] = None) -> AlignmentResult:
     check_one_carearea(points, [feature] if feature else [], "The alignment search")  # D-27
+    points = _points_in_scope(points, where, "The alignment search")                   # D-48
     if slope_sign not in (-1, 0, 1):
         raise AlignmentError("slope_sign must be -1, 0 or +1.")
     only = check_only(only)
@@ -812,7 +836,9 @@ def spec_positions(spec: AlignmentSpec, n: int, m: int) -> np.ndarray:
 
 
 def alignment_pairs(points: pd.DataFrame, tem: pd.DataFrame, grid: PositionGrid, spec: AlignmentSpec,
-                    die: Optional[Tuple[str, str, int, int]] = None) -> pd.DataFrame:
+                    die: Optional[Tuple[str, str, int, int]] = None,
+                    where: Optional[Mapping[str, Sequence[str]]] = None) -> pd.DataFrame:
+    points = _points_in_scope(points, where, "alignment_pairs")                        # D-48
     if spec.kind not in ("series", "die"):
         raise AlignmentError("Unknown alignment kind %r." % (spec.kind,))
     spec = resolve_spec(spec, grid)  # E-140: a stored spec names its structures on this grid
@@ -911,7 +937,8 @@ ONE_CELL = 1e18  # a tolerance that puts every point of a site-average group in 
 
 def suggest_main_feature(df: pd.DataFrame, features: Sequence[str], tem: pd.DataFrame, top: Optional[int] = 5,
                          cancel=None, progress=None, facts=None,
-                         only: Optional[Tuple[str, Optional[int]]] = None) -> pd.DataFrame:
+                         only: Optional[Tuple[str, Optional[int]]] = None,
+                         where: Optional[Mapping[str, Sequence[str]]] = None) -> pd.DataFrame:
     """The features of one care area ranked as the main feature of a TEM dataset (decision D-32).
 
     Runs `search_alignment` once per feature (each group's grid is built once) and ranks by the margin of
@@ -928,8 +955,15 @@ def suggest_main_feature(df: pd.DataFrame, features: Sequence[str], tem: pd.Data
     what the Alignment tab passes); another list keeps the collection's groups, restricted to it.
 
     `only` (D-43): as search_alignment's, passed to every search (`Workspace.alignment_series` is the stored
-    choice); a fixed series a group's grid lacks gives its features no candidate."""
+    choice); a fixed series a group's grid lacks gives its features no candidate.
+
+    `where` (D-48): the rows the condition keeps (`rows.filter_rows`; None: `df` as given), before anything is
+    computed: the features with a value, the groups and every grid are those of the kept rows; `facts` then
+    those of `Workspace.collection_facts(..., where=)`: facts of another condition (every row's included) raise
+    ConditionError, a ValueError (W6-data-where-tidy)."""
     check_one_carearea(df, features, "suggest_main_feature")  # D-27
+    from .rows import rows_in_scope
+    df = rows_in_scope(df, where, facts, "suggest_main_feature")
     only = check_only(only)
     report = ProgressThrottle(progress)
     if facts is not None:

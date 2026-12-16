@@ -1,0 +1,294 @@
+{
+  "schema": 1,
+  "run_id": "20261216-210056-4e5673",
+  "agent_id": "ac2755ebe03a4718c",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-16T13:00:55.952000+00:00",
+  "ended": "2026-12-16T13:08:00.668000+00:00",
+  "duration_s": 424,
+  "messages": 47,
+  "tools": {
+    "Read": 25,
+    "Grep": 10,
+    "Edit": 40,
+    "Write": 12,
+    "Bash": 13
+  },
+  "skills": {},
+  "tokens": {
+    "input": 94,
+    "output": 48265,
+    "cache_read": 6225100,
+    "cache_create": 175034,
+    "total": 6448493
+  },
+  "peak_context": 183990,
+  "start_context": 18560,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 165430,
+  "model_s": 393.8,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 10.5,
+    "edit": 7.6,
+    "wait": 0.0,
+    "shell": 12.8,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 35,
+    "edit": 52,
+    "wait": 0,
+    "shell": 13,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 100268,
+    "check": 0,
+    "tool": 11515,
+    "model": 46608,
+    "prompt": 7039,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.44,
+  "rereads": {
+    "count": 2,
+    "tokens": 1600
+  },
+  "largest_result": {
+    "tokens": 17223,
+    "chars": 42085,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 305,
+  "tool_calls": {
+    "Read": 25,
+    "Grep": 10,
+    "Edit": 40,
+    "Write": 12,
+    "Bash": 13
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 115,
+    "model_s": 109.1,
+    "requests": 12,
+    "searches": 5,
+    "reads": 20,
+    "read_files": 19,
+    "tokens_in": {
+      "total": 106961,
+      "read_search": 88368,
+      "reads": 80459,
+      "searches": 7909
+    },
+    "path": "docs/lessons.md"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": ".claude/crew/.state/handoffs/20261216-095507-c64356.md",
+        "first": 1,
+        "last": 67,
+        "delivered": 67,
+        "repeated": 0
+      },
+      {
+        "path": ".claude/crew/.state/handoffs/20261216-151353-0538b2.md",
+        "first": 1,
+        "last": 101,
+        "delivered": 101,
+        "repeated": 0
+      },
+      {
+        "path": ".claude/crew/.state/handoffs/20261216-180211-3e81fb.md",
+        "first": 1,
+        "last": 95,
+        "delivered": 95,
+        "repeated": 0
+      },
+      {
+        "path": "checks/_common.py",
+        "first": 110,
+        "last": 144,
+        "delivered": 35,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/rules.md",
+        "first": 1,
+        "last": 31,
+        "delivered": 31,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/SKILL.md",
+        "first": 1,
+        "last": 139,
+        "delivered": 139,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/layout-fits-1280/SKILL.md",
+        "first": 1,
+        "last": 112,
+        "delivered": 112,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 366,
+        "delivered": 366,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/plan.json",
+        "first": 1,
+        "last": 153,
+        "delivered": 153,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tk-stays-responsive-under-jobs/SKILL.md",
+        "first": 1,
+        "last": 108,
+        "delivered": 108,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/ui-code-map/SKILL.md",
+        "first": 75,
+        "last": 110,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/handoff.md",
+        "first": 1,
+        "last": 49,
+        "delivered": 49,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/archive-and-rule-texts/SKILL.md",
+        "first": 1,
+        "last": 47,
+        "delivered": 47,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/digest-plan-and-skills/SKILL.md",
+        "first": 1,
+        "last": 118,
+        "delivered": 118,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/fold-notes-into-code-maps/SKILL.md",
+        "first": 1,
+        "last": 78,
+        "delivered": 78,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/app.py",
+        "first": 735,
+        "last": 1229,
+        "delivered": 50,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/project.py",
+        "first": 878,
+        "last": 927,
+        "delivered": 50,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/tabs/base.py",
+        "first": 20,
+        "last": 169,
+        "delivered": 150,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/widgets/card.py",
+        "first": 95,
+        "last": 144,
+        "delivered": 50,
+        "repeated": 0
+      },
+      {
+        "path": "tests/ui/test_scope_rows.py",
+        "first": 285,
+        "last": 452,
+        "delivered": 168,
+        "repeated": 0
+      }
+    ],
+    "searches": 17,
+    "search_batches": 17,
+    "search_requests": 21,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 52,
+      "succeeded": 52,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797426171.261
+    },
+    "unknown": 20,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 20,
+    "output_lines": {
+      "examined": 2701,
+      "attributed": 1988
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 1,
+      "bytes": 38641,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

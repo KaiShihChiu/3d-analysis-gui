@@ -1285,10 +1285,22 @@
         "E-156",
         "E-171",
         "E-344",
-        "E-371",
-        "E-372",
-        "E-405",
-        "E-415"
+        "E-415",
+        "E-422",
+        "E-423",
+        "E-424",
+        "E-429",
+        "E-431",
+        "E-435",
+        "E-438",
+        "E-443",
+        "E-445",
+        "E-448",
+        "E-454",
+        "E-458",
+        "E-462",
+        "E-464",
+        "E-465"
       ],
       "back": [
         {
@@ -1360,10 +1372,18 @@
             "20261216-091356-50fd9f"
           ],
           "note": ""
+        },
+        {
+          "at": "2026-12-16T10:53:10",
+          "started": "2026-12-16T10:42:42",
+          "runs": [
+            "20261216-104255-7138d4"
+          ],
+          "note": ""
         }
       ],
-      "runsBefore": 115,
-      "blocked": "digests done for builder-ui, builder-plot, qa, builder-ml; left: builder-data's (after its run), steward's own, parts 2 and 3, the cache_fields mend (E-372)"
+      "runsBefore": 123,
+      "blocked": "every role's digest done but the steward's own (3 loose); left: parts 2 and 3 (5 lessons unclaimed), older notes in answers"
     },
     {
       "id": "W2f-data-names",
@@ -3676,7 +3696,8 @@
       "status": "planned",
       "added": "2026-12-15T15:35:32",
       "answers": [
-        "E-327"
+        "E-327",
+        "E-463"
       ],
       "parts": [
         {
@@ -3692,6 +3713,11 @@
         {
           "n": "3",
           "text": "The walk of W3-ui-align-large trained a 2-feature STR model (training RMSE 2.22) where qa's same flow gives 3 features and 0.30: say which settings gave it and whether Auto can miss a true feature",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "E-463: five alone runs of StallWithRealJobsTest on a quiet machine plus one in checks/builder-ui.py all read [met], with the budget unchanged.",
           "state": "open"
         }
       ],
@@ -4151,7 +4177,7 @@
         "W6-data-sample"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T07:19:43",
       "decisions": [
         "D-48"
@@ -4160,19 +4186,28 @@
         {
           "n": "1",
           "text": "where= on the Features tables, suggest_main_feature, the alignment search and check, coverage counts, the predict table; equal to before with no condition",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "A stored alignment carries its condition and is marked when the scope's differs; versions and cache_fields",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "meta_values says in how many csv a value lies and whether the column is constant in every csv; timing on 20 x 238k",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-16T09:54:43",
+      "runsBefore": 121,
+      "runs": [
+        "20261216-095459-0e31e7"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-16T10:42:40",
+      "note": "integration check OK (336 tests in 243.7 s); where= on every read, facts follow the condition, stored alignments carry it; 70.8 M values equal with no condition"
     },
     {
       "id": "W6-ui-scope-rows",
@@ -4184,7 +4219,7 @@
         "W4-ui-budgets"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T07:19:44",
       "decisions": [
         "D-48"
@@ -4193,38 +4228,46 @@
         {
           "n": "1",
           "text": "Top bar Rows control with the list of today; part of the project's state",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "Features, Alignment, Model, Predict read it; the Model line shows it and opens the list",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "Alignment says when the stored one was found under another condition; Predict says when it differs from the model's",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "Empty states say it; repaint under the care-area budgets; captures at both sizes",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "5",
           "text": "5: TEM dialog counts dies by (dataset, die) for a file with a Dataset column (48, not 12); Run row pinned in the Model pane; chart buttons never under the Chart drop-down",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "6",
           "text": "6: Alignment tab on a collection of two layouts (sample sem + line) shows the layouts note and no best, at both sizes",
-          "state": "open"
+          "state": "done"
         }
       ],
       "answers": [
-        "E-394",
-        "E-408"
-      ]
+        "E-419"
+      ],
+      "started": "2026-12-16T15:13:34",
+      "runsBefore": 124,
+      "runs": [
+        "20261216-151353-0538b2"
+      ],
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-16T17:00:35",
+      "note": "237 tests OK at integration. Parts 5, 6 done in W6-ui-small. Left: Positions chart Too small at 1280x775/120 with rows kept; no-row note overlap; stall test silent."
     },
     {
       "id": "W6-qa-scope-rows",
@@ -4235,7 +4278,7 @@
         "W6-ui-scope-rows"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T07:19:44",
       "decisions": [
         "D-48"
@@ -4244,9 +4287,21 @@
         {
           "n": "1",
           "text": "Acceptance lines for D-48 proved on by_dataset with RECIPE and TOOL; E28 moved to the scope",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "answers": [
+        "E-425"
+      ],
+      "started": "2026-12-16T17:00:45",
+      "runsBefore": 126,
+      "runs": [
+        "20261216-170055-a662f7"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-16T17:36:41",
+      "note": "E28, E29, E30 met; E31 partly (Model and Predict lack Every row: E-430, expected-failure test). 152 tests OK at integration. Not walked at 2048x1152."
     },
     {
       "id": "W6-data-sample",
@@ -4328,6 +4383,885 @@
       "achieved": 1,
       "closed": "2026-12-16T09:53:56",
       "note": "integration check OK (148 tests, 1 skip, 1 expected failure G2/G3); C2 mark removed; test_d_layouts with five fault probes; bench restart rule changed"
+    },
+    {
+      "id": "W6-ui-small",
+      "role": "builder-ui",
+      "title": "Layouts note in the window; TEM dialog die count; Run row always in sight; chart buttons never under the Chart drop-down",
+      "wave": "W6",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T09:54:40",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Alignment, Registry and Model readiness show the layouts note on a collection of two layouts, with what to do",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "TEM dialog counts dies by (dataset, die) for a file with a Dataset column",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "Model tab: the Run row pinned at the pane's bottom; Features: chart buttons give way to the Chart drop-down",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-394",
+        "E-408"
+      ],
+      "started": "2026-12-16T09:54:42",
+      "runsBefore": 121,
+      "runs": [
+        "20261216-095507-c64356"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-16T15:13:20",
+      "note": "integration check OK, 0 violations; layouts note in three tabs with Group buttons, TEM dialog 48 dies, Run row pinned, chart buttons wrap; a layout loop in the Model pane found and fixed"
+    },
+    {
+      "id": "W6-plot-grid",
+      "role": "builder-plot",
+      "title": "Scatter and parity charts get their grid lines back (lost in W5-plot-outside); every chart kind checked",
+      "wave": "W6",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T15:14:27",
+      "decisions": [
+        "D-47"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Why the grid went; which kinds had it before eddb292 and now; restored",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "A test per chart kind with a grid that fails on today's tree; inside_faults stays 0; paint times not worse",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-16T15:14:28",
+      "runsBefore": 125,
+      "runs": [
+        "20261216-151439-e0ce10"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-16T15:31:59",
+      "note": "integration check OK; cause: the tick count fell with the shorter plot (7 to 3), grid drawn at the ticks; _numeric_ticks tries one more tick; paint times unchanged"
+    },
+    {
+      "id": "W6-data-where-tidy",
+      "role": "builder-data",
+      "title": "inference_output(where=); facts and condition must agree (one path after D-48)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T16:52:52",
+      "answers": [
+        "E-427",
+        "E-428"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "inference_output(where=) keeps the kept rows only",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "refuse facts whose condition differs from where",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "as-built contract words in the hand-off",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-16T17:00:45",
+      "runsBefore": 126,
+      "runs": [
+        "20261216-170101-56ef4e"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-16T18:01:58",
+      "note": "339 data tests OK; where=None equal on 20 set and by_dataset; refusal kept (ConditionError). UI check after it: test_6 max 125 ms on a quiet machine, goes to W6-ui-after-scope."
+    },
+    {
+      "id": "W6-ui-after-scope",
+      "role": "builder-ui",
+      "title": "Small things left by W6-ui-scope-rows: Positions chart at 1280x775/120, no-row note overlap, stall test prints its numbers, drop _kept_rows",
+      "wave": "",
+      "after": [
+        "W6-data-where-tidy"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T17:00:44",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Alignment Positions chart drawn at 1280x775/120 with rows kept",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "no-row note does not cover the Candidates empty text at 1280",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "StallWithRealJobsTest prints p99 and max when it fails",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "Predict passes where= to inference_output; _kept_rows dropped",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "Model readiness line and Predict refusal offer Every row under a no-row condition (E31; qa's expected-failure test)",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "Alignment status counts the csv it has (6), and says apart that TEM names a csv no member has (now '0 of 7 wafers' on six csv)",
+          "state": "done"
+        },
+        {
+          "n": "7",
+          "text": "Rows change stall over 100 ms inside the full suite (test_6: 130 and 125 ms): cause found and fixed, three green full runs",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-430",
+        "E-432"
+      ],
+      "started": "2026-12-16T18:01:59",
+      "runsBefore": 128,
+      "runs": [
+        "20261216-180211-3e81fb"
+      ],
+      "expected": 7,
+      "achieved": 7,
+      "closed": "2026-12-16T20:59:38",
+      "note": "Rows stall fixed (max 21-30 ms); 3 of 4 full checks green, run A failed LatencyTest (median 53 vs 50 ms). Integration check passed."
+    },
+    {
+      "id": "W7-ui-fit-and-radius",
+      "role": "builder-ui",
+      "title": "Fitted line on the predicted-against-TEM charts; die-level predictions against wafer radius",
+      "wave": "",
+      "after": [
+        "W6-ui-after-scope"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T19:17:02",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Model results, Experiments Parity and compare draw the fitted line beside y = x and say slope and intercept outside the plot",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Predict page: die prediction against die radius, per wafer colour, TEM marked where known",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "A run's results: the same chart on its own dies",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "Captures at both sizes; budgets of ui.md 9 hold",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "LatencyTest: the tab switch during a run clearly under 50 ms (Alignment paint), three green full checks",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "Alignment status row of a TEM wafer no csv has names what the TEM file names",
+          "state": "done"
+        }
+      ],
+      "back": [
+        {
+          "at": "2026-12-16T21:00:59",
+          "started": "2026-12-16T21:00:21",
+          "runs": [],
+          "note": ""
+        }
+      ],
+      "started": "2026-12-16T21:08:23",
+      "runsBefore": 132,
+      "runs": [
+        "20261216-210834-3eeb71"
+      ],
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-16T23:03:00"
+    },
+    {
+      "id": "W7-data-csv-label",
+      "role": "builder-data",
+      "title": "A display name per SEM csv in the workspace, display only (D-49 part A)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T19:20:30",
+      "decisions": [
+        "D-49"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "stored per sem_dataset; schema version; old workspace opens",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "set and clear; duplicates refused",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "listing calls give it; one helper for a whole collection",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "proof: facts, tables, output and caches unchanged; TEM still matches by the csv's own name",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "contract words and the calls for builder-ui in Requests",
+          "state": "done"
+        }
+      ],
+      "runsBefore": 129,
+      "back": [
+        {
+          "at": "2026-12-16T19:39:29",
+          "started": "2026-12-16T19:20:31",
+          "runs": [],
+          "note": "run 20261216-192042-6170db: own check 345 tests OK; not yet integrated by main"
+        }
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-16T21:04:45",
+      "note": "run 20261216-192042-6170db; main reran checks/builder-data.py on the integrated tree: 345 tests OK"
+    },
+    {
+      "id": "W7-ui-csv-label",
+      "role": "builder-ui",
+      "title": "Display name of a csv: edit in the Registry, shown in charts, legends and lists (D-49 part B)",
+      "wave": "",
+      "after": [
+        "W7-data-csv-label",
+        "W7-ui-fit-and-radius",
+        "W7-ui-stall-stack",
+        "W7-ui-layout-stable"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T19:20:30",
+      "decisions": [
+        "D-49"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Registry column Display name, edited in place",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "one function for every place that names a csv or wafer",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "long names cut with the whole in the tooltip",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "captures at both sizes",
+          "state": "open"
+        }
+      ],
+      "answers": [
+        "E-437"
+      ]
+    },
+    {
+      "id": "W7-qa-csv-label",
+      "role": "qa",
+      "title": "Acceptance of the csv display name in the window (D-49 part C)",
+      "wave": "",
+      "after": [
+        "W7-ui-csv-label"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T19:20:30",
+      "decisions": [
+        "D-49"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "acceptance line for D-49 proved on by_dataset",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "B15: a csv added to a collection by Edit members (and by Add folder to All SEM csv) is seen in every tab without a restart",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W6-qa-after-scope",
+      "role": "qa",
+      "title": "E31 passes: remove its expected-failure mark; qa check green on the tree after W6-ui-after-scope and W6-data-where-tidy",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T20:52:38",
+      "answers": [
+        "E-439"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "expected-failure mark of test_E31_model_and_predict_offer_every_row removed; the test passes",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "checks/qa.py green on the integrated tree",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-16T21:00:21",
+      "runsBefore": 130,
+      "runs": [
+        "20261216-210042-90bbf5"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-16T21:17:32",
+      "note": "E31 mark removed, test folded into the E31 test; qa check OK at integration (151 tests, 1 skip, 1 expected failure G2/G3)."
+    },
+    {
+      "id": "W8-data-image-link",
+      "role": "builder-data",
+      "title": "An image folder belongs to a csv; coverage by site; a site's positions for the viewer; a tiff's own pixel size (D-50 part A)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T21:12:23",
+      "decisions": [
+        "D-50"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "image_folder carries its csv and the source; schema; old workspace opens",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "set_folder_csv; image_folders gives csv and source",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "coverage of a link in one call",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "site_positions for the viewer inside its budget",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "pixel size from a tiff's tags, or unknown",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "contract words and calls for builder-ui in Requests",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-16T21:12:24",
+      "runsBefore": 133,
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-16T21:43:42",
+      "note": "360 tests OK at integration; site_positions 5.7 ms warm on 237,780 rows; a site number under two care areas is named, not guessed."
+    },
+    {
+      "id": "W8-qa-image-fixture",
+      "role": "qa",
+      "title": "Fixture that can prove a placement: structures drawn at the csv positions under a known scale, turn and flip (D-50 part D, fixture)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T21:27:10",
+      "decisions": [
+        "D-50"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "preset with images drawn at the positions; truth.json holds the placement",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "um and mm csv, 1 and 0.5 nm/px, a turn and a flip, aligned Topography images",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "structure centres on the csv positions; GL follows a GLR feature; per-image gain and offset; aligned Topography images that differ",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "sample_data regenerated with matching images; a table of what the owner should see",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "tests of the fixture's own truth; other roles' tests run once on it",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-16T21:38:17",
+      "runsBefore": 134,
+      "runs": [
+        "20261216-213833-e4fc9f"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-16T22:36:47",
+      "note": "165 tests OK at integration. sample_data = real + placed/ (old images kept: they cannot match their csv). Proposal defect of part A goes to W8-data-placement."
+    },
+    {
+      "id": "W8-data-placement",
+      "role": "builder-data",
+      "title": "Placement stored per csv and care area, scale proposals, two-point fit; derived channel sumExternal (D-50 part A2)",
+      "wave": "",
+      "after": [
+        "W8-data-image-link"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T21:27:10",
+      "decisions": [
+        "D-50"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "placement stored, read, cleared; per-site offset; place() and its inverse",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "scale candidates with reasons; two-point fit",
+          "state": "done"
+        },
+        {
+          "n": "3",
+          "text": "sumExternal channel, cached",
+          "state": "done"
+        },
+        {
+          "n": "4",
+          "text": "contract words and calls in Requests",
+          "state": "done"
+        },
+        {
+          "n": "5",
+          "text": "typed pixel size and chosen unit give exactly one scale",
+          "state": "done"
+        },
+        {
+          "n": "6",
+          "text": "folder proposal defect on the placed preset fixed (qa's expected-failure test)",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-16T22:30:20",
+      "runsBefore": 135,
+      "answers": [
+        "E-449",
+        "E-450"
+      ],
+      "runs": [
+        "20261216-223036-2840e2"
+      ],
+      "expected": 6,
+      "achieved": 6,
+      "closed": "2026-12-16T23:07:45"
+    },
+    {
+      "id": "W8-ui-image-positions",
+      "role": "builder-ui",
+      "title": "Images: folder linked to a csv, positions drawn on the image, placement by drag or two points, sumExternal (D-50 part B)",
+      "wave": "",
+      "after": [
+        "W8-data-placement",
+        "W7-ui-csv-label",
+        "W8-qa-image-fixture",
+        "W8-ml-placement-score",
+        "W8-ml-profiles"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T21:27:11",
+      "decisions": [
+        "D-50",
+        "D-51",
+        "D-52",
+        "D-53"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "Folders: csv drop-down and coverage",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Viewer: positions on the image linked with the die map",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "Place positions: candidates, drag, scale, turn, flip, two points, per-site offset",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "sumExternal in the channel buttons",
+          "state": "open"
+        },
+        {
+          "n": "5",
+          "text": "captures and tests",
+          "state": "open"
+        }
+      ],
+      "answers": [
+        "E-447",
+        "E-452",
+        "E-460",
+        "E-466"
+      ]
+    },
+    {
+      "id": "W8-ml-position-features",
+      "role": "builder-ml",
+      "title": "Image features per placed position, on the csv's rows (D-50 part C)",
+      "wave": "",
+      "after": [
+        "W8-ml-placement-score"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T21:27:11",
+      "decisions": [
+        "D-50"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "patch features per position as a feature set the tabs read as csv features",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "ROIs kept against the structure centre, drawn once; statistics per ROI and channel; difference and ratio",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "gray levels comparable: raw, against a reference ROI, ratios",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "features on the csv's rows, grid and care area, read by Features, Alignment and Model",
+          "state": "open"
+        },
+        {
+          "n": "5",
+          "text": "correlation table with n and chance",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W8-qa-image-acceptance",
+      "role": "qa",
+      "title": "Acceptance of the image link, placement, sumExternal and position features in the window (D-50 part D)",
+      "wave": "",
+      "after": [
+        "W8-ui-image-positions",
+        "W8-ml-position-features"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T21:27:11",
+      "decisions": [
+        "D-50"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "acceptance lines proved on the fixture",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W8-ml-placement-score",
+      "role": "builder-ml",
+      "title": "Placement score: ROI gray level against a csv feature with chance, the offset map, per-site shift, the mean structure (D-51)",
+      "wave": "",
+      "after": [
+        "W8-data-placement",
+        "W8-qa-image-fixture",
+        "W8-ml-profiles",
+        "W8-ml-refine"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T21:32:11",
+      "decisions": [
+        "D-50",
+        "D-51"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "ROI means from a summed-area table; score with chance",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "offset map over shifts, turns and flips",
+          "state": "open"
+        },
+        {
+          "n": "3",
+          "text": "per-site score and shift; mean structure",
+          "state": "open"
+        },
+        {
+          "n": "4",
+          "text": "budgets as jobs; calls for builder-ui",
+          "state": "open"
+        }
+      ],
+      "answers": [
+        "E-451",
+        "E-461"
+      ]
+    },
+    {
+      "id": "W7-plot-lines-markers",
+      "role": "builder-plot",
+      "title": "ScatterChart names its fit and y = x lines in the legend and takes a marker shape per point or a second series",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-16T22:53:27",
+      "answers": [
+        "E-455"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "legend entries for the fit and identity lines, outside the plot",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "a marker shape per point or a second series, so the Radius chart needs no subclass",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W7-qa-stall-ab",
+      "role": "qa",
+      "title": "Quiet-machine A/B of StallWithRealJobsTest: the tree before the tab stack against W7",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T22:53:27",
+      "answers": [
+        "E-457"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "3 + 3 runs alone on a quiet machine; p99 and max compared; said whether the tab stack costs stall time",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-16T23:08:11",
+      "runsBefore": 136,
+      "runs": [
+        "20261216-230818-39e6f0"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-16T23:42:32"
+    },
+    {
+      "id": "W7-ui-stall-stack",
+      "role": "builder-ui",
+      "title": "StallWithRealJobsTest met on a quiet machine again (missed 4 of 13 since the tab stack); real 2048 captures of Radius",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T23:37:10",
+      "answers": [
+        "E-463"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-463: five alone runs of StallWithRealJobsTest on a quiet machine plus one in checks/builder-ui.py all read [met], with the budget unchanged.",
+          "state": "carried",
+          "from": "E-463"
+        }
+      ],
+      "started": "2026-12-16T23:37:33",
+      "runsBefore": 137,
+      "runs": [
+        "20261216-233741-d16e4d"
+      ],
+      "expected": 1,
+      "achieved": 0,
+      "carried_to": "W4-ui-stall",
+      "closed": "2026-12-17T00:35:29"
+    },
+    {
+      "id": "W8-ml-profiles",
+      "role": "builder-ml",
+      "title": "Placement by profiles (D-52): ROI projections, peaks and pitch, comb fit of csv rows and columns, pin from a pick, the other sites as a job",
+      "wave": "",
+      "after": [
+        "W8-data-placement",
+        "W8-qa-image-fixture"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T00:02:14",
+      "decisions": [
+        "D-50",
+        "D-52"
+      ],
+      "started": "2026-12-17T00:12:43",
+      "runsBefore": 138,
+      "runs": [
+        "20261217-001301-997aa3"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-17T00:39:55"
+    },
+    {
+      "id": "W8-qa-fixture-approx",
+      "role": "qa",
+      "title": "placed preset: csv positions off the true centres by a seeded error, true centres in the truth, one wiped structure per wafer (D-53)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-17T00:05:54",
+      "decisions": [
+        "D-53"
+      ],
+      "answers": [
+        "E-467"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-467: `placed` (or a sibling preset) has a gapped flipped csv and a blank image, and the truth keeps matrix and offset per care area.",
+          "state": "open",
+          "from": "E-467"
+        }
+      ]
+    },
+    {
+      "id": "W8-ml-refine",
+      "role": "builder-ml",
+      "title": "Refine every position (D-53): the image grid from the peaks, the mean structure, the match within half a pitch, the best point; as a job",
+      "wave": "",
+      "after": [
+        "W8-ml-profiles",
+        "W8-qa-fixture-approx"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-17T00:05:54",
+      "decisions": [
+        "D-52",
+        "D-53"
+      ]
+    },
+    {
+      "id": "W7-ui-layout-stable",
+      "role": "builder-ui",
+      "title": "Layouts that do not move with the data and are not crowded (D-55): the reviewer's list fixed, a geometry test per tab and state",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-17T00:33:38",
+      "decisions": [
+        "D-55"
+      ]
     }
   ]
 }

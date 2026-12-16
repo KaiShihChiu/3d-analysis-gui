@@ -49,8 +49,8 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Trigger: [crew-qa] The bash guard refused a command whose output path was `$S/...` (the v
 - Tier: 2
 - Enforced-by: (none)
-- Instances: 3
-- Archive: L-19, L-27, L-40
+- Instances: 4
+- Archive: L-19, L-27, L-40, L-278
 
 ## R-8: Keep Tk responsive under worker threads through the App switch interval sys.setswitchinterval(0.0005), never by yielding the GIL by hand, and measure new thread-job work with StallMonitor before it ships
 - Trigger: [crew-builder-ui] `time.sleep(0)` "yields" in a worker loop made the Tk thread s
@@ -854,8 +854,8 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Trigger: [crew-builder-data] The row filter passed on the 20 x 238k set and on per_wafer,
 - Tier: 2
 - Enforced-by: (none)
-- Instances: 3
-- Archive: L-158, L-159, L-193
+- Instances: 4
+- Archive: L-158, L-159, L-193, L-277
 
 ## R-123: A same-tables test uses specs as the product stores them (anchored on the whole grid) and has a case whose kept dies lie on one die row away from index 0
 - Trigger: [crew-builder-data] Last run's `dies=` tests used unanchored specs (`AlignmentSp
@@ -1423,3 +1423,87 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Enforced-by: (none)
 - Instances: 1
 - Archive: L-254
+
+## R-204: When a call that reads no row replaces one that reads, test it before the first load and after, and tell the caller any difference
+- Trigger: [crew-builder-data] `sem_roles` reads no row, so before a csv's first load it ca
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-250
+
+## R-205: Before fixing a tolerance reported on one frame, measure every csv and care-area frame of that layout, and each candidate fix's hit and false-split rates over seeds, preferring a confirmation from the data's structure
+- Trigger: [crew-builder-data] qa reported one line wafer with both care areas as 1 x 1. Ev
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-272, L-273
+
+## R-206: After a change to a Configure-driven layout run the whole tests/ui before hand-back, and log callbacks per function and the handler's sizes when it hangs
+- Trigger: [crew-builder-ui] The pinned Run row passed every targeted test and every walk,
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-280
+
+## R-207: Reserve a toggling scroll bar's width in its grid column, so a scrolled column's width never depends on the bar
+- Trigger: [crew-builder-ui] A scrolled column whose scroll bar comes and goes changed its
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-281
+
+## R-208: While another role edits a shared package, walk on a copy of the run-start tree with only your owned paths overlaid
+- Trigger: [crew-builder-ui] builder-data edited semlab/data during my walks, and the live
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-282
+
+## R-209: Run number proofs with .venv/Scripts/python.exe and quote the interpreter with the numbers
+- Trigger: [crew-builder-ui] The proof numbers differed from the brief's in the 12th digit
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-285
+
+## R-210: Run every fit test of the top bar or a room at 120 dpi as well as 96
+- Trigger: [crew-builder-ui] Adding the Rows control pushed the top bar to two rows at 1280
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-286
+
+## R-211: For every empty state read the capture of each pane behind the note, not only the state dict
+- Trigger: [crew-builder-ui] The no-row state cleared the tables, but walk2 still showed th
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-287
+
+## R-212: When a stall shows only inside the full suite, time the collector and count live Apps before changing a tab's code
+- Trigger: [crew-builder-ui] A timing test failed only inside the full suite. The cause was
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-294
+
+## R-213: Place what shows only while busy, never pack it, and keep a reloading line's height until its new words come
+- Trigger: [crew-builder-ui] "Updating..." packed in a card head widened the Features colum
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-295
+
+## R-214: Write the root's winfo size into every walk's state.json and say client or frame with each size
+- Trigger: [crew-builder-ui] My walk3 capture was 775 px with its menu bar (a 750 px client
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-296
+
+## R-215: Run proof checks with SEMLAB_BUDGET_LOG set to a file per run and quote the timing numbers from it
+- Trigger: [crew-builder-ui] The check log kept no numbers of passing tests, and a proof of
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-297

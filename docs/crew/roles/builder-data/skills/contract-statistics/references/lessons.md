@@ -27,3 +27,17 @@
 - How to apply: in tests/data (test_scale, test_project), assert a chance-guard rate with a binomial margin (e.g. at most 4 of 24 dies at alpha 0.05), or fix a seed and say why; never `assertEqual(n_determined, 0)` on random data
 - Rule: Assert a statistical guard at the rate it is built for (about alpha of the units pass by chance), never as none passing
 - Source: handoff-rule of run 20261214-213321-6792d4#1c7dfadd12
+
+## L-272 — 2026-12-16 — [crew-builder-data] qa reported one line wafer with both care areas as 1 x 1. Ev
+- What: [crew-builder-data] qa reported one line wafer with both care areas as 1 x 1. Every (csv, care area) frame of that layout showed that both wafers read 1 x 1 in one care area, which is the product's path => rule: when a grid defect is reported on one frame, measure every csv and care-area frame of that layout before choosing the fix.
+- Why: E-392 said LOT04_W02 of the 600-line read 1 x 1 on both care areas together (boundary ratio 1.938 against the weak threshold 2, W01 2.508). Measured per care area, the product's path, both W01 and W02 read 1 x 1, at ratios 1.31 to 1.76; a fix sized to the reported frame (a threshold just under 1.938) would have left the product's frames wrong.
+- How to apply: before choosing a fix for a grid or tolerance defect reported on one frame, compute the statistic (ratio, medians, grid shape) on every csv of that layout alone, per care area and with both, and over ALL_SEM; fix for the worst frame, and keep a test per care area (tests/data/test_scale.py `OneWaferLineTest`).
+- Rule: Before fixing a tolerance reported on one frame, measure every csv and care-area frame of that layout, and each candidate fix's hit and false-split rates over seeds, preferring a confirmation from the data's structure
+- Source: handoff-rule of run 20261216-084558-1a36cf#2024807861
+
+## L-273 — 2026-12-16 — [crew-builder-data] Lowering the ratio to 1.25 would have fixed the two fixture
+- What: [crew-builder-data] A gap ratio lowered to 1.25 would have fixed the two fixture line wafers, but over seeds it missed wafers and split jitter-only axes; a die-structure check split every line seed with no false split => rule: when a threshold's margin is thin, look for a confirmation in the data's structure, and measure both its hit rate and its false-split rate over seeds before choosing.
+- Why: over 200 seeds one line wafer of 25 dies in one care area has a boundary ratio of 1.18 / 1.54 / 1.83 (p1 / p50 / p99) with medians at least 20x apart. Ratio 1.25 missed 5 % of the wafers and split jitter-only axes up to 9 % of the time. GAP_RULE 2 (below ratio 2, split when the medians are 16x apart and the clusters are positions) split 100 % of the line seeds and added 0 splits on jitter-only axes (2 to 2000 dies, 2 to 60 points per die).
+- How to apply: when a threshold misses a case by a thin margin, write a seeded study (scratch, written again each time) of the case and of the case it must not split, report each candidate's hit rate and false-split rate over a few hundred seeds, and prefer a confirmation the data's structure gives (`features._clusters_are_positions`) over moving the number; a change of the rule's meaning goes into the facts' file names (`GAP_RULE`).
+- Rule: Before fixing a tolerance reported on one frame, measure every csv and care-area frame of that layout, and each candidate fix's hit and false-split rates over seeds, preferring a confirmation from the data's structure
+- Source: handoff-rule of run 20261216-084558-1a36cf#276935d85e

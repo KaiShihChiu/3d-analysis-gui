@@ -90,6 +90,7 @@ class TabsEApp(unittest.TestCase):
         if cls.app is not None:
             cls.app.close()
             cls.app.jobs.shutdown(wait=True)
+            cls.app = None          # W6-ui-after-scope: a closed App held by its class kept its whole graph
         gc.collect()
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)
@@ -436,11 +437,15 @@ class _ThreeJobs(object):
         # Alignment and Images is 45-55 ms of Tcl and Windows work, and with the shown tab's first draw a gap
         # reaches 100-120 ms). The test holds what was reached, with R-1's 2x margin, so a regression shows
         check_budget(self, med < 50.0 and worst < 100.0,
-                     "tab switch with three jobs (median %.0f, worst %.0f ms)" % (med, worst), base)
+                     "tab switch with three jobs (median %.0f, worst %.0f ms)" % (med, worst), base,
+                     readings=[("ui.three_jobs.switch_median", med, 50.0), ("ui.three_jobs.switch_worst", worst, 100.0)])
         check_budget(self, run_rep["p99_ms"] < 100.0 and run_rep["max_ms"] < 200.0,
                      "Tk stall of the jobs outside the switches (p99 %.0f, max %.0f ms)"
-                     % (run_rep["p99_ms"], run_rep["max_ms"]), base)
-        check_budget(self, rep["max_ms"] < 200.0, "Tk stall with the switches (max %.0f ms)" % rep["max_ms"], base)
+                     % (run_rep["p99_ms"], run_rep["max_ms"]), base,
+                     readings=[("ui.three_jobs.stall_p99", run_rep["p99_ms"], 100.0),
+                               ("ui.three_jobs.stall_max", run_rep["max_ms"], 200.0)])
+        check_budget(self, rep["max_ms"] < 200.0, "Tk stall with the switches (max %.0f ms)" % rep["max_ms"], base,
+                     readings=[("ui.three_jobs.stall_max_all", rep["max_ms"], 200.0)])
 
 
 class TabsETest(_Holes, _D36, _PlotSize, _ThreeJobs, TabsEApp):

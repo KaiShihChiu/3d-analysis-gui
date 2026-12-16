@@ -112,7 +112,9 @@ class VirtualTableTest(unittest.TestCase):
         t.repaint()
         self.assertEqual(t.top, N - t._full_rows())
         after = idle_lateness(self.root)
-        check_budget(self, p95 < 16.0 and mx < 32.0, "repaint budget (p95 < 16 ms, max < 32 ms)", [before, after])
+        check_budget(self, p95 < 16.0 and mx < 32.0, "repaint budget (p95 < 16 ms, max < 32 ms)", [before, after],
+                     readings=[("ui.virtualtable_1m.repaint_p95", p95, 16.0),
+                               ("ui.virtualtable_1m.repaint_max", mx, 32.0)])
 
     def test_sort_and_filter_a_million_rows_run_as_jobs_without_stalling(self):
         t = self.table
@@ -148,7 +150,9 @@ class VirtualTableTest(unittest.TestCase):
         self.assertEqual(t.view_len(), sum(1 for i in range(N) if (i % 997) in (99, 990, 991, 992, 993, 994, 995, 996)))
         after = idle_lateness(self.root)
         check_budget(self, rep["p99_ms"] < 50.0 and rep["max_ms"] < 100.0,
-                     "stall budget during sort and filter (p99 < 50 ms, max < 100 ms)", [before, after])
+                     "stall budget during sort and filter (p99 < 50 ms, max < 100 ms)", [before, after],
+                     readings=[("ui.virtualtable_sort_filter.p99", rep["p99_ms"], 50.0),
+                               ("ui.virtualtable_sort_filter.max", rep["max_ms"], 100.0)])
 
     def test_selection_keyboard_and_copy(self):
         t = self.table

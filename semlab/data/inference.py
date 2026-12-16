@@ -10,7 +10,8 @@ import pandas as pd
 from . import _csvio
 from .align import AlignmentSpec, resolve_spec
 from .dataset import _GroupData, _by_spec, _n_for, _ordinal, _prep_sem, _prep_tem, _sem_points, _wafer_mask
-from .errors import AlignmentError, DataError, ProgressThrottle, check_cancel
+from .errors import AlignmentError, ConditionError, DataError, ProgressThrottle, check_cancel
+from .rows import WHERE_ATTR, carried_where, cells_in, rows_words, where_key, where_of, where_sets
 from .features import LOCAL_FRAME, add_local_coords, position_grid
 from .schema import (CAREAREA, COL, DIE_KEYS, LOTID, ORD, ROW, SOURCEID, SRCROW, STRUCTURE, TEM, WAFERID, XINDEX,
                      XLOCAL, YINDEX, YLOCAL, map_text, normalize_carearea, sort_careareas, to_float)
@@ -400,7 +401,7 @@ def inference_output(sem, predicted: pd.DataFrame, die_predicted: Optional[pd.Da
                      alignments: Optional[Dict[str, AlignmentSpec]] = None,
                      wafer_alignments=None, extra: Optional[Dict[str, Any]] = None,
                      cancel=None, progress=None, carearea: Optional[str] = None,
-                     predict_table=None) -> pd.DataFrame:
+                     predict_table=None, where=None) -> pd.DataFrame:
     """One row per row of the original csv in the model's care area (contracts 1.6, D-28); on a collection
     one block per member, in member order. `predicted`: build_predict_table's frame with TEM_PRED (and,
     when the caller has it, SEEN per row, taken per die). `carearea`: the model's; None is the frame's
@@ -410,7 +411,14 @@ def inference_output(sem, predicted: pd.DataFrame, die_predicted: Optional[pd.Da
     `predict_table` (W3-data-predict-time): the ModelTable build_predict_table returned for `sem.df` itself
     (the same frame object, every row in the care area, automatic tolerances, no facts): its local coordinates,
     groups and grids are read instead of computed again; the output is the same. Any other table is not read.
-    attrs: warnings, columns_by_source (source -> its output columns), carearea."""
+    `where` (D-48, W6-data-where-tidy): {column: values}, the scope's rows condition. The output then holds only the
+    rows of the care area that `filter_rows(sem.df, where)` keeps (tested on the loaded frame, the project's column
+    names), in the same order; the feature columns left out are those with a value in those rows. `sem.df` may be
+    read under the same condition or with every row; read under another one (`attrs[WHERE_ATTR]`) it raises
+    ConditionError naming both; a column the rows lack raises DataError. None or {}: every row of the care area,
+    the output of before. attrs: warnings, columns_by_source (source -> its output columns), carearea; under a
+    condition also WHERE_ATTR (`where_key`) and rows_not_kept (the care area's rows of the files the condition
+    leaves out; the warning on other care areas counts only those)."""
     report = ProgressThrottle(progress)
     check_cancel(cancel)
     df = sem.df
@@ -418,6 +426,15 @@ def inference_output(sem, predicted: pd.DataFrame, die_predicted: Optional[pd.Da
     warnings = []
     if TEM_PRED not in predicted.columns:
         raise DataError("The predicted frame has no %s column." % TEM_PRED)
+    sets = where_sets(where)
+    if sets:
+        carried = carried_where(df)
+        if carried and where_of(carried) != where_of(sets):
+            raise ConditionError("inference_output: the rows were read on %s, and the output is asked on %s: read "
+                                 "them under the same condition." % (rows_words(carried), rows_words(sets)))
+        missing = [c for c in sets if c not in df.columns]
+        if missing:
+            raise DataError("where names %s, which the rows do not have." % ", ".join(missing))
     areas_col = map_text(df[CAREAREA], normalize_carearea) if CAREAREA in df.columns else \
         pd.Series([""] * len(df), index=df.index)
     areas = sort_careareas(areas_col.unique().tolist())
@@ -484,6 +501,20 @@ def inference_output(sem, predicted: pd.DataFrame, die_predicted: Optional[pd.Da
     if SRCROW not in sub.columns:
         raise DataError("The table has no %s column: it was loaded before the inference output existed; load "
                         "the csv again." % SRCROW)
+    # D-48 (W6-data-where-tidy): under a condition only the kept rows are written. Every value above is per row or
+    # per die of the loaded rows, so it is computed as without one and the rows the condition leaves out are dropped
+    # here; `fsub` is what the feature columns are judged on (the rows written)
+    fsub = sub
+    srcrow_loaded = vals[SRCROW].to_numpy()          # every loaded row of the care area, kept or not
+    src_loaded = src_of
+    if sets:
+        kept = np.ones(len(sub), dtype=bool)
+        for col, allowed in sets.items():
+            kept &= cells_in(sub[col], allowed)
+        if not kept.all():
+            vals = vals.loc[kept].reset_index(drop=True)
+            src_of = src_of[kept] if src_of is not None else None
+            fsub = sub.loc[kept]
 
     # the files, read again as text. A feature column of a file is left out only where it has a value in the
     # rows written; one with no valid value there (all empty or -999) is the file's column, written back as
@@ -497,15 +528,15 @@ def inference_output(sem, predicted: pd.DataFrame, die_predicted: Optional[pd.Da
         {p for p in sem.features if p not in sub.columns and p not in source_names}
     # the feature columns with a value, per source (one column at a time: a short hold of the GIL each)
     fcols = list(in_frame.values())
-    if src_of is None or not len(sub):
-        one = {p for p in fcols if bool(sub[p].notna().any())}
+    if src_of is None or not len(fsub):
+        one = {p for p in fcols if bool(fsub[p].notna().any())}
         filled_of = {None: one}
     else:
         codes, uniq = pd.factorize(src_of)
         filled_of = {int(u): set() for u in uniq}
         for p in fcols:
             got = np.zeros(len(uniq), dtype=bool)
-            nn = sub[p].notna().to_numpy()
+            nn = fsub[p].notna().to_numpy()
             if nn.any():
                 got[np.unique(codes[nn])] = True
             for j in np.flatnonzero(got):
@@ -522,6 +553,7 @@ def inference_output(sem, predicted: pd.DataFrame, die_predicted: Optional[pd.Da
     blocks, by_source = [], {}
     roles = sem.roles
     n_other = 0
+    n_not_kept = 0
     srcrow_all = vals[SRCROW].to_numpy()
     for i, (did, name) in enumerate(sources):
         check_cancel(cancel)
@@ -529,21 +561,36 @@ def inference_output(sem, predicted: pd.DataFrame, die_predicted: Optional[pd.Da
         stamp = files[i] if i < len(files) else (sem.path, -1, -1)
         path = _check_stamp(stamp, name)
         loaded = srcrow_all if src_of is None else srcrow_all[src_of == did]
-        how = {}
+        how = {"n_ca": 0}
 
-        def keep_of(block, first, loaded=loaded, how=how):
+        def in_ca(block, first, how=how, loaded_all=(srcrow_loaded if src_loaded is None
+                                                      else srcrow_loaded[src_loaded == did])):
             if roles is not None and roles.carearea and roles.carearea in block.columns:
                 how["ca"] = True
                 return map_text(block[roles.carearea], normalize_carearea).to_numpy() == ca
             if ca == "":
                 return np.ones(len(block), dtype=bool)
             how["rows"] = True       # the care area column is not found again: the loaded rows
-            return np.isin(np.arange(first, first + len(block)), loaded)
+            return np.isin(np.arange(first, first + len(block)), loaded_all)
+
+        def keep_of(block, first, loaded=loaded, how=how):
+            m = in_ca(block, first)
+            if sets:
+                # D-48: the rows of the care area the condition keeps (those of the frame kept, by row number)
+                if first == 0:
+                    how["n_ca"] = 0          # _read_kept's whole read after a block read starts again at 0
+                how["n_ca"] += int(np.count_nonzero(m))
+                m = m & np.isin(np.arange(first, first + len(block)), loaded)
+            return m
         drop = with_values(did)
         block, rows_here, n_text = _read_kept(path, set(drop), keep_of)
         if how.get("rows"):
             warnings.append("%s: its care area column is not found again; only its loaded rows are written." % name)
-        n_other += int(n_text - len(rows_here))
+        if sets:
+            n_other += int(n_text - how["n_ca"])
+            n_not_kept += int(how["n_ca"] - len(rows_here))
+        else:
+            n_other += int(n_text - len(rows_here))
         for c in other_feats:   # features not in the frame (left out of a collection): read from the text
             if c in block.columns and _has_number(block[c].to_numpy()):
                 drop.add(c)
@@ -588,6 +635,9 @@ def inference_output(sem, predicted: pd.DataFrame, die_predicted: Optional[pd.Da
     out.attrs["warnings"] = warnings
     out.attrs["columns_by_source"] = by_source
     out.attrs["carearea"] = ca
+    if sets:
+        out.attrs[WHERE_ATTR] = where_key(sets)
+        out.attrs["rows_not_kept"] = n_not_kept
     report(1.0, "Inference output: %d rows" % len(out), force=True)
     return out
 

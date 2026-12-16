@@ -214,6 +214,108 @@ Numbered scope (the owner's numbering skips 4):
   decision D-48: the condition belongs to the data scope beside the care area, for every tab,
   not to the Model tab alone. The owner may overturn it.
 - **Reports to the upstream** (owner, 2026-12-16): send the three drafts R-3, R-4, R-5.
+- **Model training lacks the fitting line** (owner, 2026-12-16): "model training is missing the
+  fitting line". The charts of predicted against TEM (the Model tab's results, the Experiments
+  Parity page, the compare view) drew the line y = x only; they draw the fitted line of the
+  points as well, and say its slope and intercept, outside the plot.
+- **Die-level predictions against the wafer radius** (owner, 2026-12-16, asked as a question:
+  "is there die-level predictions vs waferrelradius?"). There was none. The owner, the same day:
+  "the radius chart is to be made". **assumption** on its shape (the main session's reading; the
+  owner may overturn it): it is one point per
+  die, the die's prediction (`TEM_PRED_DIE`) against the die's radius on the wafer (the mean
+  `WAFERRADIUS` of its rows), coloured by wafer, with the die's TEM marked where it has one; on the
+  Predict page beside the wafer map, and for a run's own dies in its results.
+- **Saving after inference** (owner, 2026-12-16, asked as a question): it exists, the Predict
+  page's Output view, "Save output..." (one file per csv, or one file). Nothing is asked.
+- **An extra name for a csv, shown when plotting** (owner, 2026-12-16, asked as a question: "can
+  we give a csv an extra name and then show it when we plot?"). There was none. The main session's
+  answer is decision D-49: a csv may be given a display name in the Registry; charts, legends and
+  lists show it; the csv's own name stays its identity (TEM matching, records, saved files), so
+  no number moves. The owner may overturn it.
+- **Can csv be added to a collection, and do the other tabs follow?** (owner, 2026-12-16, asked as
+  a question). Edit members does it and the tabs are told; that every tab shows the added csv is
+  acceptance line B15, not yet proved in the window.
+- **Images linked to a csv, and the csv's positions drawn on the image** (owner, 2026-12-16): "I
+  want to link the images with the csv. An image folder can first be linked to a csv by hand; the
+  csv holds the site name of each image, that is no problem." And: "I want to draw the physical
+  positions of the csv on the image. Mainly I want to know how the physical positions of the
+  csv's dies (sites) line up with the picture, so that image-based features can be taken out and
+  used too. How is this best designed?" The main session's answer is decision D-50
+  (docs/briefs/W8-image-positions.md): the link by hand first; then one placement per csv and care
+  area that maps positions to pixels, found by the user on one site in the viewer and used for
+  every site; then image features per position on the csv's own rows.
+- **The images, the owner's four answers** (2026-12-16, to the main session's questions):
+  1. "All of them are inside; the image is usually larger": every position of a site lies in
+     its image.
+  2. "WAFERXREL / WAFERYREL may be um or mm, not sure; the SEM image should be 1 nm or 0.5 nm per
+     pixel, the whole thing is perhaps 2 um, so the match can be found, since the distance
+     between the structure locations in the csv tells." The unit of the positions is not known
+     beforehand; the scale is worked out from the spacing of the positions and the pixel size.
+  3. "Different channels and LE all go to the same place; as long as they belong to the same
+     wafer csv they are together; they can be told apart by site." An image folder holds every
+     channel and every landing energy of a wafer; a site number tells the care area.
+  4. "They are aligned; and average the four topography images into one, as one more image
+     type, sumExternal." The channels of a site share one frame; `sumExternal` is a new image
+     type, the mean of the four Topography images.
+- **The image design confirmed, the pixel size typed by hand** (owner, 2026-12-16, on decision
+  D-50): "1 and 0.5 nm/px: an option to type it by hand can be added. The rest is fine."
+- **How to find image features** (owner, 2026-12-16): "We can start thinking about how to design
+  the way to find features. After the corresponding physical positions are found, what then? An
+  ROI, the gray level there, matched with the csv to see whether there is a correlation, may be
+  one way. The alignment has to be made sure of first, doesn't it?" The main session's answer:
+  decision D-51 (a placement is proved by a number before a feature is taken from it: the owner's
+  own correlation, against chance, with an offset map and per site), and a proposal for the
+  features (ROIs drawn once on the mean structure, plain statistics per ROI and channel, gray
+  levels made comparable between images, then csv features like any other), which waits for the
+  owner's reaction (docs/briefs/W8-image-positions.md).
+- **The image features, confirmed** (owner, 2026-12-16): "The coordinate is the structure's
+  centre; GLR is gray-level related; do 1 to 5 first. Generate matching SEM images to test
+  with." So a csv position is the centre of its structure; the `GLR_*` features are gray-level
+  quantities; decision D-51 and points 1 to 5 of the feature proposal are the owner's; the
+  fixtures and `sample_data` get images that match their csv.
+- **How the user places the positions: by profiles** (owner, 2026-12-17, after asking how the
+  images and the csv positions are aligned at present and what the user must do): "I think a
+  better way to align is to let the user set a ROI -> draw the y projection -> find and pick the
+  starting position on the profile -> click the matching position in the physical plot drawn
+  from the csv (row / col), as this position's y -> then the x projection, the same choice?
+  After one starting point is chosen, the other matching positions can be found from the csv's x
+  and y spacing. How about this?" So the main way to place is the owner's: a ROI, its two
+  projection profiles, one peak of each pinned to a row and a column of the csv, the rest from
+  the csv's spacing (decision D-52; drag, turn, flip and two points stay as the other ways).
+- **No tilt; and the csv position is only approximate** (owner, 2026-12-17, on D-52): "Usually
+  there is no tilt; they are periodic grid structures along the horizontal and vertical
+  directions. But one very important point: the position the csv gives is only an approximate
+  position; in fact we need to find the best point again at that position (the next step)." So
+  a tilt is not handled by the profiles (two points remain for the odd case); and a placed
+  position is a starting point, never the place a feature is taken from: every position is
+  refined on the image first (decision D-53).
+- **The best point and the size of the csv's error** (owner, 2026-12-17, to the main session's
+  two questions on D-53): "The best point is the geometric point, yes; the error is under one
+  pitch, even under half." So D-53 stands as written and is the owner's: the best point is one
+  point of the structure's geometry, named once on the mean structure and found on every
+  structure; the search window of half a pitch is enough; matching the csv to the peaks by order
+  stays as the safeguard, and the fixture's seeded error goes up to half a pitch.
+- **Rows and columns are not the same number** (owner, 2026-12-17, told that a grid whose rows
+  and columns share one pitch cannot be told a turn of 90 by its profiles): "But row has 30
+  while col has 20." So where the pitches are equal, the number of peaks decides: a profile
+  with as many peaks as the csv has rows is the rows' profile (W8-ml-refine, first part).
+- **Latency: only outliers are worked on for now; features first** (owner, 2026-12-17, told that
+  the stall budget with real jobs was missed on a quiet machine in 4 of 13 runs, p99 up to 56 ms
+  against 50, and that the merge waited on it): "If a delay has not reached the median +- 5
+  standard deviations, there is no need to work on it for now; do the features first." The main
+  session's reading (decision D-54): the budgets of ui.md section 9 stay as the targets and are
+  printed with every check; a miss on a quiet machine stops nothing unless the reading is beyond
+  the median + 5 standard deviations of that measurement's own quiet readings; the merge to main
+  no longer waits on a miss inside that.
+- **A layout does not move when data comes in; and it is not crowded** (owner, 2026-12-17): "Did
+  the UI/UX reviewer find layouts that are too crowded, or layouts that change again as data
+  comes in? Such changes are all not allowed, are they?" No reviewer had looked at either until
+  then (the tests proved that nothing lies over a plot, that nothing is cut at the smallest
+  window, and the latency). So it is a rule from now (decision D-55): the place and size of every
+  panel, card, row of controls and table is the same before data, while a job runs, with the
+  result and with an error; room for what comes later is kept from the start; a text that
+  changes with the data is given its room or is cut with its whole form in a tooltip, and never
+  pushes its neighbours. A reviewer's list of crowded and moving layouts is the first input.
 
 ## 3. Hard limits
 

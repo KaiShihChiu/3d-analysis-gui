@@ -64,6 +64,19 @@ driven through its widgets and its `after` loop, with no real mouse.
   and Revert brings the stored roles back. On a collection one pick makes a column Metadata in
   every member that has it; the Features and Model tabs then do not list it. Until the four
   required roles are set, Apply is disabled and names the missing ones.
+- B15. **A csv added to a collection is seen everywhere (the owner, 2026-12-16: "can csv be added
+  to a collection, and do the other tabs then show the newest?").** With a collection of some
+  csv open in the top bar, Edit members adds one more csv: without a restart, the top bar's Wafer
+  list, the Features wafer maps, the Alignment status table and the Model tab's readiness count
+  the added csv, and removing it again brings every tab back. A csv added by Add folder is in
+  "All SEM csv" the same way. Not yet proved in the window (W7-qa-csv-label).
+- B16. **A csv has a display name (the owner, 2026-12-16: "can a csv take an extra name that is
+  shown when plotting?"; decision D-49).** A name typed for a csv in the Registry is what every
+  legend, wafer list, status table and hover shows for that csv, in every tab, without a
+  restart; clearing it brings the file's own name back. It is display only: nothing is matched,
+  filtered, aligned or stored in a model by it, and two csv may not take the same name.
+  Package level: `tests/data/test_csv_label.py` (`set_sem_label`, `csv_labels`; W7-data-csv-label).
+  The window part is not built yet (W7-ui-csv-label, proved by W7-qa-csv-label).
 
 ## C. Features
 
@@ -315,7 +328,10 @@ driven through its widgets and its `after` loop, with no real mouse.
   The same collection under Lot + Wafer id keeps one csv's rows of the wafer and says so, with
   the hint to switch. On `per_wafer` every metric under the default equals the one under Lot +
   Wafer id. `sample_data` is of the owner's shape (the owner, 2026-12-16): one csv per wafer,
-  named by it (`sem/LOT01_W01` ... `LOT03_W01`; the line layout in `line/`). A collection of
+  named by it (`sem/LOT01_W01` ... `LOT03_W01`; the line layout in `line/`). Since
+  W8-qa-image-fixture `sample_data` is the preset `sample` (`python -m tools.synth.make_fixtures
+  --out sample_data --preset sample`): `real` byte for byte, plus `placed/` (four csv whose images
+  match them under a placement known to `truth.json`, decision D-50). A collection of
   `sem/` made with no choice touched has one wafer per csv, named by the csv; its TEM is matched
   for every die with TEM with no assignment asked: `tem/grid_row.csv` by lot and wafer,
   `tem/grid_row_by_csv.csv` by its Dataset column, `tem/per_csv/<csv>_tem.csv` each assigned to
@@ -324,10 +340,28 @@ driven through its widgets and its `after` loop, with no real mouse.
   wafer is matched to both. (Tests: test_w_sample, test_e_by_dataset SampleShapeTest; as built
   on the new preset: 5 wafers, 12 dies with TEM in each of four csv, R2 0.8965 at Row 7, LOWO 4
   folds R2 0.954 on 768 rows.)
-- E28. **Training rows kept by metadata (decision D-44).** With a metadata column of two values
-  planted in the csv, the Model tab's Rows line lists the values with their row counts without
-  loading the rows, a run on one value trains on that value's rows only, and the experiment's
-  details name the condition.
+- E28. **Rows kept by metadata, in the data scope (decisions D-44 and D-48).** With a metadata
+  column of two values in the csv (preset `by_dataset`: RECIPE A and B), the top bar's Rows list
+  shows the values with their row counts and "in n csv" without loading the rows, and says of a
+  column that holds one value in each csv (TOOL) that picking a value picks whole csv. With one
+  value applied, the Features table, the Alignment pairs and the Model table hold that value's
+  rows only (RECIPE = A at care area 500: 19,860 of 63,552 rows), a run trains on them, and the
+  experiment's details name the condition. With no condition every number is the one of before.
+- E29. **A stored alignment found under another condition is marked, and never changed by itself
+  (decision D-48).** After the condition changes, the alignment in use stays in use; the Alignment
+  tab says under which rows it was found, which rows are kept now, and how it matches on them, and
+  offers "Search again" and "Keep it". Search again stores the best of the kept rows; Keep it
+  leaves the stored alignment as it is and the notice goes.
+- E30. **Predict obeys the scope (decision D-48).** A stored model predicts the rows the scope
+  keeps, and when the model was trained under another condition the page names both.
+- E31. **A condition that keeps no row (decision D-48).** Each tab says which condition keeps no
+  row of which data and offers "Change rows..." and "Every row"; nothing is searched or run, and
+  "Every row" brings every tab back.
+  Proved by W6-qa-scope-rows (tests/e2e/test_w_by_dataset.py, `E_ModelTest`, by_dataset, care area
+  500, 1280 wide at 120 dpi; not walked at 2048x1152): E28, E29 and E30 are met. E31 was met in
+  Features and Alignment only; since W6-ui-after-scope the Model tab and the Predict page offer
+  "Every row" too, and `test_E31_model_and_predict_offer_every_row` passes without a mark
+  (W6-qa-after-scope).
 
 ## F. Images
 
@@ -348,6 +382,34 @@ driven through its widgets and its `after` loop, with no real mouse.
   name says `internal`. Test: `tests/e2e/test_f_image_names.py`,
   `test_F4_D37_a_project_channel_is_the_built_in_whatever_its_case` (package level; the Images
   tab and the dialogs are not walked yet).
+- F5. **An image folder belongs to a SEM csv (the owner, 2026-12-16; decision D-50).** On the
+  `placed` preset (four csv with matching images; `sample_data/placed/`) every image folder is
+  proposed its own csv after all four csv are summarised, and a folder linked by hand keeps the
+  link over a rescan. The coverage of a linked folder reads 5 channels (the four Topography, the
+  Internal, and `sumExternal` made from the four), 8 sites, none lacking.
+  Package level: `tests/data/test_image_link.py`, `tests/e2e/test_placed_fixture.py`
+  (W8-data-image-link, W8-qa-image-fixture, W8-data-placement). The Images tab is not built for
+  it yet (W8-ui-image-positions).
+- F6. **Positions on the image (decision D-50).** Per csv and care area of `placed`, `place()`
+  with the truth's placement and each site's own offset gives the truth's pixels within 0.01 px
+  and the inverse gives the csv positions back; the proposed scales are the truth's (one on
+  LOT05_W01 and LOT06_W02, two on LOT05_W02 and LOT06_W01); a file that says its pixel size gives
+  the true scale alone; a typed pixel size and a chosen unit give exactly one scale (the owner:
+  "a manual entry can be added"); two picked points give the matrix within 1e-6 relative;
+  `sumExternal` equals the mean of the four Topography files pixel for pixel.
+  Package level: `tests/data/test_placement.py` (W8-data-placement). In the window (not built
+  yet): with the fixture's placement typed in, the markers sit on the pad centres of every site;
+  LOT06_W01 needs turn 90 and flip x.
+- F7. **A placement is proved by a number before features are taken (the owner, 2026-12-16:
+  "the alignment must be ensured first"; decision D-51).** On `placed`, with GLR_FSW_L0 and the
+  truth placement, every csv and care area scores at least 0.70 pooled and 0.55 per site, above
+  the shuffled chance; at most 0.35 one pitch off, flipped, turned or at the other scale; the
+  offset map has one peak at the truth's offset; a feature that repeats every pitch is said as
+  "cannot tell neighbours apart"; a feature with no gray-level relation never scores above 0.35;
+  the per-site shift finds the four shifted sites within 1 px and no other. Not built yet
+  (W8-ml-placement-score).
+- F8. **Image features per position.** Not written yet: it follows W8-ml-position-features
+  (points 1 to 5 of the proposal the owner confirmed).
 
 ## G. Latency (the owner's first requirement)
 

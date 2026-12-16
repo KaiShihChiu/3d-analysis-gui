@@ -68,6 +68,7 @@ class ProjectApp(unittest.TestCase):
         if cls.app is not None:
             cls.app.close()
             cls.app.jobs.shutdown(wait=True)
+            cls.app = None          # W6-ui-after-scope: a closed App held by its class kept its whole graph
         if getattr(cls, "_fpixels", None) is not None:
             import tkinter as tk
             tk.Misc.winfo_fpixels = cls._fpixels
@@ -784,6 +785,7 @@ class AlignmentRoomTest(ProjectApp):
                 size, self.DPI, m.setup_canvas.winfo_height(), st["training_shown"], st["pool_rows_in_view"]))
             self.assertFalse(st["rows_open"])
             self.assertGreaterEqual(len(st["candidates"]), 4)
+            self.assert_run_row_in_sight(m, "wafers %s" % ("shown" if st["training_shown"] else "hidden"))
             if self.DPI == 96:
                 self.assertFalse(st["training_shown"])
                 self.assertGreaterEqual(st["pool_rows_in_view"], 4)
@@ -795,6 +797,7 @@ class AlignmentRoomTest(ProjectApp):
                 st = m.test_state()
                 self.assertTrue(st["training_shown"])
                 self.assertGreaterEqual(st["pool_rows_in_view"], 3)
+                self.assert_run_row_in_sight(m, "wafers shown")
                 m.act_show_training_wafers(False)
                 self.idle()
             else:
@@ -805,6 +808,159 @@ class AlignmentRoomTest(ProjectApp):
             self.idle()
         self.assertEqual(app.errors, [])
 
+    def test_features_view_buttons_never_under_the_chart_menu_at_1280x775(self):
+        """W6-ui-small item 4 (walk45d): at 1280x775 at 125 % the view buttons ran under the "Chart" drop-down,
+        which covered "Scatter". At 96 and at 120 dpi (AlignmentRoom125Test) each button stands whole, beside or
+        under the drop-down, never on it, and inside the card."""
+        app = self.app
+        f = app.tab("features")
+        old = app.root.winfo_geometry().split("+")[0]
+        try:
+            for size in ("1280x775", "2048x1152"):
+                app.root.geometry(size)
+                self.ctx(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_project")
+                app.select_tab("features")
+                self.idle(120)
+                for _ in range(2):
+                    app.root.update()
+                    time.sleep(0.1)
+                card, mb = f.cards["chart"], f.chart_menu
+
+                def box(w):
+                    return (w.winfo_rootx(), w.winfo_rooty(), w.winfo_rootx() + w.winfo_width(),
+                            w.winfo_rooty() + w.winfo_height())
+                m = box(mb)
+                c = box(card)
+                lines = set()
+                for v, b in f.views._buttons.items():
+                    x0, y0, x1, y1 = box(b)
+                    lines.add(y0)
+                    over = x0 < m[2] and m[0] < x1 and y0 < m[3] and m[1] < y1
+                    self.assertFalse(over, "%s at %d dpi: %s %s lies under Chart %s" % (size, self.DPI, v, (x0, y0, x1, y1), m))
+                    self.assertLessEqual(x1, c[2], "%s: %s ends outside the card" % (size, v))
+                    self.assertGreaterEqual(b.winfo_width(), b.winfo_reqwidth() - 1, "%s: %s is cut" % (size, v))
+                self.assertLessEqual(m[2], c[2], "%s: Chart ends outside the card" % size)
+                sys.stderr.write("[features %s at %d dpi] view buttons on %d line(s), card %d px wide\n"
+                                 % (size, self.DPI, len(lines), c[2] - c[0]))
+                if size == "2048x1152":
+                    self.assertEqual(len(lines), 1, "a wide card keeps the buttons on one line")
+        finally:
+            app.root.geometry(old)
+            self.idle()
+        self.assertEqual(app.errors, [])
+
+    def test_layouts_note_in_alignment_registry_and_model(self):
+        """W6-ui-small item 1 (E-408): a search refused for the layouts note says it in a red notice with a button
+        per layout (Group as collection... with that layout's csv ticked), the table and the fit say why they are
+        empty, Use this alignment is off; the fixture's collection of one layout shows nothing new in the Registry.
+        The sample's two layouts are walked (walk4); here the result is the tab's own with the note put in."""
+        import copy
+        from semlab.data.features import LAYOUTS_DIFFER
+        from semlab.ui import theme
+        from semlab.ui.tabs.alignment import LAYOUTS_EMPTY
+        from semlab.ui.tabs.registry import COLL_NOTE_WHOLE_HEIGHT
+        app = self.app
+        a = app.tab("alignment")
+        reg = app.tab("registry")
+        self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project")
+        app.select_tab("registry")
+        self.idle()
+        reg.act_select_collection("All SEM csv")
+        self.idle(120)
+        det = reg.test_state()["collection_details"]
+        self.assertEqual((det["layout_note"], det["layout_note_shown"]), ("", False), "one layout says nothing")
+        app.select_tab("alignment")
+        app.state.set(feature=MAIN)
+        self.idle(120)
+        r = a.result
+        self.assertTrue(r and r.get("candidates"), a.message)
+        self.assertEqual((a.test_state()["layout_note"], a.test_state()["use_enabled"]), ("", True))
+        note = ("%s, GLR_BSW_L0: %s: LOT01_grid, LOT02_grid read 30 x 20; LOT03_fewer_rows reads 1 x 600. Together "
+                "they read one grid of 31 x 2, which none of them has, so no alignment is searched on it: put the csv "
+                "of each layout in a collection of their own." % (MAIN, LAYOUTS_DIFFER))
+        refused = copy.copy(r)
+        refused.update(candidates=[], best=None, pooled=None, messages=[note])
+        try:
+            a._searched(refused)
+            app.root.update()
+            st = a.test_state()
+            self.assertEqual(st["layout_note"], note)
+            self.assertEqual(st["notice"]["kind"], "red")
+            self.assertEqual(st["notice"]["text"], note[:1].upper() + note[1:])         # whole
+            self.assertEqual(st["notice"]["choices"], ["Group the 30 x 20 csv...", "Group the 1 x 600 csv..."])
+            self.assertIsNone(st["best"])
+            self.assertFalse(st["use_enabled"])
+            self.assertEqual(a.table._empty_text, LAYOUTS_EMPTY)
+            self.assertNotIn(note, str(a.msg_label.cget("text")))             # said once, in the notice
+            self.assertTrue(a.notice_frame.winfo_ismapped())
+            self.assertTrue(a.act_group_layout(0))
+            self.idle()
+            gd = reg.group_dialog
+            self.assertTrue(gd is not None and gd.alive())
+            self.assertEqual(sorted(gd.page_state()["chosen"]), ["LOT01_grid.csv", "LOT02_grid.csv"])
+            gd.close()
+            self.idle()
+        finally:
+            app.select_tab("alignment")
+            a._searched(r)                       # the tab's own result again
+            self.idle()
+        self.assertEqual(a.test_state()["layout_note"], "")
+        self.assertTrue(a.test_state()["use_enabled"])
+        # the Registry's notes line under Collections: whole on a tall tab, one line on 1280x775 at 125 %; the TEM
+        # datasets card stays in the tab either way (walk4 at 1280/125 %, walk5 at 2048 wide: it went under)
+        app.select_tab("registry")
+        self.idle()
+        reg.act_select_collection("All SEM csv")
+        self.idle(120)
+        old = app.root.winfo_geometry().split("+")[0]
+        try:
+            for size in ("1280x775", "2048x1152"):
+                app.root.geometry(size)
+                reg.layout_note = note
+                reg._show_layout_note()
+                for _ in range(3):
+                    app.root.update()
+                    time.sleep(0.15)
+                    self.idle()
+                reg._show_layout_note()
+                app.root.update()
+                tc, fr = reg.cards["tem"], reg.frame
+                bottom = tc.winfo_rooty() + tc.winfo_height() - fr.winfo_rooty()
+                short = fr.winfo_height() < theme.px(COLL_NOTE_WHOLE_HEIGHT)
+                sys.stderr.write("[registry %s at %d dpi] tab %d px, wide %s, note %s, TEM card bottom %d\n" % (
+                    size, self.DPI, fr.winfo_height(), reg.wide, "one line" if short else "whole", bottom))
+                self.assertTrue(reg.coll_note.winfo_ismapped(), size)
+                if short:
+                    self.assertIn("(30 x 20 in 2 csv, 1 x 600 in 1)", reg.coll_note_text)
+                else:
+                    self.assertEqual(reg.coll_note_text, note[:1].upper() + note[1:])
+                self.assertTrue(tc.winfo_ismapped() and bottom <= fr.winfo_height(), "%s: the TEM card at %d of %d"
+                                % (size, bottom, fr.winfo_height()))
+        finally:
+            reg.layout_note = ""
+            reg._show_layout_note()
+            app.root.geometry(old)
+            self.idle()
+        self.assertEqual(app.errors, [])
+
+    def assert_run_row_in_sight(self, m, state):
+        """W6-ui-small item 3: Run, Cancel, Combinations... and the bar stand whole inside the tab, under the
+        scrolled column (not in it), whatever the column holds."""
+        app = self.app
+        app.root.update()
+        top, bottom = m.frame.winfo_rooty(), m.frame.winfo_rooty() + m.frame.winfo_height()
+        cv = m.setup_canvas
+        for w in (m.run_btn, m.cancel_btn, m.run_bar):
+            y0, y1 = w.winfo_rooty(), w.winfo_rooty() + w.winfo_height()
+            self.assertTrue(w.winfo_ismapped(), state)
+            self.assertTrue(top <= y0 and y1 <= bottom, "%s: %s at %d..%d, tab %d..%d" % (state, w, y0, y1, top, bottom))
+            self.assertGreaterEqual(y0, cv.winfo_rooty() + cv.winfo_height(), "%s: %s is in the scrolled column"
+                                    % (state, w))
+        self.assertLessEqual(m.run_bar.winfo_rootx() + m.run_bar.winfo_width(),
+                             app.root.winfo_rootx() + app.root.winfo_width(), state)
+        sys.stderr.write("[model %s] Run at %d..%d px in a tab of %d..%d, the column %d px high\n" % (
+            state, m.run_btn.winfo_rooty() - top, m.run_btn.winfo_rooty() + m.run_btn.winfo_height() - top, 0,
+            bottom - top, cv.winfo_height()))
 
     def _wafer_maps_and_heat_map_room(self):
         """W4-ui-budgets item 5 (W5-qa-d45 D15 log): at 1280x775 at 125 % the six maps of "All wafers" sat in
@@ -863,6 +1019,74 @@ class AlignmentRoom125Test(AlignmentRoomTest):
     def test_wafer_maps_and_the_stability_heat_map_have_room_at_1280x775(self):
         # at 125 % only: there the maps and the heat map said "Too small"; at 100 % they had room (walk45)
         self._wafer_maps_and_heat_map_room()
+
+    def test_long_progress_words_keep_the_setup_column(self):
+        """W6-ui-small item 3: the pinned row is outside the setup canvas; a long progress line there must neither
+        widen the pane nor the column (unwrapped, it widened the pane, the column's wrapping labels followed the
+        canvas, the column asked for more, and the full tests/ui hung in a Tk update of test_tabs_e)."""
+        app = self.app
+        m = app.tab("model")
+        old = app.root.winfo_geometry().split("+")[0]
+        try:
+            app.root.geometry("1280x775")
+            self.ctx(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_project")
+            app.select_tab("model")
+            self.idle(120)
+            app.root.update()
+            cv = m.setup_canvas
+            w0, pane0 = cv.winfo_width(), cv.master.winfo_width()
+            words = " ".join(["STR fold %d of 25: Lasso on the features of the training dies" % i for i in range(12)])
+            m._progress(0.5, words)
+            self.idle()
+            for _ in range(3):
+                app.root.update()
+                time.sleep(0.05)
+            self.assertTrue(m.run_label.winfo_ismapped())
+            self.assertEqual(cv.master.winfo_width(), pane0, "the pane widened under a long progress line")
+            self.assertLessEqual(abs(cv.winfo_width() - w0), 2, "the setup column changed width")
+            self.assertGreater(m.run_label.winfo_height(), m.run_btn.winfo_height(), "the long line does not wrap")
+            self.assert_run_row_in_sight(m, "a long progress line")
+            m._progress(0.0, "")
+            self.idle()
+            self.assertFalse(m.run_label.winfo_ismapped())
+            # the pane's width never depends on whether the scroll bar shows (it did: in the full tests/ui the bar came,
+            # the column narrowed and wrapped taller, then wider and shorter, the bar went, for ever: check9's log)
+            info = m.cards["run_row"].grid_info()
+            self.assertEqual((int(info["column"]), int(info["columnspan"])), (0, 1), info)
+            from semlab.ui.widgets.card import card_gap
+            self.assertGreaterEqual(int(float(cv.cget("width"))), m.cards["run_row"].winfo_reqwidth() + card_gap())
+            sb, outer = m.setup_sb, cv.master
+            self.assertEqual(int(float(str(outer.grid_columnconfigure(1, "minsize")))), sb.winfo_reqwidth(),
+                             "the scroll bar's column is not kept when the bar is hidden")
+        finally:
+            app.root.geometry(old)
+            self.idle()
+        self.assertEqual(app.errors, [])
+
+    def test_run_row_in_sight_at_1280x775_with_the_wafers_shown_and_hidden(self):
+        """W6-ui-small item 3, at the tightest setting (1280x775 at 125 %): walk4's capture had the Run button
+        under the fold with the wafers shown."""
+        app = self.app
+        m = app.tab("model")
+        old = app.root.winfo_geometry().split("+")[0]
+        try:
+            app.root.geometry("1280x775")
+            self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project")
+            app.select_tab("model")
+            self.idle(120)
+            for shown in (True, False):
+                m.act_show_training_wafers(shown)
+                self.idle()
+                for _ in range(2):
+                    app.root.update()
+                    time.sleep(0.1)
+                self.assertEqual(m.test_state()["training_shown"], shown)
+                self.assert_run_row_in_sight(m, "1280x775 at 120 dpi, wafers %s" % ("shown" if shown else "hidden"))
+            m.train_open = None
+        finally:
+            app.root.geometry(old)
+            self.idle()
+        self.assertEqual(app.errors, [])
 
 
 class MainFeatureTest(ProjectApp):
@@ -1039,8 +1263,13 @@ class StallWithRealJobsTest(ProjectApp):
                          % (k["switches"], secs, StallMonitor.format_report(rep), before["p95_ms"], after["p95_ms"],
                             before["cpu_pct"], after["cpu_pct"]))
         self.assertEqual(app.errors, [])
+        # W6-ui-after-scope: what was measured is in the verdict itself, so a failure in the check's log names it
         check_budget(self, rep["p99_ms"] < 50.0 and rep["max_ms"] < 100.0,
-                     "stall budget with real jobs (p99 < 50 ms, max < 100 ms)", [before, after])
+                     "stall budget with real jobs (p99 < 50 ms, max < 100 ms): p99 %.1f ms, max %.1f ms, %d ticks "
+                     "over 50 ms, %d over 100 ms, %d switches in %.1f s"
+                     % (rep["p99_ms"], rep["max_ms"], rep["over_50ms"], rep["over_100ms"], k["switches"], secs),
+                     [before, after], readings=[("ui.stall_real_jobs.p99", rep["p99_ms"], 50.0),
+                                                ("ui.stall_real_jobs.max", rep["max_ms"], 100.0)])
 
 
 class RegistryRolesTest(ProjectApp):

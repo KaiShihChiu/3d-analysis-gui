@@ -241,3 +241,38 @@ Append-only. Written only by `crew decide`; each entry reaches its named roles o
 **Why**: Owner 2026-12-16: not sure about the filter (D-44's Rows line in the Model tab), think about it. Main's answer: the owner's rule for the care area is that alignment and training are filtered in advance and never mixed; a metadata condition (a recipe, a tool, a re-measurement) is the same kind of thing. In the Model tab alone it lets the alignment and the main feature be found on rows the training then leaves out, the Features plots show rows the model never sees, and Predict ignores it. So the condition moves to the top bar with SEM data, Wafer, Care area and TEM: one condition for Features, Alignment, Model and Predict, kept with the project. A stored alignment says the condition it was found under and the tab offers to search again when the scope's differs. The Model tab keeps a line that shows it and opens the same list. The experiment records it as now. Predict applies the scope's condition to its target and says when it differs from the model's. The panel also says in how many csv each value lies, since with one csv per wafer a value constant in a csv is a choice of csv. The owner may overturn this.
 **Changed**: -
 **Roles**: builder-data, builder-ui, qa
+
+## D-49 — 2026-12-16 — design: A csv may be given a display name; charts and lists show it; the csv's own name stays its identity
+**Why**: Owner 2026-12-16 asked for an extra name per csv shown when plotting. Display only: keys, caches, TEM matching, records and saved files keep the csv's own name, so no number moves. Duplicates refused. The owner may overturn it.
+**Changed**: -
+**Roles**: builder-data, builder-ui, qa
+
+## D-50 — 2026-12-16 — design: An image folder belongs to a csv (by hand); one placement per csv and care area maps positions to pixels; image features per position
+**Why**: Owner 2026-12-16 asked how to link images to a csv and draw the csv's positions on the image so image features can be used. Three steps, each useful alone. The placement is found by the user on one site and never stored by the program itself. The owner may overturn it.
+**Changed**: -
+**Roles**: builder-data, builder-ui, builder-ml, qa
+
+## D-51 — 2026-12-16 — design: A placement of positions on images is proved by a number (ROI gray level against a csv feature, against chance, an offset map, per site) before features are taken
+**Why**: Owner 2026-12-16: an ROI's gray level matched with the csv may show a correlation, and the alignment must be made sure of first. The same correlation is the proof of the placement. Features come only from an accepted placement. The owner may overturn it.
+**Changed**: -
+**Roles**: builder-data, builder-ml, builder-ui, qa
+
+## D-52 — 2026-12-17 — design: Positions are placed on an image by profiles: a ROI, its y and x projections, one peak of each pinned to a csv row and column; the rest follows from the csv spacing
+**Why**: The owner's proposal (2026-12-17). A projection averages the ROI, so rows and columns are clear peaks and a pick on a 1-D profile is exact where a drag on the image is by eye; the user decides the one thing the image cannot (which peak is which row). The main session adds, and the owner may overturn: the peak spacing in pixels over the csv pitch gives the scale, so um or mm and the pixel size need no guess; the csv rows are drawn as ticks on the profile and the tab says how far each is from its peak; the other sites are fitted by the same comb within half a pitch; turn and flip are decided by the fit when the spacing is uneven, else by the D-51 score or the user. Drag, turn, flip and two points stay.
+**Changed**: -
+**Roles**: builder-ml, builder-ui, qa
+
+## D-53 — 2026-12-17 — design: Every csv position is refined on the image before anything is read there: placement, then the image's own grid of peaks, then the structure itself against the mean structure; the best point is named once by the user
+**Why**: The owner, 2026-12-17: the csv gives only an approximate position and the best point must be found again there. The csv is matched to the image by the order of its rows and columns, not by distance, so its error cannot move a position to a neighbour; each level is bounded under half a pitch; a structure not found is said and left out. The moves are kept and offered as features.
+**Changed**: -
+**Roles**: builder-ml, builder-data, builder-ui, qa
+
+## D-54 — 2026-12-17 — design: A latency budget missed on a quiet machine is noted, and fails only as an outlier beyond the median + 5 standard deviations of the measurement's own quiet readings; features come first
+**Why**: The owner, 2026-12-17: if a delay has not reached the median +- 5 standard deviations there is no need to work on it for now; do the features first. The budgets of ui.md 9 stay the targets and are printed with every check (tests/_timing.py judge_reading, history per machine in .budget_history.json). The merge to main does not wait on a noted miss.
+**Changed**: -
+**Roles**: builder-ui, builder-data, builder-ml, builder-plot, qa
+
+## D-55 — 2026-12-17 — design: A layout does not move when data comes in: every panel, card, control row and table keeps its place and size through empty, running, result and error; room is reserved from the start
+**Why**: The owner, 2026-12-17: layouts that change as data comes in are not allowed, and crowded ones are to be found. A text that follows the data gets a fixed room or is cut with a tooltip; a notice has its slot or lies over the content; table columns are sized once. Proved by a test that records the geometry of the named widgets of every tab in each state and compares them, at 1280x775 and 2048x1152 at 120 dpi.
+**Changed**: -
+**Roles**: builder-ui, builder-plot, qa

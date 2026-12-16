@@ -55,7 +55,12 @@ def csv_names_text(named: List[str], known: List[str]) -> Tuple[str, List[str]]:
 def _check_mapping(ctx: Any, path: str, mapping: Any, known: Optional[List[str]] = None) -> Dict[str, Any]:
     from semlab.data import load_tem_csv
     values = load_tem_csv(path, mapping)
-    keys = values[["LOTID", "WAFERID", "XINDEX", "YINDEX"]].drop_duplicates()
+    # E-394 (D-42): a die of one csv is not a die of another: count (csv, lot, wafer, die) when the rows name their
+    # csv (a Dataset column, or the one csv assigned), else (lot, wafer, die)
+    die_cols = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
+    if "DATASET" in values.columns:
+        die_cols = ["DATASET"] + die_cols
+    keys = values[die_cols].drop_duplicates()
     named = []          # type: List[str]
     if "DATASET" in values.columns:
         named = sorted(set(str(x).strip() for x in values["DATASET"].astype(str)) - {""})

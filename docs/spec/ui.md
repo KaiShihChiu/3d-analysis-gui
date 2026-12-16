@@ -29,7 +29,7 @@ behind them; `architecture.md` section 2 the job rules every line here relies on
 +----------------------------------------------------------------------------------------------+
 | SEM/TEM Lab - <workspace name>                                                    [_][o][x]  |
 +----------------------------------------------------------------------------------------------+
-| SEM dataset [ LOT01        v]  Wafer [ LOT01 / W03 v]  Care area [ LE500 v]  TEM [ tem_fwd v] |  context bar
+| SEM data [ LOT01 v]  Wafer [ W03 v]  Care area [ LE500 v]  Rows [ all ]  TEM [ tem_fwd v]     |  context bar
 +----------------------------------------------------------------------------------------------+
 | Registry | Features | Alignment | Model | Images | Experiments |                              |  tabs
 +----------------------------------------------------------------------------------------------+
@@ -115,10 +115,50 @@ behind them; `architecture.md` section 2 the job rules every line here relies on
     else: outside the box it is written "Care area 500" in sentences and status lines, `CA500` in
     a proposed run name and in a file name, and the column header "Care area" stands over it in
     tables. A csv's blank care area reads "(blank)".
-- **Context bar**: four comboboxes. Wafer lists the wafers of the SEM dataset plus "All wafers". Care
+- **Context bar**: four comboboxes and the Rows field (decision D-48, the next point). Wafer lists the wafers of the SEM dataset plus "All wafers". Care
   area lists the dataset's care areas (see above). TEM lists the TEM
   datasets plus "(none)". A change publishes one context event; the visible tab refreshes, the others
   go stale. With no SEM dataset registered the bar shows "No data yet - add a folder in Registry".
+- **Rows, in the context bar (decision D-48; as built, W6-ui-scope-rows).** The bar reads SEM data,
+  Wafer, Care area, Rows, TEM. Rows is the condition on the metadata columns (section 6, D-44),
+  moved from the Model tab to the data scope, beside the care area: one context field (`where`,
+  which follows the SEM data), read by every tab through `semlab.ui.scope.rows(app)` and given to
+  the data calls as `where=` (contracts 1.6).
+  - The field reads "all"; or the condition ("RECIPE = A") in the accent colour; or "no row: ..."
+    in red when the condition keeps nothing. Its tooltip holds the whole condition and the counts.
+    A click opens the list "Rows kept in every tab": a column, its values with their row counts and
+    "in n csv", and Apply / Every row / Close. A column that holds one value in each csv says so
+    ("TOOL holds one value in each csv: picking a value picks whole csv").
+  - Features, Alignment and Model build what they show from the kept rows. Features names the
+    condition in its selection line ("Rows: RECIPE = A"). The Model tab keeps its line "Rows:
+    RECIPE = A (19,860 of 63,552 rows)"; its "Change..." opens the bar's list.
+  - Alignment: an alignment found under another condition is never searched again or dropped by
+    itself. An amber notice says so ("The alignment in use (project) was found on every row; the
+    rows now are the rows where RECIPE = A (top bar). Here it matches at R2 0.99 over 9 dies.
+    Search again stores the best of these rows for the project.") with **Search again** and
+    **Keep it**. The "In use" line ends with the scope ("Care area 500, the rows where RECIPE = A").
+  - Predict applies the scope's condition to the rows it predicts and names a difference from the
+    model's ("The model was trained on the rows where RECIPE = A; the rows predicted here are every
+    row (Rows in the top bar)."). The job passes the condition to `inference_output(where=)`
+    (contracts 1.6), which writes the kept rows only.
+  - A condition that keeps no row puts a note in each tab ("No row of All SEM csv is kept by TOOL
+    = NOPE. Change the rows in the top bar (Rows), or keep every row.") with **Change rows...** and
+    **Every row**; nothing is searched or run.
+  - Measured on qa's `by_dataset` preset, care area 500: the bar is one row at 1280x775 at 96 and
+    at 120 dpi (1,263 of 1,280 px at 120) and at 2048x1152 at 120 dpi; a change of Rows holds the UI
+    thread for p99 35.2 ms, max 57.9 ms; the first facts under a new condition are a job of about
+    3.1 s (not measured on 20 csv of 238k rows). After W6-ui-after-scope: a change of Rows holds
+    the UI thread for 21 to 30 ms at most inside the full suite (125 to 130 ms before: closed
+    windows were not released, and Features and Model were laid out twice per change); the
+    Alignment Positions chart draws data at 1280 wide for every content height from 720 to 775
+    with the notice shown; the no-row note stays inside one card; the Model tab's readiness line
+    and the Predict page's refusal offer "Every row" too; `inference_output(where=)` does the
+    filtering.
+- **The smallest window.** "1280x775" in this document and in the walks is the window's content
+  as Tk's geometry gives it: the area under the menu bar. The frame with its menu bar is about 800
+  tall at 120 dpi. A capture 775 tall that includes the menu bar shows a content of about 750,
+  which is below the size asked; the layouts are tested down to a content height of 720 so that
+  such a window still works. The owner's display is 2048x1152 at 125 % (120 dpi).
 - **Status bar**: left, the last message (what finished, what failed); it fades to a neutral colour
   after 6 seconds. Right, the job indicator: a count, a combined progress bar, and a button that opens
   the **job popover**: one line per job with its name, progress bar, message and a cancel button;
@@ -509,7 +549,10 @@ Purpose: fit TEM from SEM features under the three validation schemes and keep t
   (D-45), so "per wafer" holds out a site of one csv, never the same site number of another csv
   with it.
 - **Rows (decision D-44; the owner, 2026-12-15: roles set in the Registry "so that filtering at
-  training is easier").** A line "Rows: all" opens a small list of conditions on the metadata
+  training is easier").** Changed by decision D-48: the condition is the data scope's, set in the
+  context bar and obeyed by every tab (section 2); the list described here is the bar's, the Model
+  tab shows the line and "Change..." only, and Predict applies the scope's condition. What follows
+  is D-44 as first built. A line "Rows: all" opens a small list of conditions on the metadata
   columns of the SEM data: a column, and the values kept (a checked list of the column's values,
   with their row counts, from the facts: nothing is loaded to show it). The conditions are applied
   to the SEM rows before the table is built, as the care area is; the line then reads "Rows:
@@ -605,6 +648,27 @@ Purpose: fit TEM from SEM features under the three validation schemes and keep t
   folds that selected each as the thin marker bar; clicking a bar shows that feature against TEM in a
   small scatter); **residuals** as a box plot by wafer or die, or as a wafer map of the mean residual
   per die; the **fold table**; the warnings.
+- **The fitted line (the owner, 2026-12-16: "model training lacks the fitting line"; as built,
+  W7-ui-fit-and-radius).** Every parity plot (Model results, the Compare cells and their overlay,
+  Experiments Parity and Compare Parity) draws the least-squares line through every point shown,
+  solid, and y = x dashed. The chart's legend cannot name lines yet (W7-plot-lines-markers), so the
+  caption under the plot names them: "fit: slope 0.98, intercept +0.46 (solid)   y = x (dashed)";
+  Compare adds "(solid, every run)" and a cell adds "n = N". Experiments keeps "R2 = ...   RMSE ...
+  n = 384" on the line above. The words come from `semlab/ui/fitwords.py`; the numbers equal
+  `semlab.plot.scatter.least_squares`.
+- **Radius (the owner, 2026-12-16: die-level predictions against the wafer radius, "to be made";
+  as built, W7-ui-fit-and-radius).** A page "Radius" in the Model results and in an experiment's
+  details, and two views on the Predict page (Map | Radius | Radius, all wafers). One point per
+  die: x the die's mean WAFERRADIUS over the care-area rows, y the die's predicted TEM. Colours
+  follow the wafer's display name with the legend outside the plot; a die's TEM is a hollow
+  diamond in its wafer's colour; training dies are ringed. Hover gives wafer, die, radius,
+  prediction, TEM and residual; a click on a die selects it on the wafer map and the reverse.
+  Axis titles "Wafer radius" and "Predicted TEM". A run stores WAFERRADIUS with its predictions
+  (contracts 2.5); a run saved before W7 says so on the page and draws nothing. On the Predict
+  page the Experiments run list and notes fold away under a window height of 760 so the chart
+  keeps its legend and caption. Not yet proved at 2048x1152 (the three captures taken at that
+  size were all the Parity page); the Model results page is small there with its title and legend
+  cut: W7-ui-csv-label fixes and shows it first.
 - Empty state: the checklist. Error: the message of `MlError` in the results area ("Only 1 wafer has
   TEM: LOWO needs at least 2").
 - Remembered: every setup choice, per workspace.
@@ -839,9 +903,29 @@ What 600 structures per die asks of the widgets:
 | Validation on `line_full` (30,000 rows by 12 features), LODO and LOWO, auto selection | under 30 s, window responsive throughout |
 | The same with 40 features (image features joined) | under 90 s, window responsive throughout |
 
+How a miss is judged (the owner, 2026-12-17; decision D-54): "if a delay has not reached the median
++- 5 standard deviations, there is no need to work on it for now; do the features first". The
+numbers above stay the targets. A reading over its budget on a quiet machine is **noted** (printed
+as a BUDGET line with every check) and fails nothing while it lies inside the median + 5 standard
+deviations of that measurement's own quiet readings; beyond that it is an outlier and fails its
+test (`tests/_timing.py`, `judge_reading`; the readings are kept per machine in
+`.budget_history.json`, at least 5 before anything is judged). A reading on a loaded machine is
+"not shown", as before.
+
 The loop that keeps this true: `after(15)` calls `JobManager.poll(budget_ms=8)`. Anything a callback
 must draw that would take longer than a frame is cut into slices over several `after` calls (rows of a
 table, thumbnails of a grid, small multiples).
+
+How a tab is switched (as built, W7-ui-fit-and-radius). Tk 8.6 on Windows spends about 0.47 ms per
+mapped descendant every time a notebook pane is mapped again (Alignment: 70 widgets, about 35 ms
+before any paint). So the notebook's panes are empty and the tab frames sit in a stack placed over
+them (`App.tab_stack`): a shown tab is raised, not mapped again. Hidden frames keep their size;
+`park_hidden_tabs()` unmaps them on a plot or interface size change so they redraw when shown;
+`App.shows(widget)` answers "is it on screen" where `winfo_viewable` did; keyboard focus is kept
+out of hidden tabs; the bus publishes `tab_shown`. Measured, select and idle per switch: Features
+22 to 7 ms, Alignment 36 to 9 ms, Model 17 to 9 ms; the switch during a Model run (LatencyTest),
+median 53 to about 19 ms. Whether the stack costs stall time under real jobs is not judged yet:
+every reading was taken on a loaded machine (W7-qa-stall-ab).
 
 ## 10. Command line
 

@@ -4,14 +4,24 @@
 Cells and values are compared as text, as lot and wafer cells are (`schema.normalize_wafer_text`: stripped, a
 whole number written `3.0` is `3`, a missing cell is ''). The loads (`Workspace.load_sem_collection`,
 `load_sem_member`, `load_sem_dataset`) apply the same test member by member where the care area is kept, and
-`Workspace.meta_values` counts the cells in the same text."""
-from typing import Any, Dict, Mapping, Sequence, Set
+`Workspace.meta_values` counts the cells in the same text.
+
+D-48 (W6-data-scope-rows): the condition is part of the data scope, as the care area is, and every read a tab makes
+takes it as one argument, `where=`. What a read gives under a condition carries it: a frame in
+`df.attrs[WHERE_ATTR]` (the loads, `filter_rows`, the points of `CollectionFacts.feature_grid`), the collection's
+facts in `CollectionFacts.where`, a stored alignment in its `where` column (`where_json`). All three hold
+`where_key(where_sets(where))`, [] for every row."""
+import json
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set
 
 import numpy as np
 import pandas as pd
 
-from .errors import DataError
+from .errors import ConditionError, DataError
 from .schema import normalize_wafer_text
+
+# df.attrs key of the condition a frame was read under (`where_key` form; absent or [] for every row)
+WHERE_ATTR = "semlab_where"
 
 
 def where_sets(where: Any) -> Dict[str, Set[str]]:
@@ -71,4 +81,84 @@ def filter_rows(df: pd.DataFrame, where: Mapping[str, Sequence[str]]) -> pd.Data
         keep &= cells_in(df[col], allowed)
     out = df.loc[keep]
     out.attrs.update(df.attrs)
+    # D-48: the frame says the condition it now meets (with one it already met: both, column by column)
+    had = {str(c): set(v) for c, v in (df.attrs.get(WHERE_ATTR) or [])}
+    for col, allowed in sets.items():
+        had[col] = had[col] & allowed if col in had else set(allowed)
+    out.attrs[WHERE_ATTR] = where_key(had)
     return out
+
+
+# ------------------------------------------------------------------ D-48: the condition carried through the reads
+
+def where_json(where: Any) -> str:
+    """The text a stored record keeps of a condition: '' for every row, else the JSON of `where_key`."""
+    sets = where_sets(where)
+    return json.dumps(where_key(sets)) if sets else ""
+
+
+def where_of(stored: Any) -> Dict[str, List[str]]:
+    """A condition as {column: sorted values} ({} for every row), from what a record or a frame carries: the text of
+    `where_json`, a `where_key` list, a mapping, or None / ''. Text that does not read is {}."""
+    if stored is None or (isinstance(stored, str) and not stored.strip()):
+        return {}
+    if isinstance(stored, str):
+        try:
+            stored = json.loads(stored)
+        except ValueError:
+            return {}
+    if isinstance(stored, Mapping):
+        return {c: sorted(v) for c, v in where_sets(stored).items()}
+    try:
+        return {str(c): sorted(str(x) for x in v) for c, v in stored}
+    except (TypeError, ValueError):
+        return {}
+
+
+def same_where(a: Any, b: Any) -> bool:
+    """Whether two conditions (any form `where_of` reads) keep the same rows by their text: the same columns,
+    each with the same values."""
+    return where_of(a) == where_of(b)
+
+
+def carried_where(df: Any) -> Optional[list]:
+    """The condition a frame says it was read under (`df.attrs[WHERE_ATTR]`), None when it says none."""
+    got = getattr(df, "attrs", {}).get(WHERE_ATTR) if df is not None else None
+    return list(got) if got is not None else None
+
+
+def check_facts_where(facts: Any, where: Any, what: str) -> None:
+    """D-48 (W6-data-where-tidy, main's answer to E-428): the collection's facts (or a plan) given with a condition
+    were built under the same one (`Workspace.collection_facts(..., where=)`, `same_where`); facts of every row go
+    with no condition (None or {}) only. Anything else is the caller's mistake, whose numbers would belong to
+    neither condition: ConditionError (a ValueError and a DataError) naming both. The D-44 path (facts of every
+    row with a condition) is refused since W6-data-where-tidy."""
+    if facts is None:
+        return
+    fw = list(getattr(facts, "where", None) or [])
+    want = where_key(where_sets(where))
+    if not same_where(fw, want):
+        raise ConditionError("%s: the collection's facts were built on %s, and the rows asked are %s: read "
+                             "Workspace.collection_facts(..., where=) with the same condition."
+                             % (what, rows_words(fw), rows_words(want)))
+
+
+def rows_words(where: Any) -> str:
+    """The rows a condition keeps in words: "the rows where RECIPE = A"; "every row" for none."""
+    return "the rows where %s" % where_words(where) if where_of(where) else "every row"
+
+
+def where_words(where: Any) -> str:
+    """A condition in words: "RECIPE = A and TOOL = T1, T2"; "every row" for none."""
+    w = where_of(where)
+    if not w:
+        return "every row"
+    return " and ".join("%s = %s" % (c, ", ".join(v) if v else "(no value)") for c, v in sorted(w.items()))
+
+
+def rows_in_scope(df: pd.DataFrame, where: Any, facts: Any = None, what: str = "") -> pd.DataFrame:
+    """The rows of `df` a builder reads under `where` (`filter_rows`; `df` itself for none), after
+    `check_facts_where(facts, where, what)`."""
+    check_facts_where(facts, where, what)
+    sets = where_sets(where)
+    return filter_rows(df, sets) if sets else df

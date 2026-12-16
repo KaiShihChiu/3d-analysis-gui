@@ -4,8 +4,8 @@ W01_LE ... W06_LE, RECIPE A / B (A on dies of index 2, 5, 8, ...), TOOL one valu
 
 Checked here: the Model tab's Rows line (the values and their counts from `meta_values`, no table read; RECIPE = A
 trains on those rows only and the record and its details say it; no condition gives the metrics of before to the
-last digit; conditions that keep nothing are a readiness line with what to do; Predict says it does not apply
-them), the Registry at 2048x1152 (wide: Details beside Files) and at 1280x775, the collection role list from
+last digit; conditions that keep nothing are a readiness line with what to do; Predict reads its target under the
+rows asked and says when they are not the model's, D-48), the Registry at 2048x1152 (wide: Details beside Files) and at 1280x775, the collection role list from
 `Workspace.sem_roles` with "as scanned" lines, a note in the status bar (never over a control), Assign to csv by
 what a group says, and the Alignment tab's Assign to csv under Each csv. One App(test_mode=True) serves the
 module, cloaked (D-18).
@@ -50,7 +50,14 @@ class WordsTest(unittest.TestCase):
                                           "where_rows": {"kept": 19860, "total": 63552, "exact": True}}),
                          ["Rows kept: RECIPE = A (19,860 of 63,552 rows in the care area)"])
         self.assertEqual(rw.predict_note({"where": None}), "")
-        self.assertIn("does not apply that condition", rw.predict_note({"where": {"RECIPE": ["A"]}}))
+        # D-48: Predict applies the scope's Rows to its target; said only when they are not the model's
+        self.assertEqual(rw.predict_note({"where": {"RECIPE": ["A"]}}, {"RECIPE": ["A"]}), "")
+        self.assertEqual(rw.predict_note({"where": {"RECIPE": ["A"]}}),
+                         "The model was trained on the rows where RECIPE = A; the rows predicted here are every row "
+                         "(Rows in the top bar).")
+        self.assertEqual(rw.predict_note({"where": None}, {"TOOL": ["T1"]}),
+                         "The model was trained on every row; the rows predicted here are those where TOOL = T1 "
+                         "(Rows in the top bar).")
 
 
 class MetaFilterApp(unittest.TestCase):
@@ -83,6 +90,7 @@ class MetaFilterApp(unittest.TestCase):
         if cls.app is not None:
             cls.app.close()
             cls.app.jobs.shutdown(wait=True)
+            cls.app = None          # W6-ui-after-scope: a closed App held by its class kept its whole graph
         gc.collect()
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)
@@ -166,8 +174,12 @@ class MetaFilterApp(unittest.TestCase):
         self.assertTrue(m.test_action("run"), [x for x in m.test_state()["readiness"] if not x["ok"]])
         self.idle(600)
         before = m.test_state()["runs"][-1]
-        # E-376: the result line above the parity plot says R2, RMSE and n; the plot has no caption repeating it
-        self.assertEqual(m.charts["parity"]._caption_text(), "")
+        # E-376: the result line above the parity plot says R2, RMSE and n; the plot has no caption repeating it.
+        # W7-ui-fit-and-radius: the caption names the two lines (the fit's slope and intercept, and y = x) only
+        cap = m.charts["parity"]._caption_text()
+        self.assertTrue(cap.startswith("fit: slope ") and cap.endswith("y = x (dashed)"), cap)
+        self.assertNotIn("R2", cap)
+        self.assertNotIn("RMSE", cap)
         self.assertTrue(m.test_action("rows_apply", where={"RECIPE": ["A"]}) is None)
         self.idle(240)
         st = m.test_state()
@@ -191,12 +203,21 @@ class MetaFilterApp(unittest.TestCase):
         self.assertIn("Rows kept: RECIPE = A (19,860 of 63,552 rows in the care area)", lines)
         sys.stderr.write("[meta_filter] LOWO every row: r2 %.12f rmse %.12f n %d; RECIPE = A: r2 %.12f rmse %.12f n %d\n"
                          % (before["r2"], before["rmse"], before["n"], run["r2"], run["rmse"], run["n"]))
-        # Predict with the stored model does not apply the condition and says so first
+        # D-48: Predict reads the target under the rows asked; other rows than the model's are said first
         info = pj.model_info(_Ctx(), app.store, int(run["exp_id"]))
         r = pj.predict_job(_Ctx(), app.ws, app.tables, app.tem_cache, info, self.ids["W02_LE"])
         try:
-            self.assertTrue(r["warnings"][0].startswith("The model was trained on the rows where RECIPE = A"),
-                            r["warnings"][:2])
+            self.assertTrue(r["warnings"][0].startswith("The model was trained on the rows where RECIPE = A; the "
+                                                        "rows predicted here are every row"), r["warnings"][:2])
+            n_all = r["counts"]["rows"]
+        finally:
+            pj.drop_keep(r.get("keep"))
+        r = pj.predict_job(_Ctx(), app.ws, app.tables, app.tem_cache, info, self.ids["W02_LE"],
+                           where={"RECIPE": ["A"]})
+        try:
+            self.assertFalse([w for w in r["warnings"] if w.startswith("The model was trained on ")], r["warnings"])
+            self.assertEqual(r["where"], {"RECIPE": ["A"]})
+            self.assertEqual((n_all, r["counts"]["rows"]), (10592, 3310))       # truth.json, one csv in care area 500
         finally:
             pj.drop_keep(r.get("keep"))
         # Load settings of that run brings the condition back
@@ -216,7 +237,9 @@ class MetaFilterApp(unittest.TestCase):
 
     def test_3_conditions_that_keep_nothing_are_a_readiness_line(self):
         m = self.model_on_all()
-        for where, words in (({"TOOL": ["NOPE"]}, "hold no die with TEM"),
+        # D-48: the facts are read under the condition (collection_facts(where=)), so a value no row has is said
+        # as "no row kept" before any die is looked for
+        for where, words in (({"TOOL": ["NOPE"]}, "No row of All SEM csv is kept by TOOL = NOPE"),
                              ({"NOSUCH": ["x"]}, "NOSUCH")):
             m.test_action("rows_apply", where=where)
             self.idle(240)
@@ -224,7 +247,7 @@ class MetaFilterApp(unittest.TestCase):
             bad = [x for x in st["readiness"] if not x["ok"] and x["fix"] == "rows"]
             self.assertEqual(len(bad), 1, st["readiness"])
             self.assertIn(words, bad[0]["text"])
-            self.assertIn("Change the condition, or keep every row", bad[0]["text"])
+            self.assertIn("Change the rows (Rows in the top bar), or keep every row", bad[0]["text"])
             self.assertFalse(st["ready"])
             self.assertFalse(m.test_action("run"))
             k = [i for i, x in enumerate(st["readiness"]) if x["fix"] == "rows"][0]
@@ -336,6 +359,12 @@ class MetaFilterApp(unittest.TestCase):
         app.root.geometry("1280x775")
         app.select_tab("registry")
         self.idle()
+        # the note lives 12 s (toast.ACTION_MS); `_settle` waits for the machine and could outlast it on a
+        # loaded one: this test reads where the note stands, not how long it stays, so it stays for the test
+        from semlab.ui.widgets import toast as toast_mod
+        self.addCleanup(setattr, toast_mod, "ACTION_MS", toast_mod.ACTION_MS)
+        self.addCleanup(setattr, toast_mod, "INLINE_MS", toast_mod.INLINE_MS)
+        toast_mod.ACTION_MS = toast_mod.INLINE_MS = 10 * 60 * 1000
         app.toast("2 experiments #1 to #2 saved", "Register model...", lambda: None, kind="ok")
         self._settle()
         live = app.toasts.live
@@ -418,6 +447,8 @@ class MetaFilterApp(unittest.TestCase):
         f = app.tab("features")
         app.select_tab("features")
         self.idle(240)
+        # W6-ui-small walk3: the views not shown kept their mark from the table's load, "Updating..." with no job
+        self.assertEqual(f.cards["chart"].busy_text(), "", "a view not shown is still marked busy")
         f._busy(True)
         self.assertEqual(f.cards["chart"].busy_text(), BUSY_TEXT)       # a card whose title line is the view switch
         f._busy(False)

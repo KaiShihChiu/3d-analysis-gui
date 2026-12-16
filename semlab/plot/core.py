@@ -1798,7 +1798,13 @@ class Chart(tk.Canvas):
         """(value, label) pairs whose labels do not overlap."""
         if length <= 0 or not (math.isfinite(lo) and math.isfinite(hi)) or hi == lo:
             return []
-        n = max(2, int(length / ((90.0 if horizontal else 42.0) * p.k)))
+        target = length / ((90.0 if horizontal else 42.0) * p.k)
+        n = max(2, int(target))
+        # `tick_step` takes the count nearest n, so one n less can halve the ticks (and the grid
+        # lines drawn at them): the parity's 249 px y axis has target 5.9; n 5 gives 25/30/35, n 6
+        # gives 7 ticks. Of n and n + 1 the one whose ticks number nearest the target (W6-plot-grid).
+        if abs(len(nice_ticks(lo, hi, n + 1)) - target) < abs(len(nice_ticks(lo, hi, n)) - target):
+            n += 1
         th = 0.0 if horizontal else p.text_height(TICK_PX)
         for _ in range(6):
             vals = nice_ticks(lo, hi, n)

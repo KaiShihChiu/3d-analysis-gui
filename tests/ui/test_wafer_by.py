@@ -58,6 +58,38 @@ class WordsTest(unittest.TestCase):
         self.assertIn("no die is in this SEM data; it names the csv W05_LE.csv, W07_LE", w["text"])
 
 
+class TemDialogCountTest(unittest.TestCase):
+    """E-394: the TEM dialog's live count of a file that names its csv counts (csv, die), not (lot, wafer, die)."""
+
+    SAMPLE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                          "sample_data", "tem")
+
+    def check(self, name, **assign):
+        import dataclasses
+        from semlab.data import sniff_tem_csv
+        from semlab.ui.dialogs import _check_mapping
+        path = os.path.join(self.SAMPLE, *name.split("/"))
+        if not os.path.isfile(path):
+            self.skipTest("sample_data has no %s" % name)
+        m = sniff_tem_csv(path).mapping
+        if assign:
+            m = dataclasses.replace(m, **assign)
+        return m, _check_mapping(_Ctx(), path, m, ["LOT01_W01"])
+
+    def test_a_dataset_column_without_lot_or_wafer_counts_each_csv_s_dies(self):
+        m, r = self.check("grid_row_by_csv.csv")
+        self.assertEqual((m.dataset, m.lot, m.wafer), ("Dataset", None, None))
+        self.assertEqual((r["n_values"], r["n_dies"]), (768, 48))        # 12 dies in each of four csv, not 12
+        self.assertEqual(len(r["values"][["XINDEX", "YINDEX"]].drop_duplicates()), 12)
+
+    def test_one_assigned_csv_and_lot_wafer_files_count_as_before(self):
+        _m, r = self.check("per_csv/LOT01_W01_tem.csv", default_dataset="LOT01_W01")
+        self.assertEqual(r["n_dies"], 12)
+        self.assertEqual(r["csv_text"], "names 1 csv, 1 of them registered")
+        _m, r = self.check("grid_row.csv")                              # lot and wafer columns, no csv: 2 wafers
+        self.assertEqual((r["n_values"], r["n_dies"]), (384, 24))
+
+
 class ByDatasetApp(unittest.TestCase):
     app = None
 
@@ -89,6 +121,7 @@ class ByDatasetApp(unittest.TestCase):
         if cls.app is not None:
             cls.app.close()
             cls.app.jobs.shutdown(wait=True)
+            cls.app = None          # W6-ui-after-scope: a closed App held by its class kept its whole graph
         gc.collect()
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)

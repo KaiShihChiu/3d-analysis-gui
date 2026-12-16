@@ -92,6 +92,7 @@ class ExperimentsTest(unittest.TestCase):
     def tearDownClass(cls):
         if cls.app is not None:
             _close(cls.app)
+            cls.app = cls.m = cls.e = None      # W6-ui-after-scope: a closed App held by its class stayed whole
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)
         else:
@@ -379,7 +380,9 @@ class ExperimentsTest(unittest.TestCase):
         after = idle_lateness(root)
         sys.stderr.write("\n[experiments 2,000 runs] reload %.2f s, repaint worst %.1f ms, sort %.1f ms, "
                          "filter %.1f ms\n" % (took, worst, sort_ms, filt_ms))
-        check_budget(self, worst < 50.0 and sort_ms < 50.0, "2,000 runs: repaint and sort under 50 ms", [before, after])
+        check_budget(self, worst < 50.0 and sort_ms < 50.0, "2,000 runs: repaint and sort under 50 ms", [before, after],
+                     readings=[("ui.experiments_2000.repaint_worst", worst, 50.0),
+                               ("ui.experiments_2000.sort", sort_ms, 50.0)])
         e.test_action("set_filter", text="")
         t.sort_by(None)
         self.assertEqual(self.app.errors, [])

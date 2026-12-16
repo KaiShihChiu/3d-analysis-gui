@@ -1,5 +1,9 @@
-"""Acceptance in the application window on the `by_dataset` fixture (W5-qa-d45, decisions D-41 to D-47): B13, B14,
-D13, D14, E27, E28 and D15, driven through the App test hook (contracts.md section 4), cloaked (D-18).
+"""Acceptance in the application window on the `by_dataset` fixture (W5-qa-d45, decisions D-41 to D-48): B13, B14,
+D13, D14, E27, E28 to E31 and D15, driven through the App test hook (contracts.md section 4), cloaked (D-18).
+
+E28 to E31 (W6-qa-scope-rows, decision D-48) drive the Rows condition of the top bar (`app.scope`, ui.md 2 "Rows,
+in the context bar"): RECIPE = A at care area 500 keeps 19,860 of 63,552 rows (truth.json); TOOL holds one value per
+csv; TOOL = NOPE keeps no row. Each test sets every row back before it ends.
 
 One App serves the module: the fixture's `sem/`, `tem/` and `dup/` folders registered in the Registry tab, a
 collection "six" of W01_LE ... W06_LE made with no choice touched. The classes run in name order (B, D, E, Z) and
@@ -24,6 +28,7 @@ from tests.e2e import _support as S
 
 CA = "500"
 MAIN = "GLR_FSW_L0"
+A = {"RECIPE": ["A"]}           # D-48: the condition of E28 to E30
 SIX = "six"
 _APP = {}
 
@@ -102,6 +107,18 @@ def say(text):
     print("\n  " + text, end="")
 
 
+def as_text(obj):
+    """The words of a test hook's state, to search: json with every key as text (a key may be a tuple: the
+    Experiments detail's data had tuple keys on 2026-12-16) and any other value by str."""
+    def keys(o):
+        if isinstance(o, dict):
+            return {str(k): keys(v) for k, v in o.items()}
+        if isinstance(o, (list, tuple)):
+            return [keys(v) for v in o]
+        return o
+    return json.dumps(keys(obj), default=str)
+
+
 class _Base(unittest.TestCase):
     @property
     def app(self):
@@ -155,6 +172,45 @@ class _Base(unittest.TestCase):
         for r in a.test_state()["status"]:
             out[wafer_name(r["wafer"])] = (int(r["n_tem"] or 0), int(r["n_matched"] or 0))
         return out
+
+    def rows(self, where):
+        """The top bar's Rows condition applied (D-48; {} keeps every row); the scope's page_state after."""
+        self.app.scope.test_action("apply", where=where)
+        wait(300, "rows %s" % json.dumps(where, sort_keys=True))
+        return self.app.scope.page_state()
+
+    def every_row(self):
+        if self.app.scope.where():
+            self.rows({})
+
+
+# D-48: the Workspace calls that read SEM rows; the Rows list must show its values with none of them
+ROW_READS = ("load_sem_collection", "load_sem_dataset", "load_sem_member", "collection_facts", "collection_plan",
+             "collection_die_rows")
+
+
+class _Reads(object):
+    """Counts the row reads of `ws` (ROW_READS) made while it is entered, from any thread."""
+
+    def __init__(self, ws):
+        self.ws, self.n = ws, {}
+
+    def __enter__(self):
+        for name in ROW_READS:
+            fn = getattr(self.ws, name, None)
+            if fn is None:
+                continue
+
+            def counted(*a, _fn=fn, _name=name, **kw):
+                self.n[_name] = self.n.get(_name, 0) + 1
+                return _fn(*a, **kw)
+            setattr(self.ws, name, counted)
+        return self
+
+    def __exit__(self, *exc):
+        for name in ROW_READS:
+            self.ws.__dict__.pop(name, None)
+        return False
 
 
 class B_RegistryTest(_Base):
@@ -458,12 +514,13 @@ class D_AlignmentTest(_Base):
 
 
 class E_ModelTest(_Base):
-    """E27 (a csv is a wafer) and E28 (training rows kept by metadata) in the window."""
+    """E27 (a csv is a wafer) and E28 to E31 (the Rows condition of the top bar, D-48) in the window."""
 
     def model(self, schemes, tem="tem_ds"):
         ensure_tem(self, "tem_ds", "with_dataset.csv")
         app = self.app
         self.context(sem_dataset=SIX, carearea=CA, tem_dataset=tem)
+        self.every_row()                    # D-48: the project's alignment below is the one of every row
         a = align_context(self, tem)
         if (a.test_state().get("in_use") or {}).get("origin") != "project":
             a.test_action("align_all")
@@ -524,8 +581,9 @@ class E_ModelTest(_Base):
         self.assertEqual(lofo[0], self.truth["lofo"]["groups_per_csv"])      # no site number of two csv together
         # the experiment's details say what a wafer was
         exp = [r for r in st["runs"] if "LOWO" in r["label"]][0]["exp_id"]
+        _APP["e27_exp"] = int(exp)          # a model trained on every row, for E30
         es = self.details(exp)
-        text = json.dumps(es["detail_data"], default=str)
+        text = as_text(es["detail_data"])
         say("E27 details: %s" % [x for x in text.split('"') if "wafer is" in x.lower()][:2])
         self.assertIn("A wafer is: each csv", text)
         # Lot + Wafer id: one csv's rows of the wafer, said, with the hint to switch
@@ -546,44 +604,338 @@ class E_ModelTest(_Base):
             wait(240, "wafer by dataset")
         self.assertEqual(self.coll(SIX)["n_wafers"], len(names))
 
-    def test_E28_the_rows_line_keeps_one_recipe(self):
-        app = self.app
-        m = self.model(["LOWO"])
-        if not hasattr(m, "act_open_rows"):
-            self.skipTest("builder-ui: the Model tab's Rows line is not in the tree (W5-ui-meta-filter)")
-        m.test_action("open_rows")
-        wait(120, "rows open")
-        m.test_action("rows_column", column="RECIPE")
-        wait(120, "rows values")
-        st = m.test_state()
-        vals = dict((str(v), int(n)) for v, n in st["rows_values"])
-        want = {r: int(v[CA]) for r, v in self.truth["n_rows_by_recipe_carearea"].items()}
-        say("E28 Rows: columns %s, RECIPE values %s (truth %s)" % (st["rows_columns"], vals, want))
-        self.assertEqual(vals, want)
-        m.test_action("rows_check", values=["A"])
-        m.test_action("rows_apply")
-        wait(240, "rows apply")
-        st = m.test_state()
-        say("E28 %s; training %s; table rows %s" % (st["rows_line"], st["training_text"], st.get("table_rows")))
-        self.assertIn("RECIPE = A", st["rows_line"])
-        st = self.run_model(m)
+    # ------------------------------------------------------------------ D-48: the Rows condition of the data scope
+    def numbers(self):
+        """What Features, Alignment and Model show of the scope now: {tab: (condition read, rows, ...)}; each tab
+        shown and idle first. The Alignment's best candidate is searched on the main feature (align_context)."""
+        app, out = self.app, {}
+        app.select_tab("features")
+        wait(240, "features tab")
+        f = app.tab("features").test_state()
+        out["features"] = (f["table_where"], f["table_rows"], f["no_rows"])
+        a = align_context(self, "tem_ds")
+        st = a.test_state()
+        c0 = st["candidates"][0] if st["candidates"] else {}
+        out["alignment"] = (st["table_where"], st["best"], c0.get("pairs"), c0.get("r2"), st["no_rows"])
+        app.select_tab("model")
+        wait(240, "model tab")
+        m = app.tab("model").test_state()
+        out["model"] = (m["where"], m["table_rows"], m["rows_line"])
+        return out
+
+    def kept_values(self, tab, column="RECIPE"):
+        """The values of `column` in the table a tab read (its Prepared frame)."""
+        prep = getattr(self.app.tab(tab), "prep", None)
+        self.assertIsNotNone(prep, tab)
+        return sorted(set(prep.df[column].astype(str)))
+
+    def run_under_a(self):
+        """A LOWO run trained under RECIPE = A (E28's), made once for the module; its exp_id."""
+        if _APP.get("e28_exp") is None:
+            m = self.model(["LOWO"])
+            self.rows(A)
+            self.app.select_tab("model")
+            wait(240, "model tab A")
+            seen = set(int(r["exp_id"]) for r in m.test_state()["runs"])
+            st = self.run_model(m)
+            new = [r for r in st["runs"] if int(r["exp_id"]) not in seen]
+            self.assertEqual(len(new), 1, st["runs"])
+            _APP["e28_exp"] = int(new[0]["exp_id"])
+            _APP["e28_run"] = dict(new[0])
+        return _APP["e28_exp"]
+
+    def test_E28_the_top_bar_rows_keep_one_recipe_in_every_tab(self):
+        """E28 rewritten to the scope (D-48): the Rows list of the top bar (no row read to show it), one value
+        applied, Features / Alignment / Model read that value's rows only, a run trains on them and its details say
+        so; every row again gives the numbers of before."""
+        app, T = self.app, self.truth
+        kept, total = int(T["n_rows_by_recipe_carearea"]["A"][CA]), int(T["n_rows_by_carearea"][CA])
+        self.model(["LOWO"])
+        self.every_row()
+        before = self.numbers()
+        say("E28 every row: %s" % before)
+        self.assertEqual(before["features"], ({}, total, ""))
+        sc = app.scope
         try:
-            run = st["runs"][0]
-            rec = app.store.get(int(run["exp_id"]))
-            say("E28 run: n %d, R2 %.4f; record where %s, rows %s" % (
-                run["n"], run["r2"], rec.data.get("where"), rec.data.get("where_rows")))
-            self.assertEqual(rec.data.get("where"), {"RECIPE": ["A"]})
-            self.assertEqual(run["n"], int(self.truth["n_tem_values_by_recipe"]["A"]))
-            es = self.details(run["exp_id"])
-            text = json.dumps(es["detail_data"], default=str)
-            self.assertIn("RECIPE", text)
-            self.assertIn("A", text)
+            # the list: values, rows, "in n csv", without a row read
+            with _Reads(app.ws) as reads:
+                sc.test_action("open", show=True)
+                wait(120, "rows list")
+                sc.test_action("column", column="RECIPE")
+                wait(120, "RECIPE values")
+                rec = sc.page_state()
+                sc.test_action("column", column="TOOL")
+                wait(120, "TOOL values")
+                tool = sc.page_state()
+            say("E28 list: columns %s; RECIPE %s csv %s; TOOL %s csv %s; note %r; row reads %s" % (
+                rec["columns"], rec["values"], rec["csv"], tool["values"], tool["csv"], tool["note"], reads.n))
+            self.assertTrue(rec["open"])
+            self.assertEqual(rec["columns"], T["columns"]["meta"])
+            want = sorted(((r, int(v[CA])) for r, v in T["n_rows_by_recipe_carearea"].items()), key=lambda x: -x[1])
+            self.assertEqual(rec["values"], want)
+            self.assertEqual(rec["csv"], {r: T["n_csv"] for r in T["columns"]["RECIPE"]["values"]})
+            self.assertEqual(rec["note"], "")
+            self.assertEqual(sorted(v for v, _ in tool["values"]), sorted(T["columns"]["TOOL"]["values"]))
+            self.assertEqual(sorted(tool["csv"].values()), [1] * T["n_csv"])
+            self.assertTrue(tool["note"].startswith("TOOL holds one value in each csv: picking a value picks whole csv"),
+                            tool["note"])
+            self.assertEqual(reads.n, {})
+            # one value ticked in the list and applied
+            sc.test_action("column", column="RECIPE")
+            wait(120, "RECIPE again")
+            sc.test_action("check", values=["A"])
+            st = sc.page_state()
+            self.assertEqual(st["checked"], ["A"])
+            self.assertTrue(st["draft"].startswith("Keeps the rows where RECIPE = A"), st["draft"])
+            with _Reads(app.ws) as applied:
+                sc.test_action("apply")
+                wait(300, "rows apply")
+            st = sc.page_state()
+            say("E28 applied: text %r, style %s, counts %s; the open tab read %s" % (
+                st["text"], st["style"], st["counts"], applied.n))
+            self.assertTrue(applied.n, "the counter saw no read where the open tab reads its table again")
+            self.assertEqual((st["text"], st["style"], st["where"], st["open"]),
+                             ("RECIPE = A", "RowsOn.TButton", A, False))
+            self.assertEqual(st["counts"], {"kept": kept, "total": total, "exact": True, "where": A})
+            # every tab reads that value's rows only
+            now = self.numbers()
+            say("E28 RECIPE = A: %s" % now)
+            self.assertEqual(now["features"], (A, kept, ""))
+            self.assertEqual(self.kept_values("features"), ["A"])
+            self.assertEqual((now["alignment"][0], now["alignment"][4]), (A, ""))
+            self.assertEqual(self.kept_values("alignment"), ["A"])
+            self.assertEqual(now["alignment"][2], int(T["n_tem_values_by_recipe"]["A"]), "pairs of the best candidate")
+            self.assertEqual(now["model"], (A, now["model"][1], "Rows: RECIPE = A ({:,} of {:,} rows)".format(kept, total)))
+            self.assertEqual(self.kept_values("model"), ["A"])
+            # a run trains on them, and its details name the condition
+            exp = self.run_under_a()
+            run = _APP["e28_run"]
+            rd = app.store.get(exp).data
+            say("E28 run: n %d, R2 %.4f; record where %s, where_rows %s" % (
+                run["n"], run["r2"], rd.get("where"), rd.get("where_rows")))
+            self.assertEqual(rd.get("where"), A)
+            self.assertEqual(run["n"], int(T["n_tem_values_by_recipe"]["A"]))
+            text = as_text(self.details(exp)["detail_data"])
+            line = [x for x in text.split('"') if x.startswith("Rows kept")]
+            say("E28 details: %s" % line)
+            self.assertIn("Rows kept: RECIPE = A ({:,} of {:,} rows in the care area)".format(kept, total), text)
         finally:
+            self.every_row()
+        # no condition: every number is the one of before
+        after = self.numbers()
+        say("E28 every row again: %s" % after)
+        self.assertEqual(after, before)
+
+    def test_E29_an_alignment_found_on_other_rows_is_marked_and_kept(self):
+        """E29: the project's alignment found on every row stays in use under RECIPE = A, the Alignment tab says
+        both conditions and how it matches, with Search again / Keep it; nothing is searched or stored by the
+        change itself; Keep it leaves it and the notice goes; Search again stores the best of the kept rows."""
+        app = self.app
+        self.model(["LOWO"])
+        self.every_row()
+        a = align_context(self, "tem_ds")
+        st = a.test_state()
+        if (st["in_use"] or {}).get("found_where") is not None:     # left by another test under a condition
+            self.assertTrue(a.test_action("search_again", confirm=True))
+            wait(240, "search again, every row")
+            st = a.test_state()
+        self.assertEqual(st["in_use"]["origin"], "project", st["in_use"])
+        self.assertIsNone(st["in_use"]["found_where"])
+        label0 = st["in_use"]["label"]
+        stored0 = json.dumps(app.ws.project_alignment_rows(carearea=CA).to_dict("records"), default=str, sort_keys=True)
+        try:
+            self.rows(A)
+            st = a.test_state()
+            n = st["notice"] or {}
+            say("E29 under RECIPE = A: in use %s (%s), found_where %s; best here %s; notice %s %r %s; in use line %r" % (
+                st["in_use"]["label"], st["in_use"]["origin"], st["in_use"]["found_where"], st["best"],
+                n.get("kind"), n.get("text"), n.get("choices"), st["in_use_text"]))
+            self.assertEqual((st["in_use"]["origin"], st["in_use"]["label"]), ("project", label0))
+            self.assertEqual(st["in_use"]["found_where"], {})
+            self.assertEqual(st["where"], A)
+            self.assertEqual((n.get("kind"), n.get("choices")), ("amber", ["Search again", "Keep it"]))
+            self.assertTrue(n["text"].startswith(
+                "The alignment in use (project) was found on every row; the rows now are the rows where RECIPE = A "
+                "(top bar)."), n["text"])
+            self.assertIn(" Here it matches at R2 ", n["text"])
+            self.assertTrue(n["text"].endswith("Search again stores the best of these rows for the project."),
+                            n["text"])
+            same = json.dumps(app.ws.project_alignment_rows(carearea=CA).to_dict("records"), default=str,
+                              sort_keys=True)
+            self.assertEqual(same, stored0, "the change of rows changed the stored alignment")
+            # Keep it: nothing stored, the notice goes, the alignment stays in use
+            a.test_action("keep_found")
+            wait(60, "keep it")
+            st = a.test_state()
+            say("E29 Keep it: notice %s; in use %s" % (st["notice"], st["in_use"]["label"]))
+            self.assertNotEqual((st["notice"] or {}).get("choices"), ["Search again", "Keep it"])
+            self.assertEqual(st["in_use"]["label"], label0)
+            self.assertEqual(json.dumps(app.ws.project_alignment_rows(carearea=CA).to_dict("records"), default=str,
+                                        sort_keys=True), stored0)
+            # Search again: the best of the rows kept now, stored for the project with the condition
+            best = st["best"]
+            self.assertTrue(a.test_action("search_again", confirm=True))
+            wait(240, "search again")
+            st = a.test_state()
+            got = app.ws.project_alignment_rows(carearea=CA, where=A)
+            say("E29 Search again: best %s; stored %s; in use %s, found_where %s" % (
+                best, got.to_dict("records"), st["in_use"]["label"], st["in_use"]["found_where"]))
+            self.assertEqual(len(got), 1)
+            self.assertEqual((got["where"].iloc[0], bool(got["where_differs"].iloc[0])), (A, False))
+            spec = got["spec"].iloc[0]          # stored with its anchor; the label in use is the anchored one
+            self.assertEqual("%s %d, %s, offset %+d" % (spec.axis.title(), spec.index,
+                                                        "reversed" if spec.reverse else "forward", spec.offset), best)
+            self.assertEqual(st["in_use"]["here"], best, st["in_use_text"])
+            self.assertIsNone(st["in_use"]["found_where"])
+            self.assertNotEqual((st["notice"] or {}).get("choices"), ["Search again", "Keep it"])
+        finally:
+            self.every_row()
+            st = a.test_state()
+            if (st["in_use"] or {}).get("found_where") is not None:
+                # found under RECIPE = A, marked the other way round now: stored again on every row
+                say("E29 every row again: found_where %s, notice %r" % (
+                    st["in_use"]["found_where"], (st["notice"] or {}).get("text")))
+                a.test_action("search_again", confirm=True)
+                wait(240, "search again, every row")
+        st = a.test_state()
+        self.assertIsNone(st["in_use"]["found_where"])
+        self.assertEqual(st["in_use"]["label"], label0)
+
+    def predict(self, exp):
+        app = self.app
+        app.select_tab("experiments")
+        wait(120, "experiments tab")
+        e = app.tab("experiments")
+        self.assertTrue(e.test_action("predict", exp_id=int(exp)))
+        wait(600, "predict")
+        p = e.test_state()["predict"]
+        if p["target"] != app.state.sem_dataset:
+            e.test_action("set_target", value=app.state.sem_dataset)
+            wait(600, "predict on six")
+            p = e.test_state()["predict"]
+        return e
+
+    def test_E30_predict_keeps_the_scope_rows_and_names_the_model_condition(self):
+        """E30: a model trained under RECIPE = A predicts every row when the scope keeps every row, and the rows
+        where RECIPE = A under that condition; when the two differ the page names both (rows.predict_note)."""
+        app, T = self.app, self.truth
+        kept, total = int(T["n_rows_by_recipe_carearea"]["A"][CA]), int(T["n_rows_by_carearea"][CA])
+        exp = self.run_under_a()
+        self.every_row()
+        try:
+            e = self.predict(exp)
+            p = e.test_state()["predict"]
+            out = e.page.output_frame()
+            say("E30 model A, rows all: target %r, where %s, predicted %s, rows %s, output %d rows %s; note %r" % (
+                p["target_label"], p["where"], p["predicted_where"], p["counts"].get("rows"), len(out),
+                sorted(set(out["RECIPE"].astype(str))), p["where_note"]))
+            self.assertEqual(p["fix"], "")          # the message line holds the notes, the condition's first
+            self.assertEqual((p["where"], p["predicted_where"]), ({}, {}))
+            self.assertEqual(p["where_note"], "The model was trained on the rows where RECIPE = A; the rows predicted "
+                                              "here are every row (Rows in the top bar).")
+            self.assertEqual((p["counts"]["rows"], len(out)), (total, total))
+            # the scope keeps RECIPE = A: the page shown predicts again, those rows only, and says nothing
+            self.rows(A)
+            wait(600, "predict under A")
+            p = e.test_state()["predict"]
+            out = e.page.output_frame()
+            say("E30 model A, rows A: where %s, predicted %s, rows %s, output %d rows %s; note %r" % (
+                p["where"], p["predicted_where"], p["counts"].get("rows"), len(out),
+                sorted(set(out["RECIPE"].astype(str))), p["where_note"]))
+            self.assertEqual((p["where"], p["predicted_where"], p["where_note"]), (A, A, ""))
+            self.assertEqual((p["counts"]["rows"], len(out)), (kept, kept))
+            self.assertEqual(sorted(set(out["RECIPE"].astype(str))), ["A"])
+            # a model of every row (E27's) under RECIPE = A names both the other way round
+            if _APP.get("e27_exp") is not None:
+                e = self.predict(_APP["e27_exp"])
+                p = e.test_state()["predict"]
+                say("E30 model of every row, rows A: rows %s; note %r" % (p["counts"].get("rows"), p["where_note"]))
+                self.assertEqual(p["where_note"], "The model was trained on every row; the rows predicted here are "
+                                                  "those where RECIPE = A (Rows in the top bar).")
+                self.assertEqual(p["counts"]["rows"], kept)
+        finally:
+            self.every_row()
+
+    def test_E31_a_condition_that_keeps_no_row(self):
+        """E31: TOOL = NOPE keeps no row of six: the top bar says it; Features and Alignment say which condition
+        keeps no row of which data with "Change rows..." and "Every row", and so do the Model tab's readiness line
+        and the Predict page's refusal; nothing is searched, run or predicted; "Every row" brings every tab back."""
+        app, T = self.app, self.truth
+        total = int(T["n_rows_by_carearea"][CA])
+        exp = self.run_under_a()
+        self.model(["LOWO"])
+        self.every_row()
+        before = self.numbers()
+        stored0 = json.dumps(app.ws.project_alignment_rows(carearea=CA).to_dict("records"), default=str, sort_keys=True)
+        nope = {"TOOL": ["NOPE"]}
+        words = ("No row of %s is kept by TOOL = NOPE. Change the rows in the top bar (Rows), or keep every row."
+                 % SIX)
+        try:
+            sc = self.rows(nope)
+            say("E31 bar: text %r, style %s, none %s, counts %s" % (sc["text"], sc["style"], sc["none"], sc["counts"]))
+            self.assertTrue(sc["text"].startswith("no row: "), sc["text"])
+            self.assertEqual((sc["style"], sc["none"]), ("RowsNone.TButton", True))
+            self.assertIn("keeps no row", sc["tip"])
+            for name in ("features", "alignment"):
+                if name == "alignment":
+                    align_context(self, "tem_ds")
+                else:
+                    app.select_tab(name)
+                    wait(240, name)
+                t = app.tab(name)
+                st = t.test_state()
+                note = t._no_rows
+                buttons = [str(b.cget("text")) for b in note.grid_slaves(row=1)][::-1]
+                say("E31 %s: %r; buttons %s; mapped %s" % (name, st["no_rows"], buttons, bool(note.winfo_ismapped())))
+                self.assertEqual(st["no_rows"], words, name)
+                self.assertTrue(note.winfo_ismapped(), name)
+                self.assertEqual(buttons, ["Change rows...", "Every row"], name)
+                if name == "alignment":
+                    self.assertEqual((st["candidates"], st["n_candidates"]), ([], 0), "searched under no row")
             app.select_tab("model")
-            wait(120, "model back")
-            m.test_action("rows_apply", where={})
-            wait(240, "rows all")
-        self.assertIn("all", m.test_state()["rows_line"].lower())
+            wait(240, "model")
+            m = app.tab("model")
+            st = m.test_state()
+            bad = [x for x in st["readiness"] if not x["ok"]]
+            runs0 = len(st["runs"])
+            texts = []
+            for row in m.ready_rows:
+                texts += [str(w.cget("text")) for w in row.winfo_children() if str(w.winfo_class()) == "TButton"]
+            say("E31 model: readiness not ok %s; ready %s; buttons %s" % (bad, st["ready"], texts))
+            self.assertEqual([x["fix"] for x in bad], ["rows"])
+            self.assertIn("Change rows...", texts)
+            self.assertIn("Every row", texts)
+            self.assertFalse(st["ready"])
+            self.assertFalse(m.test_action("run"))
+            wait(60, "run refused")
+            self.assertEqual(len(m.test_state()["runs"]), runs0)
+            e = self.predict(exp)
+            p = e.test_state()["predict"]
+            shown = [str(w.cget("text")) for w in e.page.msg_frame.winfo_children()
+                     if str(w.winfo_class()) == "TButton" and w.grid_info()]
+            say("E31 predict: message %r, fix %r, rows button %s, rows predicted %s, buttons %s" % (
+                p["message"], p["fix"], p["rows_button"], p["counts"].get("rows"), shown))
+            self.assertEqual((p["fix"], p["rows_button"]), ("rows", True))
+            self.assertIn("Change rows...", shown)
+            self.assertIn("Every row", shown)
+            self.assertIn("TOOL = NOPE", p["message"])
+            self.assertEqual(p["counts"], {})
+            self.assertEqual(json.dumps(app.ws.project_alignment_rows(carearea=CA).to_dict("records"), default=str,
+                                        sort_keys=True), stored0)
+            # "Every row" on the Features tab's note brings every tab back
+            app.select_tab("features")
+            wait(240, "features")
+            every = [b for b in app.tab("features")._no_rows.grid_slaves(row=1) if str(b.cget("text")) == "Every row"]
+            every[0].invoke()
+            wait(300, "every row")
+        finally:
+            self.every_row()
+        self.assertEqual(app.scope.page_state()["where"], {})
+        after = self.numbers()
+        say("E31 after Every row: %s" % after)
+        self.assertEqual(after, before)
+        self.assertTrue(app.tab("model").test_state()["ready"])
+        self.assertEqual(after["features"], ({}, total, ""))
 
 
 def charts_shown(widget):

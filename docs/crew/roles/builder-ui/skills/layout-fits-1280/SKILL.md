@@ -9,25 +9,45 @@ The 1280x775 window is short and every test passes whatever it looks like: chart
 
 ## Do first
 
-- Before the change, list every chart of the tab; after it, read each one in the 1280x775 (96 and 120 dpi) and 2048x1152 captures.
+- List every chart of the tab; after the change read each in the 1280x775 client (96 and 120 dpi) and 2048x1152 captures; every fit test has a 120 dpi class. Say "client" or "frame" with a size.
 - "Too small" anywhere at 1280x775 fails the walk: fix it before hand-back, never only note it under left. A table that grows with its rows: walk by_dataset too.
 - Read the capture's right edge: buttons, toolbars and table columns must end inside it.
 - One chart per page (a `Segmented` page bar); on a short tab a note under a chart is one line and lists fold before a chart shrinks; a hidden chart's row gets weight 0.
-- Fold thresholds and scale-grown minimums come from the tab heights the walk measures, compared through `theme.px`.
-- A container whose children can all fold keeps one 1 px slave; a sash is measured again after each move.
+- Fold thresholds and scale-grown minimums from measured tab heights (`theme.px`); a container whose children all fold keeps a 1 px slave; a sash is measured again after each move.
+- A `<Configure>` handler must settle: a toggling scroll bar's width stays reserved; run the whole tests/ui after the change.
 - Set a font with `font=` on the widget; check every style change in a capture.
 
 ## Rules
 
-### Read every chart of the tab in every capture at both sizes, 1280x775 at 96 and 120 dpi; Too small there fails the walk
+### Walk and test 1280x775 at 96 and 120 dpi and read every chart of the tab in every capture; Too small there fails the walk
 
-A layout change is read for the whole tab, not for the chart you changed: open every capture of every step at 1280x775 and 2048x1152 and write each chart's state in shots.txt, including the transient states (pooled best shown, suggestions open, search options open, status table shown) and an alignment in use or none (skill edit-and-prove-a-change: every state). Walk 1280x775 twice, at 96 dpi (100 %) and at 120 dpi (125 %, the factor this machine and qa's App run at): a room finding from a qa log is called fixed or not reproduced only after both. A chart that decides whether to keep its title decides from its own height, not from its card's. "Too small" at the reference size, 1280x775, is a failure of the walk, fixed in the same run; a new page or tab gets this walk before its tests are called done.
+A layout change is read for the whole tab, not for the chart you changed: open every capture of every step at 1280x775 and 2048x1152 and write each chart's state in shots.txt, including the transient states (pooled best shown, suggestions open, search options open, status table shown) and an alignment in use or none (skill edit-and-prove-a-change: every state). Walk 1280x775 twice, at 96 dpi (100 %) and at 120 dpi (125 %, the factor this machine and qa's App run at): a room finding from a qa log is called fixed or not reproduced only after both. The tests follow the walk: a fit test (the top bar, a room, a small window) gets a 120 dpi subclass beside its 96 one, since a control that fits at 96 dpi can take a second row at 120. A chart that decides whether to keep its title decides from its own height, not from its card's. "Too small" at the reference size, 1280x775, is a failure of the walk, fixed in the same run; a new page or tab gets this walk before its tests are called done.
 
-Why: in W3-ui-flow each 1280 fix of the Alignment layout moved "Too small" to another chart (the fit, then the die map; at 2048 the pooled line took a row), and it took ten walks. Two runs later, in W3-ui-models, the Positions diagram (228x148 px) and the die map still read "Too small" at 1280 and went under left, because each walk had been read for the chart just changed. In W3-ui-tabs-c the 11 new Predict tests passed while walk1 showed a "Too small" wafer map and an Output table with no rows. In W3-ui-experiments, the third run in a row, every test passed while walk1 at 1280 showed "Too small" on Alignment and a squeezed Experiments summary; it took five walks to have every chart drawn. In W3-ui-train-facts the fit (140 px) read "Too small" under its title with no alignment in use, because the titles followed the Die card's height; each chart now keeps or drops its title from its own room. In W4-ui-budgets qa's "too small" Features maps and Stability heat map did not show in the role's 1280x775 walk at 96 dpi; at 120 dpi the six maps were 161 x 237 px and the heat map 528 x 150 px, both "too small".
+Why: in W3-ui-flow each 1280 fix of the Alignment layout moved "Too small" to another chart (the fit, then the die map; at 2048 the pooled line took a row), and it took ten walks. Two runs later, in W3-ui-models, the Positions diagram (228x148 px) and the die map still read "Too small" at 1280 and went under left, because each walk had been read for the chart just changed. In W3-ui-tabs-c the 11 new Predict tests passed while walk1 showed a "Too small" wafer map and an Output table with no rows. In W3-ui-experiments, the third run in a row, every test passed while walk1 at 1280 showed "Too small" on Alignment and a squeezed Experiments summary; it took five walks to have every chart drawn. In W3-ui-train-facts the fit (140 px) read "Too small" under its title with no alignment in use, because the titles followed the Die card's height; each chart now keeps or drops its title from its own room. In W4-ui-budgets qa's "too small" Features maps and Stability heat map did not show in the role's 1280x775 walk at 96 dpi; at 120 dpi the six maps were 161 x 237 px and the heat map 528 x 150 px, both "too small". In W6-ui-scope-rows the Rows control made the top bar ask 1355 px at 1280x775/120 (996 px at 96), so it took two rows, 36 px went from the tabs, and the Alignment charts below read "Too small", while the bar-fit test ran at 96 dpi only and passed.
 
-Example: tests/ui/test_tabs.py `ProjectApp.DPI` sets one class's display factor: `AlignmentRoomTest` (96) and `AlignmentRoom125Test` (120) run the same room tests. `semlab/ui/tabs/alignment.py` `_title_room(key)` compares the chart's own `winfo_height()` with `theme.px(CHART_TITLE_HEIGHT[key])` (fit 155 since W4-ui-budgets, wmap 120, diagram 120) and `_fit_titles` re-decides on `<Configure>`. Alignment at 1280 has the die map, the positions diagram and the fit; after a change to the status card, `walkN/1280x775/02-no-main.png`, `04-main.png` and `05-align-all.png` are each read for all three, and shots.txt says "die map drawn, positions drawn, fit drawn" or names the one that is not. In W3-ui-experiments walk5 read, with the wafers folded: "die map, positions (Row 0 to 29, T1 / T16), fit and candidates are all drawn. No Too small."
+Example: tests/ui/test_tabs.py `ProjectApp.DPI` sets one class's display factor: `AlignmentRoomTest` (96) and `AlignmentRoom125Test` (120) run the same room tests. `semlab/ui/tabs/alignment.py` `_title_room(key)` compares the chart's own `winfo_height()` with `theme.px(CHART_TITLE_HEIGHT[key])` (fit 155 since W4-ui-budgets, wmap 120, diagram 120) and `_fit_titles` re-decides on `<Configure>`. Alignment at 1280 has the die map, the positions diagram and the fit; after a change to the status card, `walkN/1280x775/02-no-main.png`, `04-main.png` and `05-align-all.png` are each read for all three, and shots.txt says "die map drawn, positions drawn, fit drawn" or names the one that is not. In W3-ui-experiments walk5 read, with the wafers folded: "die map, positions (Row 0 to 29, T1 / T16), fit and candidates are all drawn. No Too small." `tests/ui/test_scope_rows.py` `BarFit` / `BarFit120` (one row, each control whole) and `SmallWindow` / `SmallWindow120` are such pairs; to fit the bar at 120 dpi, `semlab/ui/widgets/contextbar.py` took Care area from 14 to 9 characters, TEM from 18 to 15 and `GAP` from 16 to 12 px (1263 of 1280 px).
 
-Lessons: L-102, L-110, L-128, L-261
+Lessons: L-102, L-110, L-128, L-261, L-286
+
+### Say client or frame with every window size, and write the root's winfo size into each walk's state.json
+
+"1280x775" in tests/ui is the client, the window without its menu bar (`app.root.geometry("1280x775")`); the frame with its menu bar is then 800 px tall. A capture of the whole frame 775 px tall is a 750 px client, a different window. Every walk writes `root.winfo_width()` and `root.winfo_height()` into its state.json, and shots.txt and the handoff say "client" or "frame" with each size.
+
+Why: in W6-ui-scope-rows walk3's capture called 1280x775 was 775 px tall with the menu bar, a 750 px client, and qa read it as 1280x775. In W6-ui-after-scope the probe at 120 dpi read the Positions diagram "Too small" only with that 750 px client (159 px under its title): the role and qa had looked at two different windows.
+
+Example: `tests/ui/test_scope_rows.py` `SmallWindow` sets `app.root.geometry("1280x%d" % cls.HEIGHT)` with HEIGHT 775, "the window without its menu bar, as every test sizes it", and asserts `(root.winfo_width(), root.winfo_height()) == (1280, 775)`. A walk's state.json holds "window" with the root's winfo size beside the chart states.
+
+Lessons: L-296
+
+### Keep a Configure-driven layout from rocking: reserve a toggling scroll bar's width, and run the whole tests/ui after the change
+
+A handler bound to `<Configure>` (a fit, a fold, a sash refit) must not change the size it reads. The common loop is a scrolled column: its scroll bar shows, the column gets narrower and wraps taller, the bar goes, the column gets wider and shorter, for ever. Give the bar's grid column a minsize of the bar's width so the content's width never depends on the bar. Targeted tests and walks do not show such a loop; after any change to a `<Configure>` handler, run the whole tests/ui through `checks/builder-ui.py` before hand-back. When it hangs, faulthandler stacks show only `update`: write again a sitecustomize.py on PYTHONPATH that counts Tk callbacks per function and logs the sizes the looping handler reads.
+
+Why: in W6-ui-small the Run row pinned under the Model setup canvas passed every targeted test and walk, then made test_tabs_e test_d36 hang at its first `idle()` after `select_tab("model")`; check1 to check9 failed on the 900 s limit. The setup column went 553 <-> 543 px wide and 584 <-> 601 px high in a 597 px canvas, about 7,000 Tk callbacks a minute; only the per-callback log named `_fit_setup`.
+
+Example: `semlab/ui/tabs/model.py` `_fit_setup` keeps the bar's column with `outer.columnconfigure(1, minsize=sbw)`, so the setup pane is about 14 px (at 96 dpi) wider when no bar shows; check10 and check11 were green after it.
+
+Lessons: L-280, L-281
 
 ### Walk a fixture with more rows than a table's fold when the table grows with its rows
 
@@ -102,6 +122,8 @@ Lessons: L-74
 ## Before hand-back
 
 - The handoff lists the 1280x775 (96 and 120 dpi) and 2048x1152 captures of every tab the change touched and, per capture, the state of every chart, the right edge and every list; no "Too small" at 1280x775. A table that grows with its rows was walked on by_dataset too.
+- Every size in the handoff says client or frame; each walk's state.json holds the root's winfo size.
+- A fit test you added or changed runs at 96 and 120 dpi; after a change to a `<Configure>` handler the whole tests/ui ran.
 - Any fold threshold you set names the two tab heights it was chosen between.
 - `py -3.12 -I checks\builder-ui.py` ends OK (the Card test tests/ui/test_model.py `SetupTest.test_every_section_is_a_card_with_nothing_grey_inside` included).
 

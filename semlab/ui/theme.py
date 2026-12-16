@@ -143,6 +143,11 @@ def apply(root: tk.Tk, ui: float = None) -> Dict[str, str]:
                                         ("active", c["accent_hover"])],
           foreground=[("disabled", c["panel"])])
     s.configure("Small.TButton", padding=(p // 2, 1))
+    # D-48: the context bar's Rows control, as high as a combobox, its words at the left; a condition in use is
+    # said in the accent colour, one that keeps no row in the error colour
+    s.configure("Rows.TButton", padding=(p // 2, p // 4), anchor="w")
+    s.configure("RowsOn.TButton", padding=(p // 2, p // 4), anchor="w", foreground=c["accent"])
+    s.configure("RowsNone.TButton", padding=(p // 2, p // 4), anchor="w", foreground=c["error"])
     s.configure("Link.TButton", padding=(2, 0), background=c["bar"], foreground=c["accent"],
                 relief="flat", borderwidth=0, lightcolor=c["bar"], darkcolor=c["bar"], bordercolor=c["bar"])
     s.map("Link.TButton", background=[("active", c["bar"]), ("pressed", c["bar"])],

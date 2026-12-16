@@ -1,106 +1,85 @@
 ## as of
-- run 20261216-084558-1a36cf (written by the hook at the hand-back)
+- run 20261216-223036-2840e2 (written by the hook at the hand-back)
 - 2026-12-16 (the hook writes the run id at hand-back)
+
 ## did
-- **W6-data-sample: all 3 parts are done, and `checks/builder-data.py` passes on the regenerated sample_data.**
-- **Part 1 (done; E-385 to E-390): the five tests that read sample_data follow qa's list.** I took qa's diff (`<scratch>/qa-sample/others_tests.diff`) and made these changes:
-  - test_anchor SampleDataTest (E-385):
-    - It scans `sem/` and `awkward/` only and keeps `synth.by_ids`.
-    - LOT01_grid and LOT02_grid are now collections, under `wafer_by="ids"`, of the csv in `truth["former"][n]["files"]`.
-    - Numbers unchanged: grid 32 x 25, all csv Row 8 fwd +2, home Row 7 fwd +2, 384 model rows.
-    - Where I differ from qa: I take the csv name with `os.path.splitext`, not `[:-4]`.
-  - test_output_rowcol SampleDataTest (E-386):
-    - It scans `sem/` and `awkward/`, and LOT01_grid became LOT01_W01.
-    - Numbers unchanged: spec Row 8 fwd +2 on the collection; T1..T3 at (7,2), (7,3), (7,4).
-  - test_single_csv SeveralWafersTest (E-387): `test_lot01_grid_alone` became `test_two_wafers_alone`, on `awkward/two_wafers.csv` copied into a folder of its own.
-    - Numbers changed: rows 33050 to 1768; wafers `two_wafers:W01/W02`; the TEM file is two_wafers_tem.
-    - Numbers unchanged: 24 dies, unmatched none.
-    - Added beyond qa's diff: an assert of 408 rows for `dies=` with facts (qa's brief gave the number; its diff did not assert it).
-  - test_wafer_by (E-388, E-389):
-    - The several-wafers test runs on two_wafers + LOT03_W01, and its rows are equal under ids.
-    - The four combinations: plain under the default rule went from (0, 24) to (24, 0), with LOT01_W01 and W02. Named is `"LOT01_" + WAFERID` and equals plain; spelled is lower case + ".CSV".
-    - `grid_row_by_csv.csv` gives (48, 0) on the four csv. Nowhere stays (0, 24). Under ids, plain and named are (24, 0).
-  - test_facts_grid (E-390): a comment only. It says why the test pins ids.
-- **Part 2 (done; E-392): one wafer of the line reads 1 x 600.**
-  - Why W02 differed from W01. On both care areas together, the boundary ratio between neighbouring sorted gaps is 1.938 for W02 and 2.508 for W01, against the weak threshold of 2. The medians are 37x and 38x apart (scratch `line_study.log`).
-  - qa saw only part of the defect. In one care area, which is the product's path, **both** wafers read 1 x 1, at ratios 1.31 to 1.76. Group A then became kind "single", layout "site" (`grids_old.json`).
-  - Study over 200 seeds (`line_mc.log`):
-    - One wafer of 25 dies in one care area has a ratio of 1.18 / 1.54 / 1.83 (p1 / p50 / p99) and medians at least 20x apart. Lowering the threshold to 1.25 would miss 5 % of seeds and would split jitter-only axes up to 9 % of the time.
-    - The fix that holds: **GAP_RULE 2**. Below ratio 2, a split is accepted when the medians are 16x apart and its clusters are positions (no die in one care area has more points in one cluster than ceil(its points / clusters)). This split 100 % of the line seeds, and added 0 splits over the old rule on jitter-only axes (2 to 2000 dies, 2 to 60 points per die).
-  - Code: `features.GAP_RULE = 2` and `_clusters_are_positions` (in `_gap_tol`). Both facts file names now hold `["gap rule", 2]` (`_whole_facts`, `_collection_facts_name`).
-  - No other grid changed. I compared every automatic grid before and after (old code copied to scratch) on 990 records (`grids_compare.log`).
-    - Fixtures: small, medium, real, large, per_wafer, per_wafer_edge, by_dataset and sample_data. Each csv was run alone per care area and with both care areas, and ALL_SEM per care area under dataset and under ids. Also the synth frames: make_data in 8 variants, Real grid/line/line-jitter-0.002 per care area and each line wafer alone, and project_csvs.
-    - Compared per record: groups, ppd, kind, layout, grid, tolerances, labels, pitch and an XLOCAL hash. 976 are equal.
-    - 14 differ, and all of them are one line wafer: real/sample_data LOT04_W01 per care area, LOT04_W02 per care area and both, and synth Real line wafer per care area. Each went from 1 x 1 (single, site) to 1 x 600 (series, line, ppd 600).
-- **Part 3 (done; E-393): a collection of two layouts says so and gives no alignment.**
-  - What I chose:
-    - The note is made in `_location_groups` for a stack of two or more csv, so both the facts and a plain `location_groups` get it.
-    - The search **refuses** on the facts' points, which is the UI's path: `CollectionFacts.feature_grid`/`group_points` set `points.attrs[LAYOUTS_ATTR]`, and `search_alignment` returns no candidate with the note as its message.
-    - Points given without facts (qa's probe path) get a **warning**, and the best is still returned: "The position grid puts 10 points of a die in one cell ... merges positions ...". It fires when a die has a median of `align.PILE_UP_SEARCH = 4` or more points per occupied cell. I did not make it refuse, because two sites or repeated readings give 2.
-    - Why I chose this: a fit on a grid no csv has is wrong, so on the path that knows the members the search refuses. Without the members, the search can only see that the grid merges positions.
-  - How the note is found:
-    - Fast check, on labels already made: does any csv's rows number at least `PILE_UP = 2` times its distinct (die, site, cell)?
-    - Only then is each csv's own grid computed, and the note is made when those grids differ.
-    - The note is `features.LAYOUTS_DIFFER` / `is_layout_note`. It goes into the group's `notes` (the builders copy these into report warnings), and `collection_facts` appends it to `facts.warnings` (also read by CollectionPlan and the UI's facts area).
-  - On sample sem + line (`mix_probe_new.log`), the note reads: "GLR_FSW_L0, GLR_BSW_L0, GLR_TCD_L0 ...: the csv do not share one layout: LOT01_W01, LOT01_W02, LOT02_W01, LOT02_W02 read 30 x 20; LOT04_W01, LOT04_W02 read 1 x 600; LOT03_W01 reads 28 x 20. Together they read one grid of 31 x 2, which none of them has, so no alignment is searched on it: put the csv of each layout in a collection of their own."
-  - sem/ alone gives no note and no message, and Row 7 fwd +2, R2 0.887, on both paths.
-  - Time on the 20-csv set (tools.synth.many_large, 2,379,600 rows; `bench20_new.log`, `bench20_old.log`):
-    - The note costs 0.027 s per facts build (2 calls).
-    - collection_facts cold: 5.91 to 5.98 s new against 5.96 to 6.48 s old.
-    - location_groups on the stack: 1.25 to 1.30 s new against 1.37 to 1.41 s old.
-    - One layout: no warning.
-  - Version cost:
-    - The facts held no per-csv grid for a plain collection, and the meaning of the notes and warnings changed, so I bumped `COLLECTION_FACTS_VERSION` from 3 to 4 and recorded it with cache_fields.py. No field changed.
-    - The bump costs nothing extra: GAP_RULE already renames every facts file. That rename costs every workspace one cold rebuild of each collection's and member's facts at its first load. On the 20 set that is about 6 s for the collection's facts.
-    - Proof of the first warm load over old files (`warm_over_old.log`): a workspace written by the old code, opened by the new, wrote 8 new files (1 collection + 7 member facts), with version 4 and the note. A third open wrote 0.
+- **W8-data-placement (D-50 part A2, `docs/briefs/W8-image-positions.md`).** All six parts are done, and `checks/builder-data.py` passes.
+- **.1 (done): the placement is stored, read and cleared, with a per-site offset. Schema 10.**
+  - There are two new tables, made by CREATE TABLE IF NOT EXISTS (an older workspace gains them on open).
+    - `placement` is keyed by (dataset_id, carearea). It holds scale_x and scale_y (pixels per csv unit), rotation (degrees), flip ('none', 'x' or 'y'), offset_x and offset_y, set_by and set_at.
+    - `placement_site` is keyed by (dataset_id, carearea, site). It holds offset_x and offset_y, set_by and set_at.
+  - The calls are `set_placement`, `placement`, `placements`, `clear_placement` (this also clears the sites' own offsets), `set_site_offset` (it needs a stored placement), `clear_site_offset` and `site_offsets`.
+  - `placed_site(dataset_id, site, ...)` returns `site_positions` plus the columns `image_x` and `image_y`.
+  - The arithmetic is in the new module `semlab/data/placement.py`, as plain functions with no workspace: `place`, `unplace`, `site_centre`, `placement_matrix` and `Placement.matrix()`.
+    - pixel = A (p - c) + image centre + offset + site offset, where A = turn @ flip @ [[sx, 0], [0, -sy]]. This is the same formula as the truth's.
+  - **Reference point:** c is the middle of the extent of the site's positions in that care area, which is the truth's point. It does not move when an inner position is missing; it does move when an outer row is missing (see `## left`).
+  - **Offset:** measured from the image centre ((W-1)/2, (H-1)/2), so the proposal's offset is (0, 0).
+- **.2 (done): scale candidates with their reasons, and the two-point fit.**
+  - `scale_candidates(positions, image_size, pixel_size=, nm_per_px=, unit=)` returns a `ScaleProposal`:
+    - `candidates`: the kept ones, likeliest first, meaning the one that fills the image most.
+    - `dropped`: each with a `why`.
+    - Each `ScaleCandidate` carries its unit, nm_per_px, pixel_source, its placement (offset 0), extent_px, pitch_px, fits, too_fine and words, for example "csv in um, 1 nm per pixel (the FEI tag): positions 27.85 nm apart = 27.85 px; the site spans 112.2 x 112.4 px of the 224 x 224 image".
+  - **"fits" means extent plus one pitch fits inside the image, either way round.**
+    - Without the pitch margin, LOT05_W01's LE1000 site (224 px at 0.5 nm on a 224 px image) would be kept. The truth drops it because it uses the wafer's larger extent.
+    - The pitch is the median nearest-neighbour distance of the positions. too_fine means a pitch under 2 px.
+  - `Workspace.propose_scales(dataset_id, site, carearea=None, image=None, nm_per_px=None, unit=None)` reads the site's files in the csv's folders. It takes the first file whose tags give a pixel size (else the first file), reads the header for the size, and reads no pixels. It stores nothing.
+  - `fit_two_points(positions, pixels, image_size, centre, flip, site_offset=None)` returns a Placement with one scale, any angle (snapped to a multiple of 90 within `SNAP_DEG` 1e-3 degrees) and the offset.
+- **.3 (done): sumExternal, a derived channel that is cached.**
+  - `read_channel(site, channel, dataset_id= | folder=, crop_bottom=0)` reads a file channel (through `load_image_array`) and sumExternal with one call.
+  - sumExternal is computed on the first read with `images.mean_of_images`.
+    - It is kept as `cache/derived/<sha1>.npy`. The key holds the channel, `images.DERIVED_VERSION` "1", and each of the four files' path, size and mtime_ns. The file is written to a temp file, then os.replace.
+  - **dtype: float32, in the files' own gray units (0..255 or 0..65535), the same as a file channel.** The mean of four integers is a multiple of 0.25 below 2^16. float32 holds that exactly, for 16-bit too. Rounding back to uint8 or uint16 would lose the quarters.
+  - Files of mixed size or pixel mode raise a DataError.
+  - `image_channels(dataset_id= | folder=)` lists the file channels in D-15 order, then `sumExternal`.
+  - `site_channels(site, ...)` gives columns channel, path, derived, available, cached, missing and note. A site that lacks a Topography image has available False, and `missing` and the note name the channel ("lacks topo3").
+  - `build_sum_external(...)` precomputes the mean for every site, as a job.
+  - `SUM_EXTERNAL_OF` is built from the built-in SE pattern's `topo{k}`, so semlab/data still spells no channel name (`test_names.NothingNamesAChannelTest`).
+- **.4 (done): contract words and calls.** They are under `## Requests`.
+- **.5 (done): a typed pixel size with a chosen unit gives exactly one scale.** It is kept even when it does not fit, and its words then say why.
+- **.6 (done): the folder proposal defect is fixed.**
+  - The cause: `_reguess_folders` only guessed folders that had 'none'. A guess made from the wafer alone, while only LOT05 was known, stayed.
+  - It now guesses a 'path' folder again when its stored lot is not part of its path, and the guess made now differs. That guess may also be none, when the wafer is now ambiguous.
+  - It skips a folder whose path names both the lot and the wafer, and a folder whose image names give the lot and wafer through a pattern.
+  - `tests.e2e.test_placed_fixture...test_folders_proposed_their_csv` is now an unexpected success.
+
 ## checks
-- `.venv/Scripts/python.exe checks/builder-data.py`, exit 0 (scratch `check.log`):
-  - "Ran 327 tests in 294.132s", "OK", "OK (builder-data)".
-  - COLLECTION_FACTS_VERSION '4': fields unchanged. LOADER '6', FACTS '2' and KEYS '1' unchanged. "OK groupby scan: 15 file(s), 0 finding(s)".
-  - **294 s against the 300 s limit.** The machine was loaded (the steward ran beside me; baseline CPU 41/36 %). test_layouts' two setups took 2.15 s + 1.29 s alone, against 8.4 s in the loaded run. The last quiet check was 251 s.
-- Part 1: the five classes passed, "Ran 18 tests in 33.489s", OK (`part1.log`).
-- Part 2:
-  - `tests.data.test_scale.OneWaferLineTest` + GridShapeTest: 7 OK.
-  - The new test on the old code: 2 FAIL with "(1, 1) != (1, 600)", and the jitter test passes on both.
-  - qa's C2 pair under `.venv`: "FAILED (unexpected successes=1)" (`qa_c2.log`): the expected failure now passes.
-- Part 3: `tests.data.test_layouts`, 3 OK (`part3_tests.log`).
-- py -3.12 (pandas 3): the changed and new classes, "Ran 28 tests", OK (`py312.log`). `.venv -W always` on the new tests: 0 warnings.
-- tests/e2e (no window): test_d_alignment, test_e_by_dataset, test_e_few_dies and test_e_model, "Ran 40 tests in 68.803s", OK (skipped=1) (`qa_e2e.log`). test_d_alignment also ran alone after part 2: 11 OK. tests/ui were not run.
-- Scratch `crew/builder-data/20261216-084558-1a36cf/`:
-  - copies and trees: `old/` (the semlab of before), `trees/` (every preset), `many20/`, `ws_over_old/`;
-  - scripts: `line_study.py`, `line_mc.py`, `grids_harness.py`, `calls_study.py`, `grids_compare.py`, `mix_probe.py`, `bench20.py`, `warm_over_old.py`, `make_trees.py`;
-  - logs: `part1.log`, `line_study.log`, `line_mc.log`, `grids_old.log`, `grids_old.json`, `grids_new.log`, `grids_new.json`, `calls_study.log`, `grids_compare.log`, `part2_tests.log`, `qa_c2.log`, `qa_d.log`, `mix_probe_new.log`, `part3_tests.log`, `bench20_new.log`, `bench20_old.log`, `warm_over_old.log`, `py312.log`, `qa_e2e.log`, `check.log`.
+- `.venv/Scripts/python.exe checks/builder-data.py` (Python 3.8.20, pandas 2.0.3, numpy 1.24.4, Pillow 10.4.0): exit 0, `OK (builder-data)`, "Ran 375 tests in 394.255s" against the 540 s limit.
+  - The machine was loaded while it ran (builder-ui's runs; baseline CPU 40-80 %). The last run took 303 s.
+  - All six cache versions are unchanged, and the groupby scan has 0 findings.
+  - Log: `<scratch>/check.log`.
+- `tests.data.test_placement`: 15 tests OK, under .venv (3.9 s) and under py -3.12 (4.2 s). Numbers on qa's `placed`:
+  - `[W8 place]` 780 positions: the worst |place - truth positions_px| is 0.00005 px against the 0.01 bar, and `unplace(place)` returns the positions exactly.
+  - `[W8 two points]` from two corners and their truth pixels: the worst |A - truth| / scale is 4.47e-07 against the 1e-6 bar, and the worst offset is 0.00005 px. Rotation and flip equal the truth's.
+  - `[W8 placed_site]` (stored placement plus site offsets, through the Workspace) 780 positions: the worst is 0.00005 px. Rows are the truth's SRCROW. LOT06_W02 without a care area raises DataError.
+  - **Scale candidates:** with no tag, every site gets the truth's set (1, 2, 2, 1), with the true one first. A tagged file gives the true scale alone (FEI, Zeiss odd sites, ImageJ). Typed plus chosen gives one.
+  - `[W8 sumExternal]` 28 sites, each equal to the float64 mean of its four files pixel for pixel (8-bit and 16-bit). First reads took 0.34 s; a warm build of 8 sites took 0.04 s.
+- `tests.e2e.test_placed_fixture` (run, not edited): 14 tests, and the only non-pass is the unexpected success of `test_folders_proposed_their_csv`, which is the done-when.
+- Touched modules together, under .venv (placement, image_link, store, channel_case, csv_label, main_feature, names, wafer_by, collections, images): 116 tests before the channel-name fix, with 1 failure (test_names' grep), fixed, then the check above.
+- **Old workspace:** `OldWorkspaceTest.test_schema_9_opens` drops both tables and sets the version to '9'. On reopen the version is '10' and `placements()` is empty.
+- No old cache layout changed, so no warm-over-old proof was needed. The derived folder is new, and its key holds `DERIVED_VERSION`.
+
 ## left
-- The check is at 294 s of 300 under load. A loaded machine can push it over. The suite needs either a time cut or a higher limit (Requests).
-- Not covered: a line wafer with normal jitter (sd 0.0025) or with 10 dies or fewer. The gaps overlap there and no gap rule splits it (`line_mc.log`: 0 %). Neither is a fixture.
-- A plain `load_sem_collection` (no facts) does not carry the layouts note in its own warnings: it computes no groups. The note is in `location_groups` and `collection_facts` (and so in the plan and the UI facts area).
-- With a `dies=` load without facts (the guard path), the note is not in its warnings either. Its groups come from the member facts, which are per csv.
-- D-48 (W6-data-scope-rows) is my next item and is not started.
+- **The reference point moves when a site lacks a whole outer row or column of positions.** It is the middle of the extent. The fixture always has full grids. A grid-anchored centre would need the group's grid; not built.
+- **A csv of several wafers** can repeat a site number across wafers. Site offsets are keyed by (csv, care area, site), and `read_channel(dataset_id=)` then refuses two files of one channel ("name the folder").
+- **The nearest-neighbour pitch reads slightly low under jitter.** It gives 27.85 against 28 nm on `placed`. It is only used for the words, the fit margin and too_fine.
+- **The two-point fit takes one scale (scale_x = scale_y).** A non-square pixel from a tag reaches only the candidates.
+
 ## Discovered
-- semlab/data/features.py:
-  - `GAP_RULE` beside the gap constants; `_clusters_are_positions` after `_gap_tol`.
-  - Before `features_in_carearea`: `LAYOUTS_DIFFER`, `PILE_UP`, `LAYOUTS_ATTR`, `is_layout_note`, `_names_text`, `_layout_note`. `_location_groups` calls `_layout_note` for a stack of 2 or more csv when ppd >= 2.
-- semlab/data/collfacts.py: `CollectionFacts.layout_note(feature=, group_key=)` and `_with_note`, used by `feature_grid` and `group_points`. COLLECTION_FACTS_VERSION is "4".
-- semlab/data/align.py: `PILE_UP_SEARCH`; `_Prepared.n_points` and `points_per_cell()`. In `search_alignment`, the layouts refusal comes after the D == 0 check, and the merge message comes before the series.
-- semlab/data/store.py: `_whole_facts` and `_collection_facts_name` names hold `["gap rule", GAP_RULE]`; `collection_facts` appends the layout notes to `got.warnings`.
-- tests/data/test_scale.py `OneWaferLineTest`; tests/data/test_layouts.py (new) `TwoLayoutsTest`.
-- What aligning each layout on its own inside one collection would take:
-  - The member partition by layout is already computed in `_layout_note`.
-  - Then one grid per layout part: the group's facts would hold a grid per part, which means a new CollectionFacts field and a version bump.
-  - The search would run per part, and the alignment would be stored per (group, layout), because AlignmentSpec rows are keyed by group alone today. The builders would resolve each member's spec on its part's grid, and the predict and inference ROW/COL would come from the part's grid.
-  - A collection-level plan field would be needed too, and the UI would choose a part.
-  - It is roughly the size of W5's wafer_by.
+- semlab/data/placement.py (new): Placement, placement_matrix, positions_xy, site_centre, image_centre, place, unplace, ScaleCandidate, ScaleProposal, position_pitch, scale_candidates, fit_two_points, and the constants FLIPS, NM_PER_UNIT, DEFAULT_NM_PER_PX, MIN_PITCH_PX and SNAP_DEG.
+- semlab/data/images.py, placed before `thumbnail_key`: SUM_EXTERNAL, SUM_EXTERNAL_OF, DERIVED_CHANNELS, DERIVED_VERSION, channel_order, derived_key and mean_of_images.
+- semlab/data/store.py:
+  - The constants PLACEMENT_TABLE, PLACEMENT_SITE_TABLE, DERIVED_FOLDER and PLACED_COLUMNS, placed after LISTED_SITES. SCHEMA_VERSION is "10".
+  - `_reguess_folders` is rewritten.
+  - After `_site_book`: `_csv_carearea`, `_site_carearea`, the placement calls, `_site_offset`, `placed_site`, `_image_size`, `propose_scales`, `_site_files`, `image_channels`, `site_channels`, `_sum_external_files`, `_derived_path`, `_sum_external`, `read_channel` and `build_sum_external`.
+- semlab/data/__init__.py exports the placement module and SUM_EXTERNAL, SUM_EXTERNAL_OF, channel_order and mean_of_images.
+- tests/data/test_placement.py is new. The schema literal "9" became "10" in 8 test files.
+- On Windows, Pillow memory-maps an uncompressed tiff, and the map lives as long as the Image object. A test that writes over a file it has read must `del` the image first.
+
 ## Requests
-- to qa: `tests.e2e.test_c_features.FeaturesTest.test_C2_a_line_csv_of_one_wafer_reads_its_600_columns` now passes, so it shows as an unexpected success (scratch `qa_c2.log`); E-392 => done when: qa removes its expectedFailure mark and the test passes in qa's check.
-- to qa: E-393. The mixed collection (sample sem + line) now gives the note in `collection_facts(...).warnings` and on group A's notes, naming LOT01_W01..LOT02_W02 (30 x 20), LOT04_W01, LOT04_W02 (1 x 600) and LOT03_W01 (28 x 20). The search on the facts' points returns no best, with the note. Without facts it returns the best with a "merges positions" message => done when: qa's mix probe (or a window walk of sem + line) shows the note and no Column 0 fit.
-- to builder-ui: on a collection whose csv read different grids, `CollectionFacts.warnings` holds a `features.is_layout_note` text, and `search_alignment` on `facts.feature_grid` points returns no candidate with that text as its only message => done when: the Alignment tab on sample sem + line shows the note and no best, at 1280x775 and 2048x1152.
-- to main: contracts.md 1.3 (automatic tolerance, step 2): add "or, at any ratio, when the median gap above is at least 16 times the median below and the split's clusters are positions (with die keys of two or more dies, no die in one care area has more points in one cluster than its points over the clusters, rounded up): one wafer of the 600-line in one care area has a boundary ratio of 1.18 to 1.83". In "Known limit", add that a collection of csv of different layouts gets the group note (features.LAYOUTS_DIFFER) => done when: contracts.md 1.3 says the same.
-- to main: contracts.md 1.5 and 1.8, as built:
-  - `search_alignment` refuses points whose `attrs[features.LAYOUTS_ATTR]` holds a note (CollectionFacts.feature_grid / group_points set it), with no candidate and the note as its message.
-  - It adds the "merges positions" message when a die's points over its occupied cells reach a median of 4 or more.
-  - `CollectionFacts.layout_note(feature=, group_key=)`; facts.warnings carries the group's layouts note; COLLECTION_FACTS_VERSION is "4".
-  - done when: contracts.md says the same.
-- to main: the data check ran 294 s of its 300 s limit on a loaded machine (quiet runs had been 251 s; this run added about 5 s of tests when quiet) => done when: main either raises the limit in checks/builder-data.py or plans a cut of the suite's slowest classes for builder-data.
+- to main: contracts 1.7 and 1.8 lack D-50 step 2 => done when: contracts.md 1.7 lists `semlab.data.placement` (`Placement` with its fields and `matrix()`; `place`, `unplace`, `site_centre`, `image_centre`, `placement_matrix`; the formula pixel = A (p - c) + image centre + offset + site offset with A = turn @ flip @ [[sx,0],[0,-sy]], c the middle of the extent of the site's positions in its care area; `scale_candidates` -> ScaleProposal/ScaleCandidate with the fit rule "extent plus one pitch inside the image either way round" and too_fine under 2 px; `fit_two_points`), `SUM_EXTERNAL`, `channel_order`, `mean_of_images` (float32, file gray units); and 1.8 lists schema 10's `placement` and `placement_site` tables, `set_placement`/`placement`/`placements`/`clear_placement`, `set_site_offset`/`clear_site_offset`/`site_offsets`, `placed_site` (columns image_x, image_y; attrs placement, site_offset, centre, image_size), `propose_scales`, `image_channels`, `site_channels`, `read_channel`, `build_sum_external`, cache/derived keyed by the four files' path, size, mtime and DERIVED_VERSION, and that `_reguess_folders` guesses a wafer-only guess again.
+- to builder-ui: the viewer's calls as built (semlab/data/store.py and placement.py docstrings) => done when: the viewer lists channels with `ws.image_channels(dataset_id=)` (sumExternal last), reads every channel with `ws.read_channel(site, channel, dataset_id=, crop_bottom=)` in a job (a first sumExternal reads four files; `site_channels` says `cached` and what is `missing`), offers `ws.propose_scales(did, site, carearea, nm_per_px=, unit=)` (candidates' `words`, `placement`), draws markers from `placement.place(pos, placement, image.size, site_centre(pos), site_offset)` on the unsaved placement while dragging, fits two points with `fit_two_points`, and stores with `set_placement(did, carearea, placement)` and `set_site_offset(did, site, (dx, dy))`.
+- to builder-ml: the placement score's calls as built => done when: the score reads a channel of a site as an array with `ws.read_channel(site, channel, dataset_id=)` (float32, file gray units; sumExternal included), the positions and their pixels with `ws.placed_site(did, site, carearea=, features=[...], placement=<candidate or stored>)` (or `site_positions` + `placement.place(pos, placement, image_size, site_centre(pos), site_offset)` for the offset map's shifted placements, with `centre` the whole site's), and the stored placements with `ws.placement(did, carearea)` and `ws.site_offsets(did, carearea)`.
+
 ## Lessons
-- qa reported one line wafer with both care areas as 1 x 1. Every (csv, care area) frame of that layout showed that both wafers read 1 x 1 in one care area, which is the product's path => rule: when a grid defect is reported on one frame, measure every csv and care-area frame of that layout before choosing the fix.
-- Lowering the ratio to 1.25 would have fixed the two fixture wafers. Over 200 seeds it missed 5 % of wafers and split jitter-only axes up to 9 % of the time, while a check of the die structure (clusters are positions) split 100 % and added 0 false splits => rule: when a threshold's margin is thin, look for a confirmation in the data's structure, and measure both its hit rate and its false-split rate over seeds before choosing.
+- `NothingNamesAChannelTest` greps semlab/data for channel literals, and D-50 answer 4 names the four Topography channels. My first `SUM_EXTERNAL_OF` failed the grep, and that showed only in the module batch => rule: when a decision names a channel or feature, derive its names from the built-in pattern or constant that owns them, and run test_names with the first module batch.
+- A test that wrote over a tiff it had just read failed with Errno 22 on Windows, because Pillow maps uncompressed tiffs and the map lives with the Image object => rule: in tests and code that write a file they read with Pillow, drop the Image object (`del`) before the write.

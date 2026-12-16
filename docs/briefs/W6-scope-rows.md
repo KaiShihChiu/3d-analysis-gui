@@ -69,7 +69,7 @@ on by_dataset with RECIPE and TOOL; E28 (the Model tab's Rows) rewritten to the 
 
 Each role's own check, green at hand-back. Tests in the background: no visible window.
 
-## Small things for builder-ui, from main's read of the W4-ui-budgets captures
+## (Moved to W6-ui-small, not part of this item) Small things from the W4-ui-budgets captures
 
 1. Model tab at 1280 by 775 (`walk4/1280x775/03_rows_applied.png`): with the wafers shown, the Run
    card is cut at the bottom of the left pane and the Run button is under the fold (the pane
@@ -79,3 +79,50 @@ Each role's own check, green at hand-back. Tests in the background: no visible w
    chart buttons (Wafer map, Across structures, Distribution, Scatter...) run under the "Chart"
    drop-down, which covers "Scatter". Not a target size, but one control over another is never
    right: let the buttons give way (the drop-down alone on a narrow card, or a second line).
+
+## What builder-data built for part B (W6-data-scope-rows, integrated; its hand-off, copied)
+
+- to builder-ui: part B of W6-scope-rows. The exact signatures, as built:
+  - `ws.load_sem_collection(cid, features="union", carearea=, where=w)` and `ws.load_sem_dataset(did, features="union", carearea=, where=w)`.
+  - `ws.collection_facts(cid, carearea=, features="union", cancel=, progress=, where=w) -> CollectionFacts` (`.where`).
+  - `ws.load_sem_collection(cid, features="union", carearea=, dies=, facts=facts_w, where=w)`.
+  - `ws.collection_die_rows(cid, dies, carearea=, features="union", facts=facts_w, where=w)`.
+  - `ws.tem_coverage(tem_id, collection_id=|dataset_id=, carearea=, where=w)`. Notes say "die(s) ... ha(s/ve) no row where RECIPE = A", and `attrs["where"]` holds the condition.
+  - `ws.collection_plan(cid, carearea=, features="union", cancel=, progress=, where=w)` and `ws.load_sem_member(plan, did, cancel=, where=w)`.
+  - `suggest_main_feature(df, features, tem, top=, cancel=, progress=, facts=, only=, where=w)`.
+  - `search_alignment(points, tem, grid, feature, min_pairs=, allow_partial=, die=, slope_sign=, only=, where=w)` and `alignment_pairs(points, tem, grid, spec, die=None, where=w)`.
+  - `build_model_table(..., facts=, where=w)`, `build_die_table(..., facts=, where=w)`, `build_predict_table(..., facts=, groups=, where=w)` and `die_aggregate(df, features, how="mean", where=w)`.
+  - `ws.save_alignment(..., feature=, where=w)`, `ws.save_project_alignment(..., feature=, where=w)` and `ws.set_alignment_series(tem_id, carearea, only, where=w)`.
+  - `ws.alignment_rows(tem_id, sem_id, carearea=, where=w)` and `ws.project_alignment_rows(carearea=, where=w)`, with new last columns `where` (dict) and `where_differs` (bool).
+  - `ws.alignment_series(tem_id, carearea, where=w)`: a SeriesChoice, equal to `(axis, index)`, with `.where` and `.where_differs`.
+  - `ws.meta_values(column, collection_id=|dataset_id=, carearea=, limit=)`, with column `n_csv` and `attrs["n_csv"]`, `attrs["constant_in_csv"]`.
+  - Words: `semlab.data.where_words(w)` ("RECIPE = A and TOOL = T1, T2"; "every row"), `same_where(a, b)`, `where_of(x)`, `where_json(w)` and `WHERE_ATTR`.
+  - Kept as they were: `CollectionFacts.warnings` and `layout_note`.
+  - done when: every tab reads the scope's condition through these calls, and the Alignment tab shows `where_differs` as the brief's B.3 says.
+
+Contract 1.6, "Changed by decision D-48", says the same and gives the measurements. The Model tab
+still gives facts of every row with a condition (the D-44 path): move it to
+`collection_facts(where=)` in this item, so that one path is left.
+
+## What builder-ui built for part C (W6-ui-scope-rows, integrated; its hand-off, copied)
+
+The acceptance lines are E28 (rewritten), E29, E30 and E31 in docs/spec/acceptance.md. The as-built
+words are in docs/spec/ui.md section 2, "Rows, in the context bar".
+
+- to qa: part C of W6-scope-rows needs exact assertions => done when: tests assert these state names and words.
+  - `app.scope.page_state()` keys: where, text, full, tip, style, none, counts, line, open, columns, column, values, csv, checked, note, draft.
+    - text: "all" / "RECIPE = A" / "no row: ...".
+    - style: Rows / RowsOn / RowsNone.
+    - counts: `{"kept":19860,"total":63552,"exact":True,"where":{"RECIPE":["A"]}}` on by_dataset care area 500.
+    - values: `[("B",43692),("A",19860)]`; csv `{"B":6,"A":6}`.
+    - The TOOL note starts with "TOOL holds one value in each csv: picking a value picks whole csv".
+  - Features test_state: `table_where`, `table_rows` (19860), `no_rows`.
+  - Alignment test_state: `table_where`, `in_use.found_where`, `no_rows`, plus the notice text and choices `["Search again","Keep it"]`. The text starts with "The alignment in use (project) was found on every row; the rows now are the rows where RECIPE = A (top bar)." and ends with "Search again stores the best of these rows for the project." The actions are `act_search_again(confirm=False)` and `act_keep_found()`.
+  - Model `rows_line`: "Rows: RECIPE = A (19,860 of 63,552 rows)".
+  - Predict page_state: `where`, `predicted_where`, `where_note` (the `rows.predict_note` words), `rows_button`, and the refusal fix "rows".
+  - The no-row words: "No row of All SEM csv is kept by TOOL = NOPE" + ". Change the rows in the top bar (Rows), or keep every row."
+
+Known and left by builder-ui (say what you see, do not fix): at 1280x775 at 120 dpi the Alignment
+Positions chart reads "Too small" while rows are kept; at 1280 the no-row note covers the left edge of
+the Candidates card's empty text; `test_tabs.StallWithRealJobsTest` failed once inside the full suite
+and prints no numbers when it fails.

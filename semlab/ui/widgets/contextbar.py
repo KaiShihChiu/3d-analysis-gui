@@ -1,9 +1,12 @@
-"""The context bar: SEM dataset, Wafer, Care area, TEM (ui.md section 2).
+"""The context bar: SEM dataset, Wafer, Care area, Rows, TEM (ui.md section 2).
 
 The bar knows nothing about where its choices come from: a tab (the Registry, once it has loaded the
 workspace) calls `set_options(field, options)` with `(value, label)` pairs, and a pick calls
 `AppState.set(field=value)`, which publishes one "context" event. Values set elsewhere are shown here
 because the bar listens to that event too.
+
+D-48 (W6-ui-scope-rows): `add_item(key, label, widget, after=)` puts a control of another kind among the
+comboboxes (the data scope's Rows, `semlab.ui.scope`); it flows with them to a second row when the bar is narrow.
 """
 import tkinter as tk
 from tkinter import ttk
@@ -12,8 +15,11 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from semlab.ui import theme
 from semlab.ui.state import SEPARATOR
 
-FIELDS = (("sem_dataset", "SEM data", 26), ("wafer", "Wafer", 18), ("carearea", "Care area", 14),
-          ("tem_dataset", "TEM", 18))
+# W6-ui-scope-rows: with Rows (13 characters) the five controls ask 1,355 px at 1280x775 and 125 % (two rows, the
+# Alignment tab's charts then "Too small"); the care area box (values "500", "LE500") and TEM gave the room
+FIELDS = (("sem_dataset", "SEM data", 26), ("wafer", "Wafer", 18), ("carearea", "Care area", 9),
+          ("tem_dataset", "TEM", 15))
+GAP = 12            # px at 100 % between two items
 EMPTY_TEXT = "No data yet - add a folder in Registry"
 
 
@@ -24,38 +30,72 @@ class ContextBar(ttk.Frame):
         self._choices = {}     # type: Dict[str, List[Tuple[Any, str]]]
         self._combos = {}      # type: Dict[str, ttk.Combobox]
         self._vars = {}        # type: Dict[str, tk.StringVar]
-        col = 0
         self._labels = {}      # type: Dict[str, ttk.Label]
+        self._items = []       # type: List[Tuple[str, Any, Any]]   (key, label, control) in the bar's order
         self._two_rows = False
         for field, label, width in FIELDS:
             lab = self._labels[field] = ttk.Label(self, text=label, style="Bar.TLabel")
-            lab.grid(row=0, column=col, padx=(0 if col == 0 else theme.px(16), theme.px(6)))
             var = tk.StringVar()
             cb = ttk.Combobox(self, textvariable=var, state="disabled", width=width)
-            cb.grid(row=0, column=col + 1)
             cb.bind("<<ComboboxSelected>>", lambda e, f=field: self._picked(f))
             self._combos[field] = cb
             self._vars[field] = var
             self._choices[field] = []
-            col += 2
-        self.columnconfigure(col, weight=1)
+            self._items.append((field, lab, cb))
         self.empty = ttk.Label(self, text=EMPTY_TEXT, style="Bar.TLabel", foreground=theme.COLORS["muted"])
-        self.empty.grid(row=0, column=col, sticky="w", padx=(theme.px(16), 0))
+        self._empty_col = 0
+        self._grid_items()
         # at 1280x775 (125 %) the hint ran off the window: it moves under the fields when it does not fit
         self.bind("<Configure>", self._wrap_empty, add="+")
         # D-40: at interface 150 % on a 1280 window the four boxes ask more than the width (the TEM box was cut
-        # to "TE", W3-ui-tabs-g c2): Care area and TEM then go to a second row
+        # to "TE", W3-ui-tabs-g c2): the last ones then go to a second row
         self.bind("<Configure>", self._flow, add="+")
         self._unsub = state.bus.subscribe("context", self._on_context)
         self.bind("<Destroy>", lambda e: self._unsub() if e.widget is self else None, add="+")
 
+    def add_item(self, key: str, label: Any, control: Any, after: Optional[str] = None) -> None:
+        """Put `label` and `control` (children of the bar) after the item `after` (at the end when None)."""
+        keys = [k for k, _, _ in self._items]
+        at = keys.index(after) + 1 if after in keys else len(self._items)
+        self._items.insert(at, (key, label, control))
+        self._grid_items()
+        self._flow()
+
+    def item_keys(self) -> List[str]:
+        return [k for k, _, _ in self._items]
+
+    def _grid_items(self) -> None:
+        """Lay the items out on one row, or the second half on a second row (`_two_rows`)."""
+        two = self._two_rows
+        n = len(self._items)
+        first = (n + 1) // 2 if two else n
+        for i, (key, lab, ctl) in enumerate(self._items):
+            second = i >= first
+            row = 1 if second else 0
+            col = 2 * (i - first if second else i)
+            pady = (theme.px(4), 0) if second else 0
+            lab.grid(row=row, column=col, padx=(0 if col == 0 else theme.px(GAP), theme.px(6)), pady=pady, sticky="w")
+            ctl.grid(row=row, column=col + 1, pady=pady, sticky="w")
+        col = 2 * n
+        if col != self._empty_col:
+            if self._empty_col:
+                self.columnconfigure(self._empty_col, weight=0)
+            self._empty_col = col
+            self.columnconfigure(col, weight=1)
+            shown = bool(self.empty.winfo_manager())
+            self.empty.grid(row=0, column=col, columnspan=1, sticky="w", padx=(theme.px(16), 0), pady=0)
+            if shown or not getattr(self, "_has_sem", False):
+                self._wrap_empty()
+            else:
+                self.empty.grid_remove()
+
     def _fields_width(self) -> int:
-        """The width the four fields ask on one row (labels, boxes and the gaps between them)."""
+        """The width the items ask on one row (labels, controls and the gaps between them)."""
         w = 0
-        for i, (field, _, _) in enumerate(FIELDS):
-            w += self._labels[field].winfo_reqwidth() + self._combos[field].winfo_reqwidth() + theme.px(6)
+        for i, (_k, lab, ctl) in enumerate(self._items):
+            w += lab.winfo_reqwidth() + ctl.winfo_reqwidth() + theme.px(6)
             if i:
-                w += theme.px(16)
+                w += theme.px(GAP)
         return w + theme.px(16)
 
     def _flow(self, event: Any = None) -> None:
@@ -66,15 +106,7 @@ class ContextBar(ttk.Frame):
         if two == self._two_rows:
             return
         self._two_rows = two
-        half = len(FIELDS) // 2
-        for i, (field, _, _) in enumerate(FIELDS):
-            second = two and i >= half
-            row = 1 if second else 0
-            col = 2 * (i - half if second else i)
-            pady = (theme.px(4), 0) if second else 0
-            self._labels[field].grid(row=row, column=col, padx=(0 if col == 0 else theme.px(16), theme.px(6)),
-                                     pady=pady, sticky="w")
-            self._combos[field].grid(row=row, column=col + 1, pady=pady, sticky="w")
+        self._grid_items()
 
     def two_rows(self) -> bool:
         return self._two_rows
@@ -83,13 +115,13 @@ class ContextBar(ttk.Frame):
         """The hint sits right of the fields when it fits there, else on its own line under them."""
         if not self.empty.winfo_manager():
             return                      # hidden: a SEM dataset is registered
-        col = len(FIELDS) * 2
+        col = self._empty_col
         x0 = self.grid_bbox(col - 1, 0)
         room = self.winfo_width() - (x0[0] + x0[2]) - theme.px(32)
         below = room < self.empty.winfo_reqwidth()
-        if below != bool(int(self.empty.grid_info().get("row", 0))):
+        if below != (int(self.empty.grid_info().get("row", 0)) >= 2):
             if below:
-                self.empty.grid(row=1, column=0, columnspan=col + 1, sticky="w", padx=0, pady=(theme.px(4), 0))
+                self.empty.grid(row=2, column=0, columnspan=col + 1, sticky="w", padx=0, pady=(theme.px(4), 0))
             else:
                 self.empty.grid(row=0, column=col, columnspan=1, sticky="w", padx=(theme.px(16), 0), pady=0)
 
@@ -100,7 +132,7 @@ class ContextBar(ttk.Frame):
         cb.configure(values=[lab for _, lab in self._choices[field]],
                      state="readonly" if self._choices[field] else "disabled")
         self._show(field)
-        has_sem = bool(self._choices["sem_dataset"])
+        has_sem = self._has_sem = bool(self._choices["sem_dataset"])
         if has_sem:
             self.empty.grid_remove()
         else:

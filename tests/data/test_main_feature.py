@@ -128,7 +128,8 @@ class StoreTest(unittest.TestCase):
         ws.save_alignment(self.tid, self.sid, "Gk", ROW7, carearea="LE500", feature="GLR_FSW_L0")
         ws.save_alignment(self.tid, self.sid, "Gp", ROW7, carearea="LE500")  # pooled: ''
         rows = ws.alignment_rows(self.tid, self.sid, carearea="LE500").set_index("group_key")
-        self.assertEqual(list(rows.columns)[-1], "feature")
+        # W6 (D-48): the condition it was found under follows the feature
+        self.assertEqual(list(rows.columns)[-3:], ["feature", "where", "where_differs"])
         self.assertEqual((rows.loc["Gk", "feature"], rows.loc["Gp", "feature"]), ("GLR_FSW_L0", ""))
         ws.save_project_alignment("Gk", ROW7, ["GLR_FSW_L0"], carearea="LE500", feature="GLR_FSW_L0")
         prow = ws.project_alignment_rows(carearea="LE500")
@@ -153,7 +154,7 @@ class StoreTest(unittest.TestCase):
         con.close()
         ws = self.ws = Workspace(os.path.join(self.dir, "ws"))
         con = ws._conn()
-        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")
+        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "10")   # W6 (D-48), W7 (D-49), W8 (D-50), W8 placement
         rows = ws.alignment_rows(self.tid, self.sid, carearea="LE500")
         self.assertEqual((rows["group_key"].tolist(), rows["feature"].tolist()), (["Gk"], [""]))
         self.assertEqual(ws.alignments(self.tid, self.sid, carearea="LE500")[0], {"Gk": ROW7})

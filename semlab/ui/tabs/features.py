@@ -40,9 +40,11 @@ from tkinter import filedialog, ttk
 from typing import Any, Dict, List, Optional, Tuple
 
 from semlab.ui import theme
-from semlab.ui.project import die_label, group_tip, group_words, wafer_label, xy_label
+from semlab.ui.project import die_label, group_tip, group_words, prep_where, wafer_label, xy_label
+from semlab.ui.rows import where_key, where_text
+from semlab.ui.scope import key as scope_key
 from semlab.ui.tabs.base import TabBase
-from semlab.ui.widgets.card import Card, card_gap, chart_busy, grid_card
+from semlab.ui.widgets.card import BUSY_TEXT, Card, card_gap, chart_busy, grid_card
 from semlab.ui.widgets.onerender import OneRender
 from semlab.ui.widgets.searchlist import SearchList
 from semlab.ui.widgets.segmented import Segmented
@@ -432,6 +434,10 @@ class Tab(TabBase):
                          menu=self.app.chart_size_menu(menu, lambda: self.charts.get(self.view)))
         mb.configure(menu=menu)
         mb.pack(side="left")
+        self.chart_menu = mb
+        # W6-ui-small item 4: the view buttons give way to the drop-down: on a card narrower than both they go on
+        # a second line (walk45d: at 1280x775 at 125 % "Scatter" ran under "Chart")
+        cc.head.bind("<Configure>", lambda e=None: self._fit_views(), add="+")
         self.chart_host = ttk.Frame(right)
         self.chart_host.grid(row=0, column=0, sticky="nsew")
         self.chart_host.columnconfigure(0, weight=1)
@@ -448,6 +454,19 @@ class Tab(TabBase):
             self.frame.bind_all("<Key-%d>" % (i + 1), lambda e, v=v: self._key_view(e, v), add="+")
         self.frame.bind_all("<Control-f>", lambda e: self.flist.focus_filter() if self.visible else None, add="+")
         self.app.when_ready(self._build_charts)
+
+    def _fit_views(self) -> None:
+        """The view buttons on as many lines as the title line leaves them beside the Chart drop-down."""
+        card = self.cards["chart"]
+        w = card.head.winfo_width()
+        if w <= 1:
+            return
+        # the busy words ("Updating...", E-375) come in before the buttons while a chart updates: their room is kept
+        # always, so the buttons do not jump between one line and two at each update
+        import tkinter.font as tkfont
+        busy = tkfont.nametofont("TkDefaultFont").measure(BUSY_TEXT) + theme.px(14)     # the interface size counts
+        room = w - card.actions.winfo_reqwidth() - card.title_label.winfo_reqwidth() - theme.px(8) - busy
+        self.views.reflow(max(1, room))
 
     def _key_view(self, e: Any, view: str) -> None:
         if self.visible and not isinstance(e.widget, (ttk.Entry, tk.Entry, ttk.Combobox)):
@@ -539,19 +558,52 @@ class Tab(TabBase):
         st = self.app.state
         if st.sem_dataset is None:
             self.prep = None
+            self.rows_some()
             self._message("Pick a SEM dataset above")
             return
-        want = (st.sem_dataset, st.carearea)
-        if self.prep is None or (self.prep.dataset_id, self.prep.carearea) != want or "*" in changed:
+        # D-48: the scope's Rows condition is part of what the table is read for
+        want = (st.sem_dataset, st.carearea, scope_key(self.app))
+        if self.prep is None and self.no_rows_text() and self.__dict__.get("_failed_for") == want \
+                and "*" not in changed:
+            return                      # the condition keeps no row: said until it changes
+        have = None if self.prep is None else (self.prep.dataset_id, self.prep.carearea,
+                                               where_key(prep_where(self.prep)))
+        if have != want or "*" in changed:
             self._busy(True)
+            self.rows_some()
             self.app.prepared(self._prepared, key=self.key("table"),
-                              on_error=lambda exc, t: self._message("Cannot load the dataset: %s" % exc, "error"))
+                              on_error=lambda exc, t, w=want: self._prepare_failed(exc, w))
             return
         if "tem_dataset" in changed or "alignment" in changed:
             self._read_main()
         self._update_all()
 
+    def no_rows_host(self) -> Any:
+        """D-48: the "no row" note sits in the chart card (W6-ui-after-scope: one card, never across two)."""
+        return self.cards["chart"].body
+
+    def _prepare_failed(self, exc: BaseException, want: Any) -> None:
+        """D-48: a condition that keeps no row is the tab's empty state with "Change rows..."; any other failure
+        as before."""
+        self._failed_for = want
+        if self.rows_none(exc):
+            self.prep = None             # never the rows of another condition (D11): the list, the die and the
+            self.feature_items = []      # line under the charts go too
+            self.holes = {}
+            self.flist.set_items([], keep_state=True)
+            self.diagram.clear()
+            self.diagram.show_message("No row kept")
+            self.diagram_title.configure(text="Positions in die")
+            self.diagram_info = {}
+            self.last = {}
+            self.selection.configure(text="")
+            self._busy(False)
+            self._message(str(exc), "error")
+            return
+        self._message("Cannot load the dataset: %s" % exc, "error")
+
     def _prepared(self, prep: Any) -> None:
+        self.rows_some()
         self.prep = prep
         self._fill_features()
         self._read_main()
@@ -670,8 +722,13 @@ class Tab(TabBase):
             if kind == "map":
                 c.on_select(lambda xy, i=len(pool): self._map_picked(xy, i))
             pool.append(c)
+        same = self.multi_n.get(kind) == n and self._multi_layout is not None
         self.multi_n[kind] = n
         if kind == "map":
+            if same:
+                # the same wafers laid out already (a Rows or care-area change redraws them): no new layout,
+                # whose update_idletasks held Tk 30-45 ms (W6-ui-scope-rows probe_slow)
+                return pool[:n]
             self._multi_layout = None
             self._show_view()
             self.multi_hosts[kind].update_idletasks()      # the canvas' size for the columns
@@ -746,6 +803,11 @@ class Tab(TabBase):
         st = self.app.state
         p, feat, view = self.prep, st.feature, self.view
         chart = self.charts[view]
+        # only the view drawn now is busy: the others, marked when the table was asked for (`_busy(True)`), are
+        # drawn when shown, and kept "Updating..." in the card's title line with no job running (walk3 of W6-ui-small)
+        for v, c in self.charts.items():
+            if v != view:
+                chart_busy(c, False)
         chart_busy(chart, True)
         o = self.opts
         err = lambda exc, t: self._message("%s: %s" % (dict(VIEWS)[view], exc), "error")  # noqa: E731
@@ -813,6 +875,13 @@ class Tab(TabBase):
         if not self.visible:
             # a map that arrives after the tab was left draws when it is shown again: drawn hidden, the
             # maps of two wafers held Tk 65 ms beside the next tab's paint (test_tabs real jobs, W3-ui-tabs-e)
+            self._map_waiting = r
+            return
+        # never in the Tk pass of another chart's draw (base.DRAW_GAP_S): it waits for the next pass
+        self.draw_turn("map_late", lambda: self._map_draw(r))
+
+    def _map_draw(self, r: Dict[str, Any]) -> None:
+        if not self.visible:
             self._map_waiting = r
             return
         self._map_r = r                 # the result the slices of _map_part draw (a newer one stops them)
@@ -995,6 +1064,10 @@ class Tab(TabBase):
                     on_done=self._diagram_done, on_error=lambda exc, t: self.diagram.show_message(str(exc), "error"))
 
     def _diagram_done(self, r: Dict[str, Any]) -> None:
+        # never in the Tk pass of another chart's draw (base.DRAW_GAP_S): the late map, then this, held Tk 117 ms
+        self.draw_turn("diagram_draw", lambda: self._diagram_draw(r))
+
+    def _diagram_draw(self, r: Dict[str, Any]) -> None:
         d = self.diagram
         chart_busy(d, False)
         if not r["n"]:
@@ -1007,15 +1080,18 @@ class Tab(TabBase):
 
     def _selection_text(self) -> None:
         st = self.app.state
+        # D-48: what is drawn is the rows the scope's Rows condition keeps; said first on the line under the charts
+        w = prep_where(self.prep) if self.prep is not None else {}
+        kept = ("Rows: %s" % where_text(w)) if w else ""
         if st.die is None:
-            self.selection.configure(text="")
+            self.selection.configure(text=kept)
             return
         val = next((v for lab, v in self.last.get("rows", []) if lab == die_label(st.die)), None) \
             if self.view == "map" else None
         txt = "Selection: die %s" % die_label(st.die)
         if val is not None and val == val:
             txt += "   %s %s = %.4g" % (st.feature, self.opts["statistic"].lower(), val)
-        self.selection.configure(text=txt)
+        self.selection.configure(text=(kept + "   " + txt) if kept else txt)
 
     # ------------------------------------------------------------------ user actions
 
@@ -1065,7 +1141,11 @@ class Tab(TabBase):
                 "multiples_scroll": bool(self.multi_n.get("map") and getattr(self, "multi_scroll", None) is not None
                                          and self.multi_scroll.winfo_manager()),
                 "holes": {f: v[0] for f, v in self.holes.items()},
-                "hole_tips": {f: self._group_tip(f) for f in self.holes}}
+                "hole_tips": {f: self._group_tip(f) for f in self.holes},
+                # D-48: the scope's Rows condition the table was read under; the "no row" empty state
+                "table_where": prep_where(self.prep) if self.prep is not None else None,
+                "table_rows": int(len(self.prep.df)) if self.prep is not None else 0,
+                "no_rows": self.no_rows_text()}
 
     def act_set_feature(self, name: str) -> None:
         self.flist.set_current(name)

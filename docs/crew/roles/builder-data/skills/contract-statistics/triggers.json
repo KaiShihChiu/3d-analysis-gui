@@ -13,6 +13,10 @@
     "MIN_OVERLAP",
     "determined",
     "chance level",
-    "cut-off"
+    "cut-off",
+    "GAP_RULE",
+    "_clusters_are_positions",
+    "gap ratio",
+    "seeds"
   ]
 }

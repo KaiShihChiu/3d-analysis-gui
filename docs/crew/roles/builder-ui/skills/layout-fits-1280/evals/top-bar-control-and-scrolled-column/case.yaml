@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: top-bar-control-and-scrolled-column
+expected_outcome: |
+  The new top-bar control is tested for one row at 1280x775 at 120 dpi as well as 96 (a BarFit-style pair), the
+  hint under the Run row leaves the setup column's width independent of its scroll bar and the whole tests/ui ran
+  after the change, and every size the handoff and the walk's state.json give is said to be client or frame.

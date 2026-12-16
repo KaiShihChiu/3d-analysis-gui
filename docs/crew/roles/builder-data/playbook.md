@@ -12,9 +12,9 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   allowed imports, then `unittest discover -s tests/data -t .`). Must end `OK (builder-data)`.
 - One module while working: `.venv/Scripts/python.exe -B -m unittest tests.data.test_align`
   (also test_semcsv, test_features, test_tem, test_dataset, test_images, test_cache, test_store,
-  test_pipeline, test_scale, test_project, test_levels, test_names, test_wafer_by: W5's `[wafer_by ...]` lines, test_meta_filter: `[where]`).
-- Names (D-15, D-16): `tests/data/test_names.py` prints `[names]` (save_image_patterns on 5,000 files,
-  1 s budget); `synth.renamed_sem(sem)` and `synth.renamed_name_map()` are the `renamed/` case.
+  test_pipeline, test_scale, test_project, test_levels, test_names, test_wafer_by: W5's `[wafer_by ...]` lines, test_meta_filter: `[where]`,
+  test_scope_rows: `[scope ...]`, D-48; test_image_link `[W8 site]`, test_placement `[W8 ...]` on qa's `placed`).
+- Names (D-15, D-16): test_names `[names]` (5,000 files, 1 s); `synth.renamed_sem` / `renamed_name_map()`: `renamed/`.
 - Project alignment and chance level (D-9, D-10): `tests/data/test_project.py` prints `[W2c only=]`
   (full vs one-row search) and `[W2c reuse]` (LOT03 own best vs inherited row 7); `synth.project_csvs()`
   gives LOT01_grid, LOT02_grid (same row profile, own noise) and LOT03_fewer_rows (rows 2..29).
@@ -24,11 +24,9 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Groups with holes (D-35): `tests/data/test_group_missing.py` prints `[D-35 one]` / `[D-35 stored]`. Any change
   to `location_groups`: run the scratch-style comparison of old vs new groups on every fixture (synth frames,
   project_csvs, sample_data, tools.synth small/medium/real/per_wafer/per_wafer_edge, one csv and All).
-- Levels (D-12): `tests/data/test_levels.py` prints `[levels]` (predict table positions='all', 3 s
-  budget) and holds build_model_table rows == build_predict_table series rows with TEM.
-- Scale (D-8: 600 positions x 50 dies): `tests/data/test_scale.py` prints `[scale] ...` lines (search
-  per TEM case, frame steps, modelling table, the no-relation R2 by pairs per die) and asserts the
-  budgets (search 0.5 s, 600 vs 600 2 s, table 3 s). Quote those lines in the handoff.
+- Levels (D-12): test_levels `[levels]` (predict positions='all', 3 s); model rows == predict series rows with TEM.
+- Scale (D-8: 600 x 50 dies): test_scale `[scale] ...` (search per TEM case, frame steps, table, no-relation R2);
+  budgets search 0.5 s, 600 vs 600 2 s, table 3 s. Quote those lines in the handoff.
 - Speed: the check prints `[speed] ...` (`SEMLAB_ASSERT_SPEED=1` asserts). Warnings: `python -B -W always -m unittest discover -s tests/data -t .`, grep "Warning": keep zero.
 - Alignment truth: `tests/data/synth.py` builds frames after data-formats.md section 4 (pitch 10 x 12,
   groups A 2x6 / B column of 4 / C one point, a shaped TEM profile); `tem_variant(tem, kind)` gives the
@@ -118,7 +116,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   old-vs-new comparison of the loads on every fixture (a scratch copy of the old semlab).
 - Keys files (W3-data-status-time): `facts/<table key>.keys.pkl` (`_MemberKeys`, own `KEYS_VERSION`) = a member's first row per
   (die, care area), KEY_COLUMNS + SRCROW; tem_coverage reads only these. Other loads write a missing one; tem_coverage rebuilds a bad one.
-  So are `.meta.pkl` (`_MemberMeta`, META_VERSION; meta_values). `where=` runs after the wafer rules; D-31/facts stay whole.
+  So are `.meta.pkl` (`_MemberMeta`, META_VERSION; meta_values) and `.dies.pkl` (`_MemberDies`, DIES_VERSION; tem_coverage(where=)).
+- Rows condition (D-48): `where=` applied before anything is computed, after the wafer rules; `collection_facts(where=)` are the kept
+  rows' facts (own file, `facts.where`); frames carry it in `attrs[rows.WHERE_ATTR]`. Facts, plan, rows or points of another condition
+  (every row's included, the old D-44 path) raise `ConditionError` (DataError + ValueError; W6-data-where-tidy). `inference_output(where=)` writes the kept rows only.
 - Collection facts (W3-data-align-facts, `collfacts.py`, `Workspace.collection_facts`): the stack's pitch, shift,
   groups and every grid with its clusters' lower bounds; `facts/collection.<hash>.pkl`, own
   `COLLECTION_FACTS_VERSION`. The `dies=` guard checks the kept stack against them exactly, anchors included

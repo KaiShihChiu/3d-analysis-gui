@@ -268,7 +268,7 @@ class TemDatasetColumnTest(_Base):
         con.close()
         ws = self.ws = Workspace(os.path.join(self.dir, "ws"))
         con = ws._conn()
-        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")
+        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "10")   # W6 (D-48), W7 (D-49), W8 (D-50), W8 placement
         self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
         pd.testing.assert_frame_equal(ws.tem_values(tid), before, check_exact=True)
         self.assertEqual(set(ws.tem_values(tid)[DATASET]), {""})

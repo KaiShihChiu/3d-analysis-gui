@@ -96,6 +96,7 @@ class NamesTest(unittest.TestCase):
         if cls.app is not None:
             cls.app.close()
             cls.app.jobs.shutdown(wait=True)
+            cls.app = cls.reg = cls.e = None    # W6-ui-after-scope: a closed App held by its class stayed whole
         gc.collect()
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)

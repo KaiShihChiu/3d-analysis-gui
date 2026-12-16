@@ -588,7 +588,12 @@ def feature_points(df: pd.DataFrame, feature: str, lot: Optional[str] = None, wa
     return out
 
 
-def die_aggregate(df: pd.DataFrame, features: Sequence[str], how: str = "mean") -> pd.DataFrame:
+def die_aggregate(df: pd.DataFrame, features: Sequence[str], how: str = "mean", where=None) -> pd.DataFrame:
+    """One row per die (DIE_KEYS) with each feature aggregated by `how`. `where` (D-48): over the rows the
+    condition keeps (`rows.filter_rows`; None: `df` as given)."""
+    if where is not None:
+        from .rows import filter_rows
+        df = filter_rows(df, where)
     if how not in AGG_HOWS:
         raise DataError("Unknown aggregate %r (one of %s)." % (how, ", ".join(AGG_HOWS)))
     features = [f for f in features if f in df.columns]

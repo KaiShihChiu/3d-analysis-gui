@@ -52,7 +52,7 @@
     }
   },
   "COLLECTION_FACTS_VERSION": {
-    "version": "4",
+    "version": "5",
     "fields": {
       "CollectionFacts": [
         "_feature_grids",
@@ -81,7 +81,8 @@
         "union",
         "version",
         "wafer_by",
-        "warnings"
+        "warnings",
+        "where"
       ],
       "DiePitch": [
         "pitch_x",
@@ -115,6 +116,29 @@
     "fields": {
       "_MemberKeys": [
         "table",
+        "version"
+      ]
+    }
+  },
+  "META_VERSION": {
+    "version": "1",
+    "fields": {
+      "_MemberMeta": [
+        "columns",
+        "counts",
+        "features",
+        "groups",
+        "roles",
+        "version"
+      ]
+    }
+  },
+  "DIES_VERSION": {
+    "version": "1",
+    "fields": {
+      "_MemberDies": [
+        "columns",
+        "df",
         "version"
       ]
     }

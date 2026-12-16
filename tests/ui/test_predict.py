@@ -83,6 +83,7 @@ class PredictApp(unittest.TestCase):
         if cls.app is not None:
             cls.app.close()
             cls.app.jobs.shutdown(wait=True)
+            cls.app = cls.m = cls.e = None      # W6-ui-after-scope: a closed App held by its class stayed whole
         gc.collect()
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)
@@ -705,7 +706,8 @@ class LargeOutputScrollTest(unittest.TestCase):
             took = time.perf_counter() - t0
             after = idle_lateness(root)
             print("[predict output 240,000 rows x 30] repaint worst %.1f ms, 200 scrolls in %.2f s" % (worst, took))
-            check_budget(self, worst < 50.0, "repaint of 240,000 rows under 50 ms", [before, after])
+            check_budget(self, worst < 50.0, "repaint of 240,000 rows under 50 ms", [before, after],
+                         readings=[("ui.predict_output_240k.repaint_worst", worst, 50.0)])
             t.set_rows(FrameRows(cols, np.flatnonzero(cols[1] > 0)))
             root.update()
             self.assertLess(len(t.rows), n)

@@ -82,6 +82,7 @@ class ImagesApp(unittest.TestCase):
         if cls.app is not None:
             cls.app.close()
             cls.app.jobs.shutdown(wait=True)
+            cls.app = cls.tab = None    # W6-ui-after-scope: a closed App held by its class kept its whole graph
         gc.collect()
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)
@@ -542,9 +543,11 @@ class LargeGridTest(unittest.TestCase):
             self.assertLessEqual(len(tab.photos), 3 * n_vis + PHOTO_RECENT)
             self.assertLess(max_items, 4 * 4 * n_vis + 50)
             check_budget(self, rep2["max_ms"] < 50.0, "making 250 thumbnails: Tk gap %.1f ms (budget 50)"
-                         % rep2["max_ms"], [base0, base1])
+                         % rep2["max_ms"], [base0, base1],
+                         readings=[("ui.images_thumbs_250.gap_max", rep2["max_ms"], 50.0)])
             check_budget(self, rep["max_ms"] < 50.0, "scrolling 20,000 thumbnails: Tk gap %.1f ms (budget 50)"
-                         % rep["max_ms"], [base0, base1])
+                         % rep["max_ms"], [base0, base1],
+                         readings=[("ui.images_scroll_20000.gap_max", rep["max_ms"], 50.0)])
             del shown
         finally:
             if app is not None:

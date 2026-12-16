@@ -5,12 +5,14 @@ pages, the first tab is built, the window is mapped. Only then a thread job impo
 scipy and sklearn, after which the process pool is warmed. The other tabs are built one per idle slot.
 
 The `after(15)` loop calls `JobManager.poll(budget_ms=8)`: every job callback runs there. Switching
-tabs only hides one frame and shows another; no job is touched.
+tabs only raises one frame over another (`_raise_frame`; a tab once shown stays mapped under the
+shown one); no job is touched.
 
 Hidden developer options: `--demo-jobs` starts long fake jobs of each kind (status bar, popover and
 cancel can be seen working); `--exit-when-mapped` prints the startup time and exits.
 """
 import argparse
+import gc
 import multiprocessing
 import os
 import sys
@@ -247,6 +249,9 @@ class App(object):
         root.rowconfigure(2, weight=1)
         self.context_bar = ContextBar(root, self.state)
         self.context_bar.grid(row=0, column=0, sticky="ew")
+        # D-48 (W6-ui-scope-rows): the data scope's Rows condition, beside Care area, obeyed by every tab
+        from semlab.ui.scope import Scope
+        self.scope = Scope(self)
         # W5-ui-wafer-by: what of the TEM at hand found no SEM wafer, and what to do; gridded only when it says so
         from semlab.ui.widgets.temline import TemLine
         self.tem_line = TemLine(root, on_assign=self.open_tem_assign, on_wafer_by=self.open_wafer_by_choice)
@@ -261,13 +266,26 @@ class App(object):
         self.toasts = Toasts(root, bottom_offset=lambda: self.status_bar.winfo_height(), host=self.status_bar.notes)
         self.popover = JobPopover(root, self.jobs, bottom_offset=lambda: self.status_bar.winfo_height())
 
+        # W7-ui-fit-and-radius: the notebook keeps the tab strip; its panes are empty, and each tab's content
+        # stands in `tab_stack`, placed over the pane. A tab once shown stays mapped under the shown one, and a
+        # switch raises it: Tk 8.6.12 spends about 0.47 ms per mapped widget each time a pane is mapped again
+        # (80 frames: 40 ms through the notebook, 4 ms raised in a stack; the Alignment tab's 70 widgets were
+        # 35-54 ms of every switch to it, ui.md section 9's budget 50)
+        self.tab_panes = []           # type: List[ttk.Frame]
         self.tab_frames = []          # type: List[ttk.Frame]
         self.tabs = [None] * len(TAB_SPECS)   # type: List[Optional[TabBase]]
         self.tab_build_ms = {}        # type: Dict[str, float]
+        self._stacked = set()         # type: set   tabs whose frame is placed (mapped) in the stack
+        self._stack_rect = None       # type: Optional[tuple]
         for spec in TAB_SPECS:
-            frame = ttk.Frame(self.notebook)
-            self.notebook.add(frame, text="  %s  " % spec.title)
-            self.tab_frames.append(frame)
+            pane = ttk.Frame(self.notebook, takefocus=0)
+            self.notebook.add(pane, text="  %s  " % spec.title)
+            pane.bind("<Configure>", self._place_stack, add="+")
+            self.tab_panes.append(pane)
+        self.tab_stack = ttk.Frame(self.notebook, takefocus=0)   # created after the panes: above them
+        for spec in TAB_SPECS:
+            self.tab_frames.append(ttk.Frame(self.tab_stack))
+        root.bind_all("<FocusIn>", self._focus_guard, add="+")
         names = [s.name for s in TAB_SPECS]
         start_tab = self.settings.get("ui.tab")
         start = names.index(start_tab) if start_tab in names else 0
@@ -374,6 +392,7 @@ class App(object):
         r.bind_all("<Control-MouseWheel>", self._plot_wheel, add="+")
         r.bind_all("<Button-3>", self._chart_menu, add="+")      # "Plot size for this chart"
         r.bind_all("<Escape>", lambda e: self.popover.hide() if self.popover.visible else None, add="+")
+        r.bind_all("<Escape>", lambda e=None: self.scope.act_open(False) if self.scope.is_open() else None, add="+")
 
     def _on_map(self, e: Any) -> None:
         if e.widget is not self.root or self.mapped_s is not None:
@@ -593,16 +612,19 @@ class App(object):
 
     def prepared(self, on_done: Any, key: str, name: str = "Loading the SEM table",
                  on_error: Any = None, training: bool = False, alignment: bool = False,
-                 tolerance: bool = False, where: Any = None) -> Any:
+                 tolerance: bool = False) -> Any:
         """Submit a job for the prepared table of the context's SEM dataset and care area; `on_done`
         gets a semlab.ui.project.Prepared. Answers at once (in the next poll) when it is cached.
         `training` (the Model tab, W3-ui-few-dies): for a collection with a TEM dataset, the rows of the
         dies with TEM only (`project.prepare_training`). `alignment` (the Alignment tab, W3-ui-align-large):
         for a collection, a `project.FactsPrepared` (the collection's facts and the dies with TEM), or the
-        whole table when `tolerance` (a typed tolerance) is set. `where` (with `training`; the Model tab's Rows
-        line, D-44): only the rows the conditions keep (`project.prepare_training(..., where=)`)."""
+        whole table when `tolerance` (a typed tolerance) is set. Every table is read under the data scope's
+        Rows condition (D-48, `semlab.ui.scope.rows`); one that keeps no row fails with `project.NoRowKept`."""
         if self.ws is None or self.state.sem_dataset is None:
             return None
+        from semlab.ui.scope import rows
+        w = rows(self)
+        more = {"where": w} if w else {}
 
         def done(prep: Any) -> None:
             self._say_collection_notes(prep)
@@ -615,17 +637,15 @@ class App(object):
             return self.jobs.submit(prepare_alignment, self.ws, self.tables, self.tem_cache, self.state.sem_dataset,
                                     self.state.carearea, self.state.tem_dataset,
                                     name="Reading the facts of the SEM collection", key=key, on_done=done,
-                                    on_error=on_error)
-        if training and ((collection and self.state.tem_dataset is not None) or where):
+                                    on_error=on_error, **more)
+        if training and collection and self.state.tem_dataset is not None:
             from semlab.ui.project import prepare_training
-            more = {"where": where} if where else {}
             return self.jobs.submit(prepare_training, self.ws, self.tables, self.tem_cache, self.state.sem_dataset,
                                     self.state.carearea, self.state.tem_dataset,
-                                    name="Reading the dies with TEM of the SEM collection" if collection and
-                                    self.state.tem_dataset is not None else name,
+                                    name="Reading the dies with TEM of the SEM collection",
                                     key=key, on_done=done, on_error=on_error, **more)
         return self.jobs.submit(prepare_table, self.ws, self.tables, self.state.sem_dataset,
-                                self.state.carearea, name=name, key=key, on_done=done, on_error=on_error)
+                                self.state.carearea, name=name, key=key, on_done=done, on_error=on_error, **more)
 
     def _say_collection_notes(self, prep: Any) -> None:
         """What a load could not take is said once per table (ui.md 2): for a collection the features
@@ -644,8 +664,14 @@ class App(object):
         """Test hook: pick context values by id, value or label (the SEM dataset first, then the
         others once its choices are loaded). Raises KeyError for a name that is not offered."""
         order = [f for f in ("sem_dataset", "tem_dataset", "carearea", "wafer") if f in fields]
-        for f in set(fields) - set(order):
+        for f in set(fields) - set(order) - {"where"}:
             raise KeyError("unknown context field %r" % f)
+        if "where" in fields:            # D-48: the scope's Rows condition, after the SEM data it belongs to
+            rest = dict((f, v) for f, v in fields.items() if f != "where")
+            if rest:
+                self.set_context(**rest)
+            self.scope.act_apply(fields["where"] or {})
+            return
         for f in order:
             want = fields[f]
             value = self._context_value(f, want)
@@ -720,6 +746,19 @@ class App(object):
                 self.root.after_idle(lambda i=i: self._ensure_tab(i))
                 self.root.after(120, self._idle_build)
                 return
+        self._freeze_heap()
+
+    def _freeze_heap(self) -> None:
+        """Every tab is built: what lives now (the modules, the libraries, the tabs and their widgets) leaves the
+        collector's full passes (`gc.freeze`; refcounting still frees it). A full pass walks every tracked object
+        and holds the GIL meanwhile, from whatever thread starts it: over the ~100,000 objects of the libraries and
+        the tabs it took 30-40 ms in a job thread, and a pass that fell beside a repaint pushed a Rows change past
+        100 ms (W6-ui-after-scope). `close` unfreezes, so a closed window's objects can still be collected."""
+        if self.closed or self.__dict__.get("_frozen"):
+            return
+        gc.collect(1)
+        gc.freeze()
+        self._frozen = True
 
     # ------------------------------------------------------------------ tabs
 
@@ -747,8 +786,89 @@ class App(object):
             self.tabs[prev].hide()
         self._current = i
         tab = self._ensure_tab(i)
+        self._raise_frame(i, prev)
         tab.show()
         self.settings.set("ui.tab", TAB_SPECS[i].name)
+        self.bus.publish("tab_shown", name=TAB_SPECS[i].name)
+
+    def _place_stack(self, e: Any = None) -> None:
+        """The stack takes the rectangle the notebook gives its current pane, and stays above the panes."""
+        if e is None or self.closed:
+            return
+        rect = (int(e.x), int(e.y), int(e.width), int(e.height))
+        if rect[2] <= 1 or rect[3] <= 1 or rect == self._stack_rect:
+            return
+        self._stack_rect = rect
+        self.tab_stack.place(x=rect[0], y=rect[1], width=rect[2], height=rect[3])
+        self.tab_stack.lift()
+
+    def _raise_frame(self, i: int, prev: Optional[int]) -> None:
+        """Show tab `i`'s frame: placed to the stack's size (mapped the first time, later only raised). The tab
+        it covers keeps its size under it, so a window resize relays out the shown tab only, as the notebook
+        did; one never laid out leaves the stack."""
+        if prev is not None and prev != i and prev in self._stacked:
+            p = self.tab_frames[prev]
+            w, h = p.winfo_width(), p.winfo_height()
+            if w > 1 and h > 1:
+                p.place_configure(relwidth=0, relheight=0, width=w, height=h)
+            else:
+                p.place_forget()
+                self._stacked.discard(prev)
+        f = self.tab_frames[i]
+        f.place(x=0, y=0, relwidth=1, relheight=1, width=0, height=0)
+        f.lift()
+        self._stacked.add(i)
+        try:
+            self.tab_stack.lift()
+        except tk.TclError:
+            pass
+
+    def park_hidden_tabs(self) -> None:
+        """Unmap the tabs stacked under the shown one, so that what asks `winfo_viewable` (a chart's plot size,
+        semlab.plot) sees them hidden again; each is mapped again when next shown. For the rare changes of
+        every chart (plot size, interface size)."""
+        for i in sorted(self._stacked):
+            if i != self._current:
+                try:
+                    self.tab_frames[i].place_forget()
+                except tk.TclError:
+                    pass
+                self._stacked.discard(i)
+
+    def tab_index_of(self, widget: Any) -> Optional[int]:
+        """The index of the tab whose frame holds `widget`; None outside the tabs."""
+        try:
+            path = str(widget)
+        except Exception:  # noqa: BLE001
+            return None
+        for i, f in enumerate(self.tab_frames):
+            fp = str(f)
+            if path == fp or path.startswith(fp + "."):
+                return i
+        return None
+
+    def shows(self, widget: Any) -> bool:
+        """The widget is on screen: viewable, and in the tab shown when it is in a tab (a tab stacked under the
+        shown one is mapped and viewable to Tk)."""
+        try:
+            if not widget.winfo_viewable():
+                return False
+        except tk.TclError:
+            return False
+        i = self.tab_index_of(widget)
+        return i is None or i == self._current
+
+    def _focus_guard(self, e: Any = None) -> None:
+        """Keyboard traversal never stops in a tab stacked under the shown one: the focus goes to the tab strip."""
+        w = getattr(e, "widget", None)
+        if w is None or isinstance(w, str) or self.closed:
+            return
+        i = self.tab_index_of(w)
+        if i is not None and i != self._current:
+            try:
+                self.notebook.focus_set()
+            except tk.TclError:
+                pass
 
     def select_tab(self, which: Any) -> None:
         """Show a tab by index or name."""
@@ -803,6 +923,7 @@ class App(object):
         f = min(PLOT_STEPS[-1], max(PLOT_STEPS[0], float(factor)))
         self.app_settings.set("plot.scale", f)
         self._plot_var.set(_step_key(f))
+        self.park_hidden_tabs()         # a hidden tab's charts redraw when shown, not now
         if "semlab.plot" in sys.modules or self.ready:
             import semlab.plot as sp
             sp.set_plot_scale(f)
@@ -821,6 +942,7 @@ class App(object):
         """"Grow with the window": charts grow what they draw with their own size."""
         self.app_settings.set("plot.auto", bool(on))
         self._plot_auto_var.set(bool(on))
+        self.park_hidden_tabs()
         if "semlab.plot" in sys.modules or self.ready:
             import semlab.plot as sp
             sp.set_auto_scale(bool(on))
@@ -884,6 +1006,7 @@ class App(object):
         once; tables take the new row height; remembered for the application."""
         f = min(theme.UI_STEPS[-1], max(theme.UI_STEPS[0], float(factor)))
         self.app_settings.set("ui.scale", f)
+        self.park_hidden_tabs()         # hidden tabs relay out when shown, as the notebook did
         theme.apply(self.root, ui=f)
         self._ui_var.set(_step_key(f))
         from semlab.ui.widgets.virtualtable import fonts_changed
@@ -1061,7 +1184,9 @@ class App(object):
         self.wafer_source = {}
         self._said_notes = set()
         self.collection_notes = []
-        self.state.set(sem_dataset=None, tem_dataset=None, wafer=None, carearea=None, die=None, feature=None)
+        self.scope.wheres = self.scope._load()       # D-48: the conditions kept with this project
+        self.state.set(sem_dataset=None, tem_dataset=None, wafer=None, carearea=None, die=None, feature=None,
+                       where=None)
         self.bus.publish("workspace", path=path)
         self._open_project()
         for tab in self.tabs:
@@ -1132,7 +1257,8 @@ class App(object):
         steps = [self._close_report, self._close_save, self._close_tabs]
         if self._own_jobs:
             steps.append(lambda: self.jobs.shutdown(wait=False))
-        steps += [self._cancel_pending_afters, self.root.destroy, tkthread.release]
+        steps += [self._cancel_pending_afters, self.root.destroy, self._drop_tcl_commands, gc.unfreeze,
+                  tkthread.release]
         for step in steps:
             try:
                 step()
@@ -1175,6 +1301,30 @@ class App(object):
                 tcl.call("after", "cancel", after_id)
             except tk.TclError:
                 pass
+
+    def _drop_tcl_commands(self) -> None:
+        """After the window is destroyed: delete every Python command the interpreter still holds (the afters
+        cancelled at the Tcl level above, registered callbacks of widgets Tk destroyed by itself). Tcl holds each
+        command's callback, which holds its widget, the tab and so the whole App, from C where the collector
+        does not look, and tkthread keeps the interpreter until `release`: every closed App of a test process
+        stayed alive with its tables, and the full collections of the UI suite grew from 10 ms to 160 ms and
+        stalled the Tk thread past 100 ms (W6-ui-after-scope). tkinter names its commands id + function name;
+        Tcl's and Tk's own never start with a digit. Each is replaced by a command that holds nothing (Tcl lets
+        go of the old callback), not deleted: a tkinter Variable deletes its trace commands itself when it goes,
+        and one already deleted raised "can't delete Tcl command" there."""
+        tcl = self.root.tk
+        for name in tcl.splitlist(tcl.call("info", "commands")):
+            name = str(name)
+            if name[:1].isdigit():
+                try:
+                    tcl.createcommand(name, _dropped_command)
+                except tk.TclError:
+                    pass
+
+
+def _dropped_command(*args: Any) -> None:
+    """What a closed App's Tcl commands call from then on: nothing (App._drop_tcl_commands)."""
+    return None
 
 
 def parse_args(argv: Optional[List[str]]) -> argparse.Namespace:

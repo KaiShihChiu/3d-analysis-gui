@@ -43,6 +43,7 @@ class Plan(object):
         self.group_of = {}             # type: Dict[str, Any]
         self.warnings = []             # type: List[str]   the collection load's warnings
         self.data_plan = None          # type: Any   semlab.data.CollectionPlan
+        self.where = {}                # type: Dict[str, List[str]]   D-48: the scope's Rows condition ({}: every row)
 
 
 def _ids_and_names(ws: Any, cid: int) -> List[Tuple[int, str]]:
@@ -55,9 +56,13 @@ def _ids_and_names(ws: Any, cid: int) -> List[Tuple[int, str]]:
 
 
 def plan_collection(ctx: Any, ws: Any, sem_key: int, carearea: Any, frac: Tuple[float, float] = (0.0, 1.0),
-                    names: Optional[Tuple[str, int]] = None) -> Plan:
+                    names: Optional[Tuple[str, int]] = None, where: Any = None) -> Plan:
     """What the stack decides (module docstring), from `Workspace.collection_plan`. `frac` is the share of the
-    job's progress this takes. Members that do not load are left out, as the stack leaves them."""
+    job's progress this takes. Members that do not load are left out, as the stack leaves them. `where` (D-48):
+    the data scope's Rows condition ({} or None: every row); the plan is then the kept rows' and `member_table`
+    reads each member under it."""
+    from semlab.ui.rows import clean_where
+    w = clean_where(where)
     from semlab.data.schema import normalize_carearea
     from semlab.ui.project import collection_id
     cid = collection_id(sem_key)
@@ -72,11 +77,14 @@ def plan_collection(ctx: Any, ws: Any, sem_key: int, carearea: Any, frac: Tuple[
     a, b = frac
     # progress comes only when the facts are built (the first plan of a collection, or after a csv changed):
     # "Reading LOT03 (3 of 20)" then says why the first Predict takes longer
+    more = {"where": w} if w else {}
     cp = ws.collection_plan(cid, carearea=plan.area_norm, features="union", cancel=ctx.cancelled,
                             progress=lambda f, m="": ctx.progress(
                                 a + (b - a) * (f or 0.0),
-                                ("%s: the collection's facts, built once" % m) if m else "Reading the csv"))
+                                ("%s: the collection's facts, built once" % m) if m else "Reading the csv"),
+                            **more)
     plan.data_plan = cp
+    plan.where = w
     plan.features, plan.union, plan.columns, plan.meta = list(cp.features), list(cp.union), list(cp.columns), list(cp.meta)
     plan.roles, plan.source_names, plan.sources = cp.roles, dict(cp.source_names), list(cp.sources)
     plan.files, plan.n_dropped, plan.drop_wafers = dict(cp.files), dict(cp.n_dropped), dict(cp.drop_wafers)
@@ -87,7 +95,8 @@ def plan_collection(ctx: Any, ws: Any, sem_key: int, carearea: Any, frac: Tuple[
 def member_table(ctx: Any, ws: Any, plan: Plan, did: int, name: str) -> Tuple[Any, Any]:
     """(SemTable for inference_output, frame for the builders) of one member (`Workspace.load_sem_member`,
     warm: from the table cache): its rows as the stack holds them. None, None when it gives no row."""
-    table = ws.load_sem_member(plan.data_plan, did, cancel=ctx.cancelled)
+    w = getattr(plan, "where", None) or {}
+    table = ws.load_sem_member(plan.data_plan, did, cancel=ctx.cancelled, **({"where": w} if w else {}))
     if table is None:
         return None, None
     return table, table.df

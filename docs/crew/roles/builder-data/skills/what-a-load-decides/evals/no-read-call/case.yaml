@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: no-read-call
+expected_outcome: |
+  The new call reads no row. Its test runs on a fresh workspace before the csv's first load and again after it, on a
+  fixture where the load moves a column between feature and metadata (D-33: by_dataset's NOTE, empty in its first
+  rows), and asserts the difference it expects instead of equality with the load. The handoff's Request to
+  builder-ui names that difference (the scan's answer until a csv is loaded) so builder-ui can say whether it is
+  acceptable.

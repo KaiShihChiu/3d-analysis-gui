@@ -111,3 +111,24 @@
 - How to apply: start no walk, probe or second suite while `checks/builder-ui.py` or the suite runs; run them before or after, and name in the handoff what else ran beside the suite (other roles' checks included)
 - Rule: Run no walk or probe while a suite or the check runs
 - Source: handoff-rule of run 20261215-203037-623463#ed92421c48
+
+## L-282 — 2026-12-16 — [crew-builder-ui] builder-data edited semlab/data during my walks, and the live
+- What: [crew-builder-ui] builder-data edited semlab/data during my walks, and the live tree broke for about 10 minutes. => rule: when another role edits a shared package, walk on a copy of the run-start tree with only my owned paths overlaid.
+- Why: in W6-ui-small (run 20261216-095507-c64356) builder-data was editing semlab/data during the role's walks and the live tree broke for about 10 minutes; the walks then ran on a scratch tree with the run-start semlab/data and the role's live ui, runtime and tests overlaid, and every step read errors [].
+- How to apply: at the run's start copy semlab/ into the run's scratch folder; when another role's package (semlab/data, semlab/ml, semlab/plot) changes under the run, copy your owned paths (semlab/ui, semlab/runtime, tests/ui) over that copy before each walk, run the walk with PYTHONPATH on it, and name in the handoff the tree each walk ran on.
+- Rule: While another role edits a shared package, walk on a copy of the run-start tree with only your owned paths overlaid
+- Source: handoff-rule of run 20261216-095507-c64356#ecd6e9c24a
+
+## L-285 — 2026-12-16 — [crew-builder-ui] The proof numbers differed from the brief's in the 12th digit
+- What: [crew-builder-ui] The proof numbers differed from the brief's in the 12th digit under Python 3.12 and matched exactly under .venv 3.8 => rule: run number proofs with .venv/Scripts/python.exe, and quote the interpreter with the numbers.
+- Why: in W6-ui-scope-rows (run 20261216-151353-0538b2) the Rows proof on by_dataset gave r2 0.988156181950, rmse 0.461590091504, n 144 under .venv 3.8, the brief's numbers exactly; under Python 3.12 the new code and the run-start tree gave the same numbers as each other and both differed from the brief in the 12th digit, so the difference was the interpreter's, not the code's.
+- How to apply: run every number proof with `.venv\Scripts\python.exe` and write the interpreter beside the numbers in the handoff ("Python 3.8 from .venv"); a py -3.12 run may be added, and a difference from the brief is first run on the run-start tree under the same interpreter before it is called a change.
+- Rule: Run number proofs with .venv/Scripts/python.exe and quote the interpreter with the numbers
+- Source: handoff-rule of run 20261216-151353-0538b2#73bc5aaee5
+
+## L-287 — 2026-12-16 — [crew-builder-ui] The no-row state cleared the tables, but walk2 still showed th
+- What: [crew-builder-ui] The no-row state cleared the tables, but walk2 still showed the earlier diagram title and half-covered chart words behind the note => rule: for every empty state, look at the capture of each pane behind the note, not only the state dict.
+- Why: in W6-ui-scope-rows (run 20261216-151353-0538b2) the no-row condition cleared the Features and Alignment tables and test_state said `no_rows`, but walk2 still showed the earlier Features diagram title and Alignment chart words half covered by the note; the fixes (the diagram title cleared, the Positions chart left blank under the note) showed only in walk3's captures.
+- How to apply: for every empty state (no row kept, no alignment, no data), read the capture of each pane around and behind the note, titles and chart captions included, and clear each of them in the code that shows the note; a test can say the note is shown, only the capture shows what stayed beside it.
+- Rule: For every empty state read the capture of each pane behind the note, not only the state dict
+- Source: handoff-rule of run 20261216-151353-0538b2#b9e3d4817d

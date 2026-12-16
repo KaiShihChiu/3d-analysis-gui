@@ -19,6 +19,8 @@
     "_read_column",
     "carearea=None",
     "_project_carearea",
-    "detect_roles"
+    "detect_roles",
+    "sem_roles",
+    "no row read"
   ]
 }

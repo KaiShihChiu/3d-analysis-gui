@@ -46,6 +46,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from semlab.ui import experiments_jobs as xj
 from semlab.ui import theme
 from semlab.ui.coefwords import COEF_BARS_TITLE, coef_bars_tip
+from semlab.ui.fitwords import fit_words
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.widgets.card import Card, card_gap
 from semlab.ui.widgets.segmented import Segmented
@@ -55,10 +56,11 @@ LIST_OPEN_HEIGHT = 800      # from this tab height (px at 100 %) the list shows 
 # under this tab height (px at 100 %) the list folds while Predict is open: the tab is about 470 at
 # 1280x775 and 730 at 2048x1100 on the owner's 125 % (walk3 folded it at 2048 with 800)
 LIST_FOLD_HEIGHT = 640
+PREDICT_FOLD_HEIGHT = 760   # the Predict page with a model: its chart needs more room (W7 walk at 1280x775, 96 dpi)
 EMPTY = "No experiments yet. Run a model in the Model tab; every run is recorded here."
 SAVE_MS = 500               # notes and tags are saved this long after the last keystroke (ui.md 8)
-PAGES = [("summary", "Summary"), ("parity", "Parity"), ("features", "Features"), ("folds", "Folds"),
-         ("settings", "Settings"), ("data", "Data"), ("predict", "Predict")]
+PAGES = [("summary", "Summary"), ("parity", "Parity"), ("radius", "Radius"), ("features", "Features"),
+         ("folds", "Folds"), ("settings", "Settings"), ("data", "Data"), ("predict", "Predict")]
 COMPARE_PAGES = [("table", "Table"), ("parity", "Parity"), ("features", "Features")]
 DIFF_COLOR = "#b45309"      # a Compare cell whose runs differ
 SIDE_MIN = 760              # the Features page's width (px at 100 %) from which the bars stand beside the table
@@ -306,10 +308,14 @@ class Tab(TabBase):
             return self.compare_page == "parity"
         if self.detail_page == "predict":
             return self.predict_open
-        return self.detail_page in ("parity", "features")
+        return self.detail_page in ("parity", "radius", "features")
 
     def _short(self) -> bool:
-        return self.frame.winfo_height() < theme.px(LIST_FOLD_HEIGHT)
+        # W7: the Predict page holds five lines over its chart; under the run list and the notes at 1280x775 at
+        # 100 % (a 680 px tab) its Radius chart kept a 60 px plot and lost its legend and caption
+        limit = PREDICT_FOLD_HEIGHT if (self.mode != "compare" and self.detail_page == "predict"
+                                        and self.predict_open) else LIST_FOLD_HEIGHT
+        return self.frame.winfo_height() < theme.px(limit)
 
     def _list_shown(self) -> bool:
         """On a short tab (1280x775) the run list folds while a chart page shows (walk1: the Features
@@ -597,10 +603,25 @@ class Tab(TabBase):
             ch.show_message("No prediction stored")
             return
         m = d["metrics"]
-        ch.set_data(p["y"], p["y_pred"], groups=p["groups"], labels=p["labels"], identity=True,
-                    annotation="R2 = %s   RMSE %s   n = %d" % (xj.fmt(m.get("r2"), 2), xj.fmt(m.get("rmse")), p["n"]))
+        # W7 (owner, 2026-12-16): the fitted line beside y = x; the caption's second line says which is which
+        # and the fit's slope and intercept (D-47: outside the plot)
+        self.caption_parity = "R2 = %s   RMSE %s   n = %d\n%s" % (xj.fmt(m.get("r2"), 2), xj.fmt(m.get("rmse")), p["n"],
+                                                                  fit_words(p["y"], p["y_pred"]))
+        ch.set_data(p["y"], p["y_pred"], groups=p["groups"], labels=p["labels"], identity=True, fit=True,
+                    annotation=self.caption_parity)
         ch.set_axis_labels("TEM", "Predicted")
         ch.set_title("Predicted against TEM (%s, %s; held out by the folds)" % (d["level"], d["scheme"]))
+
+    def _draw_radius(self, d: Dict[str, Any]) -> None:
+        """W7: the run's own dies, held-out prediction against the wafer radius (from its stored predictions)."""
+        ch = self.charts.get("radius")
+        if ch is None:
+            from semlab.ui.widgets.radius import RUN_Y_TITLE, X_TITLE, radius_chart_class
+            ch = self.charts["radius"] = radius_chart_class()(self.pages["radius"])
+            ch.grid(row=0, column=0, sticky="nsew")
+            ch.set_axis_labels(X_TITLE, RUN_Y_TITLE)
+        from semlab.ui.widgets.radius import draw_run_radius
+        self.radius_drawn = draw_run_radius(ch, d.get("radius"), "%s, %s" % (d["level"], d["scheme"]))
 
     def _draw_features(self, d: Dict[str, Any]) -> None:
         self.sel_line.configure(text=d.get("selection_line", ""))
@@ -646,7 +667,10 @@ class Tab(TabBase):
         if not p["n"]:
             ch.show_message("No prediction stored")
             return
-        ch.set_data(p["y"], p["y_pred"], groups=p["groups"], labels=p["labels"], identity=True)
+        # W7: one fit over the points of every run compared (the brief's choice: one line over all shown)
+        self.caption_c_parity = fit_words(p["y"], p["y_pred"]).replace(" (solid)", " (solid, every run)")
+        ch.set_data(p["y"], p["y_pred"], groups=p["groups"], labels=p["labels"], identity=True, fit=True,
+                    annotation=self.caption_c_parity)
         ch.set_axis_labels("TEM", "Predicted")
         ch.set_title("Predicted against TEM: %d runs, one colour each" % len(c["heads"]))
 
@@ -955,5 +979,8 @@ class Tab(TabBase):
                      "tags": self.tags_var.get() if built else "", "saved": dict(self.saved),
                      "compare": self.cmp, "compare_page": self.compare_page, "exported": list(self.exported),
                      "deleted": list(self.deleted), "question": self.question, "drawn": dict(self.draws),
+                     # W7: the Radius page drawn, and the captions (the fit's words) of the parity charts
+                     "radius": dict(getattr(self, "radius_drawn", None) or {}),
+                     "captions": {k: getattr(self, "caption_" + k, "") for k in ("parity", "c_parity")},
                      "predict": self.page.page_state() if self.page is not None else {}})
         return base

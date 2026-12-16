@@ -29,6 +29,12 @@
     "_fit_line",
     "sash",
     "winfo_fpixels",
-    "DPI"
+    "DPI",
+    "BarFit",
+    "contextbar",
+    "state.json",
+    "client",
+    "scroll bar",
+    "_fit_setup"
   ]
 }

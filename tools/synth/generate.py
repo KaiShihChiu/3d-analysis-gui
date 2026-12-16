@@ -38,6 +38,10 @@ PRESETS = {
     "per_wafer_edge": {"kind": "per_wafer", "variant": "edge", "image_size": None, "image_bits": None},
     # csv that all say the same lot and wafer, TEM naming its csv three ways (tools/synth/by_dataset.py; D-41..D-46)
     "by_dataset": {"kind": "by_dataset", "image_size": None, "image_bits": None},
+    # images that match their csv under a known placement (tools/synth/placed.py; D-50 part D, D-51), alone
+    "placed": {"kind": "placed", "image_size": None, "image_bits": None},
+    # sample_data: `real` value for value, plus `placed/` (W8-qa-image-fixture); the tests read `real`
+    "sample": {"kind": "real", "image_size": 256, "image_bits": 16, "placed": True},
 }
 
 
@@ -621,6 +625,9 @@ def make_fixtures(out, preset="small", seed=7):
     if cfg["kind"] == "by_dataset":
         from tools.synth import by_dataset
         return by_dataset.make(out, seed=seed)
+    if cfg["kind"] == "placed":
+        from tools.synth import placed
+        return placed.make(out, seed=seed)
     rng = np.random.RandomState(seed)
     out = os.path.abspath(out)
     for sub in ("sem", "tem", "images", "awkward") + (("line",) if cfg["kind"] == "real" else ()):
@@ -703,6 +710,11 @@ def make_fixtures(out, preset="small", seed=7):
     for df_, e_ in ((ms_df, awkward_truth["multi_site"]["tem"]), (tw_df, awkward_truth["two_wafers"]["tem"])):
         e_["check"] = verify.check_tem(verify.group_a_cells(df_, "GLR_FSW_L0", "LE500", verify.SMALL_LAYOUT),
                                        verify.read_tem(os.path.join(out, e_["path"]), e_), e_["expected"])
+    placed_truth = None
+    if cfg.get("placed"):     # its own random stream, after every other file: nothing of `real` moves
+        from tools.synth import placed
+        placed_truth = placed.write(out, seed, record)
+        placed_truth["owner_table"] = placed.owner_table(placed_truth)
     small_geom = small_geometry()
     csv_names = {}
     if "former" in built:
@@ -739,6 +751,8 @@ def make_fixtures(out, preset="small", seed=7):
         "renamed": renamed_truth,
         "files": dict(sorted(files.items())),
     }
+    if placed_truth is not None:
+        truth["placed"] = placed_truth
     if "former" in built:
         truth["one_wafer_per_csv"] = True
         truth["csv"] = csv_names

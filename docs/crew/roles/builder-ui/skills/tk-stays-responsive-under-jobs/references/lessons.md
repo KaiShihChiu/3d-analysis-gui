@@ -104,3 +104,24 @@
 - How to apply: when a listing path, a redraw on select or `test_state` changes, run TabsETest's three-jobs stall test on the before tree and on yours in alternating rounds with the idle baseline noted, and quote max and the count over 100 ms of both in the handoff
 - Rule: A/B the three-jobs stall test against a before tree whenever a listing path or test_state changes
 - Source: handoff-rule of run 20261215-155614-d17dc7#2c7549560b
+
+## L-294 — 2026-12-16 — [crew-builder-ui] A timing test failed only inside the full suite. The cause was
+- What: [crew-builder-ui] A timing test failed only inside the full suite. The cause was a heap of closed Apps, kept by tkinter's Tcl commands and by test class attributes, whose gen2 GC grew to 125-190 ms => rule: when a stall shows only in the suite, log gc.callbacks times and count live Apps before changing a tab's code.
+- Why: in W6-ui-after-scope (run 20261216-180211-3e81fb) test_scope_rows test_6 failed only in the full suite (Rows p99 52.9 ms). Tkinter's Tcl commands held their callbacks and so every closed App, test classes kept `cls.app`, and the gen2 collection grew from 10 ms at the start to 190 ms at the end; one of 124.7 ms ran in a worker thread during a Rows change. With `App._drop_tcl_commands`, `App._freeze_heap` and tearDownClass setting attributes to None, the heap stayed at about 135-152k objects and a full collection took 23-36 ms.
+- How to apply: when a timing test fails only inside the suite, log `gc.callbacks` start and stop times and count the live App objects across the suite before touching any tab's code; every tests/ui class sets its class attributes to None in tearDownClass, and `App.close` keeps its `_drop_tcl_commands` and `gc.unfreeze` steps.
+- Rule: When a stall shows only inside the full suite, time the collector and count live Apps before changing a tab's code
+- Source: handoff-rule of run 20261216-180211-3e81fb#7bec374546
+
+## L-295 — 2026-12-16 — [crew-builder-ui] "Updating..." packed in a card head widened the Features colum
+- What: [crew-builder-ui] "Updating..." packed in a card head widened the Features column by 99 px and redrew seven charts twice on each change => rule: what shows only while busy is placed, never packed; a line whose words change during a reload keeps its height until the new words come.
+- Why: in W6-ui-after-scope (run 20261216-180211-3e81fb) "Updating..." packed after the Features "Die ... 600 points grid 30 rows x 20 cols" title widened the left column by 99 px, and the seven charts were redrawn at 649 px and again at 550 px, 50-70 ms of Tk each, on every care-area or Rows change; Model re-laid out its setup column twice per change (40-60 ms each) because its readiness line, training table and Rows line changed height while the facts loaded. After the fixes the Features change went idle in about 110 ms instead of 280-420 ms.
+- How to apply: busy words go through `Card.set_busy`, which places them (`Card._place_busy`), never pack or grid; a line whose words change during a reload keeps its height until the new words come (`semlab/ui/tabs/model.py` `_hold_ready`, `_hold_rows_line`); count the relayouts per change in a probe before and after.
+- Rule: Place what shows only while busy, never pack it, and keep a reloading line's height until its new words come
+- Source: handoff-rule of run 20261216-180211-3e81fb#cc79aff46a
+
+## L-297 — 2026-12-16 — [crew-builder-ui] The check log kept no numbers of passing tests, and a proof of
+- What: [crew-builder-ui] The check log kept no numbers of passing tests, and a proof of three runs needs them => rule: run proof checks with `SEMLAB_BUDGET_LOG` set, and quote the numbers from that log.
+- Why: in W6-ui-after-scope (run 20261216-180211-3e81fb) a proof of three green checks in a row needed each run's p99 and max of test_6, StallWithRealJobsTest and LatencyTest, and the check's log kept the last 25 lines and no number of a passing test; with `SEMLAB_BUDGET_LOG` set, every verdict went to one log per run and the table of runs A-D came from them. Since then checks/_common.py sets the variable to a temp file itself (a caller's own is kept) and prints each verdict as a "BUDGET" line.
+- How to apply: for a proof over several checks, set `SEMLAB_BUDGET_LOG` to one file per run in the scratch folder before `checks/builder-ui.py`, and quote p99 and max per timing test from those files or the check's BUDGET lines; tests/ui/helpers.py `_budget_log` writes every `check_budget` verdict there, met ones too.
+- Rule: Run proof checks with SEMLAB_BUDGET_LOG set to a file per run and quote the timing numbers from it
+- Source: handoff-rule of run 20261216-180211-3e81fb#d5f346c4bd

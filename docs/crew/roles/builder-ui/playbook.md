@@ -16,6 +16,8 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   only the last 25 lines; for every line run the suite into a log in the scratch folder:
   `.venv/Scripts/python.exe -B -m unittest discover -s tests/ui -t . -p "test*.py" > <scratch>/suite.log 2>&1`
   and grep `^(FAIL|ERROR):|skipped|^\[` from it.
+- `SEMLAB_BUDGET_LOG=<scratch>/budgets.log` before the check: every `check_budget` verdict (met ones too, with
+  its p99 / max) is appended there; the check's own log keeps 25 lines only.
 - The measured budgets print as `[...]` lines: `[startup]` (main to mapped, under 1.5 s, no heavy
   module loaded at map), `[stall, 3 thread jobs + ...]` (p99 < 50 ms, max < 100 ms while switching
   tabs 180 times), `[VirtualTable 1,000,000 rows ...] repaint`, sort/filter stall, `[shutdown]`,
@@ -96,6 +98,14 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   a debounced draw also checks `self.visible`, or it paints beside the next tab's switch.
 - A probe that times a load starts its clock at `App(...)`: the workspace settings restore the context and
   the shown tab loads its table while the project opens (a clock started after `wait_idle` read 0.1 s).
+- `root.geometry("1280x775")` sizes the client; the menu bar comes on top, so a capture is 1280x800. A capture
+  775 tall is a 750 px client (W6: the Positions chart read "Too small" there only).
+- A widget whose size flips during a reload ("Updating..." packed in a card head, a readiness line of three lines
+  that reads one line while the facts load) re-lays the whole column out twice per context change, 40-70 ms
+  each: place busy words, hold a line's height until the new words come (`card._place_busy`, `model._hold_ready`).
+- A closed App stays alive through the Tcl commands tkinter registered (CallWrappers, held from C) and through
+  test classes that keep `cls.app` / `cls.tab`: the heap grows and every full GC gets longer (190 ms by the
+  suite's end). `App.close` replaces the commands; a test's tearDownClass sets its attributes to None.
 - Stall gaps with 0 ms of Python are Tk's native switch paint (about 0.4 ms per widget); trace them with
   the scratch `probe_gaps.py` pattern (CallWrapper, `JobManager._call`, `Chart.redraw`) before changing code.
 

@@ -352,6 +352,8 @@ def detail_job(ctx: Any, store: Any, ws: Any, exp_id: int) -> Dict[str, Any]:
         tem_name = ""
     pred = store.predictions(int(exp_id))
     parity = parity_of(pred)
+    from semlab.ui.tabs.model_jobs import run_dies
+    radius = run_dies(pred)          # W7: the Radius page (its WAFERRADIUS stored since W7)
     sel_rows = []
     for f in rec.features or []:
         # walk5: the final model's coefficient in the feature's own units (the formula's) and per one
@@ -368,7 +370,7 @@ def detail_job(ctx: Any, store: Any, ws: Any, exp_id: int) -> Dict[str, Any]:
     folds = fold_table_last_selected(store.folds(int(exp_id)))
     fold_rows = [list(r) for r in folds.itertuples(index=False)] if len(folds) else []
     return {"id": rec.id, "name": rec.name, "scheme": rec.scheme, "level": rec.level, "created_at": rec.created_at,
-            "summary": lines, "warnings": warn, "parity": parity, "metrics": dict(m),
+            "summary": lines, "warnings": warn, "parity": parity, "radius": radius, "metrics": dict(m),
             "selection": sel_rows, "bars": {"labels": feats, "values": cstd, "coef": craw,
                                             "secondary": [freq.get(f, float("nan")) for f in feats]},
             "selection_line": selection_line(config, model, n_in),

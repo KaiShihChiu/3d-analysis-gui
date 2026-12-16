@@ -19,6 +19,9 @@ from .curve import (WaferCurveBatch, make_wafer_curve_batches, run_wafer_curve_b
 from .imgfeat import (STAT_NAMES, ImageFeatureConfig, ImageFeatureResult, PcaResult,
                       assemble_image_features, extract_image_features, fit_pca, image_stats,
                       image_vector, site_feature_table)
+from .profiles import (Arithmetic, CombFit, CsvAxis, Orientation, Peaks, Pin, PitchScale, Profiles, SiteFit,
+                       SiteInput, SitesFit, SitesJob, arithmetic_of, comb_fit, csv_axes, csv_axis, fit_sites,
+                       grid_points, pin, profile_peaks, propose_orientation, roi_profiles, scale_from_pitch, shared_turn)
 from .experiments import ExperimentRecord, ExperimentStore
 from .formula import STYLES, coefficient_table, evaluate_formula, formula
 from .registry import STAGES, ModelRegistry, ModelVersion
@@ -38,5 +41,9 @@ __all__ = [
     "ImageFeatureConfig", "STAT_NAMES", "image_stats", "image_vector", "PcaResult", "fit_pca",
     "ImageFeatureResult", "extract_image_features", "assemble_image_features", "site_feature_table",
     "ExperimentRecord", "ExperimentStore",
+    "Arithmetic", "arithmetic_of", "Profiles", "roi_profiles", "Peaks", "profile_peaks", "CsvAxis", "csv_axis",
+    "csv_axes", "PitchScale", "scale_from_pitch", "Orientation", "propose_orientation", "shared_turn", "CombFit",
+    "comb_fit",
+    "Pin", "pin", "grid_points", "SiteInput", "SitesJob", "SiteFit", "SitesFit", "fit_sites",
     "STAGES", "ModelVersion", "ModelRegistry", "STYLES", "formula", "coefficient_table", "evaluate_formula",
 ]

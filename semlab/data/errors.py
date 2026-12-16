@@ -21,6 +21,15 @@ class AlignmentError(DataError):
     """Bad arguments to the alignment functions."""
 
 
+class ConditionError(DataError, ValueError):
+    """D-48 (W6-data-where-tidy): the collection's facts, a plan or rows read under one rows condition given with
+    another (`where=`); the message names both conditions. A ValueError too: the caller's mistake."""
+
+
+class AlignmentConditionError(AlignmentError, ConditionError):
+    """ConditionError of the alignment search and its pairs (an AlignmentError as well, as before)."""
+
+
 class Cancelled(Exception):
     """Raised when the cancel() callable passed to a long function returned true."""
 

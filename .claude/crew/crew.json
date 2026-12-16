@@ -103,7 +103,7 @@
         "PowerShell"
       ],
       "check": "checks/builder-data.py",
-      "checkSeconds": 300
+      "checkSeconds": 700
     },
     "builder-ml": {
       "kind": "secondary",

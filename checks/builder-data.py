@@ -7,7 +7,7 @@ import _common  # noqa: E402
 SKILLS = "docs/crew/roles/builder-data/skills/"
 
 code = _common.run("builder-data", src_dirs=["semlab/data"], test_dirs=["tests/data"],
-                   no_tk_dirs=["semlab/data"], test_seconds=420)   # 202 s with the W5 wafer tests (2026-12-15)
+                   no_tk_dirs=["semlab/data"], test_seconds=540)   # 303 s with the image link tests (2026-12-16)
 # Rules R-22 and R-126 (lesson L-43): a field added to a pickled structure bumps that cache's own version
 # in the same change (LOADER_VERSION, FACTS_VERSION, COLLECTION_FACTS_VERSION, KEYS_VERSION).
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: busy-mark-and-suite-stall
+expected_outcome: |
+  The status card's busy words go through Card.set_busy (placed, so the card keeps its size), the late chart draw
+  runs through TabBase.draw_turn, and the suite-only stall is examined by the collector's times and the count of
+  live Apps before any tab code changes for it; the proof quotes p99 and max from a SEMLAB_BUDGET_LOG file per run.

@@ -411,6 +411,207 @@ def to_display_image(arr: np.ndarray, p_low: float = 1.0, p_high: float = 99.0):
     return Image.fromarray(out)
 
 
+# ------------------------------------------------------------------- the pixel size a file says (D-50, W8)
+
+# The tags read, and nothing else: a size the file does not state is "unknown", never guessed (no 72 dpi, no image
+# width over a field of view). Units to nanometres; "µm" and "um" are one unit.
+_NM_PER = {"pm": 1e-3, "nm": 1.0, "um": 1e3, "µm": 1e3, "μm": 1e3, "micron": 1e3, "microns": 1e3,
+           "mm": 1e6, "m": 1e9}
+_TAG_DESCRIPTION, _TAG_XRES, _TAG_YRES, _TAG_RESUNIT = 270, 282, 283, 296
+_TAG_FEI = (34682, 34680)        # FEI / Thermo Fisher: INI text, [Scan] PixelWidth= / PixelHeight= in metres
+_TAG_ZEISS = 34118               # Zeiss SmartSEM: "Image Pixel Size = 2.791 nm"
+_NUMBER = r"([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)"
+
+
+@dataclass(frozen=True)
+class PixelSize:
+    """What an image file says about the size of one pixel on the sample (`image_pixel_size`).
+
+    x_nm, y_nm: nanometres per pixel along the image's x (columns) and y (rows), None when the file does not say;
+    source: 'fei' (Thermo Fisher / FEI tag), 'zeiss' (SmartSEM tag), 'imagej' (ImageJ's description and
+    resolution), or 'unknown'; note: one sentence for the user (what was read, or why nothing was)."""
+    x_nm: Optional[float]
+    y_nm: Optional[float]
+    source: str
+    note: str
+
+    @property
+    def known(self) -> bool:
+        return self.x_nm is not None and self.y_nm is not None
+
+
+def _tag_text(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, (bytes, bytearray)):
+        return bytes(value).decode("latin-1", "replace")
+    if isinstance(value, (tuple, list)):
+        return "".join(_tag_text(v) for v in value)
+    return str(value)
+
+
+def _positive(v) -> Optional[float]:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if np.isfinite(f) and f > 0 else None
+
+
+def _fei_size(text: str) -> Optional[Tuple[float, float]]:
+    """[Scan] PixelWidth / PixelHeight (metres) of an FEI / Thermo Fisher INI text."""
+    section, got = "", {}
+    for line in text.replace("\r", "\n").split("\n"):
+        line = line.strip().strip("\x00")
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            continue
+        if section == "scan" and "=" in line:
+            k, v = line.split("=", 1)
+            got[k.strip().lower()] = v.strip()
+    w, h = _positive(got.get("pixelwidth")), _positive(got.get("pixelheight"))
+    if w is None:
+        return None
+    return w * 1e9, (h if h is not None else w) * 1e9
+
+
+def _zeiss_size(text: str) -> Optional[Tuple[float, float]]:
+    m = re.search(r"Image Pixel Size\s*=\s*" + _NUMBER + r"\s*([A-Za-zµμ]+)", text)
+    if not m:
+        return None
+    v, unit = _positive(m.group(1)), m.group(2).strip().lower()
+    if v is None or unit not in _NM_PER:
+        return None
+    return v * _NM_PER[unit], v * _NM_PER[unit]
+
+
+def _rational(v) -> Optional[float]:
+    if isinstance(v, (tuple, list)) and len(v) == 2:
+        try:
+            return _positive(float(v[0]) / float(v[1])) if float(v[1]) else None
+        except (TypeError, ValueError):
+            return None
+    return _positive(v)
+
+
+def image_pixel_size(path: str) -> PixelSize:
+    """The pixel size an image file states in its own tags (Pillow reads the header only), or source 'unknown'.
+
+    Read, in this order: the FEI / Thermo Fisher tag (34682 or 34680, [Scan] PixelWidth and PixelHeight), the Zeiss
+    SmartSEM tag (34118, "Image Pixel Size = ..."), an ImageJ description ("ImageJ=" with "unit=") with the X and
+    Y resolution (pixels per unit). A resolution in inches or centimetres is a print resolution, not the sample's:
+    it is said in the note and not used. Nothing is guessed. A file that cannot be opened raises DataError."""
+    name = os.path.basename(path)
+    try:
+        with Image.open(path) as img:
+            tags = getattr(img, "tag_v2", None)
+            fmt = img.format or ""
+            if tags is None:
+                return PixelSize(None, None, "unknown", "%s is a %s file: its pixel size is not stated." % (
+                    name, fmt or "non-tiff"))
+            tags = {k: tags.get(k) for k in (_TAG_DESCRIPTION, _TAG_XRES, _TAG_YRES, _TAG_RESUNIT, _TAG_ZEISS)
+                    + _TAG_FEI if k in tags}
+    except Exception as e:  # Pillow raises many types for a file it cannot read
+        raise DataError("%s cannot be read as an image: %s" % (name, e))
+    for tag in _TAG_FEI:
+        got = _fei_size(_tag_text(tags.get(tag))) if tag in tags else None
+        if got:
+            return PixelSize(got[0], got[1], "fei", "%s: %.4g x %.4g nm per pixel (FEI / Thermo Fisher tag %d)." % (
+                name, got[0], got[1], tag))
+    if _TAG_ZEISS in tags:
+        got = _zeiss_size(_tag_text(tags.get(_TAG_ZEISS)))
+        if got:
+            return PixelSize(got[0], got[1], "zeiss", "%s: %.4g nm per pixel (Zeiss SmartSEM tag)." % (name, got[0]))
+    desc = _tag_text(tags.get(_TAG_DESCRIPTION))
+    xres, yres = _rational(tags.get(_TAG_XRES)), _rational(tags.get(_TAG_YRES))
+    unit_tag = tags.get(_TAG_RESUNIT)
+    if desc.startswith("ImageJ=") and xres:
+        m = re.search(r"^unit=(.+)$", desc, re.M)
+        unit = m.group(1).strip().lower() if m else ""
+        if unit in _NM_PER:
+            k = _NM_PER[unit]
+            x = k / xres
+            y = k / (yres or xres)
+            return PixelSize(x, y, "imagej", "%s: %.4g x %.4g nm per pixel (ImageJ description, unit %s)." % (
+                name, x, y, m.group(1).strip()))
+    if xres and unit_tag in (2, 3):
+        return PixelSize(None, None, "unknown", "%s states only a print resolution (%g pixels per %s), not the "
+                         "pixel size on the sample." % (name, xres, "inch" if unit_tag == 2 else "centimetre"))
+    return PixelSize(None, None, "unknown", "%s does not state its pixel size." % name)
+
+
+# ------------------------------------------------------------- derived channels (D-50 answer 4, W8-data-placement)
+
+SUM_EXTERNAL = "sumExternal"                              # the owner's name for it
+# the four channels it is the mean of: the built-in SE rule's Topography1..4 (D-50 answer 4 names them; the channel
+# names come from that rule, DEFAULT_IMAGE_PATTERNS[0], so semlab/data still spells no channel itself)
+SUM_EXTERNAL_OF = tuple(DEFAULT_IMAGE_PATTERNS[0].channel.replace("{k}", str(k)) for k in range(1, 5))
+DERIVED_CHANNELS = (SUM_EXTERNAL,)
+DERIVED_VERSION = "1"     # the derived files' layout and meaning: a change moves it (the key holds it)
+_TOPO_ORDER = re.compile(r"topo(\d+)\Z")
+
+
+def channel_order(channel: str) -> Tuple[int, int, str]:
+    """D-15's order of channels: internal, then topo<N> by N, then other file channels by name (case ignored), then
+    the derived channels (sumExternal)."""
+    c = str(channel or "")
+    if c in DERIVED_CHANNELS:
+        return (3, DERIVED_CHANNELS.index(c), c)
+    if c.lower() == "internal":
+        return (0, 0, c)
+    m = _TOPO_ORDER.match(c.lower())
+    if m:
+        return (1, int(m.group(1)), c)
+    return (2, 0, c.lower())
+
+
+def derived_key(channel: str, paths: Sequence[str]) -> str:
+    """The cache key of a derived image: its channel, DERIVED_VERSION and each source file's path, size and mtime
+    (ns); a changed, replaced or moved file gives another key."""
+    parts = [str(channel), DERIVED_VERSION]
+    for p in paths:
+        ap = os.path.abspath(p)
+        try:
+            st = os.stat(ap)
+        except OSError as e:
+            raise DataError("%s cannot be read: %s" % (os.path.basename(ap), e))
+        parts.append("%s|%d|%d" % (ap, st.st_size, st.st_mtime_ns))
+    return hashlib.sha1("\n".join(parts).encode("utf-8")).hexdigest()
+
+
+def mean_of_images(paths: Sequence[str]) -> np.ndarray:
+    """The pixel-wise mean of images of one size and one pixel mode (sumExternal: the four Topography images of a
+    site), float32 in the files' own gray units (0..255 for 8-bit, 0..65535 for 16-bit), as load_image_array gives a
+    file channel. Exact for 8 and 16-bit integer files: the sum of four is below 2**18 and a mean is a multiple of
+    0.25, which float32 (24 bits) holds; rounding back to the files' integer type would lose the quarters. Files of
+    other sizes or of other pixel modes (8 against 16-bit) raise DataError naming them: their mean says nothing."""
+    if not paths:
+        raise DataError("A mean of no image.")
+    total, first = None, None
+    for p in paths:
+        name = os.path.basename(p)
+        try:
+            with Image.open(p) as img:
+                try:
+                    img.seek(0)
+                except EOFError:
+                    pass
+                img.load()
+                mode, size = img.mode, img.size
+                arr = _to_array(img)
+        except DataError:
+            raise
+        except Exception as e:  # Pillow raises many types for a file it cannot read
+            raise DataError("%s cannot be read as an image: %s" % (name, e))
+        if first is None:
+            first = (name, mode, size)
+        elif (mode, size) != first[1:]:
+            raise DataError("%s (%s, %d x %d) and %s (%s, %d x %d) differ: their mean is not taken." % (
+                first[0], first[1], first[2][0], first[2][1], name, mode, size[0], size[1]))
+        total = arr.astype(np.float64) if total is None else total + arr
+    return np.ascontiguousarray(total / float(len(paths)), dtype=np.float32)
+
+
 def thumbnail_key(path: str, size: int) -> str:
     ap = os.path.abspath(path)
     st = os.stat(ap)

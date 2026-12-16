@@ -40,6 +40,8 @@ from semlab.ui.widgets.virtualtable import Column, VirtualTable
 ADDED_TINT = "#1d4ed8"       # the text of the columns the program added (D-28: told from the file's own)
 AMBER = "#b54708"
 PAGES = [("wafers", "Wafers"), ("files", "Files"), ("output", "Output")]
+# W7-ui-fit-and-radius: the Wafers page's chart; "Radius" follows the wafer picked in the list
+VIEWS = [("map", "Map"), ("radius", "Radius"), ("radius_all", "Radius, all wafers")]
 SPLITS = [("source", "one file per csv"), ("one", "one file")]
 
 
@@ -184,6 +186,21 @@ class PredictPage(ttk.Frame):
         self.names_btn.grid(row=0, column=3, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
         self.names_btn.grid_remove()
         self.names_csv = ""
+        # D-48: a Rows condition that keeps no row of the target: Change rows... (the list under the top bar)
+        self.rows_btn = ttk.Button(msg, text="Change rows...", width=-4,
+                                   command=lambda: self.app.scope.act_open(True))
+        self.rows_btn.grid(row=0, column=4, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
+        self.rows_btn.grid_remove()
+        # E31 (W6-ui-after-scope): and "Every row", as in the Features and Alignment notes
+        self.every_btn = ttk.Button(msg, text="Every row", width=-4, command=lambda: self.app.scope.act_apply({}))
+        self.every_btn.grid(row=0, column=5, sticky="ne", padx=(P(4), 0), pady=(P(4), 0))
+        self.every_btn.grid_remove()
+        self.asked_where = {}                 # type: Dict[str, List[str]]   the condition of the latest request
+        self._where_stale = False
+        self._unsub_where = self.app.bus.subscribe("context", self._context_changed)
+        self._unsub_tab = self.app.bus.subscribe("tab_shown", self._tab_shown)
+        self.bind("<Map>", lambda e=None: self._shown(), add="+")
+        self.bind("<Destroy>", lambda e=None: self._unsub(e), add="+")
         # the notes fold to the first one (at 1280x775 five notes took three lines and left the map
         # "Too small"; walk1 of W3-ui-tabs-c)
         self.notes = []                       # type: List[str]
@@ -300,9 +317,30 @@ class PredictPage(ttk.Frame):
         # under the map, not under the table: only a wafer without a map has a note, and the table keeps its
         # height (under it, the line pushed the selected last row out of view: walk1 edge c1)
         self.wafer_note = self._note_line(pg, column=1)
-        self.wmap = WaferMap(pg, width=P(320), height=P(220))
-        self.wmap.grid(row=0, column=1, sticky="nsew", padx=(P(8), 0))
+        # W7-ui-fit-and-radius: the map or the Radius chart, one at a time under a switch. At 1280x775 the page
+        # holds about 300 px of chart height: two charts stacked read "Too small", side by side each was under
+        # 350 px wide beside the table (R-49: one chart, fold before squeezing)
+        col = self.chart_col = ttk.Frame(pg)
+        col.grid(row=0, column=1, sticky="nsew", padx=(P(8), 0))
+        col.columnconfigure(0, weight=1)
+        col.rowconfigure(1, weight=1)
+        self.view = "map"
+        self.view_seg = Segmented(col, VIEWS, value=self.view, on_change=lambda v: self.act_set_view(v))
+        self.view_seg.grid(row=0, column=0, sticky="w", pady=(0, P(4)))
+        self.wmap = WaferMap(col, width=P(320), height=P(220))
+        self.wmap.grid(row=1, column=0, sticky="nsew")
         self.wmap.set_empty_message("Select a wafer")
+        self.wmap.on_select(self._map_die_clicked)
+        from semlab.ui.widgets.radius import X_TITLE, Y_TITLE, radius_chart_class
+        self.rchart = radius_chart_class()(col, width=P(320), height=P(220))
+        self.rchart.grid(row=1, column=0, sticky="nsew")
+        self.rchart.grid_remove()
+        self.rchart.set_axis_labels(X_TITLE, Y_TITLE)
+        self.rchart.set_empty_message("Predict to see the dies against the wafer radius")
+        self.rchart.on_select(self._radius_die_clicked)
+        self.radius_pts = None                # type: Optional[Dict[str, Any]]
+        self.radius_title = ""
+        self.picked_die = None                # type: Optional[Tuple[str, str, int, int]]
 
     def _build_files(self, pg: Any) -> None:
         """One line per csv predicted (W3-ui-predict-per-csv): what the owner checks before opening one."""
@@ -521,11 +559,57 @@ class PredictPage(ttk.Frame):
         self._runs += 1
         run_dir = os.path.join(self._keep_root, "run-%d" % self._runs)
         self._run_dir = run_dir
+        # D-48: the target's rows are those the data scope's Rows condition keeps for it
+        from semlab.ui.scope import rows_for
+        self.asked_where = rows_for(self.app, self.target)
         self.app.jobs.submit(pj.predict_job, self.app.ws, self.app.tables, self.app.tem_cache, dict(self.info),
-                             self.target, run_dir, name="Predicting with %s" % self.info["name"],
+                             self.target, run_dir, self.asked_where, name="Predicting with %s" % self.info["name"],
                              key=self.job_key + ".run", on_done=self._predicted, on_error=self._failed,
                              on_progress=self._progress, on_cancel=lambda: self._stopped())
         return True
+
+    def _context_changed(self, changed: Any, state: Any) -> None:
+        """D-48: the target's Rows condition changed: predicted again (now when the page shows, else when shown);
+        never the rows of another condition left on screen."""
+        if self.info is None or self.target is None or "where" not in set(changed):
+            return
+        from semlab.ui.scope import rows_for
+        from semlab.ui.rows import where_key
+        if where_key(rows_for(self.app, self.target)) == where_key(self.asked_where):
+            return
+        shown = self._on_screen()
+        if shown:
+            self.act_predict()
+        else:
+            self._where_stale = True
+
+    def _on_screen(self) -> bool:
+        """Viewable, and in the tab shown (a tab stacked under the shown one is viewable to Tk, W7)."""
+        shows = getattr(self.app, "shows", None)
+        try:
+            return bool(shows(self)) if shows is not None else bool(self.winfo_viewable())
+        except tk.TclError:
+            return False
+
+    def _tab_shown(self, name: str = "") -> None:
+        """A raised tab maps nothing, so no <Map> comes: the App's "tab_shown" stands for it."""
+        if self._where_stale and self._on_screen():
+            self._shown()
+
+    def _shown(self) -> None:
+        if self._where_stale:
+            self._where_stale = False
+            self.act_predict()
+
+    def _unsub(self, e: Any = None) -> None:
+        if e is not None and getattr(e, "widget", self) is not self:
+            return
+        fn, self._unsub_where = self._unsub_where, None
+        if fn is not None:
+            fn()
+        fn, self._unsub_tab = getattr(self, "_unsub_tab", None), None
+        if fn is not None:
+            fn()
 
     def _drop_runs(self, keep: Optional[str]) -> None:
         """The keep folders of earlier predictions go (a thread job: a few large files); the latest
@@ -574,6 +658,12 @@ class PredictPage(ttk.Frame):
             self.names_btn.grid()
         else:
             self.names_btn.grid_remove()
+        if fix == "rows":                # D-48: the list under the top bar's Rows, or every row (E31)
+            self.rows_btn.grid()
+            self.every_btn.grid()
+        else:
+            self.rows_btn.grid_remove()
+            self.every_btn.grid_remove()
         if text:
             self.msg_frame.grid()
         else:
@@ -585,6 +675,12 @@ class PredictPage(ttk.Frame):
         self.wmap.set_title("")          # no wafer's title over an empty map (walk1 N09: a refused target)
         self.map_title = ""
         self.wmap.set_empty_message("Select a wafer")
+        self.picked_die = None
+        self.radius_pts = None
+        self.radius_title = ""
+        self.rchart.clear()
+        self.rchart.set_title("")
+        self.rchart.set_empty_message("Predict to see the dies against the wafer radius")
         self.out_table.set_rows([])
         self.files_table.set_rows([])
         self._show_note(self.wafer_note, "")
@@ -648,8 +744,11 @@ class PredictPage(ttk.Frame):
             if self.page == "output":
                 self.act_show_csv(self.shown_csv)
         first = next((i for i, w in enumerate(r["wafers"]) if w["kind"] == "unseen"), 0)
+        self.picked_die = None
         if r["wafers"]:
             self.act_select_wafer(r["wafers"][first]["wafer"])
+        if self.view == "radius_all" or (self.view == "radius" and not r["wafers"]):
+            self._draw_radius()
         if self.on_done_hook is not None:
             self.on_done_hook(r)
 
@@ -800,6 +899,8 @@ class PredictPage(ttk.Frame):
             self.map_title = ""
             # its whole note stands under the table (W3-ui-train-facts): the map does not say it twice
             self.wmap.set_empty_message("No prediction on this wafer")
+            if self.view == "radius":
+                self._draw_radius()
             return
         labels = []
         for x, y, p, t, s in zip(d["x"], d["y"], d["pred"], d["tem"], d["seen"]):
@@ -812,6 +913,117 @@ class PredictPage(ttk.Frame):
         self.map_title = "%s: predicted TEM per die%s" % (
             wafer_label(*w["wafer"]), "; marked: training dies" if w["kind"] == "trained" else " (%s wafer)" % w["kind"])
         self.wmap.set_title(self.map_title)
+        mine = self.picked_die is not None and tuple(self.picked_die[:2]) == self.picked_wafer
+        self.wmap.set_selected(tuple(self.picked_die[2:]) if mine else None)
+        if self.view == "radius":
+            self._draw_radius()
+        elif self.view == "radius_all":
+            self._select_radius_die()
+
+    # ------------------------------------------------------------------ the Radius chart (W7)
+    def act_set_view(self, view: str) -> None:
+        """The Wafers page's chart: "map" (the wafer picked), "radius" (its dies against the wafer radius) or
+        "radius_all" (every wafer's). Only the chart shown is drawn."""
+        if view not in dict(VIEWS):
+            raise KeyError(view)
+        self.view = view
+        self.view_seg.set(view)
+        if view == "map":
+            self.rchart.grid_remove()
+            self.wmap.grid()
+        else:
+            self.wmap.grid_remove()
+            self.rchart.grid()
+            self._draw_radius()
+
+    def _radius_wafers(self) -> List[Any]:
+        r = self.result
+        if r is None:
+            return []
+        if self.view == "radius_all":
+            return [tuple(w["wafer"]) for w in r["wafers"] if w["kind"] != "none"]
+        return [self.picked_wafer] if self.picked_wafer is not None else []
+
+    def _draw_radius(self) -> None:
+        from semlab.ui.widgets.onerender import OneRender
+        from semlab.ui.widgets.radius import radius_points
+        ch = self.rchart
+        wafers = self._radius_wafers()
+        if self.result is None or not wafers:
+            self.radius_pts = None
+            self.radius_title = ""
+            ch.clear()
+            ch.set_title("")
+            ch.set_empty_message("Predict to see the dies against the wafer radius" if self.result is None
+                                 else "Select a wafer")
+            return
+        pts = self.radius_pts = radius_points(self.result["dies"], wafers, pj.SEEN_WORDS)
+        one = self.view == "radius"
+        if not pts["x"]:
+            self.radius_title = ""
+            ch.clear()
+            ch.set_title("")
+            ch.set_empty_message("No die has a radius on the wafer (the csv has no WAFERRADIUS and no WAFERXREL / "
+                                 "WAFERYREL)" if pts["no_radius"] else "No prediction on this wafer")
+            return
+        n_w = len(set(pts["groups"]))
+        self.radius_title = ("%s: predicted TEM per die against the wafer radius" % wafer_label(*wafers[0]) if one
+                             else "Every wafer (%d): predicted TEM per die against the wafer radius" % n_w)
+        r = OneRender(ch)
+        r.set_radius(pts)
+        r.set_title(self.radius_title)
+        r.done()
+        self._select_radius_die()
+
+    def _select_radius_die(self) -> None:
+        pts = self.radius_pts
+        if pts is None or self.view == "map":
+            return
+        key = self.picked_die
+        i = pts["keys"].index(key) if key is not None and key in pts["keys"] else None
+        self.rchart.set_selected([] if i is None else [i])
+
+    def _radius_die_clicked(self, payload: Any) -> None:
+        """A die picked on the Radius chart: its wafer in the list (all wafers) and the die on the wafer map."""
+        pts = self.radius_pts
+        if pts is None:
+            return
+        try:
+            key = pts["keys"][int(payload)]
+        except (IndexError, TypeError, ValueError):
+            return
+        self.picked_die = key
+        wafer = (key[0], key[1])
+        if wafer != self.picked_wafer:
+            self.act_select_wafer(wafer)          # draws the map of that wafer with the die selected
+        else:
+            self.wmap.set_selected((key[2], key[3]))
+            self._select_radius_die()
+
+    def _map_die_clicked(self, payload: Any) -> None:
+        """A die picked on the wafer map: the same die on the Radius chart."""
+        if self.picked_wafer is None or payload is None:
+            return
+        try:
+            self.picked_die = (str(self.picked_wafer[0]), str(self.picked_wafer[1]), int(payload[0]), int(payload[1]))
+        except (TypeError, ValueError, IndexError):
+            return
+        self._select_radius_die()
+
+    def act_pick_die(self, die: Any) -> bool:
+        """Tests and walks: pick (lot, wafer, x, y) as a click on the chart shown would."""
+        key = (str(die[0]), str(die[1]), int(die[2]), int(die[3]))
+        if self.view == "map":
+            if (key[0], key[1]) != self.picked_wafer:
+                self.act_select_wafer((key[0], key[1]))
+            self._map_die_clicked((key[2], key[3]))
+            self.wmap.set_selected((key[2], key[3]))
+            return True
+        pts = self.radius_pts
+        if pts is None or key not in pts["keys"]:
+            return False
+        self._radius_die_clicked(pts["keys"].index(key))
+        return True
 
     # ------------------------------------------------------------------ the output pane
     def act_set_page(self, page: str) -> None:
@@ -974,6 +1186,11 @@ class PredictPage(ttk.Frame):
             "target_label": self.target_var.get(), "area_text": self.__dict__.get("_full_lines", {}).get(
                 str(self.area_label), str(self.area_label.cget("text"))),
             "running": self.running, "message": self.message, "fix": self.fix,
+            # D-48: the target's Rows condition asked and predicted; the note when it is not the model's
+            "where": dict(self.asked_where), "predicted_where": dict(r.get("where") or {}) if r else None,
+            "where_note": next((w for w in (r["warnings"] if r else []) if w.startswith("The model was trained on ")),
+                               ""),
+            "rows_button": bool(self.rows_btn.grid_info()), "every_button": bool(self.every_btn.grid_info()),
             "score_line": r["score_line"] if r else "", "score": list(r["score"]) if r else [],
             "wafers": [{"wafer": tuple(w["wafer"]), "seen": w["seen"], "kind": w["kind"], "n_dies": w["n_dies"],
                         "outside": w["outside"], "rmse": w["rmse"], "note": w.get("note", "")}
@@ -995,6 +1212,15 @@ class PredictPage(ttk.Frame):
             "file_notes": [pj.file_note(f) for f in (r["files"] if r else [])],
             "files_shown": [r["files"][i]["name"] for i in getattr(self, "files_order", [])] if r else [],
             "map_title": getattr(self, "map_title", ""),
+            # W7: the chart of the Wafers page and the Radius chart's points (O(1): counts, no point list)
+            "view": self.view, "radius_title": self.radius_title, "picked_die": self.picked_die,
+            "radius": dict(self.rchart.points_shown(), groups=len(set(self.radius_pts["groups"])),
+                           no_radius=self.radius_pts["no_radius"], n_dies=self.radius_pts["n_dies"],
+                           what=self.rchart.shown.what, left_out=list(self.rchart.shown.left_out),
+                           selected=self.radius_pts["keys"].index(self.picked_die)
+                           if self.picked_die in self.radius_pts["keys"] else None)
+            if self.radius_pts is not None else None,
+            "map_selected": self.wmap._selected if r else None,
             # the selected row's whole note under each table ("" and no room taken without one)
             "wafer_note": str(self.wafer_note.cget("text")) if self.wafer_note.winfo_manager() else "",
             "files_note": str(self.files_note.cget("text")) if self.files_note.winfo_manager() else "",

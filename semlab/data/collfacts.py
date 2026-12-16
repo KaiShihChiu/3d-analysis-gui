@@ -17,15 +17,18 @@ import pandas as pd
 from .align import ONE_CELL
 from .features import (LAYOUTS_ATTR, DiePitch, LocationGroup, PositionGrid, _local_numbers, _location_groups,
                        feature_points, features_in_carearea, is_layout_note, position_grid)
+from .rows import WHERE_ATTR, carried_where, rows_words, where_of
 from .schema import (CAREAREA, COL, DIE_KEYS, LOTID, ROW, SITE, SOURCE, SOURCEID, WAFERID, WAFERXREL, WAFERYREL,
                      XINDEX, XLOCAL, YINDEX, YLOCAL)
 
 # A new field or another meaning moves it: an older file is never used, it is built again.
-COLLECTION_FACTS_VERSION = "4"   # 2 (W3-data-collection-plan): union, roles, n_members, files, n_dropped,
+COLLECTION_FACTS_VERSION = "5"   # 2 (W3-data-collection-plan): union, roles, n_members, files, n_dropped,
 #                                  source_names, drop_wafers (what predicting one csv at a time needs)
 #                                  3 (W5-data-wafer-by): wafer_by (D-41, D-45; also in the file's name)
 #                                  4 (W6-data-sample): a group's notes and `warnings` may hold the layouts note
 #                                  (features.LAYOUTS_DIFFER); the grids follow GAP_RULE 2 (also in the name)
+#                                  5 (W6-data-scope-rows, D-48): `where`, the condition the facts were built
+#                                  under ([] for every row; also in the file's name when there is one)
 
 
 def _bounds(values: np.ndarray, labels: np.ndarray) -> np.ndarray:
@@ -60,7 +63,11 @@ class CollectionFacts(object):
     - for predicting one csv at a time (W3-data-collection-plan, `CollectionPlan`): `union` (the feature list
       before the care area's D-31 cut), `roles` (the first member's), `n_members` (the collection's members),
       and per member that loads (dataset id ->): `files` (its file stamp), `n_dropped` (its dropped rows),
-      `drop_wafers` (the (LOTID, WAFERID) the wafer rules leave out of it); `source_names` merged over them."""
+      `drop_wafers` (the (LOTID, WAFERID) the wafer rules leave out of it); `source_names` merged over them;
+    - `where` (D-48): the condition the facts were built under (`rows.where_key`; [] for every row). Built under one,
+      every number above is that of the rows it keeps (`load_sem_collection(..., where=)`), the condition applied
+      before anything is computed, as the care area is; `feature_grid` and `group_points` refuse rows read under
+      another one, and their points carry it (`rows.WHERE_ATTR`)."""
 
     def __init__(self) -> None:
         self.version = COLLECTION_FACTS_VERSION
@@ -90,6 +97,7 @@ class CollectionFacts(object):
         self.source_names = {}          # type: Dict[str, str]
         self.drop_wafers = {}           # type: Dict[int, Set[Tuple[str, str]]]
         self.wafer_by = "dataset"       # what a wafer of the collection is (D-41, D-45): 'dataset' or 'ids'
+        self.where = []                 # type: list   the condition the facts were built under (D-48)
 
     # ------------------------------------------------------------------------------------------ reading
     def local(self, df: pd.DataFrame) -> pd.DataFrame:
@@ -118,7 +126,20 @@ class CollectionFacts(object):
     def _with_note(self, out: Tuple[pd.DataFrame, PositionGrid], note: str) -> Tuple[pd.DataFrame, PositionGrid]:
         if note:
             out[0].attrs[LAYOUTS_ATTR] = note      # search_alignment refuses these points with the note
+        # D-48: search_alignment(where=) reads it ([] for facts of every row: a search under a condition refuses
+        # those points, W6-data-where-tidy)
+        out[0].attrs[WHERE_ATTR] = list(self.where or [])
         return out
+
+    def _check_rows(self, df: pd.DataFrame) -> None:
+        """D-48: rows that say they were read under a condition other than the facts' are refused, ConditionError
+        naming both (since W6-data-where-tidy also rows of a condition on facts of every row, the D-44 path). Rows
+        that say no condition are taken as rows of the facts' own."""
+        got = carried_where(df)
+        if got is not None and where_of(got) != where_of(self.where or []):
+            from .errors import ConditionError
+            raise ConditionError("The rows were read on %s, and the collection's facts were built on %s: read both "
+                                 "under one condition." % (rows_words(got), rows_words(self.where or [])))
 
     def grid(self, feature: str) -> PositionGrid:
         """position_grid of `feature`'s points over every die of the collection (automatic tolerances)."""
@@ -133,6 +154,7 @@ class CollectionFacts(object):
         add_local_coords), for the rows of `df` (any rows of the collection, such as a `dies=` load): the
         points with XLOCAL, YLOCAL, ROW, COL, value, and the whole stack's grid."""
         g = self._get(self._feature_grids, feature, "feature")
+        self._check_rows(df)
         pts = feature_points(self.local(df), feature)
         return self._with_note(self._labelled(pts, g), self.layout_note(feature=feature))
 
@@ -140,6 +162,7 @@ class CollectionFacts(object):
         """position_grid of a group's points as on the whole stack: `base` (rows of the collection with XLOCAL
         and YLOCAL from `local`) with ROW and COL, and the group's grid."""
         g = self._get(self._site_grids if site else self._group_grids, group_key, "group")
+        self._check_rows(base)
         return self._with_note(self._labelled(base, g), self.layout_note(group_key=group_key))
 
     @staticmethod
@@ -255,7 +278,11 @@ class CollectionPlan(object):
     - `sources`: [(dataset id, name)] of the members that give rows, in stack order; `drop_wafers`: dataset id ->
       the (LOTID, WAFERID) the wafer rules leave out of that member; `files`, `n_dropped`: per member that loads;
       `source_names`: merged over them; `warnings`: the collection load's warnings;
-    - `facts`: the CollectionFacts the plan is read from (the alignment's grids and groups: one structure)."""
+    - `facts`: the CollectionFacts the plan is read from (the alignment's grids and groups: one structure);
+    - `where` (D-48): the condition the plan was made under (`Workspace.collection_plan(..., where=)`; [] for every
+      row): `load_sem_member(plan, ...)` then keeps the rows it keeps;
+    - `labels` (D-49): {dataset id: display name} of the members that have one, read by `collection_plan` when it
+      is called (not part of the facts; `Workspace.csv_labels` gives them fresh, with the wafers)."""
 
     def __init__(self, facts: CollectionFacts, collection_id: int) -> None:
         from .schema import KEY_COLUMNS, SRCROW
@@ -279,6 +306,8 @@ class CollectionPlan(object):
         self.source_names = dict(facts.source_names)
         self.warnings = list(facts.warnings)
         self.wafer_by = str(getattr(facts, "wafer_by", "dataset"))
+        self.where = list(getattr(facts, "where", None) or [])    # D-48: the condition the plan was made under
+        self.labels = {}      # type: Dict[int, str]   # D-49: dataset id -> display name (Workspace.collection_plan)
 
     def __repr__(self) -> str:
         return "CollectionPlan(%d: %d csv, %d features, %d groups, care area %r)" % (

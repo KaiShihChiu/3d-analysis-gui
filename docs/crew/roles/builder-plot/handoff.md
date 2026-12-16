@@ -1,79 +1,53 @@
 ## as of
-- run 20261215-190159-18a0ca (written by the hook at the hand-back)
-- 2026-12-15
+- run 20261216-151439-e0ce10 (written by the hook at the hand-back)
+- 2026-12-16
 ## did
-- W5-plot-outside (D-47, contracts 3.1 "The plot area holds the data only", acceptance D15), all 3 parts done:
-  - W5-plot-outside.1, the audit: done. The audit probe (scratch audit.py) runs every gallery widget plus real-shaped extras (align_row29 = the Alignment diagram with 30 rows and T1..T16, align_col5, scatter_12/scatter_30 with long group names, line_long, image_untitled). It runs at 320x260, 480x360, 640x480 and 1000x600, at user factors 100/150/250 %. Before = the old source (scratch before_src), classed by render phase; after = the kind tags. Results are in before/audit/audit.txt and after/audit/audit.txt. The after audit lists no item inside the plot rect other than the allowed kinds.
-  - W5-plot-outside.2, move them out: done. The table is below. `set_busy` puts no text over data, and `export_png` follows. Give-way order: first the factor drops to the display floor; then legend entries, then the legend, then the caption, then the widget's own items (labels / marker label / note). What does not fit is cut or left out and never moves back inside.
-  - W5-plot-outside.3, shown + test: done. `Shown` keeps its six fields and adds `outside` and `left_out`. tests/plot/test_outside.py checks that no item tagged outside `PLOT_KINDS` lies inside the plot rect. It covers 30 charts x 4 sizes x 3 user factors at display 1.0 and 1.25 (720 renders), plus busy, give-way, shown and export cases.
-- Audit table (widget | item | where it was | where it goes now). Captures for each kind are `<scratch>/before/audit/<name>.png` against `<scratch>/after/audit/<name>.png`:
-  - scatter, parity, parity30k, scatter_12, scatter_30 | stats annotation (R2 / RMSE / n) in a white box | inside the plot, top-left | caption line under the x title, left-aligned to the plot (kind caption). Capture: parity_480x360_100 (before: the box over the points; after: "R2 .. RMSE .. n" under "TEM").
-  - scatter / line | legend | right margin, drawn by each widget | shared core legend in the right margin. On a canvas under 360 k px it goes under the plot (2 rows, "+N more"). Capture: scatter_12_320x260_100 (after: legend under the plot, caption above it).
-  - diemap, diemap_grid, diemap_line, align_row29, align_col5 | TEM structure names T1..Tn with white bg rects, and the "TEM order" caption | inside the plot next to each structure | a band outside the frame: on top (row-wise alignment) or at the right (column-wise), with a tick at the frame at each structure's x/y, thinned when crowded. "TEM order" (or "TEM") goes at the first free place left/right of the band. Captures: align_row29_480x360_100 (before: T1..T16 and "Row 29" over the points; after: frame, T band above, Row labels right), align_col5_640x480_100.
-  - die maps | Row n / Col n labels | already outside, but with no frame they looked inside | unchanged, plus a frame line on the top and right (axis). Col and band names are clamped to x >= x0 so "Col 0" no longer overlaps the y tick label (found at display 1.25).
-  - hist_far, hist_inside, hist_edge | marker label "observed R2 .. p = .." with a bg rect | inside, top of the plot | above the frame, centred on the marker x and clamped to the canvas; the marker line reaches 3 k past the frame to it. Capture: hist_far_480x360_100.
-  - image_untitled | zoom "31%" | over the image when there was no title | its own row above the image (kind note); left out first when there is no room.
-  - box, bars, vbars, heat_* | scroll hint "1-6 of 30 (drag or wheel to scroll)" | above the plot already | unchanged place, tagged note. On heat maps its width is now limited to the plot width (before, it overlapped "Fold 1" at display 1.25).
-  - bars | share column (100 %, 90 % ...) | right margin | unchanged, tagged note.
-  - bars, vbars | value labels (+0.82) | inside, at the bar end | kept inside as kind value (see contract differences).
-  - wafer_w01/w02 | die values | inside each die | kept, kind value.
-  - heat_2x3 / heat_24x12 | cell values | inside each cell | kept, kind value. The "none" swatch is tagged colorbar. In the before audit the heat axis labels counted as inside only because the bbox of their rotated text overlapped the frame corner; they are axis.
-  - colour bars (die map, wafer, wpoints, heat) | right margin | unchanged, tagged colorbar, and listed in `shown.outside`.
-  - every chart with `set_busy` | "Updating..." box | over the plot when there was no title | a 3 px amber line just above the frame. The text is drawn only if it fits in the title row right of the title; with no plot, top-right as before.
-- Contract differences (main to edit contracts.md 3.1):
-  - Value labels that belong to one mark (bar values, die values, heat cell values) stay on their mark. They are data read at the mark (kind "value"); moving them out would cut the link. `PLOT_KINDS` = data, grid, axis, result (fit / identity / marker lines), select, value.
-  - Die-map row/col guides and their dashed leaders are grid. The TEM arrow is data.
-  - The histogram marker line goes 3 k past the frame up to its label.
-  - Busy: a bar at the frame, with text only in the title row.
-  - Under 360 k px of canvas width the legend sits under the plot rather than in the right margin. Below the legend sits the caption line, under the x title.
-  - Give-way order as above. `chart.shown.outside` / `left_out` use the names "legend", "legend entries", "caption", "colour bar", "labels", "marker label" and "note".
-  - Proposed text: "`chart.shown.outside`: what the last render drew outside the plot area. `chart.shown.left_out`: what it left out for room (a legend's further entries, the legend, the caption, the widget's own labels), in the order they give way."
-- Paint budgets, before -> after, with the CPU baseline of each run (scratch before/, after/):
-  - Die map switch paint, probe grid 700x500 k 1.55: median 8.59 -> 8.31 ms, p95 10.88 -> 12.35 ms (baseline CPU 19-44 % / 24-49 %). Probe line layout: 11.75 -> 10.01 ms (10-55 % / 16-28 %).
-  - test_timing at 900x600: die map tab switch 8.5 -> 7.9 ms median (budget 25); scatter 5,000 redraw 25.3 -> 22.6 ms (budget 100; baseline CPU 26/48 % -> 13/16 %).
-  - At f1.8: switch 14.0 -> 13.6 ms; scatter 5,000 redraw 58.8 -> 55.4 ms (19/21 % -> 9/9 %).
-  - At user3: switch 12.2 -> 12.2 ms; scatter 5,000 redraw 46.4 -> 46.8 ms (13/9 % -> 5/9 %).
-- At 1280x775 (builder-ui's AlignmentRoomTest, run read-only under the watcher; log after/ui_room.log): exit 0, 0 violations. All charts are "data": wmap (431,173), diagram (315,184), fit (315,143); none is Too small.
-  - Probe room1280.py at display 1.0: diagram outside=(labels, colour bar), left_out=(); fit outside=(caption,).
-  - At display 1.25 the 315x184 diagram is "too small". The old source gives the same result (room1280_ab.py before/after); I did not cause it. It is under Requests.
-- Gallery export: `--export png` (24 files) and `--scale 2.0 --size 1440x960 --export png2x` (24 files). I read all 48.
-  - Legends are right of the plot (scatter, parity, raster, line, line600, parity30k with "+38 more").
-  - Captions sit under the x title (scatter, parity, parity30k).
-  - The die maps have a frame, the T band above it with ticks, "TEM order" left of the band (diemap) or right of it (scale_diemap_grid and scale_diemap_line), and Row labels at the right.
-  - Histogram labels are above the frame.
-  - Bar/wafer/heat values are on their marks. Scroll hints sit above the plot; the image zoom sits in the title row.
-  - Nothing overlaps.
+- W6-plot-grid (D-47 keeps the grid inside the plot). Both parts are done.
+  - W6-plot-grid.1, why the grid went, which kinds had it, restored: done.
+    - Cause: the grid was never filtered, hidden or given way. It is drawn at the ticks, and the plot got a few px lower when the legend and caption moved outside it. `Chart._numeric_ticks` asked `tick_step` for int(height / 42 k) ticks, and one n less can halve the ticks: the parity's export plot is 249 px high, target 5.9, n 6 -> 5, so 7 ticks (step 2.5) became 3 (25/30/35). With 3 faint 1 px lines (#ebebeb) it reads as having no grid.
+    - main's after capture still has those 3 lines: the pixel at (110,152) of `<scratch>`/plot-outside/after/parity_480x360_100.png is (235,235,235). They do not show in a scaled-down look.
+    - Fix in semlab/plot/core.py `_numeric_ticks`: it takes n or n + 1, whichever gives a tick count nearer the height's own target (2 extra `nice_ticks` calls). The kind names, `PLOT_KINDS` and the signatures are unchanged.
+    - Parity at 480x360: the plot is 249 px high in the export and 255 px on the canvas. At 42 px a tick that asks for 5.9 ticks; a label needs 17 px, so up to 14 would fit. 3 was wrong: it is the step-5 cliff. 7 is right: the nice count nearest 5.9 (8 at step 2 is 2.1 away). At display 1.25 and 480x360 the target is 4.3, so 3 is right there: it is nearer than 7.
+    - Grid lines per chart kind, y | x, (before eddb292 / HEAD / now). Canvas and export, from `<scratch>`/table_*.txt.
+      - ScatterChart parity: 480x360 d1.0 export 7 / 3 / 7; 720x540 d1.25 (Model-tab-like) 7 / 3 / 7; 640x480 and 900x520 d1.25 3 / 3 / 7. x stays 3.
+      - ScatterChart scatter: no loss (480: 4|3, 720 d1.0: 9|3, all three trees).
+      - ScatterChart raster: y no loss; x at 480 d1.0 2 / 2 / 4.
+      - LineChart: no loss (7|6 at 480 d1.0; 3|6 at d1.25, all three trees).
+      - BoxChart (y only): no loss at d1.0 (5); at d1.25 480 and 900: 3 / 3 / 5.
+      - BarChart horizontal (x only): no loss; 720 d1.0 3 / 3 / 6.
+      - BarChart vertical (y only): no loss; d1.25 480: 3 / 3 / 6.
+      - DieMap: 900x520 d1.0 9 / 4 / 9; 640x480 d1.25 6 / 3 / 6; 480x360 d1.25 canvas 4 / 3 / 3 (still lost, see left).
+      - WaferMap points: no loss (7|5 at d1.0). WaferMap dies, HeatMap, ImageView: no grid in any tree (by design).
+      - Histogram (y only, `int_ticks` at 28 k px): 5 / 4 / 4. The plot is lower now; not restored, see left.
+  - W6-plot-grid.2, a test per chart kind that has a grid: done (tests/plot/test_grid.py, 3 tests). It runs at 480x360, 720x540 and 900x520 and at display 1.0 and 1.25, on 10 charts: scatter, parity, raster, line, box, bars, vbars, diemap, wpoints, hist_far.
+    - `GridInsideTest`: one kind-`grid` line per tick, inside the plot and spanning it; `inside_faults` is []. It passes on HEAD too, because the grid items never went.
+    - `GridDensityTest` (canvas and export): a numeric y axis draws at least 0.6 of the lines its height asks for.
+    - On a HEAD copy it fails for ScatterChart parity (480 d1.0 export 0.51; 720 d1.25 0.53; 900 d1.25 0.58) and DieMap (900 d1.0 4 lines, 0.59). On today's tree the lowest share is 0.63 (line 480 d1.25, 3 lines; same as HEAD). Logs: `<scratch>`/tgrid_head.log and tgrid_fixed.log.
+    - The other kinds never lost lines, so no honest test of them can fail on HEAD.
+- Captures, as exports at display 1.0, in `<scratch>`/captures/{before,head,after}/: {parity,scatter,line,box,hist_far}_{480x360,720x540}.png. I looked at the after set:
+  - parity 480 now has 7 y lines (22.5 to 37.5), as before eddb292.
+  - The scatter, line, box and histogram exports match HEAD at 480; line at 720 has the same 0.5 step on the left axis.
+- Other PNGs I looked at:
+  - Fixed exports at 480x360: diemap with 4 x lines and raster with 4 x lines; no overlaps.
+  - At 720x540: bars with 6 x lines.
+  - At 1440x960 scale 2.0: scatter, diemap and hist_far, all clean.
+  - HEAD against now, by pixels: at 1440x960 bars, diemap, hist_far, raster, scatter and scale_diemap_line differ (more grid lines); every other widget is identical.
 ## checks
-- `.venv/Scripts/python.exe checks/builder-plot.py`: exit 0, 235 tests OK (1 skipped), `[background] 2178 window poll(s), 0 violation(s)`, the text scan OK (scratch check.log).
-  - The first run (check1_flake.log) failed once: test_point_image SamePixelsTest, "line at 150 %", 19586 px differed. It passed 3 times in isolation, in module order (93 tests) and in the rerun of the whole check. dbg_same.py shows image and ovals identical (0 px).
-- The skill script `text_scan.py --repo .` (python -I): OK, 17 files.
-- test_outside alone: 6 tests OK at display 1.0 and 1.25.
+- `.venv/Scripts/python.exe checks/builder-plot.py`: exit 0, 238 tests OK, `[background] 2175 window poll(s), 0 violation(s)`, text scan OK (`<scratch>`/check.log). test_outside (`inside_faults`) is in it and passes.
+- Timing (test_timing alone, cloaked root, 3 rounds now and HEAD in turn, `<scratch>`/timing.log). Baseline CPU was at most 14 % in every round, lateness p95 15.0-15.5 ms: quiet. builder-ui's suite did not load the machine during these rounds.
+  - scatter 5,000 redraw at 900x600: now 22.7 / 22.6 / 23.0 ms, HEAD 24.2 / 22.7 / 22.2 ms (W5: 22.6; budget 100).
+  - die map 600 tab switch median: now 8.2 / 7.8 / 8.4 ms, HEAD 8.1 / 7.6 / 8.1 ms (W5: 7.9; budget 25).
+  - Same within noise. The largest-factor classes passed inside the check.
 ## left
-- The flaky SamePixelsTest "line 150 %" diff came once, under load. I did not find the cause; it may be a capture taken while another agent's process painted.
-- The die-map diagram at 315x184 on a 125 % display is "too small", both before and after this change (Request below).
-- At user 1.5 the alignment diagram's factor drops one step (e.g. 1.2 -> 1.1 at 315x184) because the band takes room above or at the right.
-- When the band thins names, `shown` may list "labels" under both outside and left_out (some drawn, some left out).
-- contracts.md is not edited (main's); the text is above.
+- DieMap at 480x360, display 1.25: the canvas shows 3 y lines, 4 before eddb292 (its plot is lower now; 3 is the nearest nice count to the target 3.75).
+- Histogram: y lines 5 -> 4 at every size, because the plot is lower and `int_ticks` keeps 28 k px per tick. I left this alone.
+- Square parity: x keeps 3 vertical lines while y has 7-8. x targets 90 k px per tick for label widths; this is unchanged since before eddb292.
+- The Model tab's real size was not measured. I used 720x540 at display 1.25 as its stand-in; a capture from the real window would confirm it.
 ## Discovered
-- semlab/plot/core.py:
-  - Constants and tuple: OUT_* names; `Shown.outside` / `Shown.left_out`; KIND_* tags ("kind:<name>" on every canvas item); `PLOT_KINDS`; the `drawing(p, kind)` context manager; `_Painter.set_kind`.
-  - Give-way: `Chart._room`, `_fit_scale` -> `_fit_at` per give-way level, `_give_way()` / `_give_way_own()`, `_gave`, `_said_outside`, `_said_left_out`.
-  - Legend and caption: the shared legend (`_legend_all`, `_legend_kind`, `MAX_LEGEND`, `_legend_x0`, `_legend_plan`, `LEGEND_RIGHT_MIN`, `_draw_legend_under`, `_draw_swatch`); the caption (`_caption_text`, `_caption_lines`, `_under_height`); `_draw_outside`.
-  - Busy: `BUSY_LINE` and the new `_paint_busy`.
-- Per widget:
-  - semlab/plot/diemap.py: `_band`, `_band_sizes`, `_al_across`, `_draw_guide_lines`, `_draw_alignment_labels(p, tr, w, boxes)`, `BAND_NAME_MAX`.
-  - histogram.py: `_marker_lines`. imageview.py: `_zoom_row`.
-  - bar.py: `_draw_values`, `_draw_share`. heatmap.py: `_draw_values`. _category.py: `_draw_scroll_items`.
-  - scatter.py and line.py: the legend comes from core through `_legend_all` / `_caption_text`.
-- tests/plot/test_outside.py:
-  - `real_shaped`, `every_chart`, `inside_faults`, `moved_text_faults`, `tolerance(k) = 2 + 1.5 k`.
-  - `_RecordingPil` (the export test).
+- semlab/plot/core.py `Chart._numeric_ticks`: `target` (height / 42 k, width / 90 k); takes n or n + 1 by the count nearer the target.
+- tests/plot/test_grid.py: `grid_charts`, `canvas_grid`, `numeric_y`, `share`, `_GridPil` (records kind-grid lines in an export), `MIN_SHARE = 0.6`. With `GRID_VERBOSE=1` it prints every case.
 ## Requests
-- to builder-ui: at 125 % display the Alignment tab's position diagram at 315x184 says "Too small", before and after W5-plot-outside (scratch room1280_ab.py; it is data from 315x200 up). AlignmentRoomTest runs at display 1.0 and does not see it => done when: AlignmentRoomTest also runs at tk scaling 1.25 and every chart's `shown.what == "data"` there (give the diagram at least 200 px of height, or let it grow).
-- to builder-ui: charts with `set_busy` and no title now show only an amber line at the frame, with no "Updating..." text => done when: the window either gives busy charts a title or shows the busy state itself, and a test asserts it.
-- to builder-ui: scatter annotations now take a caption row under the plot; the fit card shows the same R2/RMSE/n => done when: the window decides per chart whether to drop `annotation` where the card already shows it, so the plot keeps its height.
-- to qa: D15 can be asserted without pictures => done when: the walks assert that no canvas item tagged `kind:` outside `semlab.plot.PLOT_KINDS` overlaps the chart's plot rect (`chart._tr`), and log `chart.shown.outside` / `left_out` per shown chart.
+- none
 ## Lessons
-- At display 1.25 the walk found two overlaps the 1.0 walk missed: the heat scroll hint over "Fold 1" and "Col 0" over a y tick label => rule: every layout test of text placement runs at tk scaling 1.0 and 1.25.
-- The first audit counted the histogram marker line and the die-map band ticks as "inside" because they touch the frame => rule: give each item crossing the frame a kind (axis/result) on purpose, and check bboxes with a tolerance of 2 + 1.5 k px.
-- A whole-check run failed one pixel test that passed 3 times alone => rule: rerun a failed pixel test alone and in module order before changing code, and report the flake with its log.
+- The brief said the parity lost its grid; its own after capture held the lines (235,235,235), only 3 of them, invisible in a scaled look => rule: read the pixels (or count the kind-grid items) before taking "gone" from a picture of a faint 1 px mark.
+- A plot a few px lower dropped from 7 y ticks to 3 because `tick_step` picks the step nearest int(target) => rule: when a layout change makes plots smaller, compare tick and grid counts per chart with the tree before it, on canvas and export, at display 1.0 and 1.25.

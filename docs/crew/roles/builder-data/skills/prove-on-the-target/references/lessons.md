@@ -104,3 +104,10 @@
 - How to apply: before starting the second item of a brief in one run, list its open design questions; if any is open, hand back after the first with each question as a Request to main, naming the options and what each moves (a version, a key, a contract line).
 - Rule: Before a second plan item in one run, list its open design questions, and hand back after the first if any is open
 - Source: handoff-rule of run 20261215-175909-7013bb#d7e6bd1bfa
+
+## L-278 — 2026-12-16 — [crew-builder-data] The owned-path guard refused a shell redirect to `$S/...`: i
+- What: [crew-builder-data] The owned-path guard refused a shell redirect to `$S/...`: it reads the command text, not the expanded variable => rule: write scratch paths literally in a command, or put the steps in a script file in scratch.
+- Why: in run 20261216-095459-0e31e7 a command with `> "$S/..."`, `$S` set to the run's scratch folder, was refused as a write outside builder-data's owned paths: the guard reads the text of the call and cannot know where `$S` points. R-7 (L-27) already said "no $VAR output paths"; the run met it again.
+- How to apply: in a shell call write every scratch path out in full, or Write the steps into a .sh file in scratch (paths spelled out there) and run `bash <that file>` in a call of its own; read its logs with Read.
+- Rule: Edit files with Write/Edit; put multi-step shell work in a script written to a literal scratch path, run it alone and confirm the edit landed (no heredoc edits, no $VAR output paths)
+- Source: handoff-rule of run 20261216-095459-0e31e7#1f0ad297ab

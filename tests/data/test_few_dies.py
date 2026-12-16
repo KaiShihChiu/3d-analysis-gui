@@ -14,7 +14,7 @@ from semlab.data import (ALL_SEM, AlignmentSpec, Workspace, WorkspaceError, add_
                          build_die_table, build_model_table, load_tem_csv, location_groups, position_grid,
                          sniff_tem_csv)
 from semlab.data.collfacts import COLLECTION_FACTS_VERSION
-from semlab.data.store import FACTS_VERSION, KEYS_VERSION, META_VERSION
+from semlab.data.store import DIES_VERSION, FACTS_VERSION, KEYS_VERSION, META_VERSION
 from tests.data import synth
 
 KEYS = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
@@ -307,9 +307,10 @@ class RealTest(_Base):
         first = ws.load_sem_collection(ALL_SEM, carearea="LE500", dies=tem)
         folder = os.path.join(ws.tables_dir, "facts")
         names = sorted(os.listdir(folder))
-        # per member: its summary, its whole facts, its keys (W3-data-status-time) and its meta counts
-        # (W5-data-meta-filter); and the collection's facts (W3-data-align-facts)
-        self.assertEqual(len(names), 13, names)
+        # per member: its summary, its whole facts, its keys (W3-data-status-time), its meta counts
+        # (W5-data-meta-filter) and its dies (W6-data-scope-rows); and the collection's facts (W3-data-align-facts)
+        self.assertEqual(len(names), 16, names)
+        self.assertEqual(len([n for n in names if n.endswith(".dies.pkl")]), 3, names)
         self.assertEqual(len([n for n in names if n.startswith("collection.")]), 1, names)
         self.assertEqual(len([n for n in names if n.endswith(".keys.pkl")]), 3, names)
         self.assertEqual(len([n for n in names if n.endswith(".meta.pkl")]), 3, names)
@@ -332,12 +333,16 @@ class RealTest(_Base):
         # and meta_values, which reads the meta files, builds them again (W5-data-meta-filter)
         self.assertEqual(int(ws.meta_values("WAFERID_CSV", carearea="LE500")["n_rows"].sum()),
                          len(ws.load_sem_collection(ALL_SEM, carearea="LE500").df))
+        # and the dies files' reader (tem_coverage(where=) on a metadata column, W6-data-scope-rows) builds them again
+        for did in ws.sem_datasets()["id"]:
+            ws._member_dies(int(did))
         self.assertEqual(sorted(os.listdir(folder)), names)
         for name in names:                              # every file was written again, readable
             with open(os.path.join(folder, name), "rb") as fh:
                 self.assertEqual(pickle.load(fh).version, COLLECTION_FACTS_VERSION if name.startswith("collection.")
                                  else KEYS_VERSION if name.endswith(".keys.pkl")
-                                 else META_VERSION if name.endswith(".meta.pkl") else FACTS_VERSION)
+                                 else META_VERSION if name.endswith(".meta.pkl")
+                                 else DIES_VERSION if name.endswith(".dies.pkl") else FACTS_VERSION)
         # a csv that changes: new table key, new facts, the new rows
         path = os.path.join(self.data, "sem", "P0.csv")
         sem = synth.project_csvs()[0].sem
@@ -347,7 +352,7 @@ class RealTest(_Base):
         os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 10 ** 9))
         ws.scan_source(int(ws.sources()["id"].iloc[0]))
         changed = ws.load_sem_collection(ALL_SEM, carearea="LE500", dies=tem)
-        self.assertEqual(len(os.listdir(folder)), 18)   # the changed member's four and the collection's new one
+        self.assertEqual(len(os.listdir(folder)), 22)   # the changed member's five and the collection's new one
         _clear_facts(folder)
         same_load(self, changed, ws.load_sem_collection(ALL_SEM, carearea="LE500", dies=tem))
 
