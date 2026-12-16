@@ -1921,3 +1921,17 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261216-091356-50fd9f#0389208b22
+
+## L-275 — 2026-12-16 — [crew-qa] G3 failed once in the suite with "restarted: Saving settings" and pass
+- What: [crew-qa] G3 failed once in the suite with "restarted: Saving settings" and passed alone: the bench called a second, later save a restart of the first, which had finished => rule: a bench line that judges jobs counts a restart only from the first job's own end state, never from a name seen twice.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261216-092359-54d6fb#ff56ca8a90
+
+## L-276 — 2026-12-16 — [crew-qa] A function stored as a class attribute in setUpClass became a bound me
+- What: [crew-qa] A function stored as a class attribute in setUpClass became a bound method and the tests erred on their first call => rule: store a module (or wrap with staticmethod) when a test class keeps a product function.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261216-092359-54d6fb#f798a395c2

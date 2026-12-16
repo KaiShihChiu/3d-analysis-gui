@@ -332,9 +332,13 @@ def g2_stall_during_work(ctx):
         idle()
         made = len(os.listdir(app.ws.thumbs_dir)) if os.path.isdir(app.ws.thumbs_dir) else 0
         cancelled = sorted("%s (#%s)" % (h.name, h.id) for h in before_h.values() if h.state == "cancelled")
+        # a restart: a job of the same name started again while one seen before the first switch did not end
+        # done. A later job of a name whose earlier one finished (a settings save after the switch that changed
+        # them: "Saving settings" done, then saved again) is new work, not a restart (W6-qa-after-data).
+        unfinished = {h.name for h in before_h.values() if h.state != "done"}
         restarted = sorted(n for n in {v[0] for v in seen.values()}
                            if sum(1 for v in seen.values() if v[0] == n) > sum(1 for v in before.values() if v[0] == n)
-                           and n in {v[0] for v in before.values()})
+                           and n in unfinished)
         runs = m.test_state()["runs"]
         lines.append(Line("G2", "info", "work: %.1f s until no job; jobs at the first switch: %s; still running after "
                           "the 30th switch: %d; thumbnails made %d; model runs %d; app errors %d"

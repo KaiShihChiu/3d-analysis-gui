@@ -8,9 +8,9 @@ from tests.e2e import _support as S
 
 DATA = "semlab.data"
 PLOT = "semlab.plot"
-# W6: real is one csv per wafer; the line csv LOT04_W02 alone reads group A as 1 x 1 (its 600 columns,
-# 0.015 apart with a jitter of +-0.005, merge into one), where LOT04_W01 alone and the two together read
-# 1 x 600. Its own expected failure (rule R-115), for builder-data's automatic tolerance.
+# W6: real is one csv per wafer; the line csv LOT04_W02 alone read group A as 1 x 1 (its 600 columns,
+# 0.015 apart with a jitter of +-0.005, merged into one) until builder-data's automatic tolerance (E-406).
+# Now in the preset loop as every csv is, and per care area in its own test below.
 LINE_ONE_WAFER = ("real", "line/LOT04_W02.csv")
 
 
@@ -42,8 +42,6 @@ class FeaturesTest(unittest.TestCase):
         for preset in ("small", "medium", "real", "large"):
             root, truth = S.fixture(preset)
             for rel, info in sorted(truth["sem_files"].items()):
-                if (preset, rel) == LINE_ONE_WAFER:          # its own expected failure below (builder-data)
-                    continue
                 cases.append(("%s %s" % (preset, rel), os.path.join(root, rel), info["grids"]))
         root, truth = S.fixture("small")
         cases.append(("die_relative.csv", os.path.join(root, truth["awkward"]["die_relative"]["path"]),
@@ -63,20 +61,24 @@ class FeaturesTest(unittest.TestCase):
                     self.assertAlmostEqual(pitch.pitch_x, 10.0, delta=0.01)
                     self.assertAlmostEqual(pitch.pitch_y, 12.0, delta=0.01)
 
-    @unittest.expectedFailure
     def test_C2_a_line_csv_of_one_wafer_reads_its_600_columns(self):
-        """builder-data (position_grid's automatic tolerance, semlab/data/features.py): real's
-        line/LOT04_W02.csv alone (one wafer of the line geometry, 25 dies, 600 positions 0.015 apart, jitter
-        +-0.005) reads group A as 1 x 1; LOT04_W01 alone and both together read 1 x 600 (truth.json grids).
-        One csv is one wafer (D-45), so a csv alone is the owner's case. Expected to fail until fixed."""
+        """real's line csv one at a time (one wafer of the line geometry, 25 dies, 600 positions 0.015 apart,
+        jitter +-0.005): group A reads 1 x 600 (truth.json grids) for the csv whole and for each care area
+        alone. One csv is one wafer (D-45), so a csv alone is the owner's case. LOT04_W02 read 1 x 1 until
+        builder-data's automatic tolerance split an axis at any ratio (contracts.md 1.3 step 2, E-406)."""
         data = S.need(DATA, "load_sem_csv", "add_local_coords", "feature_points", "position_grid")
         root, truth = S.fixture(LINE_ONE_WAFER[0])
-        t = data.load_sem_csv(os.path.join(root, LINE_ONE_WAFER[1]))
-        df, _ = data.add_local_coords(t.df)
-        got = grid_shape(data, df, "GLR_FSW_L0")
-        print("\n  %s alone: group A %s, truth %s" % (LINE_ONE_WAFER[1], got,
-                                                    truth["sem_files"][LINE_ONE_WAFER[1]]["grids"]["A"]), end="")
-        self.assertEqual(got, tuple(truth["sem_files"][LINE_ONE_WAFER[1]]["grids"]["A"]))
+        for rel in ("line/LOT04_W01.csv", LINE_ONE_WAFER[1]):
+            want = tuple(truth["sem_files"][rel]["grids"]["A"])
+            t = data.load_sem_csv(os.path.join(root, rel))
+            df, _ = data.add_local_coords(t.df)
+            cas = sorted(df["CAREAREA"].astype(str).unique())
+            self.assertEqual(len(cas), 2, cas)                  # the case that read 1 x 1: both care areas
+            for ca, part in [("both", df)] + [(ca, df[df["CAREAREA"].astype(str) == ca]) for ca in cas]:
+                with self.subTest(csv=rel, carearea=ca):
+                    got = grid_shape(data, part, "GLR_FSW_L0")
+                    print("\n  %s alone, care area %s: group A %s, truth %s" % (rel, ca, got, want), end="")
+                    self.assertEqual(got, want)
 
     def test_C3_four_views_draw_for_die_wafer_all(self):
         """Contract level: the data each view of the Features tab draws, through the plot widgets the tab

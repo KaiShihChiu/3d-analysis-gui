@@ -588,15 +588,18 @@
           "n": "16",
           "text": "12: remove the expected-failure mark of C2 (line csv of one wafer reads 1 x 600); the mixed sem + line collection shows the layouts note and no Column 0 fit",
           "state": "open"
+        },
+        {
+          "n": "17",
+          "text": "13: fault probe of the bench's restart rule (a restart that keeps the old job must still fail); fault probes of SampleShapeTest and test_w_sample",
+          "state": "open"
         }
       ],
       "answers": [
         "E-186",
         "E-203",
         "E-248",
-        "E-262",
-        "E-406",
-        "E-407"
+        "E-262"
       ],
       "runsBefore": 96,
       "blocked": "W5-qa-d45 integrated (137 OK); left: D12 real pixels at both sizes, E26 in the window, strict run, 20,000 images, D11, G8; goes after W6-qa-sample",
@@ -1284,7 +1287,8 @@
         "E-344",
         "E-371",
         "E-372",
-        "E-405"
+        "E-405",
+        "E-415"
       ],
       "back": [
         {
@@ -4294,6 +4298,36 @@
       "achieved": 3,
       "closed": "2026-12-16T09:23:24",
       "note": "integration check OK (327 tests); 976 of 990 grids equal, 14 line wafers now 1 x 600; layouts note and refusal on the mixed collection"
+    },
+    {
+      "id": "W6-qa-after-data",
+      "role": "qa",
+      "title": "After builder-data's grid rule: C2's mark removed, the mixed sem + line collection probed, the check green",
+      "wave": "W6",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-16T09:23:45",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Remove the expected-failure mark of C2; a test that the mixed sem + line collection gives the layouts note and no fit; checks/qa.py green",
+          "state": "done"
+        }
+      ],
+      "answers": [
+        "E-406",
+        "E-407"
+      ],
+      "started": "2026-12-16T09:23:47",
+      "runsBefore": 120,
+      "runs": [
+        "20261216-092359-54d6fb"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-16T09:53:56",
+      "note": "integration check OK (148 tests, 1 skip, 1 expected failure G2/G3); C2 mark removed; test_d_layouts with five fault probes; bench restart rule changed"
     }
   ]
 }
