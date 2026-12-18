@@ -246,7 +246,7 @@ class AppShell(object):
         self.jobs = jobs if jobs is not None else JobManager(root)
         self.jobs.on_unhandled_error = self._on_job_error
         self.bus = EventBus(on_error=self._on_bus_error)
-        self.bus.subscribe("status", lambda text, kind="info": self.set_status(text, kind))
+        self.bus.subscribe("status", lambda text, kind=None: self.set_status(text, kind))
         self.timers = Debouncer(root, on_hold=self.hold, on_release=self.release)
         # every dialog of the application goes through this (a tab never calls tkinter.messagebox
         # or filedialog itself): under a background root it answers without opening anything
@@ -636,7 +636,7 @@ class AppShell(object):
             self.error_log.add("poll", exc)
         self._poll_id = self.root.after(POLL_MS, self._poll)
 
-    def set_status(self, text, kind="info", details=None, title=""):
+    def set_status(self, text, kind=None, details=None, title=""):
         """A line in the status bar's message place (cut with an ellipsis, whole in its tooltip);
         with `details` a click opens all of them."""
         self.status_bar.set_message(text, kind, details=details, title=title)

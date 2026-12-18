@@ -222,9 +222,40 @@ def seal_docs(target):
     return module.write_seal(target)
 
 
-def scaffold(target, name, title=None, force=False, source=TEMPLATE, say=print):
+def _load_strip(target):
+    """The project's own tools/scaffold/strip_example.py as a module, None when the template has none."""
+    import importlib.util
+    path = os.path.join(target, "tools", "scaffold", "strip_example.py")
+    if not os.path.isfile(path):
+        return None
+    spec = importlib.util.spec_from_file_location("tkkit_strip_example", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def seal_example(target):
+    """Write tools/scaffold/example.seal.json: the hash of each file that is the example's as it was
+    copied and renamed, so that strip_example.py deletes only a file nobody changed. Returns how many
+    files were sealed, 0 when the template has no strip script."""
+    module = _load_strip(target)
+    return module.write_seal(target) if module else 0
+
+
+def strip_example(target, say=print):
+    """Run the project's strip_example.py --apply; returns its exit code (0: the example is gone)."""
+    module = _load_strip(target)
+    if module is None:
+        say("the template has no tools/scaffold/strip_example.py: nothing was stripped")
+        return 2
+    return module.main(["--root", target, "--apply"])
+
+
+def scaffold(target, name, title=None, force=False, source=TEMPLATE, say=print, strip=False):
     """Copy the template at `source` to `target` with the example package named `name`. Returns
-    {"files": n, "renamed": n files whose text changed, "package": whether an example package was
+    {"files": n, "renamed": n files whose text changed, "stripped": the exit code of strip_example when
+    `strip` (the example's tabs, jobs, tests and walk steps removed at once; None when not asked),
+    "package": whether an example package was
     there to rename, "unsure": files where the package's name is also a variable and its uses were
     left alone (each is said)}. Raises ValueError for a bad name and FileExistsError for a non-empty target
     without `force`."""
@@ -275,6 +306,13 @@ def scaffold(target, name, title=None, force=False, source=TEMPLATE, say=print):
             fh.write("__pycache__/\n*.pyc\n.venv/\nreport/\nsample_data/\n.budget_history.json\n"
                      ".check.lock/\n")
         copied += 1
+    marked = seal_example(target)
+    if marked:
+        say("sealed the %d file(s) of the example (tools/scaffold/example.seal.json): strip_example.py deletes "
+            "only one nobody changed" % marked)
+    stripped = None
+    if strip:
+        stripped = strip_example(target, say)
     sealed = seal_docs(target)
     if sealed:
         say("sealed the %d template document(s) of docs/ (docs/.seal.json): a stage gate knows an untouched one" % sealed)
@@ -284,7 +322,7 @@ def scaffold(target, name, title=None, force=False, source=TEMPLATE, say=print):
     for rel in unsure:
         say("  look at %s: `%s` is the imported package and a variable there; its uses were left "
             "as they are" % (rel, EXAMPLE))
-    return {"files": copied, "renamed": renamed, "package": has_package, "unsure": unsure}
+    return {"files": copied, "renamed": renamed, "package": has_package, "unsure": unsure, "stripped": stripped}
 
 
 NEXT = """
@@ -295,8 +333,10 @@ Next, in {target}:
      python tools/synth/verify.py sample_data
   4. python checks/stage.py --status          where the project is, stage by stage (stages 0 to 10, each with
                                               its template files and its exit gate: references/stages.md)
-     write docs/requirements.md (stage 0), then replace the example tabs in {name}/ui/tabs/ one at a time;
-     add each tab and state to tools/walk/steps.py and to tests/ui/test_layout.py as it is built
+     write docs/requirements.md (stage 0), then build your own tab in {name}/ui/tabs/ ABOVE the marked
+     example blocks of its __init__.py; add each state to tools/walk/steps.py as it is built; when the
+     first tab stands: python tools/scaffold/strip_example.py --apply (the stage-5 gate wants the example
+     gone, or kept with a reason in checks/config.json); or scaffold with --strip-example
   5. python checks/check.py                   then open report/index.html and look at every capture
 When several people build it, each proves a part alone: python checks/data.py, compute.py,
 charts.py, interface.py or test.py (that part's suites only; "no tests yet" passes).
@@ -311,11 +351,14 @@ def main(argv=None):
     p.add_argument("--name", required=True, help="the product's package name (lower case identifier)")
     p.add_argument("--title", default=None, help="the window title (default: the name, capitalised)")
     p.add_argument("--force", action="store_true", help="write into a folder that is not empty")
+    p.add_argument("--strip-example", action="store_true",
+                   help="also remove the example's tabs, jobs, tests and walk steps (a skeleton tab is left); "
+                        "later: python tools/scaffold/strip_example.py --apply")
     p.add_argument("--source", default=TEMPLATE, help=argparse.SUPPRESS)
     a = p.parse_args(argv)
     title = a.title if a.title is not None else a.name.replace("_", " ").title()
     try:
-        got = scaffold(a.target, a.name, title, a.force, a.source)
+        got = scaffold(a.target, a.name, title, a.force, a.source, strip=a.strip_example)
     except (ValueError, FileExistsError, FileNotFoundError) as e:
         print("scaffold: %s" % e)
         return 2

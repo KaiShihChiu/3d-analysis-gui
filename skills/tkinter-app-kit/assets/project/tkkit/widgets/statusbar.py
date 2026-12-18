@@ -71,9 +71,16 @@ class StatusBar(ttk.Frame):
 
     # ------------------------------------------------------------------ the message
 
-    def set_message(self, text, kind="info", details=None, title=""):
-        """Show a message (`kind`: info, ok, warn, error). With `details` (a list of lines) the
-        message is a link: a click calls `on_details(title or text, lines)`."""
+    def set_message(self, text, kind=None, details=None, title=""):
+        """Show a message (`kind`: info, ok, warn, error; "info" when none is given). With `details`
+        (a list of lines) the message is a link: a click calls `on_details(title or text, lines)`.
+        `text` may be the `(text, kind)` of `words.status(...)`; the kind is then the sentence's own
+        and a second `kind` is refused."""
+        if isinstance(text, tuple):
+            if kind is not None:
+                raise ValueError("the kind is in the (text, kind) pair: give one or the other")
+            text, kind = text
+        kind = kind or "info"
         text = "" if text is None else str(text)
         self.details = list(details or [])
         self.details_title = title or text

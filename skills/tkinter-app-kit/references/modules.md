@@ -257,7 +257,15 @@ note slot of `note_chars`, and the job indicator, each with a fixed place.
 | `with jobs` | plus `JobIndicator` ("2 jobs", a bar, a button) and the `JobPopover` (a list of fixed rows with Cancel and Details) |
 
 `set_message(text, kind, details=lines, title=...)` (details open in a window that can be copied
-from), `note(text, kind, action_text, action, ms)`. A message with more than one line of details
+from), `note(text, kind, action_text, action, ms)`. **The kind belongs to the sentence.** A neutral
+sentence ("4 images in wafer_07") is `info`, drawn in the text colour; `warn` and `error` keep their
+colours. A trial drew "4 images in <folder>" in the warning colour because the tab passed
+`"warn" if listing.refused else "info"` for a sentence that did not mention what was refused: the
+kind was chosen at the call site from a data condition, not from the text. Build both together in
+the words module with `tkkit.widgets.words.status(sentence, *problems)`, which returns `(text, kind)`
+(`info` with no problem; with problems they are part of the text and the kind is `warn`), and pass
+the pair whole: `set_status(words.loaded(store))`, `self.status(words.status(...))`. A pair and a
+separate kind together raise `ValueError`; with no kind a plain sentence is `info`. A message with more than one line of details
 ends in the hint "   (click for all)" (`MORE_HINT`). The hint stays whole: where the room is
 short the message is cut before it (it is the slot's `tail=`), and the tooltip holds the whole
 text. The indicator's variants are its three
@@ -328,7 +336,11 @@ States of a step: `current` (bold, filled), `done` (a check mark), `available`, 
 reason in the tooltip and in `reason(key)`; `set_step_state(key, "disabled")` without a reason raises).
 `on_step(key)` is called for an available or done step only; the bar never moves on its own, so a refused
 step stays where it was. Keyboard: Left and Right skip disabled steps, Home and End, Return or space.
-The bar asks one size from its steps and label room (`label_chars`), never from the states; the pane asks
+Every step has a cell of the same width (circle, gap, label room, gap) and the connector is the same
+`step_link` between every two cells in every state; the gap after the label room keeps the bold current
+label, the widest, off the connector (the first version drew it into the connector, which looked
+shorter between steps 1 and 2; the kit test measures the connector lengths and the labels' boxes in
+every combination of states at 100, 125 and 150 %). The bar asks one size from its steps and label room (`label_chars`), never from the states; the pane asks
 `room` and one line per step, and `show(key)` raises a page in place (nothing is mapped or removed).
 `bar.test_state()["req_size"]` and the pane's boxes do not change with a state or a step (the kit tests
 this with the layout probe).
@@ -585,7 +597,7 @@ class Overview(TabBase):
 | `debounce(name, ms, fn)` | for typing and sliders |
 | `draw_turn(name, fn)` | a long draw cut into turns (`latency.md`) |
 | `subscribe(topic, fn)` | the shell's `EventBus`: tabs tell each other through topics, never by reaching into each other |
-| `status(text, kind)` | the status bar |
+| `status(text, kind)` | the status bar; `text` may be the `(text, kind)` of `tkkit.widgets.words.status` |
 | `probe_widgets()` | the named regions for the layout test |
 | `test_action(action, **kw)` | what a test or the walk may do to the tab by name |
 

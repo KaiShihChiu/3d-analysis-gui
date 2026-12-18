@@ -1,3 +1,4 @@
+# tkkit-example: file
 """What the tabs share: the session, the scope, and the named actions of a test or a walk.
 
 A tab never reads a file and never computes: it asks the session for what is loaded, hands work to

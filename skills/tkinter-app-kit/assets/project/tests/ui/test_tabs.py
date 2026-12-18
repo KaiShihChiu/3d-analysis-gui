@@ -1,3 +1,4 @@
+# tkkit-example: file
 """How the tabs behave: what the context bar drives, what a hidden tab does not do, what Cancel
 stops, which answer of two loads is kept, and what is built where.
 

@@ -1,5 +1,6 @@
 """StepBar and StepPane: a bar of fixed size whatever the states, a keyboard that skips what is
 disabled, a pane that raises one step in a room that never changes."""
+import itertools
 import json
 import unittest
 from tkinter import ttk
@@ -196,6 +197,78 @@ class StepBarTest(h.KitCase):
         big = self.make()
         self.assertGreater(big.test_state()["req_size"][0], asked[0])
         self.assertEqual(big.test_state()["cut"], [])
+
+
+class StepBarConnectorTest(h.KitCase):
+    """Every step has a cell of the same width, so every connector has the same length whatever the
+    states, and no label (the bold current one is the widest) reaches a connector."""
+    SIZE = (900, 300)
+    LABELS = [("a", "Choose images"), ("b", "Place sites"), ("c", "Measure"), ("d", "Check")]
+    OTHERS = ("done", "available", "disabled")
+
+    def drawn(self, bar):
+        c = bar.canvas
+        links = sorted((min(c.coords(i)[0::2]), max(c.coords(i)[0::2])) for i in c.find_all() if c.type(i) == "line")
+        texts = [c.bbox(i) for i in c.find_all() if c.type(i) == "text" and c.itemcget(i, "text")]
+        return links, texts
+
+    def check(self, bar, what):
+        links, texts = self.drawn(bar)
+        self.assertEqual(len(links), len(self.LABELS) - 1, what)
+        lengths = [x1 - x0 for x0, x1 in links]
+        self.assertLessEqual(max(lengths) - min(lengths), 1, "%s: connector lengths %s" % (what, lengths))
+        pitch = [links[i + 1][0] - links[i][0] for i in range(len(links) - 1)]
+        self.assertLessEqual(max(pitch) - min(pitch), 1, "%s: the cells are not equal: %s" % (what, pitch))
+        cells = [bar.step_box(k) for k, _ in self.LABELS]
+        widths = [x1 - x0 for x0, x1 in cells]
+        self.assertLessEqual(max(widths) - min(widths), 1, "%s: cell widths %s" % (what, widths))
+        for x0, x1 in links:
+            for box in texts:
+                self.assertFalse(box[0] < x1 and box[2] > x0, "%s: a label (%s) reaches the connector %s" % (
+                    what, box, (x0, x1)))
+
+    def test_connectors_are_equal_and_untouched_in_every_combination_of_states(self):
+        bar = StepBar(self.root, self.LABELS)
+        bar.place(x=theme.P(10), y=theme.P(10))
+        self.settle()
+        n = 0
+        for current in range(len(self.LABELS)):
+            others = [k for i, (k, _) in enumerate(self.LABELS) if i != current]
+            for combo in itertools.product(self.OTHERS, repeat=len(others)):
+                for key, state in zip(others, combo):
+                    bar.set_step_state(key, state, "Do the step before first" if state == "disabled" else "")
+                bar.set_step_state(self.LABELS[current][0], "current")
+                self.check(bar, "current %s, others %s" % (self.LABELS[current][0], combo))
+                n += 1
+        self.assertEqual(n, 4 * 3 ** 3)
+
+    def test_equal_when_the_labels_are_cut_and_for_circles_only(self):
+        for kw in ({"label_chars": 6}, {"variant": "compact"}):
+            bar = StepBar(self.root, self.LABELS, **kw)
+            bar.place(x=theme.P(10), y=theme.P(60))
+            self.settle()
+            for key, _ in self.LABELS:
+                bar.set_step_state(key, "current")
+                self.check(bar, "%s, current %s" % (kw, key))
+            bar.destroy()
+
+    def test_equal_when_the_bar_is_given_less_width(self):
+        bar = StepBar(self.root, self.LABELS)
+        bar.place(x=theme.P(10), y=theme.P(10))
+        self.settle()
+        bar.place_configure(width=bar.test_state()["req_size"][0] * 2 // 3)
+        self.settle()
+        for key, _ in self.LABELS:
+            bar.set_step_state(key, "current")
+            self.check(bar, "narrow, current %s" % key)
+
+
+class StepBarConnectorAt125Test(StepBarConnectorTest):
+    SCALE = 1.25
+
+
+class StepBarConnectorAt150Test(StepBarConnectorTest):
+    SCALE = 1.5
 
 
 class StepPaneTest(h.KitCase):

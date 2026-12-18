@@ -1,3 +1,4 @@
+# tkkit-example: file
 """Fit: the target fitted on chosen features, with a held-out score.
 
 Left, a FormRunPanel: the target, the features (a checkable list), the share held out, two

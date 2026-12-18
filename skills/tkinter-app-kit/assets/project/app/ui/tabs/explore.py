@@ -1,3 +1,4 @@
+# tkkit-example: file
 """Explore: two features against each other, and the distribution of one.
 
 A row of three choices over two ChartPanels: a scatter of two features, its points coloured by

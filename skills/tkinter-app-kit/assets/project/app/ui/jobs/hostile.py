@@ -1,3 +1,4 @@
+# tkkit-example: file
 """The worst data the window must stand, made in memory: the longest names and the most rows.
 
 A layout is proved on data that tries to break it. This job builds a store whose group names, keys

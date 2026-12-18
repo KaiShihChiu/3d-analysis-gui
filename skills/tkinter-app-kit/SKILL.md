@@ -56,7 +56,7 @@ to cost too much in some place, read its entry before bending it: most were bent
 ## The stages
 
 ```
-python checks/stage.py --status              where the project is; what blocks the current stage; writes docs/progress.json
+python checks/stage.py --status              where the project is (`current`), what blocks it; per stage "gates passed n of m; waiting for: ..."; how far the automatic gates reach; writes docs/progress.json
 python checks/stage.py --stage N             the gates of stage N and every stage before it: PASS / FAIL / SKIP, each with its reason
 python checks/stage.py --confirm N "words"   record what a person said, in their words
 python checks/stage.py --stage N --windows   also the gates that need a window (the existing check parts; minutes)
@@ -69,7 +69,7 @@ python checks/stage.py --stage N --windows   also the gates that need a window (
 | 2 | wireframe | `docs/wireframes/<set>/round-N/` | valid, every comment answered, density under thresholds, approved | approval |
 | 3 | UI spec | `docs/spec/` (ui, design, contracts, acceptance) | spec carries the wireframe's regions, per page controls and main object, under thresholds | the page list |
 | 4 | simulated data | `tools/synth`, `tests/data/` | generator and verify run; seed variable; sizes estimated at real scale | what the simulation gets wrong |
-| 5 | shell and tabs | `<package>/ui/` | tabs with `probe_widgets`, scans clean, layout stable | the captures |
+| 5 | shell and tabs | `<package>/ui/` | tabs with `probe_widgets`, scans clean, the example's tabs gone or kept with a reason, layout stable | the captures |
 | 6 | background jobs | `<package>/ui/jobs/` | jobs with keys; stall budget | |
 | 7 | charts | `tests/ui/test_charts.py` | chart rules clean | the captures |
 | 8 | tests | `tests/` | the three tests; harness only; every acceptance line proved; seeded | |
@@ -103,6 +103,12 @@ python <skill>/scripts/scaffold.py <target folder> --name <package> --title "<wi
 python checks/check.py --quick        # in the target: must be green before anything is changed
 python checks/stage.py --status
 ```
+
+`scaffold.py ... --strip-example` also removes the example's tabs at once (a skeleton tab is left); otherwise
+build your first tab above the marked example blocks and run `python tools/scaffold/strip_example.py --apply`
+(stage 5 has a gate for it). The kit's tests never read the project's `docs/` or the example's columns, so
+filling the docs or changing the data format does not turn them red; what holds the example's format and the
+order to replace it is in `references/stages.md`, "Replacing the example".
 
 The layout, the collaboration folders and why they are cut that way: `references/repo-layout.md`.
 Keep `data/` and `core/` free of tkinter; keep everything that runs off the Tk thread in `ui/jobs/`.
@@ -161,6 +167,11 @@ data looks like that the simulation gets wrong; each answer becomes a preset.
 - Text built from data goes through `ui/words.py` into a `FixedLabel` or a `Slot`. Nothing is shown by
   `grid()` and hidden by `grid_remove()` outside these modules (a scan fails the check).
 - Build one tab at a time; copy its walk captures to `docs/captures/stage-5/` and ask a person to look.
+- Take the example away when the first tab of your own stands: `python tools/scaffold/strip_example.py`
+  (a look) then `--apply`. A project that keeps Data, Explore, Fit and Batch beside its own tab, and a context
+  bar that says "choose a folder in the Data tab", fails the stage-5 gate `example-stripped`, unless
+  `keep_example` in `checks/config.json` says why a part stays.
+- A status line's colour comes with its sentence: `words.status(sentence, *problems)` gives `(text, kind)`.
 
 ### Stage 6: move work off the Tk thread
 

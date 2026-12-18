@@ -1,3 +1,4 @@
+# tkkit-example: file
 """The fit's first step, as a thread job; its blocks and its solve are app/core/fit.py's own
 top-level functions, run in the process pool.
 

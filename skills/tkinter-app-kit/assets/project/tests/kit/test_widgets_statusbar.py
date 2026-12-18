@@ -81,6 +81,27 @@ class StatusBarTest(h.KitCase):
         self.assertEqual(st["note"], "")
         self.assertEqual(st["jobs"]["text"], "No jobs")
 
+    def drawn_color(self):
+        label = self.bar.message_slot.label
+        return str(ttk.Style(self.root).lookup(str(label.cget("style")), "foreground"))
+
+    def test_a_neutral_message_is_not_drawn_as_a_warning(self):
+        from tkkit.widgets import words
+        self.build()
+        self.bar.set_message("4 images in wafer_07")
+        st = self.bar.test_state()
+        self.assertEqual(st["kind"], "info")
+        self.assertEqual(self.drawn_color(), theme.kind_color("info"))
+        self.assertNotEqual(theme.kind_color("info"), theme.kind_color("warn"))
+        self.bar.set_message(words.status("4 images in wafer_07"))
+        self.assertEqual(self.bar.test_state()["kind"], "info")
+        self.bar.set_message(words.status("4 images in wafer_07", "2 files not read"))
+        st = self.bar.test_state()
+        self.assertEqual((st["kind"], st["message"]), ("warn", "4 images in wafer_07; 2 files not read"))
+        self.assertEqual(self.drawn_color(), theme.kind_color("warn"))
+        with self.assertRaises(ValueError):
+            self.bar.set_message(words.status("x", "y"), "info")
+
     def test_details_make_the_message_a_link(self):
         self.build()
         lines = ["a.csv: empty", "b.csv: one row", "c.csv: no header"]

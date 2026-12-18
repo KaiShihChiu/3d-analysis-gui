@@ -1,3 +1,4 @@
+# tkkit-example: file
 """The arrays of the Explore charts, as a thread job.
 
 Everything a chart would otherwise do on the Tk thread with the whole data is done here: dropping

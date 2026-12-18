@@ -1,0 +1,19 @@
+{
+  "current": 0,
+  "schema": 1,
+  "stages": {
+    "0": {
+      "confirmed": [],
+      "date": "",
+      "failed": [
+        "requirements-filled",
+        "requirements-confirmed"
+      ],
+      "passed": [],
+      "skipped": [],
+      "status": "current",
+      "title": "Requirements"
+    }
+  },
+  "updated": "2026-12-18"
+}

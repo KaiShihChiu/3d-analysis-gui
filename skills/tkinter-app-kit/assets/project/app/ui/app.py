@@ -1,3 +1,4 @@
+# tkkit-example: file
 """The application window: `build_app(root, data=None)` returns the AppShell, ready to walk.
 
     shell = build_app(root, data="sample_data")
@@ -102,8 +103,7 @@ class Session(object):
     def _loaded(self, store):
         self.loads += 1
         self._take(store, LOADED, "")
-        self.shell.set_status(words.loaded(store), "warn" if store.refused else "info",
-                              details=words.refused(store)[1] or None, title="Files not read")
+        self.shell.set_status(words.loaded(store), details=words.refused(store)[1] or None, title="Files not read")
 
     def _failed(self, exc, text):
         self.loads += 1

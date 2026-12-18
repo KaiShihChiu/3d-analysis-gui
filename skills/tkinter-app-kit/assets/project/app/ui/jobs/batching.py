@@ -1,3 +1,4 @@
+# tkkit-example: file
 """A simulated batch, as a thread job: what the Batch tab runs in place of real work, so that the
 pattern (a form, Run and Cancel with progress, a table of what happened to each item) can be seen
 and tested before an application has any batch of its own.

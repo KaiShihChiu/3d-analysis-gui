@@ -27,6 +27,11 @@ Keyboard: the bar takes the focus; Left and Right move between the steps that ar
 (Home and End to the first and the last), Return or space presses the focused step. The summary
 lines of a StepPane are for the mouse; the bar is the way to the same steps by keyboard.
 
+Every step has a cell of the same width: the circle, a gap, the label room, a gap. The connector
+is the `step_link` between two cells, so its length is the same between every two steps in every
+state, and no label, bold or not, reaches it (the gap after the label room is what keeps the bold
+current label, which is the widest, off the connector).
+
 Both widgets ask for their room when they are made. The bar's width and height depend on the number
 of steps and the label room (`label_chars`), never on the states or on the labels' text; given less
 width than it asks for, the labels are cut with an ellipsis (whole label in the tooltip) and the
@@ -269,7 +274,7 @@ class StepBar(ttk.Frame):
         longest = max(t.measure(label, "bold") for label in self._labels)
         self._label_w = 0 if self.variant == "compact" else min(longest, int(round(chars * t.char_w("bold"))))
         n = len(self._keys)
-        self._cell = self._dot + ((self._gap + self._label_w) if self.variant == "labelled" else 0)
+        self._cell = self._dot + ((2 * self._gap + self._label_w) if self.variant == "labelled" else 0)
         width = 2 * self._pad + n * self._cell + (n - 1) * self._link
         height = 2 * self._pad + max(self._dot, t.line_h("bold"))
         self._asked = (width, height)
@@ -287,7 +292,7 @@ class StepBar(ttk.Frame):
         if self.variant == "compact":
             return 0
         n = len(self._keys)
-        fixed = 2 * self._pad + n * (self._dot + self._gap) + (n - 1) * self._link
+        fixed = 2 * self._pad + n * (self._dot + 2 * self._gap) + (n - 1) * self._link
         return max(0, min(self._label_w, (width - fixed) // n))
 
     def _draw(self):
@@ -303,7 +308,7 @@ class StepBar(ttk.Frame):
         ground = col[self._on if self._on in col else "bg"]
         c.configure(background=ground)
         c.delete("all")
-        cell = self._dot + ((self._gap + room) if self.variant == "labelled" else 0)
+        cell = self._dot + ((2 * self._gap + room) if self.variant == "labelled" else 0)
         cy = height / 2.0
         r = self._dot / 2.0
         line_w = 2 * t.P(t.SIZE["border"])

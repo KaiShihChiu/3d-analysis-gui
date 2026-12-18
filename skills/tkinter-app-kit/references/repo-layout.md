@@ -50,6 +50,8 @@ write no bytecode (`sys.dont_write_bytecode`), so a run leaves no `__pycache__` 
 │   ├── synth/                  make_dataset.py, verify.py, seeds.py (the APP_SEED pattern), presets; writes data + truth.json
 │   ├── walk/                   walk.py, steps.py (the product's scripted walk); writes report/index.html;
 │                               demo_app.py (a demo window with its own steps, for the walk's tests)
+│   ├── scaffold/               strip_example.py (removes the example's tabs, jobs, tests, walk steps; stages.md
+│   │                           "Replacing the example") and example.seal.json (written by scaffold.py)
 │   └── wireframe/              the wireframe review loop (no tkinter): render, serve, next, to_spec, density, spec_density;
 │                               docs/wireframes/<set>/round-N/ holds each round, index.html all of them
 │

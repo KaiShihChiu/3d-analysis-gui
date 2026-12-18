@@ -1,3 +1,4 @@
+# tkkit-example: file
 """The Batch tab: a simulated batch as a background job, Cancel that keeps what was done, the refused
 items run again, and a table that stays the same size for 24 items and for 3,000.
 

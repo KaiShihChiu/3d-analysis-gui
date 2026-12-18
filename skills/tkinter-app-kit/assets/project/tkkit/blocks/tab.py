@@ -204,8 +204,9 @@ class TabBase(object):
         already is. A tab built before the application's data is open reads it through this."""
         self.shell.when_ready(fn)
 
-    def status(self, text, kind="info"):
-        """A line in the status bar."""
+    def status(self, text, kind=None):
+        """A line in the status bar: a sentence ("info" unless `kind` says otherwise) or the
+        `(text, kind)` pair of `tkkit.widgets.words.status`, which keeps a neutral sentence neutral."""
         self.shell.set_status(text, kind)
 
     def size_class(self):

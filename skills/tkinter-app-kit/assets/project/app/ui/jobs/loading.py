@@ -1,3 +1,4 @@
+# tkkit-example: file
 """Reading a folder, as a thread job."""
 from app.data import store as storemod
 from app.ui import words

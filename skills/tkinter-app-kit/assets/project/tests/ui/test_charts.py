@@ -8,8 +8,14 @@ the most rows under the longest names, emptied by an error. Both window sizes, b
 from tests.ui import support
 from tkkit.plot import assert_clean
 
-# the names `TabBase.charts()` gives them: a panel's chart under its probe name, each chart once
-CHARTS = ["explore.histogram.chart", "explore.scatter.chart", "fit.predicted", "fit.residuals", "fit.weights"]
+# the names `TabBase.charts()` gives them: a panel's chart under its probe name, each chart once.
+OWN_CHARTS = []                 # the names of your own tabs' charts
+# tkkit-example: begin
+EXAMPLE_CHARTS = ["explore.histogram.chart", "explore.scatter.chart", "fit.predicted", "fit.residuals", "fit.weights"]
+# tkkit-example: instead
+#| EXAMPLE_CHARTS = []
+# tkkit-example: end
+CHARTS = sorted(OWN_CHARTS + EXAMPLE_CHARTS)
 
 
 @support.per_case("check_charts", "Every chart is clean in every state")

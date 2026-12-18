@@ -1,3 +1,4 @@
+# tkkit-example: file
 """Batch: many items run one after another, and what happened to each one is a table.
 
 A BatchPanel fills the tab: a form with the number of items, a readiness line, Run and Cancel with

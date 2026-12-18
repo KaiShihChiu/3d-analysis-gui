@@ -35,6 +35,7 @@ DPIS = [96, 120]                        # 100 % and 125 %
 # rectangle may move either, whatever the chart shows.
 ALLOW = []
 
+# tkkit-example: begin
 SEED = 1
 ONE_GROUP = "group_02"                  # a group of the generated folder
 NO_VALUES = ("all_missing_feature", "f03")      # a group and the feature that has no value in it
@@ -51,6 +52,7 @@ def sample_folder():
         generate.make_dataset(out, preset="small", seed=SEED)
         _folder.append(out)
     return _folder[0]
+# tkkit-example: end
 
 
 def missing_folder():
@@ -62,7 +64,9 @@ def missing_folder():
 def make_app(root):
     """Build the application on the root the walk made (never visible); return what the walk
     drives: the AppShell, with nothing loaded yet."""
+    # tkkit-example: begin
     sample_folder()
+    # tkkit-example: end
     return build_app(root)
 
 
@@ -107,9 +111,14 @@ def starts(text):
     return starts_with
 
 
+# tkkit-example: begin
 LOADED = {"data.data": "loaded", "status.kind": "warn"}
 
+# tkkit-example: end
+
+# Your own steps go at the top of the list, above the marked blocks. A tab's block is removed with its tab.
 STEPS = [
+    # tkkit-example: begin tab data
     # ---- Data ---------------------------------------------------------------------------------------
     {"tab": "data", "state": "empty",
      "expect": {"data.panel": "empty", "data.rows": 0, "data.message": words.EMPTY_DATA, "data.data": "empty"}},
@@ -130,7 +139,8 @@ STEPS = [
      "expect": {"data.panel": "loaded", "data.rows": HOSTILE_ROWS, "data.scope": "*", "data.columns": 34}},
     {"call": act("data", "choose", folder=missing_folder), "state": "error",
      "expect": {"data.panel": "error", "data.data": "error", "data.rows": 0, "status.kind": "error"}},
-
+    # tkkit-example: end
+    # tkkit-example: begin tab explore
     # ---- Explore ------------------------------------------------------------------------------------
     {"tab": "explore", "state": "error",
      "expect": {"explore.scatter": "error", "explore.histogram": "error", "explore.data": "error"}},
@@ -158,7 +168,8 @@ STEPS = [
      "state": "longest names, most rows",
      "expect": {"explore.scatter": "loaded", "explore.histogram": "loaded", "explore.series": 3,
                 "explore.scope": "*", "explore.choices": 31}},
-
+    # tkkit-example: end
+    # tkkit-example: begin tab fit
     # ---- Fit ----------------------------------------------------------------------------------------
     {"tab": "fit", "state": "longest names, ready",
      "expect": {"fit.run": "idle", "fit.ready": True, "fit.features": 30, "fit.pages": "empty",
@@ -192,7 +203,8 @@ STEPS = [
      "expect": {"fit.ready": False, "fit.chosen": 0, "fit.readiness": ["ok", "error"], "fit.run": "idle"}},
     {"call": act("fit", "load", folder=missing_folder), "state": "error",
      "expect": {"fit.data": "error", "fit.pages": "error", "fit.ready": False}},
-
+    # tkkit-example: end
+    # tkkit-example: begin tab batch
     # ---- Batch --------------------------------------------------------------------------------------
     {"tab": "batch", "state": "empty",
      "expect": {"batch.run": "idle", "batch.panel": "empty", "batch.message": words.EMPTY_BATCH,
@@ -229,4 +241,15 @@ STEPS = [
     {"call": act("batch", "run", fail=True), "state": "error",
      "expect": {"batch.run": "error", "batch.panel": "error", "batch.summary_kind": "error",
                 "batch.items": 0, "batch.message": starts("The workspace cannot be written")}},
+    # tkkit-example: end
+    # tkkit-example: begin
+    # tkkit-example: instead if no own tab
+    #| {"tab": "main", "state": "empty", "expect": {"main.panel": "empty"}},
+    #| {"call": act("main", "state", name="loading"), "state": "loading",
+    #|  "expect": {"main.panel": "loading"}},
+    #| {"call": act("main", "state", name="loaded"), "state": "loaded",
+    #|  "expect": {"main.panel": "loaded"}},
+    #| {"call": act("main", "state", name="error"), "state": "error",
+    #|  "expect": {"main.panel": "error"}},
+    # tkkit-example: end
 ]

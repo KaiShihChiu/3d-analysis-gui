@@ -10,6 +10,9 @@ an interface are built through one small set of functions.
     words.blank(None)                           -> "(blank)"
     words.numeric_order(["10", "2", "b", 1.0])  -> [1.0, "2", "10", "b"]
     words.join_more(names, limit=3)             -> "a, b, c +2 more"
+    words.status("4 images in wafer_07")        -> ("4 images in wafer_07", "info")
+    words.status("4 images in wafer_07", "2 files not read")
+                                                -> ("4 images in wafer_07; 2 files not read", "warn")
 
     notes = words.OnceNotes()
     if notes.say(dataset_key, load_notes):      # True only the first time for these notes
@@ -21,7 +24,7 @@ import numbers
 
 BLANK = "(blank)"
 
-__all__ = ["BLANK", "count", "blank", "labelled", "numeric_order", "join_more", "OnceNotes"]
+__all__ = ["BLANK", "count", "blank", "labelled", "numeric_order", "join_more", "status", "OnceNotes"]
 
 
 def count(n, singular, plural=None):
@@ -94,6 +97,21 @@ def join_more(items, limit=3, sep=", "):
     if len(items) <= limit:
         return sep.join(items)
     return "%s +%d more" % (sep.join(items[:limit]), len(items) - limit)
+
+
+def status(sentence, *problems):
+    """A status line and its kind, made together: `(text, kind)`.
+
+    The kind belongs to the sentence, not to the place that shows it. With no problem the line is
+    neutral ("info"): "4 images in wafer_07". With problems they are part of the text and the line
+    is a warning: "4 images in wafer_07; 2 files not read". A neutral sentence is therefore never
+    drawn in the warning colour because something else was refused; say what was refused in the
+    sentence, or leave the warning out. Pass the result to `set_status` / `TabBase.status` whole.
+    """
+    problems = [str(p).strip() for p in problems if p is not None and str(p).strip()]
+    if not problems:
+        return str(sentence), "info"
+    return "%s; %s" % (sentence, "; ".join(problems)), "warn"
 
 
 class OnceNotes(object):

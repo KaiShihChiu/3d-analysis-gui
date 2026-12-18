@@ -1,3 +1,4 @@
+# tkkit-example: file
 """The whole task as a user does it, on the real preset, judged by the truth of the data.
 
 The dataset is generated (tools/synth/, the `real` preset) with a truth file that says which

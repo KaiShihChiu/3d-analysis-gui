@@ -1,9 +1,8 @@
 """Nothing in the window moves when the data comes, goes, grows or fails.
 
-Every tab is taken through every state of the walk (tools/walk/steps.py: empty, loading, loaded,
-one group, the longest names and the most rows, a notice, no rows after a filter, an error; for
-the fit also running, cancelled and after a run), at the smallest window and at the user's display,
-at 100 % and 125 %. In every state the named regions of the window (`probe_widgets()`) are where
+Every tab of the strip is taken through every state of the walk (tools/walk/steps.py: empty,
+loading, loaded, the longest names and the most rows, a notice, an error, and what else the tab
+has), at the smallest window and at the user's display, at 100 % and 125 %. In every state the named regions of the window (`probe_widgets()`) are where
 they were in the tab's first state, no child ends outside its parent, and no label or button has
 its text cut by its own room.
 """
@@ -15,7 +14,7 @@ from tools.walk import steps
 
 ALLOW = tuple(steps.ALLOW)      # the walk's list, each name with its reason there. It is empty:
 #                                 a chart's plot rectangle may not move either
-TABS = ["data", "explore", "fit", "batch"]
+MIN_STATES = 4          # the four states every panel is specified in: empty, loading, loaded, error
 
 
 @support.per_case("check_layout", "No region moves through the states")
@@ -33,9 +32,9 @@ class LayoutTest(support.AppCase):
             for row in probe.cut_texts(widgets):
                 faults.append("%s / %s: text cut: %r needs %s px, has %s" % (
                     tab, state, row["text"], row["need"], row["room"]))
-        self.assertEqual(list(probes), TABS)
+        self.assertEqual(sorted(probes), sorted(shell.names()), "every tab of the strip is taken through the walk")
         for tab, probe in probes.items():
-            self.assertGreaterEqual(len(probe.states), 8, "the tab %r was not taken through its states" % tab)
+            self.assertGreaterEqual(len(probe.states), MIN_STATES, "the tab %r was not taken through its states" % tab)
         self.assertEqual(faults, [])
         for tab, probe in probes.items():
             probe.assert_stable(self, allow=ALLOW)

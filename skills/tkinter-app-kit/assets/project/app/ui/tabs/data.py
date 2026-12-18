@@ -1,3 +1,4 @@
+# tkkit-example: file
 """Data: the rows of the group the context bar names, and where a folder is chosen.
 
 One FilterTablePanel fills the tab. Its states are the session's: empty until a folder is chosen,

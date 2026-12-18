@@ -85,6 +85,16 @@ class JoinMoreTests(unittest.TestCase):
         self.assertEqual(join_more(["a", None]), "a, (blank)")
 
 
+class StatusTests(unittest.TestCase):
+    def test_a_neutral_sentence_is_info(self):
+        self.assertEqual(words.status("4 images in wafer_07"), ("4 images in wafer_07", "info"))
+        self.assertEqual(words.status("4 images", "", None, "  "), ("4 images", "info"))
+
+    def test_problems_are_in_the_text_and_make_it_a_warning(self):
+        self.assertEqual(words.status("4 images in wafer_07", "2 files not read", "1 empty"),
+                         ("4 images in wafer_07; 2 files not read; 1 empty", "warn"))
+
+
 class OnceNotesTests(unittest.TestCase):
     def test_a_note_of_a_whole_set_is_said_once(self):
         notes = OnceNotes()

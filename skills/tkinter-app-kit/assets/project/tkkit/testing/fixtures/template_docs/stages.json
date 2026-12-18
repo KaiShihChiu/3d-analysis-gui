@@ -1,0 +1,335 @@
+{
+  "schema": 1,
+  "about": "The single source of the stages of building an application with the kit: what each stage is for, what goes in, which template files are filled, the commands, the exit gate (checks a script can run) and what a person must confirm. python checks/stage.py --status prints it as a table; python checks/stage.py --stage N (or check.py --stage N) runs the gates of stage N and of every stage before it. A gate with \"window\": true is delegated to the existing check parts (they open invisible Tk windows) and is run only with --windows. {package} is the product's package folder.",
+  "gate_types": {
+    "exists": "every path (a glob may match) exists",
+    "filled": "the file is not the untouched template (it differs from docs/.seal.json), holds no placeholder line (TODO, YYYY-MM-DD, 'Paste the first request here', '(list them)'), and each named section has at least min_words words",
+    "table_rows": "a section's table has at least min_rows rows whose given column is not empty",
+    "json_file": "the file is JSON and has the keys",
+    "grep": "a pattern is found in at least one file of the globs (and in none of them when absent is true)",
+    "command": "the command exits 0 (it opens no window)",
+    "window": "the command exits 0; it opens invisible Tk windows, so it runs only with --windows",
+    "wireframe_valid": "the latest round of every screen set validates against the wireframe schema",
+    "wireframe_answered": "every comment of every round before the latest is answered done / not done in the next round's changes.md",
+    "wireframe_density": "the latest wireframes carry no density flag",
+    "wireframe_approved": "the latest round of every screen set is approved (feedback.json), or a person said to go on without one (--confirm)",
+    "spec_density": "docs/spec/ui.md carries every page and region of the approved wireframe, states per page the controls and the main object, and crosses none of the density thresholds",
+    "acceptance_proofs": "every acceptance line names a proof and each .py file it names exists",
+    "acceptance_closed": "no acceptance line is still 'open'",
+    "example_stripped": "no marker of the scaffold's example (tools/scaffold/strip_example.py) is left in the project, except what keep_example in checks/config.json keeps with a reason; a scan, no window",
+    "confirmed": "a person's words are recorded for this stage (python checks/stage.py --confirm N \"words\")"
+  },
+  "stages": [
+    {
+      "n": 0, "id": "requirements", "title": "Requirements",
+      "purpose": "Write down what the owner asked for, in their words, with the screen, the data scale and the limits, before anything is made.",
+      "inputs": ["the owner's first request", "the display and its scaling", "the real scale of the data", "the package limits and Python version"],
+      "files": ["docs/requirements.md"],
+      "commands": [],
+      "confirm": "The owner reads the tasks in section 5 and says they are the tasks, in the order they do them.",
+      "prevents": [
+        "A GUI built on ten rows hides every problem of the real scale.",
+        "The owner's request is replaced by the agent's summary and then built.",
+        "Tests run at a display size the owner does not use."
+      ],
+      "gates": [
+        {"id": "requirements-filled", "type": "filled", "path": "docs/requirements.md",
+         "sections": ["The request", "Limits", "The tasks"], "min_words": 6,
+         "why": "the request, the limits (display, data scale, packages) and the tasks are written, not the template's placeholders",
+         "fix": "fill docs/requirements.md from the owner's words; ask what you cannot find in the repository"},
+        {"id": "requirements-confirmed", "type": "confirmed",
+         "why": "the owner agreed the task list",
+         "fix": "show the owner section 5, then: python checks/stage.py --confirm 0 \"<their words>\""}
+      ]
+    },
+    {
+      "n": 1, "id": "scaffold", "title": "Scaffold",
+      "purpose": "Copy the project template so that the folder structure, the kit, the checks and the collaboration folders exist and the first check is green before anything is changed.",
+      "inputs": ["the package name", "the window title"],
+      "files": ["docs/stages.json", "docs/progress.json", "docs/decisions.md", "docs/briefs/_template.md"],
+      "commands": ["python <skill>/scripts/scaffold.py <folder> --name <package> --title \"<title>\"", "python checks/check.py --quick", "python checks/stage.py --status"],
+      "confirm": "",
+      "prevents": [
+        "A project started by copying files by hand begins with a missing folder and a stale import.",
+        "Changes made on a red baseline: nobody knows which failure is new."
+      ],
+      "gates": [
+        {"id": "structure", "type": "exists",
+         "paths": ["tkkit/__init__.py", "tkkit/core/fingerprint.py", "tkkit/core/batch.py", "tkkit/widgets/stepbar.py", "tkkit/widgets/imageview.py", "tkkit/widgets/batchtable.py", "tkkit/blocks/stepped.py", "checks/check.py", "checks/stage.py", "tools/synth/make_dataset.py", "tools/wireframe/render.py", "tests/kit", "docs/stages.json", "docs/progress.json", "docs/decisions.md", "docs/briefs/_template.md", "docs/wireframes", "docs/captures", "docs/spec/ui.md", "{package}/__init__.py"],
+         "why": "the kit, the checks and the collaboration folders are in place",
+         "fix": "run scripts/scaffold.py again into an empty folder, or copy the missing files from assets/project"},
+        {"id": "baseline-green", "type": "window", "command": ["{python}", "checks/check.py", "--quick"], "part": "quick",
+         "why": "the scaffolded project passes its own quick check before any change",
+         "fix": "run python checks/check.py --quick with --windows given to stage.py, and fix what it prints"}
+      ]
+    },
+    {
+      "n": 2, "id": "wireframe", "title": "Wireframe",
+      "purpose": "Settle structure, flow and density with the owner on a gray-box page, round by round, before the UI spec is written.",
+      "inputs": ["docs/requirements.md", "the tasks in the order the owner does them"],
+      "files": ["docs/wireframes/<set>/round-N/wireframe.json", "docs/wireframes/<set>/round-N/feedback.json", "docs/wireframes/<set>/round-N/changes.md"],
+      "commands": ["python -m tools.wireframe.render docs/wireframes/<set>", "python -m tools.wireframe.serve docs/wireframes/<set>", "python -m tools.wireframe.density <wireframe.json>", "python -m tools.wireframe.next docs/wireframes/<set>"],
+      "confirm": "The owner approves the round in the page (recorded in feedback.json), or says in words to go on without a wireframe (recorded with --confirm 2).",
+      "prevents": [
+        "A wrong structure found after the tkinter code is written.",
+        "A comment on the page that the next round silently ignores.",
+        "A page with forty controls approved because nobody counted."
+      ],
+      "gates": [
+        {"id": "wireframe-valid", "type": "wireframe_valid", "or_confirmed": true,
+         "why": "the latest wireframe.json of every set follows the schema",
+         "fix": "write docs/wireframes/<set>/round-1/wireframe.json (references/wireframe.md) and fix what the checker names"},
+        {"id": "wireframe-answered", "type": "wireframe_answered",
+         "why": "every comment of an earlier round is answered done / not done, with the reason",
+         "fix": "answer each comment in the next round's changes.md"},
+        {"id": "wireframe-density", "type": "wireframe_density", "or_confirmed": true,
+         "why": "no page is over the density thresholds (controls, depth, main object share, duplicate labels)",
+         "fix": "run python -m tools.wireframe.density on the wireframe and split or trim the flagged pages"},
+        {"id": "wireframe-approved", "type": "wireframe_approved", "or_confirmed": true,
+         "why": "the owner approved the latest round, or said to go on without",
+         "fix": "ask the owner to press Approve on the page; or record their words with --confirm 2"}
+      ]
+    },
+    {
+      "n": 3, "id": "ui-spec", "title": "UI spec",
+      "purpose": "Write what the window shows in every state, the design tokens, the acceptance lines and the contracts, with the approved wireframe's regions merged in, so that no part is built against a guess.",
+      "inputs": ["the approved wireframe.json", "docs/requirements.md", "references/design-template.md", "references/layout-rules.md"],
+      "files": ["docs/spec/ui.md", "docs/spec/design.md", "docs/spec/contracts.md", "docs/spec/acceptance.md"],
+      "commands": ["python -m tools.wireframe.to_spec <approved wireframe.json>", "python -m tools.wireframe.spec_density <approved wireframe.json> docs/spec/ui.md"],
+      "confirm": "The owner reads the spec's page list (each page's main object and what comes later) and says it is what they want built.",
+      "prevents": [
+        "The spec drifts from the wireframe the owner approved, and the built app is crowded.",
+        "A panel whose four states cannot be written in the same room moves when data arrives.",
+        "Two parts built against each other's guess, with no contract written.",
+        "A threshold chosen on simulated data presented as a finding."
+      ],
+      "gates": [
+        {"id": "ui-filled", "type": "filled", "path": "docs/spec/ui.md", "sections": ["Tabs"], "min_words": 60,
+         "why": "the tabs section is written, with the four states of every region",
+         "fix": "merge the to_spec output into docs/spec/ui.md section 3 and fill the purpose lines"},
+        {"id": "design-filled", "type": "filled", "path": "docs/spec/design.md",
+         "sections": ["Density", "Thresholds not yet shown on real data"], "min_words": 15,
+         "why": "the density per tab at the smallest window is designed, and every threshold set on simulated data is listed as not yet shown on real data",
+         "fix": "fill sections 5 and 9 of docs/spec/design.md (references/design-template.md, references/layout-rules.md)"},
+        {"id": "contracts-filled", "type": "filled", "path": "docs/spec/contracts.md",
+         "why": "the calls between data, computation and interface are written",
+         "fix": "write the calls and the result types into docs/spec/contracts.md and date its version line"},
+        {"id": "acceptance-written", "type": "table_rows", "path": "docs/spec/acceptance.md", "section": "One block per task", "column": 1, "min_rows": 1,
+         "why": "each task of the requirements has at least one acceptance line",
+         "fix": "turn each task of docs/requirements.md section 5 into numbered lines in section C"},
+        {"id": "spec-carries-wireframe", "type": "spec_density", "or_confirmed": true,
+         "why": "the spec has every page and region of the approved wireframe, states per page the controls and the main object, and stays under the density thresholds",
+         "fix": "run python -m tools.wireframe.spec_density <wireframe.json> docs/spec/ui.md and fix each sentence it prints"},
+        {"id": "spec-confirmed", "type": "confirmed",
+         "why": "the owner agreed the spec",
+         "fix": "ask the owner, then: python checks/stage.py --confirm 3 \"<their words>\""}
+      ]
+    },
+    {
+      "n": 4, "id": "simulated-data", "title": "Simulated data",
+      "purpose": "Make data at the real scale, with its truth, awkward files and a seed that can be changed, and estimate sizes and times at the real scale before a storage format is chosen.",
+      "inputs": ["the data scale of docs/requirements.md", "the real image size, rows and sites the owner gave"],
+      "files": ["tools/synth/generate.py", "tools/synth/seeds.py", "tests/data/test_seeded.py", "docs/spec/design.md"],
+      "commands": ["python tools/synth/make_dataset.py --out sample_data --preset real --seed 1", "python tools/synth/verify.py sample_data", "APP_SEED=<a seed nobody looked at> python -m unittest tests.data.test_seeded"],
+      "confirm": "The owner says what the real data looks like that the simulation gets wrong; each answer becomes a preset or a line in the spec.",
+      "prevents": [
+        "Tests pass on the seed the author looked at and nowhere else.",
+        "A storage format chosen before anybody multiplied the real image size by the real count.",
+        "Tests that assert against the application's own output agree with a wrong application.",
+        "A derived file written into the user's data folder."
+      ],
+      "gates": [
+        {"id": "seed-variable", "type": "grep", "paths": ["tools/synth/*.py"], "pattern": "[A-Z]+_SEED",
+         "why": "the generator takes its seed from an environment variable",
+         "fix": "keep tools/synth/seeds.py and make_dataset.py's use of seeds.env_seed"},
+        {"id": "synth-runs", "type": "command", "command": ["{python}", "-B", "tools/synth/make_dataset.py", "--out", "{tmp}/data", "--preset", "small"],
+         "why": "the generator writes a dataset and reads it back against its truth",
+         "fix": "run the command and read what verify prints"},
+        {"id": "seeded-test", "type": "grep", "paths": ["tests/**/*.py"], "pattern": "env_seed|environ.*_SEED",
+         "why": "at least one test takes its seed from the variable",
+         "fix": "copy tests/data/test_seeded.py for each test that uses random simulated data"},
+        {"id": "seeded-test-passes", "type": "command", "command": ["{python}", "-B", "-m", "unittest", "tests.data.test_seeded"],
+         "why": "the example seeded test passes",
+         "fix": "run it and read the failure; it names the seed"},
+        {"id": "sizes-estimated", "type": "filled", "path": "docs/spec/design.md", "sections": ["Sizes and times at the real scale"], "min_words": 20,
+         "why": "the sizes and times are estimated at the real scale (real image size x rows x sites) before a storage format is chosen",
+         "fix": "fill section 10 of docs/spec/design.md with the table of references/working-method.md section 2"},
+        {"id": "data-confirmed", "type": "confirmed",
+         "why": "the owner said what the simulation gets wrong",
+         "fix": "ask, then: python checks/stage.py --confirm 4 \"<their words>\""}
+      ]
+    },
+    {
+      "n": 5, "id": "shell-and-tabs", "title": "Shell and tabs",
+      "purpose": "Build the application shell and each tab from the kit's blocks, one tab at a time, each with its states and its probe widgets.",
+      "inputs": ["docs/spec/ui.md", "docs/spec/contracts.md", "references/modules.md"],
+      "files": ["{package}/ui/app.py", "{package}/ui/tabs/<tab>.py", "{package}/ui/words.py", "tools/walk/steps.py"],
+      "commands": ["python -m <package>", "python -m tkkit.gallery", "python tools/scaffold/strip_example.py [--apply]", "python checks/check.py --only layout"],
+      "confirm": "The owner looks at the captures of the stage in docs/captures/stage-5 and says the tabs are what the wireframe promised.",
+      "prevents": [
+        "A tab built from a one-off widget instead of a block, which is where the next layout move comes from.",
+        "Controls shown and hidden by grid() so that the layout jumps.",
+        "A tab with no probe widgets, so the layout test sees nothing.",
+        "The scaffold's example tabs left beside the product's own, and a context bar saying 'No data yet - choose a folder in the Data tab' over a product that has no Data tab."
+      ],
+      "gates": [
+        {"id": "tabs-exist", "type": "exists", "paths": ["{package}/ui/app.py", "{package}/ui/tabs/*.py"],
+         "why": "the shell and its tab modules exist",
+         "fix": "build each tab as a TabBase subclass from the blocks"},
+        {"id": "probe-widgets", "type": "grep", "paths": ["{package}/ui/tabs/*.py"], "pattern": "def probe_widgets",
+         "why": "tabs declare the named containers whose geometry must not move",
+         "fix": "declare probe_widgets() in every tab"},
+        {"id": "scans-clean", "type": "command", "command": ["{python}", "-B", "checks/check.py", "--only", "scans"],
+         "why": "the source scans find no tkinter in data/core, no stray window, no literal size",
+         "fix": "fix each finding the scan prints"},
+        {"id": "example-stripped", "type": "example_stripped",
+         "why": "the example tabs and the example's context sentences are not left beside the product's own tabs",
+         "fix": "python tools/scaffold/strip_example.py --apply (a look first without --apply); to keep a part on purpose, name it in checks/config.json under keep_example with the reason"},
+        {"id": "layout-stable", "type": "window", "command": ["{python}", "checks/check.py", "--only", "layout"], "part": "layout",
+         "why": "no named widget moved between states at either window size",
+         "fix": "run with --windows; reserve room for what moved (references/layout-stability.md)"},
+        {"id": "captures-stage-5", "type": "exists", "paths": ["docs/captures/stage-5/*"],
+         "why": "the screens of this stage are kept for the person to look at",
+         "fix": "copy the walk's captures of this stage into docs/captures/stage-5/"},
+        {"id": "tabs-confirmed", "type": "confirmed",
+         "why": "a person looked at the captures",
+         "fix": "ask the owner, then: python checks/stage.py --confirm 5 \"<their words>\""}
+      ]
+    },
+    {
+      "n": 6, "id": "background-jobs", "title": "Background jobs",
+      "purpose": "Move every action over one frame off the Tk thread, with a key so the latest wins, progress, cancel and a press feedback, and prove the stall budget.",
+      "inputs": ["the slowest computations of docs/requirements.md", "references/latency.md"],
+      "files": ["{package}/ui/jobs/<job>.py", "tests/ui/test_latency.py"],
+      "commands": ["python checks/interface.py"],
+      "confirm": "",
+      "prevents": [
+        "The window freezes while a file is read or a fit runs.",
+        "A job function that cannot be pickled, found when the process pool is first used.",
+        "A budget loosened to pass instead of the cause found."
+      ],
+      "gates": [
+        {"id": "jobs-exist", "type": "exists", "paths": ["{package}/ui/jobs/*.py", "tests/ui/test_latency.py"],
+         "why": "jobs and the latency test exist",
+         "fix": "move work off the Tk thread into {package}/ui/jobs/ and extend tests/ui/test_latency.py"},
+        {"id": "jobs-use-keys", "type": "grep", "paths": ["{package}/ui/**/*.py"], "pattern": "key\\s*=",
+         "why": "jobs are submitted with a key so that the latest request wins",
+         "fix": "give every submitted job a key"},
+        {"id": "latency-budget", "type": "window", "command": ["{python}", "checks/interface.py"], "part": "latency",
+         "why": "stall p99 under 50 ms and never over 100 ms while real jobs run",
+         "fix": "run with --windows; read the stall monitor's worst ticks and fix the cause"}
+      ]
+    },
+    {
+      "n": 7, "id": "charts", "title": "Charts",
+      "purpose": "Draw each chart with the kit's chart classes, legend outside, bands reserved, and run the chart rules at both window sizes and scales.",
+      "inputs": ["references/charts.md", "docs/spec/ui.md section 5"],
+      "files": ["tests/ui/test_charts.py", "{package}/ui/tabs/<tab>.py"],
+      "commands": ["python checks/charts.py", "python -m tkkit.plot.gallery --size 1280x775 --scale 1.25"],
+      "confirm": "A person looks at each chart's capture in docs/captures/stage-7 and says nothing lies over the data and the text is readable.",
+      "prevents": [
+        "A legend or caption over the data.",
+        "Tick labels that overlap, or a chart that jumps when its legend gets a longer name.",
+        "Matplotlib imported although the limits said no."
+      ],
+      "gates": [
+        {"id": "chart-test", "type": "grep", "paths": ["tests/ui/test_charts.py"], "pattern": "check_chart",
+         "why": "the chart rule check runs on every chart of the product",
+         "fix": "call tkkit.plot.rules.check_chart for each chart at both sizes and scales"},
+        {"id": "chart-rules", "type": "window", "command": ["{python}", "checks/charts.py"], "part": "charts",
+         "why": "no chart rule is broken",
+         "fix": "run with --windows; fix the chart the rule names"},
+        {"id": "captures-stage-7", "type": "exists", "paths": ["docs/captures/stage-7/*"],
+         "why": "the charts' screens are kept for a person to look at",
+         "fix": "copy the walk's chart captures into docs/captures/stage-7/"},
+        {"id": "charts-confirmed", "type": "confirmed",
+         "why": "a person looked at the charts",
+         "fix": "ask, then: python checks/stage.py --confirm 7 \"<their words>\""}
+      ]
+    },
+    {
+      "n": 8, "id": "tests", "title": "Tests",
+      "purpose": "Have the three tests every product has, a test of every acceptance line, and the tests on random data rerun on seeds nobody looked at, all without a visible window.",
+      "inputs": ["docs/spec/acceptance.md", "references/testing.md"],
+      "files": ["tests/ui/test_layout.py", "tests/ui/test_latency.py", "tests/ui/test_charts.py", "tests/e2e/", "tests/data/test_seeded.py"],
+      "commands": ["python checks/check.py", "APP_SEED=<unseen> python -m unittest discover -s tests/data -t ."],
+      "confirm": "",
+      "prevents": [
+        "A test that pops a window over the user's work.",
+        "A layout test that was never shown red, so nobody knows it can see.",
+        "An acceptance line with no proof, or a proof that names a file that does not exist."
+      ],
+      "gates": [
+        {"id": "three-tests", "type": "exists", "paths": ["tests/ui/test_layout.py", "tests/ui/test_latency.py", "tests/ui/test_charts.py"],
+         "why": "layout, latency and chart tests exist",
+         "fix": "write them with the first tab (references/testing.md)"},
+        {"id": "tests-are-unseen", "type": "grep", "paths": ["tests/ui/*.py"], "pattern": "harness",
+         "why": "the window tests use the harness, so no window is visible",
+         "fix": "build every test window through tkkit.testing.harness"},
+        {"id": "no-bare-window", "type": "grep", "paths": ["tests/ui/*.py", "tests/e2e/*.py"], "pattern": "(^|[^.\\w])(tk\\.)?(Tk|Toplevel)\\(", "absent": true,
+         "why": "no test creates a Tk() or Toplevel() outside the harness",
+         "fix": "replace it with harness.make_root()"},
+        {"id": "acceptance-proofs", "type": "acceptance_proofs",
+         "why": "every acceptance line names a proof that exists",
+         "fix": "write the test the line names, or correct the line"},
+        {"id": "tests-green", "type": "window", "command": ["{python}", "checks/check.py", "--only", "tests"], "part": "tests",
+         "why": "every suite passes, the watcher saw no window, no timing outlier",
+         "fix": "run with --windows; read the first FAIL block"}
+      ]
+    },
+    {
+      "n": 9, "id": "walk-and-report", "title": "Walk and report",
+      "purpose": "Walk every tab in every state at both sizes, look at every capture, and close or waive every acceptance line.",
+      "inputs": ["tools/walk/steps.py", "references/walkthrough-report.md"],
+      "files": ["tools/walk/steps.py", "report/index.html", "docs/captures/", "docs/spec/acceptance.md"],
+      "commands": ["python tools/walk/walk.py"],
+      "confirm": "A person says they looked at every capture and that the hashes of different steps differ.",
+      "prevents": [
+        "A capture filed as 'loaded' of a window that never loaded.",
+        "A table column too narrow for its content, seen by nobody.",
+        "An acceptance line left open at delivery."
+      ],
+      "gates": [
+        {"id": "walk-runs", "type": "window", "command": ["{python}", "checks/check.py", "--only", "walk"], "part": "walk",
+         "why": "every step ran, every expect held, the layout and chart rules passed",
+         "fix": "run with --windows; read the step that failed"},
+        {"id": "report-exists", "type": "exists", "paths": ["report/index.html"],
+         "why": "the report was written",
+         "fix": "python tools/walk/walk.py"},
+        {"id": "acceptance-closed", "type": "acceptance_closed",
+         "why": "every acceptance line is proved, noted or waived (with who decided)",
+         "fix": "prove the line, or waive it with the owner's words"},
+        {"id": "walk-confirmed", "type": "confirmed",
+         "why": "a person looked at every capture",
+         "fix": "look, then: python checks/stage.py --confirm 9 \"<what you looked at>\""}
+      ]
+    },
+    {
+      "n": 10, "id": "delivery", "title": "Delivery and independent review",
+      "purpose": "Have someone who did not build it read the captures and the layout code, rerun the decisive tests themselves, and deliver with an honest list of what was not done or not shown on real data.",
+      "inputs": ["agents/reviewer.md", "docs/decisions.md", "docs/briefs/"],
+      "files": ["docs/briefs/review-<n>.md", "docs/decisions.md", "README.md"],
+      "commands": ["python checks/check.py", "python checks/stage.py --status"],
+      "confirm": "The owner accepts the delivery, and the reviewer's words say which tests they reran.",
+      "prevents": [
+        "A reviewer who read the builder's summary and not the code.",
+        "A decision remembered by nobody a month later.",
+        "A threshold set on simulated data delivered as if shown on real data."
+      ],
+      "gates": [
+        {"id": "review-brief", "type": "filled", "path": "docs/briefs/review-*.md", "sections": ["Rerun"], "min_words": 8,
+         "why": "a review brief exists and names the decisive tests the reviewer reran themselves",
+         "fix": "copy docs/briefs/_template.md to docs/briefs/review-1.md and fill it from the reviewer's hand-back"},
+        {"id": "decisions-recorded", "type": "grep", "paths": ["docs/decisions.md"], "pattern": "(?m)^## D-\\d+ .*\\d{4}-\\d{2}-\\d{2}",
+         "why": "at least one dated decision with the owner's words is recorded",
+         "fix": "add the decisions of the project to docs/decisions.md"},
+        {"id": "final-check", "type": "window", "command": ["{python}", "checks/check.py"], "part": "all",
+         "why": "the one command is green",
+         "fix": "run with --windows"},
+        {"id": "delivery-confirmed", "type": "confirmed",
+         "why": "the owner accepted and the reviewer reran the tests",
+         "fix": "python checks/stage.py --confirm 10 \"<owner's words; the reviewer's words>\""}
+      ]
+    }
+  ]
+}

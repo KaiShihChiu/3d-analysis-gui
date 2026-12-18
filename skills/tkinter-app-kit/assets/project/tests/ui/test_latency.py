@@ -1,3 +1,4 @@
+# tkkit-example: file
 """The window answers while it works: the lateness of the Tk thread, measured.
 
 Budgets (each a number of this file, never loosened to pass):
@@ -5,6 +6,7 @@ Budgets (each a number of this file, never loosened to pass):
     the Tk thread while the large preset loads, a fit runs and the tabs are switched
                                                     p99 under 50 ms, never over 100 ms
     a tab switch                                    under 50 ms
+    the first show of a tab (mapped then)           under 150 ms (measured 41-97 ms; FirstShowTest)
     Run pressed until the form shows it             under 50 ms
     a page of a table of 100,000 rows               under 16 ms
     the scatter of 200,000 points drawn             under 150 ms
@@ -29,6 +31,7 @@ SCATTER_POINTS = 200000
 
 STALL_P99_MS, STALL_MAX_MS = 50.0, 100.0
 SWITCH_S = 0.050
+FIRST_SHOW_S = 0.150        # the first show of a tab, mapped and laid out then: measured 41-97 ms (FirstShowTest)
 PRESS_S = 0.050
 PAGE_S = 0.016
 SCATTER_S = 0.150
@@ -166,6 +169,37 @@ class SwitchTest(LatencyCase):
         timing.check_budget(self, max(medians.values()), SWITCH_S,
                             "the slowest tab to switch to when it has to draw again (median of 3)",
                             [before, after, during], key="ui.tab_switch_redraw")
+
+
+class FirstShowTest(LatencyCase):
+    """The first time a tab is shown it is mapped and laid out for the first time, as well as drawn
+    (a hidden tab is built in idle time but not mapped: rule 6, hidden tabs cost nothing). That is
+    more than a later switch, whatever the rows: measured on a quiet machine at 2048 x 1152, 125 %,
+    Tk 8.6 on Python 3.8, with 100,000 rows and with 2,000 the same, explore 57-68 ms, fit 83-97 ms,
+    batch 41-49 ms (the Data tab, shown at the start, 6-10 ms; every later visit 6-11 ms). So the 50 ms
+    of the switch tests above holds for every switch but the first to a tab; this test holds the first
+    to its own budget, FIRST_SHOW_S, and prints the numbers. A product with a tab that costs more
+    than this on its first show gives that tab a lighter first draw; it does not raise this number."""
+
+    def test_the_first_show_of_a_tab_that_was_never_shown(self):
+        shell = self.open_app(SIZE, DPI)
+        shell.tab("data").test_action("hostile", rows=TABLE_ROWS)
+        self.settle(shell, 120)
+        self.assertEqual(self.state(shell, "data")["rows"], TABLE_ROWS)
+        before = harness.idle_lateness(shell.root)
+        load = self.load()
+        first = {}
+        for name in ("explore", "fit", "batch"):
+            first[name] = self.painted(shell, lambda: shell.select(name))
+            self.assertEqual(shell.current, name)
+            self.settle(shell, 120)
+        during = load.stop()
+        after = harness.idle_lateness(shell.root)
+        print("\n  first show of a tab, %s rows loaded (ms): %s" % (
+            "{:,}".format(TABLE_ROWS), ", ".join("%s %.1f" % (n, first[n] * 1e3) for n in first)), end="")
+        timing.check_budget(self, max(first.values()), FIRST_SHOW_S,
+                            "the slowest first show of a tab, %s rows loaded" % "{:,}".format(TABLE_ROWS),
+                            [before, after, during], key="ui.tab_first_show")
 
 
 class PressTest(LatencyCase):

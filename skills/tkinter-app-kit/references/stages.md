@@ -18,7 +18,8 @@ Contents
 4. What a person confirms, and what an agent may not do
 5. progress.json
 6. Changing a stage or a gate
-7. The stages
+7. Replacing the example
+8. The stages
 
 ## 1. The commands
 
@@ -34,9 +35,25 @@ python checks/stage.py --confirm 3 "words"    record what a person said, dated
 python checks/stage.py --stage 8 --windows    also run the gates that open (invisible) Tk windows
 ```
 
-`--status` stops at the first stage that is not done: later stages are "not started", whatever
-their files look like. `--stage N` runs all gates up to N and does not stop at the first failure, so
-one run names everything that is missing. Both write `docs/progress.json`.
+`--status` has two parts that answer two questions. The table stops at the first stage that is not
+done: that one is `current`, later stages are "not started" in the table and in `docs/progress.json`,
+whatever their files look like. Below it, every stage's gates are run (windows only up to the current
+stage) and each stage gets a line, so that a project whose stages 1 to 5 pass and only wait for the
+owner's words is not read as "stage 0":
+
+```
+stage 0 Requirements: gates passed 1 of 2; waiting for: requirements-confirmed
+stage 1 Scaffold: gates passed 1 of 2; window gates not run: baseline-green
+stage 3 UI spec: gates passed 5 of 6; waiting for: spec-confirmed
+stage 4 Simulated data: gates passed 4 of 6; waiting for: data-confirmed; failing: sizes-estimated
+furthest stage whose automatic gates all pass: 3 (window gates not run: 3; --windows runs them); blocked by confirmations: stage 0 requirements-confirmed, stage 2 wireframe-approved, stage 3 spec-confirmed
+```
+
+"Waiting for" are the gates only a person can pass (`confirmed`, `wireframe_approved`); "failing" are
+the automatic ones that failed; a window gate not run is named and is not a failure. The summary counts
+stages in order and stops at the first one with a failing automatic gate. `--stage N` runs all gates up
+to N and does not stop at the first failure, so one run names everything that is missing. All write
+`docs/progress.json` (`current` keeps its meaning).
 
 ## 2. What a gate is: the types
 
@@ -54,6 +71,7 @@ A gate is a check a script can run. It never asks "is it good"; it asks one of t
 | `wireframe_valid`, `wireframe_answered`, `wireframe_density`, `wireframe_approved` | the latest round of each screen set validates, every earlier comment is answered, no page is over the density thresholds, the owner approved (or said to go on without) |
 | `spec_density` | `docs/spec/ui.md` carries every page and region of the approved wireframe, states per page the controls and the main object, and is under the thresholds (`tools/wireframe/spec_density.py`) |
 | `acceptance_proofs`, `acceptance_closed` | each acceptance line names a proof that exists; no line is `open` |
+| `example_stripped` | no marker of the scaffold's example is left (`tools/scaffold/strip_example.py`), except what `keep_example` in `checks/config.json` keeps with a reason; a scan of comments, no window |
 | `confirmed` | a person's words are recorded for the stage |
 
 A failing gate prints its reason in words and a "to do" line. Placeholders belong in the template
@@ -100,9 +118,88 @@ survives every rerun. The file is committed: it is the project's memory of where
 Edit `docs/stages.json` only; `python checks/stage.py --markdown` gives the text for this
 reference. A gate is added when a mistake happened that a script could have caught (put the
 mistake in the stage's `prevents`). `tests/kit/test_testing_stage.py` holds that every gate has a
-known type, a reason and a fix, and that the sections it names exist in the templates.
+known type, a reason and a fix, and that the sections it names exist in the templates. That test
+builds its fixture from a pristine copy of the template documents, `tkkit/testing/fixtures/template_docs/`,
+and never reads the project's live `docs/`: filling the requirements, a wireframe round and the spec
+does not turn it red. When you change a template document or `stages.json` in the skill's template,
+copy the file there too (in the template itself the test fails when the copy differs).
 
-## 7. The stages
+## 7. Replacing the example
+
+The scaffold's application (Data, Explore, Fit and Batch tabs on a simulated table of entities, groups
+and features) is there to be read and then replaced. Left in place, it is what a reviewer meets first:
+four tabs nobody asked for beside the product's own, and a context bar saying "No data yet - choose a
+folder in the Data tab". It also shows in the tests: a project that changes the data format must
+rewrite the generator and everything that reads it, and the kit's tests must not break on it.
+
+What is the kit's and stays as it is: `tkkit/` and `tests/kit/` (every test there builds its own fixture;
+`tests/kit/test_testing_synth.py` holds only the helpers that do not depend on the example's columns,
+and `test_testing_stage.py` works on pristine template documents kept in
+`tkkit/testing/fixtures/template_docs/`, never on the project's live `docs/`). Do not edit them to make a
+project pass; a kit test that fails on a project's content is a defect of the kit.
+
+What holds the example's data format, in the order to replace it:
+
+| order | files | what is in them | what to do |
+|---|---|---|---|
+| 1 | `docs/requirements.md`, `docs/spec/contracts.md` | the owner's files and what the layers say to each other | write the real format here first; nothing below is changed before it is written |
+| 2 | `tools/synth/generate.py`, `verify.py`, `make_dataset.py` | the generator, its `truth.json`, the awkward files, the presets, `verify` | rewrite for the product's files (`simulation-data.md`); keep the seed variable and `map_keys`, `read_table`, `is_missing`, `sha256`, `list_files` (generic) |
+| 3 | `tests/data/test_example_dataset.py` | the tests of the example's generator, truth and `verify` | rewrite beside the generator, named for the product's dataset (`test_<product>_dataset.py`), or delete; the kit's generic helper tests stay in `tests/kit/test_testing_synth.py` |
+| 4 | `<package>/data/table.py`, `scan.py`, `store.py`, `<package>/errors.py` | the reader: columns, the missing value, the file kinds, the store | rewrite for the real format; `data/` and `core/` never import tkinter |
+| 5 | `tests/data/test_table.py`, `test_store.py`, `test_imports.py`, `fixtures.py`, `test_seeded.py` | the reader's tests against the example's truth | rewrite against the new truth; `test_seeded.py` keeps taking its seed from the variable |
+| 6 | `<package>/core/fit.py`, `summary.py`, `tests/core/` | the example's computations and their tests | replace by the product's computations, or delete |
+| 7 | `<package>/ui/words.py` | the sentences (the example's are one marked block; the helpers `number`, `percent`, `count`, `folder_name` are generic) | write the product's sentences; the block goes with `strip_example.py` |
+| 8 | `<package>/ui/tabs/`, `<package>/ui/jobs/`, `<package>/ui/app.py`, `tools/walk/steps.py`, `tests/ui/test_tabs.py`, `test_batch.py`, `test_latency.py`, `tests/e2e/test_acceptance.py` | the example's window, its work off the Tk thread, its walk, its tests | build the first tab of your own, then `python tools/scaffold/strip_example.py --apply` |
+
+Steps 1 to 7 are stages 0, 3 and 4 and the first tab's data; step 8 is the exit gate of stage 5.
+
+### Stripping the example
+
+```
+python tools/scaffold/strip_example.py            a look: what would go (nothing is changed)
+python tools/scaffold/strip_example.py --apply    do it; exit 0 when nothing of the example remains
+python <skill>/scripts/scaffold.py <folder> --name <package> --strip-example     scaffold and strip at once
+```
+
+Every part of the example carries a marker comment: `# tkkit-example: file` at the top of a file that is the
+example's as a whole, `# tkkit-example: begin [tab <name>]` ... `# tkkit-example: end` around a block inside a file
+of yours (the registration of a tab, the example's sentences in `words.py`, its walk steps and fixtures
+in `steps.py`, the chart list of `test_charts.py`). Lines `#| text` after `# tkkit-example: instead` are what
+takes a block's place when it is removed (`instead if no own tab`: only when the project has no tab of its
+own, so that the window always has one). Register your own tab in `tab_specs` above the marked blocks and
+put your own walk steps above theirs.
+
+- A whole file is deleted only while it is byte for byte what the scaffold wrote (`tools/scaffold/example.seal.json`).
+  A file you changed is left alone, named (`LEFT ...`) and its registration stays; the exit code is 1 until you
+  remove it or keep it.
+- With no tab of your own left, a skeleton `<package>/ui/tabs/main.py` is written (one card, one message
+  place, the four states in one room), registered and walked, so the window, the walk and `check.py` still
+  have a tab. `ui/app.py` becomes a plain shell (no session, no group field, no folder menu); the example's
+  data layer (`data/`, `core/`, `tools/synth`, `tests/data`, `tests/core`) is not touched: it is steps 2 to 6
+  above, which are yours to replace.
+- `tests/ui/test_latency.py` of the example is removed with the rest. The product writes its own
+  (`testing.md` section 5 shows its shape; `latency.md` the budgets).
+- The test files `test_layout.py` and `test_charts.py` are generic: every tab of the strip must be walked (at
+  least `MIN_STATES` states), and `OWN_CHARTS` names your charts.
+
+**Kept on purpose.** An example part that is the product's own now (the Data tab adapted, say) is named in
+`checks/config.json` with the reason, which the gate prints:
+
+```json
+{"keep_example": {"data": "the product's table of runs is the Data tab, adapted",
+                  "wafermeas/ui/jobs/loading.py": "the Data tab's load job"}}
+```
+
+A key is a tab's name (its module, its registration and its walk steps) or a path; the reason is at least
+three words. When a tab is kept, what it shares (the session, jobs, words, tests) stays with it, and the tests of
+the tabs that went may need an edit by hand: the example is one program, and a partial strip is yours to finish.
+
+**The gate.** Stage 5 has the gate `example-stripped` (a scan, no window). It fails while any marker is left and
+is not kept, and says which: "the example is still registered next to the product's own tab wafer:
+...", or, when no tab of the product's own is there yet, "only the example's tabs and sentences are there".
+It passes when nothing is left, or everything left is kept with a reason.
+
+## 8. The stages
 
 ### Stage 0: Requirements
 
@@ -201,11 +298,12 @@ Build the application shell and each tab from the kit's blocks, one tab at a tim
 
 - **Inputs:** docs/spec/ui.md; docs/spec/contracts.md; references/modules.md
 - **Fill:** `{package}/ui/app.py`, `{package}/ui/tabs/<tab>.py`, `{package}/ui/words.py`, `tools/walk/steps.py`
-- **Commands:** `python -m <package>`; `python -m tkkit.gallery`; `python checks/check.py --only layout`
+- **Commands:** `python -m <package>`; `python -m tkkit.gallery`; `python tools/scaffold/strip_example.py [--apply]`; `python checks/check.py --only layout`
 - **Exit gate:**
   - `tabs-exist` (exists): the shell and its tab modules exist
   - `probe-widgets` (grep): tabs declare the named containers whose geometry must not move
   - `scans-clean` (command): the source scans find no tkinter in data/core, no stray window, no literal size
+  - `example-stripped` (example_stripped): the example tabs and the example's context sentences are not left beside the product's own tabs
   - `layout-stable` (window) (needs a window): no named widget moved between states at either window size
   - `captures-stage-5` (exists): the screens of this stage are kept for the person to look at
   - `tabs-confirmed` (confirmed): a person looked at the captures
@@ -214,6 +312,7 @@ Build the application shell and each tab from the kit's blocks, one tab at a tim
   - A tab built from a one-off widget instead of a block, which is where the next layout move comes from.
   - Controls shown and hidden by grid() so that the layout jumps.
   - A tab with no probe widgets, so the layout test sees nothing.
+  - The scaffold's example tabs left beside the product's own, and a context bar saying 'No data yet - choose a folder in the Data tab' over a product that has no Data tab.
 
 ### Stage 6: Background jobs
 
@@ -304,4 +403,3 @@ Have someone who did not build it read the captures and the layout code, rerun t
   - A reviewer who read the builder's summary and not the code.
   - A decision remembered by nobody a month later.
   - A threshold set on simulated data delivered as if shown on real data.
-

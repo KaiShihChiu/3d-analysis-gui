@@ -16,6 +16,7 @@ Contents
 9. Captures
 10. Callback errors, leftovers and other things a green run can hide
 11. Environment switches
+11a. What the kit's own tests may read
 12. The review by a second reader
 13. When a check fails: what to do first
 
@@ -413,6 +414,21 @@ SHA-256, how many colours it holds and whether it is one flat colour.
 | `TKKIT_BUDGET_LOG` | where verdict lines are appended (the check sets it per run); `timing.budget_log()` writes them, the kit tests' own helpers through it |
 | `TKKIT_HOME` | where the application keeps its settings; a test points it at a scratch folder |
 | `TKKIT_CHECK_PID` | set by a running check for its children, so a check started inside a check's tests knows it is nested |
+
+## 11a. What the kit's own tests may read
+
+`tests/kit/` is the kit's. A project must be able to fill its `docs/`, change its data format and add tabs
+without one of those tests failing. So a kit test builds its fixture itself or from a pristine copy kept
+inside the kit, and never reads the project's live files:
+
+- `test_testing_stage.py` (the stage gates) copies `tkkit/testing/fixtures/template_docs/` (the untouched
+  template documents) into a temporary folder; the project's `docs/` can be filled to the last stage and
+  the file stays green. Fill `docs/` in a scaffolded copy and run it to see.
+- `test_testing_synth.py` holds the helpers of `tools/synth` that do not depend on the example's columns
+  (`map_keys`, `read_table`, `is_missing`, `sha256`, `list_files`) on hand-written tiny files. The tests of the
+  example's own dataset, truth, `verify` and `--extend` are `tests/data/test_example_dataset.py`: that file
+  is the example's, to be rewritten or deleted with the generator (`stages.md`, "Replacing the example").
+- A test that needs the project's own tree (the walk, the layout test) lives in `tests/ui/` or `tests/e2e/`.
 
 ## 12. The review by a second reader
 

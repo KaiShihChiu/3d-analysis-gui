@@ -14,6 +14,10 @@ import unittest
 from tools.wireframe import density, to_spec
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# The pristine template documents, kept inside the kit. These tests build their fixture from them and
+# never read the project's live docs/: a project fills docs/ (requirements, wireframes, spec) and that
+# must not turn a kit test red.
+TEMPLATE_DOCS = os.path.join(ROOT, "tkkit", "testing", "fixtures", "template_docs")
 spec = importlib.util.spec_from_file_location("stage_under_test", os.path.join(ROOT, "checks", "stage.py"))
 stage = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stage)
@@ -64,9 +68,7 @@ class StageCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="stage-test-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        shutil.copytree(os.path.join(ROOT, "docs"), os.path.join(self.tmp, "docs"),
-                        ignore=shutil.ignore_patterns(".seal.json", "progress.json"))
-        shutil.copyfile(os.path.join(ROOT, "docs", "progress.json"), os.path.join(self.tmp, "docs", "progress.json"))
+        shutil.copytree(TEMPLATE_DOCS, os.path.join(self.tmp, "docs"))
         stage.write_seal(self.tmp)
         self.stages = stage.load_stages(self.tmp)
         self.ctx = stage.Context(self.tmp, today="2026-02-03")
@@ -81,7 +83,7 @@ class StageCase(unittest.TestCase):
 
 class StagesFileTest(unittest.TestCase):
     def setUp(self):
-        with open(os.path.join(ROOT, "docs", "stages.json"), encoding="utf-8") as fh:
+        with open(os.path.join(TEMPLATE_DOCS, "stages.json"), encoding="utf-8") as fh:
             self.data = json.load(fh)
 
     def test_stages_are_numbered_0_to_10_with_every_field(self):
@@ -110,6 +112,17 @@ class StagesFileTest(unittest.TestCase):
             if s["confirm"] and s["n"] != 2:
                 self.assertTrue(has, "stage %d says what a person confirms but has no confirmed gate" % s["n"])
 
+    def test_the_fixture_is_the_template_while_the_template_is_untouched(self):
+        # Only in the kit's own template (a scaffolded project has docs/.seal.json and its docs are its own):
+        # the pristine copy the tests use must not drift from the template documents.
+        live = os.path.join(ROOT, "docs")
+        if os.path.exists(os.path.join(live, ".seal.json")):
+            self.skipTest("a project's docs are its own; the fixture is checked in the kit's template")
+        for folder, _dirs, files in os.walk(TEMPLATE_DOCS):
+            for name in files:
+                rel = os.path.relpath(os.path.join(folder, name), TEMPLATE_DOCS)
+                self.assertEqual(read(os.path.join(folder, name)), read(os.path.join(live, rel)), rel)
+
     def test_the_template_has_the_files_the_gates_read(self):
         for rel in ("docs/decisions.md", "docs/briefs/_template.md", "docs/captures/README.md",
                     "docs/wireframes/README.md", "docs/progress.json", "docs/spec/ui.md",
@@ -121,7 +134,7 @@ class StagesFileTest(unittest.TestCase):
         for s in self.data["stages"]:
             for g in s["gates"]:
                 if g["type"] in ("filled", "table_rows") and "*" not in g["path"]:
-                    text = read(os.path.join(ROOT, *g["path"].split("/")))
+                    text = read(os.path.join(TEMPLATE_DOCS, *g["path"].split("/")[1:]))
                     for pat in g.get("sections", []) + ([g["section"]] if "section" in g else []):
                         self.assertIsNotNone(stage.find_section(text, pat), "%s: %s" % (g["path"], pat))
 
@@ -319,6 +332,38 @@ class StatusTest(StageCase):
         self.addCleanup(ctx2.close)
         data = stage.run_status(ctx2, self.stages, out=lambda s: None)
         self.assertEqual(data["stages"]["0"]["date"], "2026-02-04")
+
+    def test_status_names_per_stage_what_passed_and_what_waits_for_a_person(self):
+        # stages 0 to 2 pass every automatic gate and wait for a person; stage 3 has a failing one
+        stages = {"stages": [
+            {"n": 0, "gates": [{"id": "a", "type": "filled"}, {"id": "a-ok", "type": "confirmed"}]},
+            {"n": 1, "gates": [{"id": "b", "type": "exists"}, {"id": "b-win", "type": "window"}]},
+            {"n": 2, "gates": [{"id": "c", "type": "wireframe_valid"}, {"id": "c-ok", "type": "wireframe_approved"}]},
+            {"n": 3, "gates": [{"id": "d", "type": "filled"}]}]}
+        results = [
+            {"n": 0, "title": "Requirements", "gates": [{"id": "a", "status": "PASS"}, {"id": "a-ok", "status": "FAIL"}]},
+            {"n": 1, "title": "Scaffold", "gates": [{"id": "b", "status": "PASS"}, {"id": "b-win", "status": "SKIP"}]},
+            {"n": 2, "title": "Wireframe", "gates": [{"id": "c", "status": "PASS"}, {"id": "c-ok", "status": "FAIL"}]},
+            {"n": 3, "title": "UI spec", "gates": [{"id": "d", "status": "FAIL"}]}]
+        lines, summary = stage.stage_lines(results, stages)
+        self.assertEqual(lines[0], "stage 0 Requirements: gates passed 1 of 2; waiting for: a-ok")
+        self.assertEqual(lines[1], "stage 1 Scaffold: gates passed 1 of 2; window gates not run: b-win")
+        self.assertEqual(lines[2], "stage 2 Wireframe: gates passed 1 of 2; waiting for: c-ok")
+        self.assertEqual(lines[3], "stage 3 UI spec: gates passed 0 of 1; failing: d")
+        self.assertEqual(summary, "furthest stage whose automatic gates all pass: 2 (window gates not run: 1; "
+                                  "--windows runs them); blocked by confirmations: stage 0 a-ok, stage 2 c-ok")
+
+    def test_status_prints_every_stage_and_the_summary_and_keeps_current(self):
+        lines = []
+        data = stage.run_status(self.ctx, self.stages, out=lines.append)
+        self.assertEqual(data["current"], 0)
+        self.assertEqual(data["stages"]["0"]["status"], "current")
+        self.assertNotIn("1", data["stages"], "progress.json keeps later stages 'not started'")
+        self.assertIn("stage 0 Requirements: gates passed 0 of 2; waiting for: requirements-confirmed; "
+                      "failing: requirements-filled", lines)
+        self.assertTrue(any(line.startswith("stage 10 ") for line in lines))
+        self.assertTrue(lines[-1].startswith("furthest stage whose automatic gates all pass: none"), lines[-1])
+        self.assertIn("blocked by confirmations: stage 0 requirements-confirmed", lines[-1])
 
     def test_a_window_gate_not_run_leaves_the_stage_waiting_not_done(self):
         res = {"n": 5, "title": "t", "gates": [{"id": "a", "status": "PASS"}, {"id": "b", "status": "SKIP"}]}

@@ -574,13 +574,43 @@ def gate_acceptance_closed(ctx, g):
     return PASS, "no acceptance line is open"
 
 
+def gate_example_stripped(ctx, g):
+    """No part of the scaffold's example (its tabs, their jobs, tests and walk steps, its context
+    sentences) is left beside the product's own tabs, unless `keep_example` in checks/config.json says
+    why it stays. A scan of marker comments (tools/scaffold/strip_example.py): no window."""
+    import importlib.util
+    path = ctx.path("tools/scaffold/strip_example.py")
+    if not os.path.isfile(path):
+        return PASS, "this project has no tools/scaffold/strip_example.py: no example markers to look for"
+    spec = importlib.util.spec_from_file_location("tkkit_strip_gate", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    keep = module.keep_list(ctx.root)
+    bad = module.bad_reasons(keep)
+    if bad:
+        return FAIL, "keep_example in checks/config.json: " + "; ".join(bad)
+    left = module.leftovers(ctx.root)
+    tree = module.Tree(ctx.root)
+    own = tree.own_tabs()
+    if not left:
+        if keep:
+            return PASS, "no example left except what keep_example keeps (%s)" % _names(sorted(keep), 4)
+        return PASS, "no part of the example is left"
+    first = sorted(left, key=lambda item: ("/ui/tabs/" not in item[0], item[0]))      # the tabs first
+    where = _names(list(dict.fromkeys("%s (%s)" % (rel, what) for rel, what in first)), 4)
+    if own:
+        return FAIL, ("the example is still registered next to the product's own tab%s %s: %s" % (
+            "s" if len(own) > 1 else "", _names(own, 3), where))
+    return FAIL, "only the example's tabs and sentences are there, no tab of the product's own: " + where
+
+
 GATES = {
     "exists": gate_exists, "filled": gate_filled, "table_rows": gate_table_rows, "json_file": gate_json_file,
     "grep": gate_grep, "command": gate_command, "window": gate_window, "confirmed": gate_confirmed,
     "wireframe_valid": gate_wireframe_valid, "wireframe_answered": gate_wireframe_answered,
     "wireframe_density": gate_wireframe_density, "wireframe_approved": gate_wireframe_approved,
     "spec_density": gate_spec_density, "acceptance_proofs": gate_acceptance_proofs,
-    "acceptance_closed": gate_acceptance_closed,
+    "acceptance_closed": gate_acceptance_closed, "example_stripped": gate_example_stripped,
 }
 
 
@@ -690,19 +720,72 @@ def table(data, stages):
     return "\n".join(lines)
 
 
+CONFIRMATION_TYPES = ("confirmed", "wireframe_approved")      # gates only a person can make pass
+
+
+def gate_types(stages):
+    """{gate id: type} over every stage of docs/stages.json."""
+    return dict((g["id"], g["type"]) for st in stages["stages"] for g in st["gates"])
+
+
+def stage_lines(results, stages):
+    """The per-stage lines and the one-line summary of `--status`, from the gates of EVERY stage (not
+    only those up to the current one): `current` says where the first open stage is, these say how far
+    the automatic gates reach and what waits for a person.
+
+    Returns (lines, summary). A stage's automatic gates are all its gates but the confirmations;
+    a window gate that was not run is not a failure but is named, so a green summary never hides it.
+    """
+    types = gate_types(stages)
+    lines, furthest, stopped, waiting, unrun = [], None, False, [], []
+    for res in results:
+        gates = res["gates"]
+        passed = [g for g in gates if g["status"] == PASS]
+        asked = [g for g in gates if g["status"] != PASS and types.get(g["id"]) in CONFIRMATION_TYPES]
+        failed = [g for g in gates if g["status"] == FAIL and g not in asked]
+        skipped = [g for g in gates if g["status"] == SKIP and g not in asked]
+        text = "stage %d %s: gates passed %d of %d" % (res["n"], res["title"], len(passed), len(gates))
+        if asked:
+            text += "; waiting for: " + ", ".join(g["id"] for g in asked)
+        if failed:
+            text += "; failing: " + ", ".join(g["id"] for g in failed)
+        if skipped:
+            text += "; window gates not run: " + ", ".join(g["id"] for g in skipped)
+        lines.append(text)
+        if failed:
+            stopped = True
+        if not stopped:
+            furthest = res["n"]
+        waiting += ["stage %d %s" % (res["n"], g["id"]) for g in asked]
+        unrun += [g["id"] for g in skipped]
+    summary = "furthest stage whose automatic gates all pass: %s" % (furthest if furthest is not None else "none")
+    if unrun:
+        summary += " (window gates not run: %d; --windows runs them)" % len(unrun)
+    summary += "; blocked by confirmations: " + (", ".join(waiting) if waiting else "none")
+    return lines, summary
+
+
 def run_status(ctx, stages, out=print):
-    """Run stages in order until the first that is not done; later stages are 'not started'."""
-    results = []
-    for st in stages["stages"]:
-        res = run_stage(ctx, st)
-        results.append(res)
-        if stage_status(res) != "done":
-            break
+    """Run every stage's gates. `current` is the first stage that is not done (later stages are 'not
+    started' in the table and in docs/progress.json); below the table, per stage, how many gates passed
+    and what it waits for, then the one-line summary of how far the automatic gates reach."""
+    everything, results = [], []
+    windows = ctx.allow_windows
+    try:
+        for st in stages["stages"]:
+            beyond = bool(results) and stage_status(results[-1]) != "done"
+            ctx.allow_windows = windows and not beyond      # --windows runs the windows up to the current stage only
+            res = run_stage(ctx, st)
+            everything.append(res)
+            if not beyond:
+                results.append(res)
+    finally:
+        ctx.allow_windows = windows
     data = update_progress(ctx, results)
     out(table(data, stages))
     cur = data["current"]
     if cur is not None:
-        res = results[-1]
+        res = [r for r in results if r["n"] == cur][0]
         out("")
         out("Current: stage %d, %s." % (cur, res["title"]))
         for g in res["gates"]:
@@ -713,6 +796,12 @@ def run_status(ctx, stages, out=print):
     else:
         out("")
         out("Every stage is done.")
+    lines, summary = stage_lines(everything, stages)
+    out("")
+    for line in lines:
+        out(line)
+    out("")
+    out(summary)
     return data
 
 

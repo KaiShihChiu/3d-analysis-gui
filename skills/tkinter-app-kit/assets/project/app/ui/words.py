@@ -14,8 +14,36 @@ from app.data.store import ALL
 from app.data.table import TARGET
 from tkkit.widgets import words as kit
 
-ALL_GROUPS = "All groups"
 NO_VALUE = "no value"
+
+
+def number(value, digits=4):
+    """A number as text: "no value" for None and NaN, else `digits` significant digits."""
+    if value is None or value != value:
+        return NO_VALUE
+    return "%.*g" % (digits, value)
+
+
+def percent(share):
+    """A share as a whole percentage ("62 %"); under one percent says so."""
+    if share is None or share != share:
+        return NO_VALUE
+    if 0 < share < 0.01:
+        return "under 1 %"
+    return "%d %%" % int(round(share * 100.0))
+
+
+def count(n, noun, plural=None):
+    return kit.count(n, noun, plural)
+
+
+def folder_name(folder):
+    """A folder as it is named in a sentence: its last part, never its whole path."""
+    return os.path.basename(os.path.normpath(str(folder))) or str(folder)
+
+
+# tkkit-example: begin
+ALL_GROUPS = "All groups"
 SHOWN_FILES = 3
 SHOWN_NAMES = 4
 
@@ -41,26 +69,6 @@ STATUS_WORDS = {"informative": "informative", "weak": "no clear effect", "redund
                 "constant": "left out: never changes"}
 
 
-def number(value, digits=4):
-    """A number as text: "no value" for None and NaN, else `digits` significant digits."""
-    if value is None or value != value:
-        return NO_VALUE
-    return "%.*g" % (digits, value)
-
-
-def percent(share):
-    """A share as a whole percentage ("62 %"); under one percent says so."""
-    if share is None or share != share:
-        return NO_VALUE
-    if 0 < share < 0.01:
-        return "under 1 %"
-    return "%d %%" % int(round(share * 100.0))
-
-
-def count(n, noun, plural=None):
-    return kit.count(n, noun, plural)
-
-
 def group_label(scope):
     """The name of a scope as it is written anywhere."""
     return ALL_GROUPS if scope in (ALL, None, "") else str(scope)
@@ -74,11 +82,6 @@ def group_options(groups):
 def column_title(name):
     """The header of a table column."""
     return {"group": "Group", "key": "Entity", "category": "Category", TARGET: "Target"}.get(name, name)
-
-
-def folder_name(folder):
-    """A folder as it is named in a sentence: its last part, never its whole path."""
-    return os.path.basename(os.path.normpath(str(folder))) or str(folder)
 
 
 # ------------------------------------------------------------------------------------ jobs
@@ -155,12 +158,12 @@ def load_progress(what):
 
 
 def loaded(store):
-    """The status line after a load."""
+    """The status line after a load, as the `(text, kind)` pair of `kit.status`: neutral ("info") when
+    every file was read; when some were not, the sentence says so and the line is a warning. The kind
+    comes with the sentence, so a neutral sentence is never drawn as a warning."""
     text = "%s in %s from %s" % (count(store.n_rows(), "row"), count(len(store), "group"),
                                  folder_name(store.folder) if store.folder else "this session")
-    if store.refused:
-        text += "; %s not read" % count(len(store.refused), "file")
-    return text
+    return kit.status(text, "%s not read" % count(len(store.refused), "file") if store.refused else "")
 
 
 def hint(store):
@@ -398,3 +401,4 @@ def predicted_caption(result):
 
 def residual_caption(result):
     return "Residuals of %s held-out rows (measured - predicted)" % "{:,}".format(len(result["residuals"]))
+# tkkit-example: end

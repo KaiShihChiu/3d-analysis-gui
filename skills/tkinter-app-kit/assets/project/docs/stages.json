@@ -16,6 +16,7 @@
     "spec_density": "docs/spec/ui.md carries every page and region of the approved wireframe, states per page the controls and the main object, and crosses none of the density thresholds",
     "acceptance_proofs": "every acceptance line names a proof and each .py file it names exists",
     "acceptance_closed": "no acceptance line is still 'open'",
+    "example_stripped": "no marker of the scaffold's example (tools/scaffold/strip_example.py) is left in the project, except what keep_example in checks/config.json keeps with a reason; a scan, no window",
     "confirmed": "a person's words are recorded for this stage (python checks/stage.py --confirm N \"words\")"
   },
   "stages": [
@@ -163,12 +164,13 @@
       "purpose": "Build the application shell and each tab from the kit's blocks, one tab at a time, each with its states and its probe widgets.",
       "inputs": ["docs/spec/ui.md", "docs/spec/contracts.md", "references/modules.md"],
       "files": ["{package}/ui/app.py", "{package}/ui/tabs/<tab>.py", "{package}/ui/words.py", "tools/walk/steps.py"],
-      "commands": ["python -m <package>", "python -m tkkit.gallery", "python checks/check.py --only layout"],
+      "commands": ["python -m <package>", "python -m tkkit.gallery", "python tools/scaffold/strip_example.py [--apply]", "python checks/check.py --only layout"],
       "confirm": "The owner looks at the captures of the stage in docs/captures/stage-5 and says the tabs are what the wireframe promised.",
       "prevents": [
         "A tab built from a one-off widget instead of a block, which is where the next layout move comes from.",
         "Controls shown and hidden by grid() so that the layout jumps.",
-        "A tab with no probe widgets, so the layout test sees nothing."
+        "A tab with no probe widgets, so the layout test sees nothing.",
+        "The scaffold's example tabs left beside the product's own, and a context bar saying 'No data yet - choose a folder in the Data tab' over a product that has no Data tab."
       ],
       "gates": [
         {"id": "tabs-exist", "type": "exists", "paths": ["{package}/ui/app.py", "{package}/ui/tabs/*.py"],
@@ -180,6 +182,9 @@
         {"id": "scans-clean", "type": "command", "command": ["{python}", "-B", "checks/check.py", "--only", "scans"],
          "why": "the source scans find no tkinter in data/core, no stray window, no literal size",
          "fix": "fix each finding the scan prints"},
+        {"id": "example-stripped", "type": "example_stripped",
+         "why": "the example tabs and the example's context sentences are not left beside the product's own tabs",
+         "fix": "python tools/scaffold/strip_example.py --apply (a look first without --apply); to keep a part on purpose, name it in checks/config.json under keep_example with the reason"},
         {"id": "layout-stable", "type": "window", "command": ["{python}", "checks/check.py", "--only", "layout"], "part": "layout",
          "why": "no named widget moved between states at either window size",
          "fix": "run with --windows; reserve room for what moved (references/layout-stability.md)"},
