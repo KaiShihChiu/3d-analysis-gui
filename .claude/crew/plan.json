@@ -7037,7 +7037,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T20:44:37",
       "answers": [
         "E-615"
@@ -7046,10 +7046,19 @@
         {
           "n": "1",
           "text": "E-615: a job of 90 sites holds one site's image at a time (peak working set flat in the number of sites).",
-          "state": "open",
+          "state": "done",
           "from": "E-615"
         }
-      ]
+      ],
+      "started": "2026-12-18T21:11:15",
+      "runsBefore": 205,
+      "runs": [
+        "20261218-211127-8df7fb"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T21:55:44",
+      "note": "FileImage in place of arrays for single-file channels; depth sentences tested; SumEx and fit still whole; 371 tests OK"
     },
     {
       "id": "W12-qa-probe",
@@ -7080,7 +7089,46 @@
       "after": [],
       "needs": "",
       "status": "planned",
-      "added": "2026-12-18T20:53:07"
+      "added": "2026-12-18T20:53:07",
+      "answers": [
+        "E-618",
+        "E-619"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-618: `del img` (or a helper) frees it before the next read, so a job holds one site's image at a time (the test in tests/ui/test_lazy_images.py `test_2_...` can then assert 0 alive at a read).",
+          "state": "open",
+          "from": "E-618"
+        },
+        {
+          "n": "2",
+          "text": "E-619: they read `image_of(s.image)` per site inside their loop, so the Place fit and the grid refine can pass `FileImage`s too.",
+          "state": "open",
+          "from": "E-619"
+        }
+      ]
+    },
+    {
+      "id": "W12-data-derived-path",
+      "role": "builder-data",
+      "title": "A public call gives the file path of a derived channel (SumEx) so its site images can be read lazily",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T21:40:31",
+      "answers": [
+        "E-620"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-620: `SiteImages.get` can return a `FileImage` for sumExternal too.",
+          "state": "open",
+          "from": "E-620"
+        }
+      ]
     }
   ]
 }

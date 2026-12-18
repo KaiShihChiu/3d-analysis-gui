@@ -164,14 +164,18 @@ def view_load_job(ctx: Any, path: str) -> Dict[str, Any]:
     """[thread] The image as a float array, and the copy its contrast percentiles are taken from: the
     whole image, or every k-th pixel of each axis when it is large (`reduced` says so)."""
     from semlab.data import load_image_array
+    from semlab.data.images import image_mode
+    from semlab.data.recipe import depth_word
     arr = load_image_array(path)
+    mode = image_mode(path)                  # the file's header (cached): W12, the depth is said beside the size
     ctx.check()
     n = int(arr.size)
     step = 1
     while n // (step * step) > VIEW_SAMPLE_PX:
         step += 1
     sample = arr[::step, ::step] if step > 1 else arr
-    return {"path": path, "arr": arr, "sample": sample, "step": step, "shape": tuple(arr.shape)}
+    return {"path": path, "arr": arr, "sample": sample, "step": step, "shape": tuple(arr.shape),
+            "depth": depth_word(mode) if mode else ""}
 
 
 def stretch(arr: Any, sample: Any, lo: float, hi: float) -> Any:
@@ -200,10 +204,14 @@ def contrast_words(loaded: Optional[Dict[str, Any]]) -> str:
     if not loaded:
         return ""
     h, w = loaded["shape"][:2]
+    if loaded.get("depth"):                  # W12: "2000 x 2000 px, 16-bit"
+        w_h = "%d x %d px, %s" % (w, h, loaded["depth"])
+    else:
+        w_h = "%d x %d px" % (w, h)
     if loaded["step"] > 1:
-        return ("%d x %d px; contrast from every %d-th pixel of each axis (a large image), recomputed off "
-                "the window's thread" % (w, h, loaded["step"]))
-    return "%d x %d px; contrast from every pixel, recomputed off the window's thread" % (w, h)
+        return ("%s; contrast from every %d-th pixel of each axis (a large image), recomputed off "
+                "the window's thread" % (w_h, loaded["step"]))
+    return "%s; contrast from every pixel, recomputed off the window's thread" % w_h
 
 
 def site_careareas(ws: Any, folder: str, site: int) -> List[str]:

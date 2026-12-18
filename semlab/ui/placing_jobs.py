@@ -412,13 +412,20 @@ def two_points_job(ctx: Any, positions: Any, idx: Sequence[int], pixels: Sequenc
                           site_offset=site_offset)
 
 
-def _site_inputs(ctx: Any, ws: Any, did: int, ca: str, sites: Sequence[int], channel: str, crop: int
-                 ) -> List[Tuple[int, Any, Any]]:
+def _site_inputs(ctx: Any, ws: Any, did: int, ca: str, sites: Sequence[int], channel: str, crop: int,
+                 lazy: bool = False) -> List[Tuple[int, Any, Any]]:
+    """(site, image, positions) per site. `lazy`: the image is a function that reads the file in the step that needs it
+    (`semlab.ml.lazyimg`, E-615), for the jobs whose steps take one; the others get the array."""
+    from semlab.ui.siteimage import SiteImages
+    files = SiteImages(ws, int(did), int(crop or 0)) if lazy else None
     out = []
     n = max(1, len(sites))
     for i, s in enumerate(sites):                       # a loop over the sites (images)
         ctx.check()
-        arr = ws.read_channel(int(s), channel, dataset_id=int(did), crop_bottom=int(crop or 0))
+        if lazy:
+            arr = files.get(int(s), channel)
+        else:
+            arr = ws.read_channel(int(s), channel, dataset_id=int(did), crop_bottom=int(crop or 0))
         pos = ws.site_positions(int(did), int(s), carearea=ca)
         out.append((int(s), arr, pos))
         ctx.progress((i + 1) / float(n), "site %d" % int(s))
@@ -446,7 +453,7 @@ def refine_build_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: i
     from semlab.ml.refine import RefineJob, RefineSite
     sites = sorted(int(s) for s in grids)
     out = []
-    for s, arr, pos in _site_inputs(ctx, ws, did, ca, sites, channel, crop):
+    for s, arr, pos in _site_inputs(ctx, ws, did, ca, sites, channel, crop, lazy=lines is not None):
         csv_px = placed(pos, placement, size, offsets.get(s))
         g = np.asarray(grids[s], dtype=np.float64)
         if g.shape != csv_px.shape:
@@ -491,7 +498,7 @@ def score_build_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: in
     use = glr or feats
     by = {int(r.site): r for r in refined.sites}
     out = []
-    for s, arr, pos in _site_inputs(ctx, ws, did, ca, sorted(by), channel, crop):
+    for s, arr, pos in _site_inputs(ctx, ws, did, ca, sorted(by), channel, crop, lazy=True):
         r = by[s]
         frame = ws.site_positions(int(did), int(s), carearea=ca, features=use)
         vals = frame[use].to_numpy(dtype=np.float64)
@@ -514,7 +521,7 @@ def score_placed_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: i
     glr = [f for f in feats if f.upper().startswith("GLR_")]
     use = glr or feats
     out = []
-    for s, arr, pos in _site_inputs(ctx, ws, did, ca, sorted(int(x) for x in sites), channel, crop):
+    for s, arr, pos in _site_inputs(ctx, ws, did, ca, sorted(int(x) for x in sites), channel, crop, lazy=True):
         frame = ws.site_positions(int(did), int(s), carearea=ca, features=use)
         pts = placed(pos, placement, size, offsets.get(s))
         out.append(ScoreSite(s, arr, np.asarray(pts, dtype=np.float64), frame[use].to_numpy(dtype=np.float64),
@@ -532,7 +539,7 @@ def map_build_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: int,
     from semlab.ml.placescore import MapSite, OffsetMapJob
     from semlab.ml.profiles import arithmetic_of
     out = []
-    for s, arr, pos in _site_inputs(ctx, ws, did, ca, sorted(int(x) for x in sites), channel, crop):
+    for s, arr, pos in _site_inputs(ctx, ws, did, ca, sorted(int(x) for x in sites), channel, crop, lazy=True):
         frame = ws.site_positions(int(did), int(s), carearea=ca, features=[feature])
         f = found.get(s)
         out.append(MapSite(s, arr, positions_xy(pos), frame[feature].to_numpy(dtype=np.float64), offsets.get(s),
@@ -1081,11 +1088,13 @@ def lines_build_job(ctx: Any, ws: Any, did: int, ca: str, sites: Sequence[int], 
     import semlab.data.placement as arith_mod
     from semlab.ml.fswlines import LinesJob, LinesSite
     from semlab.ml.profiles import arithmetic_of
+    from semlab.ui.siteimage import SiteImages
+    files = SiteImages(ws, int(did), int(crop or 0))
     out = []
     n = max(1, len(sites))
     for i, s in enumerate(sites):                       # a loop over the sites (images)
         ctx.check()
-        arr = ws.read_channel(int(s), channel, dataset_id=int(did), crop_bottom=int(crop or 0))
+        arr = files.get(int(s), channel)                # a function: the lines step reads the file (E-615)
         frame = ws.site_positions(int(did), int(s), carearea=ca, features=[check] if check else None)
         vals = frame[check].to_numpy(dtype=np.float64) if check else None
         out.append(LinesSite(int(s), arr, frame, vals))

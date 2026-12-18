@@ -225,18 +225,20 @@ def prepare_job(ctx: Any, ws: Any, name: str, did: int, crop: int, replace_roi_s
     size = None
     first = None
     n = max(1, len(nums))
+    from semlab.ui.siteimage import SiteImages, size_of
+    files = SiteImages(ws, int(did), int(crop or 0))      # the images are read by the job's steps (E-615), one at a time
     for i, s in enumerate(nums):                          # a loop over the sites (images)
         ctx.check()
         frame = ws.site_positions(int(did), int(s), carearea=ca, features=[check])
         imgs = {}
         for ch in sorted(set(chans + ([channel] if channel else []))):
             try:
-                a = ws.read_channel(int(s), ch, dataset_id=int(did), crop_bottom=int(crop or 0))
+                a = files.get(int(s), ch)
+                if size is None:
+                    size = size_of(a, int(crop or 0))
             except Exception:  # noqa: BLE001 - a channel the site lacks: no image of it
                 continue
             imgs[ch] = a
-            if size is None:
-                size = (int(a.shape[1]), int(a.shape[0]) + int(crop or 0))
         if first is None:
             first = frame
         out.append(CsvSite(int(s), frame, frame["SRCROW"].to_numpy(), frame[check].to_numpy(dtype=np.float64),

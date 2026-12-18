@@ -207,6 +207,8 @@ def feature_build_job(ctx: Any, ws: Any, did: int, ca: str, channels: Sequence[s
         raise Refused("The refined points of care area %s no longer hold: %s" % (ca, rp.stale))
     offs = ws.site_offsets(int(did), ca)
     own = {int(s): (float(x), float(y)) for s, x, y in zip(offs["site"], offs["offset_x"], offs["offset_y"])}
+    from semlab.ui.siteimage import SiteImages, size_of
+    files = SiteImages(ws, int(did), int(crop or 0))      # functions: the feature step reads each file (E-615)
     sites = []
     order = sorted(int(s) for s in rp.sites)
     for i, s in enumerate(order):                         # a loop over the sites (images)
@@ -217,12 +219,12 @@ def feature_build_job(ctx: Any, ws: Any, did: int, ca: str, channels: Sequence[s
         size = None
         for ch in channels:
             try:
-                a = ws.read_channel(int(s), ch, dataset_id=int(did), crop_bottom=int(crop or 0))
+                a = files.get(int(s), ch)
+                if size is None:
+                    size = size_of(a, int(crop or 0))
             except Exception:  # noqa: BLE001 - a channel the site lacks: its values NaN ('no_image')
                 continue
             imgs[ch] = a
-            if size is None:
-                size = (int(a.shape[1]), int(a.shape[0]) + int(crop or 0))
         if size is None:
             continue
         sites.append(FeatureSite(int(s), pos["SRCROW"].to_numpy(), placed(pos, p, size, own.get(int(s))),

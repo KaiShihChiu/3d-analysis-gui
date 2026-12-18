@@ -3041,3 +3041,24 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-202803-65cb91#e9c86c6d0c
+
+## L-435 — 2026-12-18 — [crew-builder-ui] builder-ml's lazy images were handed to the UI as "pass functi
+- What: [crew-builder-ui] builder-ml's lazy images were handed to the UI as "pass functions", but the jobs run in the process pool: a lambda over the workspace cannot be pickled => rule: an image function for a pooled job is a module-level picklable class holding only a path and the crop, resolved with one query in the thread job and read in the worker.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-211127-8df7fb#0c5a366f9c
+
+## L-436 — 2026-12-18 — [crew-builder-ui] A counting reader showed 1 image alive at a read where the ml
+- What: [crew-builder-ui] A counting reader showed 1 image alive at a read where the ml code was said to hold one => rule: prove "one at a time" with a weakref count at each read (alive at read, alive after), not by reading the loop.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-211127-8df7fb#d2a7cb9109
+
+## L-437 — 2026-12-18 — [crew-builder-ui] A test that rewrote a file of the shared fixture tree would ha
+- What: [crew-builder-ui] A test that rewrote a file of the shared fixture tree would have changed it for every test of the process => rule: a test that rewrites image files copies the csv and its folder into its own scratch tree first (as tests/data/test_depth's MixedDepthTest does).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-211127-8df7fb#31179cd11e
