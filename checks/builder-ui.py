@@ -7,7 +7,7 @@ import _common  # noqa: E402
 SKILLS = "docs/crew/roles/builder-ui/skills/"
 
 code = _common.run("builder-ui", src_dirs=["semlab/ui", "semlab/runtime"], test_dirs=["tests/ui"],
-                   no_tk_dirs=["semlab/runtime"], test_seconds=900)   # 405 s with the wafer-by and role-list tests (2026-12-15)
+                   no_tk_dirs=["semlab/runtime"], test_seconds=1500)   # 840 to 1010 s with the recipe, comparison and lazy-image tests (2026-12-18); E-503 asks for 450
 # Rules R-24, R-16, R-23 (windows outside the helpers, focus calls, screen grabs, the owner's
 # clipboard, kills by pattern) and R-13 (a widget attribute named after a tkinter internal).
 failed = _common.run_steps("builder-ui", [

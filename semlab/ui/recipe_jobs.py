@@ -225,7 +225,7 @@ def prepare_job(ctx: Any, ws: Any, name: str, did: int, crop: int, replace_roi_s
     size = None
     first = None
     n = max(1, len(nums))
-    from semlab.ui.siteimage import SiteImages, size_of
+    from semlab.ui.siteimage import SiteImages, must_say, size_of
     files = SiteImages(ws, int(did), int(crop or 0))      # the images are read by the job's steps (E-615), one at a time
     for i, s in enumerate(nums):                          # a loop over the sites (images)
         ctx.check()
@@ -236,7 +236,9 @@ def prepare_job(ctx: Any, ws: Any, name: str, did: int, crop: int, replace_roi_s
                 a = files.get(int(s), ch)
                 if size is None:
                     size = size_of(a, int(crop or 0))
-            except Exception:  # noqa: BLE001 - a channel the site lacks: no image of it
+            except Exception as e:  # noqa: BLE001 - a channel the site lacks: no image of it
+                if must_say(e):                          # a SumEx file not kept: builder-data's sentence, as it is
+                    raise
                 continue
             imgs[ch] = a
         if first is None:

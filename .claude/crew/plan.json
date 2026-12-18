@@ -7155,7 +7155,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T22:10:11",
       "answers": [
         "E-622"
@@ -7164,10 +7164,29 @@
         {
           "n": "1",
           "text": "E-622: a job on SumEx holds no site's array before its step and the missing-file sentence is shown",
-          "state": "open",
+          "state": "done",
           "from": "E-622"
         }
-      ]
+      ],
+      "started": "2026-12-18T22:32:41",
+      "runsBefore": 208,
+      "runs": [
+        "20261218-223250-7404bb"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T23:57:21",
+      "note": "ImageFile for every channel incl. SumEx; missing SumEx sentence shown; integrated with the 1500 s limit"
+    },
+    {
+      "id": "W12-ui-suite-time",
+      "role": "builder-ui",
+      "title": "tests/ui takes 840 to 1010 s against the 450 s of E-503: share fixtures and scans across test classes, no assertion dropped",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T23:37:56"
     }
   ]
 }

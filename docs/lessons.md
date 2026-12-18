@@ -3076,3 +3076,17 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-215615-1496b1#515fabd5b7
+
+## L-440 — 2026-12-18 — [crew-builder-ui] A new test class on the `_Two` fixtures costs a second scan of
+- What: [crew-builder-ui] A new test class on the `_Two` fixtures costs a second scan of both workspaces (about 30 s) on a suite that sits at the check's 900 s limit => rule: put new tests on an existing fixture class (a mixin) and time them with a per-test timer before the whole check.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-223250-7404bb#d6a371932e
+
+## L-441 — 2026-12-18 — [crew-builder-ui] The same mixin test names as the class's own tests silently re
+- What: [crew-builder-ui] The same mixin test names as the class's own tests silently replace them (the mixin's test_1 would have hidden LazyJobTest.test_1) => rule: number a mixin's tests apart from the host's and list the collected names after the move.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-223250-7404bb#151550b5f7

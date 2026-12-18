@@ -207,7 +207,7 @@ def feature_build_job(ctx: Any, ws: Any, did: int, ca: str, channels: Sequence[s
         raise Refused("The refined points of care area %s no longer hold: %s" % (ca, rp.stale))
     offs = ws.site_offsets(int(did), ca)
     own = {int(s): (float(x), float(y)) for s, x, y in zip(offs["site"], offs["offset_x"], offs["offset_y"])}
-    from semlab.ui.siteimage import SiteImages, size_of
+    from semlab.ui.siteimage import SiteImages, must_say, size_of
     files = SiteImages(ws, int(did), int(crop or 0))      # functions: the feature step reads each file (E-615)
     sites = []
     order = sorted(int(s) for s in rp.sites)
@@ -222,7 +222,9 @@ def feature_build_job(ctx: Any, ws: Any, did: int, ca: str, channels: Sequence[s
                 a = files.get(int(s), ch)
                 if size is None:
                     size = size_of(a, int(crop or 0))
-            except Exception:  # noqa: BLE001 - a channel the site lacks: its values NaN ('no_image')
+            except Exception as e:  # noqa: BLE001 - a channel the site lacks: its values NaN ('no_image')
+                if must_say(e):                          # a SumEx file not kept: builder-data's sentence, as it is
+                    raise
                 continue
             imgs[ch] = a
         if size is None:

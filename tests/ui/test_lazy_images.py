@@ -1,6 +1,6 @@
 """W12-ui-lazy-images (inbox E-615) on qa's presets `fsw_recipe` (8-bit) and `fsw_recipe_16bit`.
 
-1. The images the UI builds for builder-ml's jobs are functions (`semlab.ui.siteimage.FileImage`): the thread job that builds
+1. The images the UI builds for builder-ml's jobs are functions (`semlab.data.ImageFile`, also for sumExternal: E-622): the thread job that builds
    the request reads no image; the steps read them, one at a time (a weakref count), and the result equals the array path.
 2. The bit depth sentences reach the window as plain sentences: the batch table's reason (a recipe kept on 8-bit put on a
    16-bit csv), the prediction check (an 8-bit model on 16-bit rows, a model that does not say its depth), a csv that mixes
@@ -70,17 +70,205 @@ class _Two(td._TwoDepths):
         return ws16.recipe(r.name)
 
 
-class LazyJobTest(_Two):
+class _SumExTests(object):
+    """W12-ui-sumex-lazy (inbox E-622): sumExternal is a function like any channel (`ws.image_file`): a job on it holds no
+    site's array before its step, the request pickles small, the results equal the array path (read only: the derived files
+    are the fixture's own, written by `build_sum_external`; a test that takes one away puts it back)."""
+    SITES = [1, 2, 3, 4]
+    # a mixin of LazyJobTest: its own class would scan the two fixture workspaces once more (E-503: the suite's 900 s)
+
+    def sumex(self, bits):
+        self.on(bits)
+        self.ws.summarise_sem(self.ids["LOT11_W02"])
+        self.ws.build_sum_external(dataset_id=self.ids["LOT11_W02"])
+        return self.ws, self.ids["LOT11_W02"]
+
+    def keep_sumex(self, bits, name):
+        self.on(bits)
+        self.prepare("LOT11_W01", channel="sumExternal", chans=("sumExternal",))
+        return self.ws.keep_recipe(name, self.ids["LOT11_W01"], CA)
+
+    def arrays_of(self, job):
+        from semlab.ml.lazyimg import image_of
+        return [replace(st, image=image_of(st.image), images=dict((k, image_of(v)) for k, v in st.images.items()))
+                for st in job.sites]
+
+    def test_5_sumex_the_request_holds_functions_and_reads_no_image(self):
+        from semlab.data import ImageFile
+        from semlab.ui import recipe_jobs as rj
+        for bits in (8, 16):
+            r = self.keep_sumex(bits, "sumex %d" % bits)
+            self.prepare("LOT11_W02", features=False, channel="sumExternal", chans=("sumExternal",))
+            ws, did = self.sumex(bits)
+            ws.clear_rois(did, CA)
+            reads = []
+            with mock.patch.object(ImageFile, "__call__", lambda self: reads.append(self.path)):
+                with mock.patch.object(ws, "read_channel", side_effect=AssertionError("an image was read at build")):
+                    prep = rj.prepare_job(Ctx(), ws, r.name, did, CROP, True)
+            self.assertNotIn("refused", prep, prep.get("refused"))
+            self.assertEqual(reads, [], "the thread job that builds the request read an image (%d-bit)" % bits)
+            job = prep["job"]
+            self.assertEqual(len(job.sites), 4)
+            for st in job.sites:
+                self.assertIsInstance(st.image, ImageFile)
+                self.assertEqual(st.image.label, "sumExternal")
+                self.assertTrue(all(isinstance(v, ImageFile) for v in st.images.values()))
+            self.assertEqual(tuple(job.image_size), (1381, 831))
+            n = len(pickle.dumps(job))
+            n_arrays = len(pickle.dumps(replace(job, sites=self.arrays_of(job))))
+            say("sumExternal %d-bit: pickled request %d bytes, on arrays %d bytes" % (bits, n, n_arrays))
+            self.assertLess(n * 20, n_arrays)
+
+    def test_6_sumex_a_batch_on_sumex_holds_no_site_image_after_and_equals_the_array_path(self):
+        import numpy as np
+        import pandas as pd
+        from semlab.data import ImageFile
+        from semlab.ml import apply_to_csv
+        from semlab.ui import recipe_jobs as rj
+        for bits in (8, 16):
+            r = self.keep_sumex(bits, "sumex %d" % bits)
+            self.prepare("LOT11_W02", features=False, channel="sumExternal", chans=("sumExternal",))
+            ws, did = self.sumex(bits)
+            ws.clear_rois(did, CA)
+            job = rj.prepare_job(Ctx(), ws, r.name, did, CROP, True)["job"]
+            refs, alive_at_read = [], []
+            real = ImageFile.__call__
+
+            def counted(self):
+                gc.collect()
+                alive_at_read.append(sum(1 for x in refs if x() is not None))
+                a = real(self)
+                refs.append(weakref.ref(a))
+                return a
+            with mock.patch.object(ImageFile, "__call__", counted):
+                lazy = apply_to_csv(job)
+            gc.collect()
+            left = sum(1 for x in refs if x() is not None)
+            say("sumExternal %d-bit: reads %d, alive at a read at most %d, alive after %d, state %s" % (
+                bits, len(refs), max(alive_at_read), left, lazy.state))
+            self.assertGreaterEqual(len(refs), 4, "each site is read by a step")
+            self.assertLessEqual(max(alive_at_read), 1)
+            self.assertEqual(left, 0, "a site image stays referenced after the job")
+            eager = apply_to_csv(replace(job, sites=self.arrays_of(job)))
+            self.assertEqual((eager.state, eager.reason, eager.sites_done), (lazy.state, lazy.reason, lazy.sites_done))
+            self.assertEqual([(g.site, g.verdict, g.reason) for g in eager.gates],
+                             [(g.site, g.verdict, g.reason) for g in lazy.gates])
+            np.testing.assert_array_equal(np.array([g.score for g in eager.gates], dtype=float),
+                                          np.array([g.score for g in lazy.gates], dtype=float))
+            if eager.features is not None:
+                pd.testing.assert_frame_equal(eager.features.table.reset_index(drop=True),
+                                              lazy.features.table.reset_index(drop=True))
+
+    def test_7_sumex_the_place_fit_and_the_grid_refine_take_references_and_equal_the_array_path(self):
+        import numpy as np
+        from semlab.data import ImageFile
+        from semlab.ml.profiles import fit_sites
+        from semlab.ml.refine import refine_positions
+        from semlab.ui import placing_jobs as pj
+        for bits in (8, 16):
+            self.on(bits)
+            self.prepare("LOT11_W02", features=False)
+            ws, did = self.sumex(bits)
+            placement = ws.placement(did, CA)
+            size = (1381, 831)
+
+            grids = {}
+            for s in self.SITES[:2]:
+                pos = ws.site_positions(did, s, carearea=CA)
+                grids[s] = np.asarray(pj.placed(pos, placement, size, None), dtype=np.float64)
+            for ch in ("sumExternal",):
+                def array(s):
+                    return ws.read_channel(s, ch, dataset_id=did, crop_bottom=CROP)
+                fb = pj.fit_build_job(Ctx(), ws, did, CA, self.SITES[:2], ch, CROP, placement, size, None, "bright")
+                self.assertTrue(all(isinstance(st.image, ImageFile) for st in fb.sites))
+                arr = replace(fb, sites=[replace(st, image=array(st.site)) for st in fb.sites])
+                n, n_arr = len(pickle.dumps(fb)), len(pickle.dumps(arr))
+                say("%s %d-bit: fit request %d bytes, on arrays %d bytes" % (ch, bits, n, n_arr))
+                self.assertLess(n * 20, n_arr)
+                a, b = fit_sites(fb), fit_sites(arr)
+                self.assertEqual([x.site for x in a.sites], [x.site for x in b.sites])
+                for x, y in zip(a.sites, b.sites):
+                    np.testing.assert_array_equal(np.asarray(x.offset, dtype=float), np.asarray(y.offset, dtype=float))
+                    np.testing.assert_array_equal(np.asarray(x.grid_px), np.asarray(y.grid_px))
+                job = pj.refine_build_job(Ctx(), ws, did, CA, ch, CROP, placement, size, {}, grids, (24.0, 24.0),
+                                          "bright", None)
+                self.assertTrue(job.sites and all(isinstance(st.image, ImageFile) for st in job.sites))
+                eager = replace(job, sites=[replace(st, image=array(st.site)) for st in job.sites])
+                x, y = refine_positions(job), refine_positions(eager)
+                for p, q in zip(x.sites, y.sites):
+                    np.testing.assert_array_equal(p.refined_px, q.refined_px)
+                    self.assertEqual(p.found.tolist(), q.found.tolist())
+                self.assertEqual(x.summary, y.summary)
+                say("%s %d-bit: fit offsets %s, refine: %s" % (ch, bits, [tuple(round(float(v), 2) for v in s_.offset) for s_ in a.sites],
+                                                               x.summary))
+
+    def test_8_sumex_a_missing_sumex_file_is_the_sentence_in_the_job_and_in_the_batch_table(self):
+        from semlab.data import DataError
+        from semlab.ui import placing_jobs as pj
+        from semlab.ui import recipe_jobs as rj
+        r = self.keep_sumex(16, "sumex gone")
+        self.prepare("LOT11_W02", features=False, channel="sumExternal", chans=("sumExternal",))
+        ws, did = self.sumex(16)
+        gone = ws.image_file(3, "sumExternal", dataset_id=did).path
+        os.replace(gone, gone + ".away")
+        try:
+            with self.assertRaises(DataError) as c:
+                rj.prepare_job(Ctx(), ws, r.name, did, CROP, True)
+            say("prepare_job: %s" % c.exception)
+            self.assertIn("sumExternal of site 3 is not kept", str(c.exception))
+            self.assertIn("build_sum_external", str(c.exception))
+            with self.assertRaises(DataError) as c:
+                pj.fit_build_job(Ctx(), ws, did, CA, self.SITES, "sumExternal", CROP, ws.placement(did, CA), (1381, 831),
+                                 None, "bright")
+            self.assertIn("is not kept", str(c.exception))
+            ws.close()
+            os.environ["SEMLAB_HOME"] = os.path.join(self.dir, "home")
+            from semlab.ui.app import App
+            app = App(workspace=os.path.join(self.dir, "ws16"), test_mode=True)
+            try:
+                self.assertTrue(app.wait_idle(60))
+                tab = app.tab("imgfeat")
+                app.select_tab("imgfeat")
+                self.assertTrue(app.wait_idle(60))
+                tab.test_action("reload")
+                self.assertTrue(tab.act_step("recipe"))
+                self.assertTrue(app.wait_idle(60))
+                rec = tab.recipe
+                self.assertTrue(rec.act_select_recipe("sumex gone"), rec.page_state()["recipes"])
+                self.assertTrue(rec.act_choose(csv=["LOT11_W02"]))
+                self.assertTrue(app.wait_idle(60))
+                self.assertTrue(rec.act_run(replace=False))
+                import time
+                end = time.time() + 120
+                while time.time() < end and rec.page_state()["running"]:
+                    app.wait_idle(5)
+                R = rec.page_state()
+                self.assertFalse(R["running"], R["progress"])
+                say("batch table: %s" % [(x[0], x[1], x[9]) for x in R["results"]])
+                self.assertEqual([x[1] for x in R["results"]], ["refused"])
+                self.assertIn("sumExternal of site 3 is not kept", R["results"][0][9])
+                self.assertIn("build_sum_external", R["results"][0][9])
+                self.assertNotIn("Traceback", R["results"][0][9])
+                self.assertEqual(app.errors, [])
+            finally:
+                app.close()
+                app.jobs.shutdown(wait=True)
+        finally:
+            os.environ.pop("SEMLAB_HOME", None)
+            os.replace(gone + ".away", gone)
+
+
+class LazyJobTest(_SumExTests, _Two):
     def test_1_the_request_holds_functions_and_reads_no_image(self):
         from semlab.ml.lazyimg import image_of
         from semlab.ui import recipe_jobs as rj
-        from semlab.ui.siteimage import FileImage
+        from semlab.data import ImageFile
         r16 = self.keep(16, "kept on 16-bit")
         self.prepare("LOT11_W02", features=False)
         ws, did = self.ws, self.ids["LOT11_W02"]
         ws.clear_rois(did, CA)
         reads = []
-        with mock.patch.object(FileImage, "__call__", lambda self: reads.append(self.path)), \
+        with mock.patch.object(ImageFile, "__call__", lambda self: reads.append(self.path)), \
                 mock.patch.object(ws, "read_channel", side_effect=AssertionError("an image was read at build")):
             prep = rj.prepare_job(Ctx(), ws, r16.name, did, CROP, True)
         self.assertNotIn("refused", prep, prep.get("refused"))
@@ -88,8 +276,8 @@ class LazyJobTest(_Two):
         job = prep["job"]
         self.assertEqual(len(job.sites), 4)
         for s in job.sites:
-            self.assertIsInstance(s.image, FileImage)
-            self.assertTrue(all(isinstance(v, FileImage) for v in s.images.values()))
+            self.assertIsInstance(s.image, ImageFile)
+            self.assertTrue(all(isinstance(v, ImageFile) for v in s.images.values()))
             self.assertEqual(image_of(s.image).shape, (831 - CROP, 1381))      # the file's rows less the data bar
         self.assertEqual(tuple(job.image_size), (1381, 831))
         # the request pickles into the pool as paths: a few kilobytes, not four 4.6 MB arrays
@@ -108,14 +296,14 @@ class LazyJobTest(_Two):
         from semlab.ml import apply_to_csv
         from semlab.ml.lazyimg import image_of
         from semlab.ui import recipe_jobs as rj
-        from semlab.ui.siteimage import FileImage
+        from semlab.data import ImageFile
         r16 = self.keep(16, "kept on 16-bit")
         self.prepare("LOT11_W02", features=False)
         ws, did = self.ws, self.ids["LOT11_W02"]
         ws.clear_rois(did, CA)
         job = rj.prepare_job(Ctx(), ws, r16.name, did, CROP, True)["job"]
         refs, alive_at_read = [], []
-        real = FileImage.__call__
+        real = ImageFile.__call__
 
         def counted(self):
             gc.collect()
@@ -123,7 +311,7 @@ class LazyJobTest(_Two):
             a = real(self)
             refs.append(weakref.ref(a))
             return a
-        with mock.patch.object(FileImage, "__call__", counted):
+        with mock.patch.object(ImageFile, "__call__", counted):
             lazy = apply_to_csv(job)
         gc.collect()
         left = sum(1 for r in refs if r() is not None)
@@ -153,28 +341,25 @@ class LazyJobTest(_Two):
         from semlab.ml.lazyimg import image_of
         from semlab.ui import placing_jobs as pj
         from semlab.ui import posfeat_jobs as fj
-        from semlab.ui.siteimage import FileImage
+        from semlab.data import ImageFile
         self.on(16)
         self.prepare("LOT11_W02")
         ws, did = self.ws, self.ids["LOT11_W02"]
         placement = ws.placement(did, CA)
         sites = [1, 2, 3, 4]
         want = dict((s, ws.read_channel(s, "internal", dataset_id=did, crop_bottom=CROP)) for s in sites)
-        # the arrays stay for what takes arrays (the fit's profiles, the grid refine); functions for the rest
         got = pj._site_inputs(Ctx(), ws, did, CA, sites, "internal", CROP)
-        self.assertTrue(all(isinstance(a, np.ndarray) for _s, a, _p in got))
-        got = pj._site_inputs(Ctx(), ws, did, CA, sites, "internal", CROP, lazy=True)
-        self.assertTrue(all(isinstance(a, FileImage) for _s, a, _p in got))
+        self.assertTrue(all(isinstance(a, ImageFile) for _s, a, _p in got))
         for s, a, _p in got:
             np.testing.assert_array_equal(image_of(a), want[s])
         lj = pj.lines_build_job(Ctx(), ws, did, CA, sites, "internal", CROP, (1381, 831), (40, 30, 1300, 790),
                                 (200, 30, 1100, 790), "dark", "bright", (None, None), CHECK, None)
-        self.assertTrue(all(isinstance(s.image, FileImage) for s in lj.sites))
+        self.assertTrue(all(isinstance(s.image, ImageFile) for s in lj.sites))
         np.testing.assert_array_equal(image_of(lj.sites[1].image), want[2])
         score = pj.score_placed_job(Ctx(), ws, did, CA, "internal", CROP, placement, (1381, 831), {}, sites, (24.0, 24.0), CHECK)
-        self.assertTrue(all(isinstance(s.image, FileImage) for s in score.sites))
+        self.assertTrue(all(isinstance(s.image, ImageFile) for s in score.sites))
         omap = pj.map_build_job(Ctx(), ws, did, CA, "internal", CROP, placement, (1381, 831), {}, sites, (24.0, 24.0), CHECK, {})
-        self.assertTrue(all(isinstance(s.image, FileImage) for s in omap.sites))
+        self.assertTrue(all(isinstance(s.image, ImageFile) for s in omap.sites))
         grids = {}
         for s in sites:
             pos = ws.site_positions(did, s, carearea=CA)
@@ -183,15 +368,17 @@ class LazyJobTest(_Two):
         rl = pj.refine_build_job(Ctx(), ws, did, CA, "internal", CROP, placement, (1381, 831), {}, grids, (24.0, 24.0),
                                  "bright", None, lines=line)
         self.assertEqual(len(rl.sites), 4)
-        self.assertTrue(all(isinstance(s.image, FileImage) for s in rl.sites), "the lines kind takes functions")
+        self.assertTrue(all(isinstance(s.image, ImageFile) for s in rl.sites), "the lines kind takes functions")
         rg = pj.refine_build_job(Ctx(), ws, did, CA, "internal", CROP, placement, (1381, 831), {}, grids, (24.0, 24.0),
                                  "bright", None)
-        self.assertTrue(all(isinstance(s.image, np.ndarray) for s in rg.sites), "the grid kind needs arrays (refine.py)")
+        self.assertTrue(all(isinstance(s.image, ImageFile) for s in rg.sites), "the grid kind takes functions too (E-619)")
+        fb = pj.fit_build_job(Ctx(), ws, did, CA, sites, "internal", CROP, placement, (1381, 831), None, "bright")
+        self.assertTrue(all(isinstance(s.image, ImageFile) for s in fb.sites), "the Place fit takes functions (E-619)")
         accepted = ws.placement_accepted(did, CA)
         if accepted.accepted:
             req = fj.feature_build_job(Ctx(), ws, did, CA, ["internal"], "raw", CROP, "t")
             for s in req["job"].sites:
-                self.assertTrue(all(isinstance(v, FileImage) for v in s.images.values()))
+                self.assertTrue(all(isinstance(v, ImageFile) for v in s.images.values()))
                 np.testing.assert_array_equal(image_of(s.images["internal"]), want[s.site])
         else:
             say("feature_build_job not checked: the proof of the fixture is not accepted (%s)" % accepted.words)
