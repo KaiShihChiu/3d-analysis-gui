@@ -470,6 +470,8 @@ class Tab(TabBase):
             int(r["id"]), r["name"], r["scheme"], r["level"], _f3(r["r2"]), _f3(r["rmse"]), count(r["n_rows"], "row"),
             count(r["n_groups"], "group"), count(r["n_features"], "feature"),
             ("; tags " + r["tags"]) if r.get("tags") else "")
+        if r.get("group"):
+            self.detail += "; " + str(r["group"])
         if self.mode == "detail":
             self.cards["detail"].set_title("#%d %s" % (int(r["id"]), r["name"]))
 
@@ -848,6 +850,13 @@ class Tab(TabBase):
         if reg:
             q += " %s: a registered model's version keeps its model and keeps working; only the run's record goes." \
                  % "; ".join(reg)
+        for i in ids:             # what happens to a group a run is in (E-599): asked before, said in the question
+            try:
+                eff = self.app.store.delete_effect(int(i))
+            except Exception:  # noqa: BLE001 - a store without groups
+                eff = None
+            if eff is not None:
+                q += " " + str(eff.words)
         self.question = q
         if not self.app.confirm("Delete runs", q, answer=confirm):
             return False
@@ -856,14 +865,15 @@ class Tab(TabBase):
                     on_error=lambda exc, t: self.status("Not deleted: %s" % exc, "error"))
         return True
 
-    def _deleted(self, ids: List[int]) -> None:
+    def _deleted(self, done: Dict[str, Any]) -> None:
+        ids = list(done["ids"])
         self.deleted = list(ids)
         if self.selected in ids:
             self.selected = None
             self._notes_for = None
         if self.mode == "compare":
             self.mode = "detail"
-        self.status("Deleted %s" % ", ".join("#%d" % i for i in ids), "ok")
+        self.status(" ".join(["Deleted %s." % ", ".join("#%d" % i for i in ids)] + list(done["effects"])), "ok")
         self.app.bus.publish("models", kind="changed")      # Models' Open experiment greys
         self.act_reload()
 

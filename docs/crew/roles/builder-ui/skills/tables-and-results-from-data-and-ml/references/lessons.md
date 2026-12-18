@@ -90,3 +90,31 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-051701-b85f0c#1e7a5369e9
+
+## L-413 — 2026-12-18 — [crew-builder-ui] A recipe replay turned a resolved smoothing 0 into a typed 0 a
+- What: [crew-builder-ui] A recipe replay turned a resolved smoothing 0 into a typed 0 and skipped a site => rule: a replay passes a stored value only when it was typed (above 0); compare the skipped sites with the first run's.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#db393fab18
+
+## L-416 — 2026-12-18 — [crew-builder-ui] A collection mixing um and mm csv collapsed to "site average"
+- What: [crew-builder-ui] A collection mixing um and mm csv collapsed to "site average" and the comparison lost its signal (A 2.599 = B 2.598) => rule: a comparison test asserts the group's kind/layout and that features enter at the TEM position before it asserts RMSE.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#af04eafc65
+
+## L-417 — 2026-12-18 — [crew-builder-ui] Predict still refused after Apply recipe: the table cache kept
+- What: [crew-builder-ui] Predict still refused after Apply recipe: the table cache kept the old table => rule: whatever stores position features also drops `app.tables` for that dataset and publishes `datasets`.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#9a356ff8ec
+
+## L-418 — 2026-12-18 — [crew-builder-ui] A csv with no image feature got no way out because the generic
+- What: [crew-builder-ui] A csv with no image feature got no way out because the generic missing-feature refusal came first => rule: ask the recipe check before the missing-feature refusals, for a model that kept a recipe only (a stand-in workspace in tests has none).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#e763801506

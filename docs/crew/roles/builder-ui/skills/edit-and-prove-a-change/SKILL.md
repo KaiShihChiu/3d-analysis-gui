@@ -151,6 +151,16 @@ Example: start the walk script, wait for it to end, then run `.venv\Scripts\pyth
 
 Lessons: L-263
 
+### After a scan option changes which files exist, re-read every test that names a path
+
+A scan option (a derived-file or SumEx switch, say) changes what the scan writes to disk. A test that names a path or a derived key then reads a different tree than the one it was written for. After such a change, grep tests/ui for every test that names a path or key of the scanned files and re-read each against the new tree before the first check.
+
+Why: the first SumEx test expected the derived key, but the scan had already written the file, so the test saw a state its author had not planned for.
+
+Example: after changing the scan option in the SumEx run, `grep -rn "SumEx\|sumex" tests/ui` and read each hit for the path it expects before running `checks/builder-ui.py`.
+
+Lessons: L-409
+
 ## Before hand-back
 
 - `python docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/scripts/groupby_scan.py --repo .` prints OK, or every finding is fixed or marked `# observed-ok: <reason>`.

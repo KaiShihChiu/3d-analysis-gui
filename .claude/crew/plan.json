@@ -6817,7 +6817,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T12:17:25",
       "answers": [
         "E-599",
@@ -6828,22 +6828,50 @@
         {
           "n": "1",
           "text": "E-599: the three runs of a comparison are one stored group read back with roles A, B, C and the shared facts, and deleting one asks first and says what happens to the group.",
-          "state": "open",
+          "state": "done",
           "from": "E-599"
         },
         {
           "n": "2",
           "text": "E-601: a recipe kept from a UI-made lines refine has smooth_px None and recipe_holds is true after the batch with no `> 0` test in prepare_job.",
-          "state": "open",
+          "state": "done",
           "from": "E-601"
         },
         {
           "n": "3",
           "text": "E-602: the comparison test runs on the five wafers and asserts features enter at the TEM position.",
-          "state": "open",
+          "state": "done",
           "from": "E-602"
         }
-      ]
+      ],
+      "started": "2026-12-18T12:41:31",
+      "runsBefore": 197,
+      "runs": [
+        "20261218-124143-b96507"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-18T15:27:19",
+      "note": "save_group and delete_effect in the window; typed settings kept; five-wafer LOWO test n 540; 362 tests OK on a quiet machine"
+    },
+    {
+      "id": "M8-digest-builder-ui",
+      "role": "steward",
+      "title": "Digest builder-ui's loose lessons into its skills",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T12:40:02",
+      "started": "2026-12-18T12:40:02",
+      "runsBefore": 196,
+      "runs": [
+        "20261218-124007-29c255"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T12:41:31",
+      "note": "14 lessons placed in existing topics; check clean"
     }
   ]
 }

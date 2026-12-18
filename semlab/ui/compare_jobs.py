@@ -8,10 +8,9 @@ Thread jobs (`fn(ctx, ...)`, nothing of Tk; semlab.data, semlab.ml, numpy and pa
   and C (A with the image features), `semlab.ml.compare_with_images` on the same rows and folds, and the three kept as
   experiments of one comparison group (`save_group`).
 
-The group: `ExperimentStore` has no group, only `link_pair(a, b)` (two experiments name each other). The three runs carry the
-same tag "comparison <group>" and `data["comparison"] = {"group", "variant", "variants"}`; A and B are also linked as a pair
-(`link_pair`), which the Experiments tab already reads. What a real group would add (one call, C in it) is a request to
-builder-ml.
+The group: the three runs are one stored group (`store.save_group`, W11-ui-group; read back with `store.group_of(id)`), and
+still carry the tag "comparison <group>" and `data["comparison"] = {"group", "variant", "variants"}` (an old store's runs are
+read through them). No `link_pair`.
 """
 import datetime
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -83,7 +82,10 @@ def compare_job(ctx: Any, ws: Any, store: Any, tem_cache: Any, prep: Any, sem_id
     data["tem_dataset"]["name"] = tem_name
     data["tem_dataset"]["n_values"] = int(n_tem_values)
     data["wafer_by"] = str(wafer_by or "ids")
-    ids = save_group(store, comp, data, name, notes, scheme)
+    ids = save_group(store, comp, data, name, notes, scheme, used_row_labels(tbl.df, pool, TEM_COLUMN))
+    # the table's warnings: the collection load's (`prep.warnings`; a mixed-unit collection names the csv multiplied by 1000)
+    table_warnings = [mj.readable_keys(str(w)) for w in dict.fromkeys(list(getattr(prep, "warnings", None) or []) +
+                                                                      list(getattr(tbl, "warnings", None) or []))]
     table = [(r.variant, str(r.features), int(r.n), float(r.rmse), float(r.rmse_lo), float(r.rmse_hi), float(r.r2),
               float(r.r2_lo), float(r.r2_hi)) for r in comp.table.itertuples(index=False)]
     cols = ["group", "n_test"] + [c for c in comp.folds.columns if c.startswith("rmse_") or c.startswith("diff_")]
@@ -93,12 +95,33 @@ def compare_job(ctx: Any, ws: Any, store: Any, tem_cache: Any, prep: Any, sem_id
             "tem_warning": comp.tem_warning, "words": list(comp.words), "scheme": comp.scheme, "n": int(comp.n),
             "n_dropped": int(comp.n_dropped), "n_folds": int(comp.n_folds), "exp_ids": ids, "rule": comp.rule,
             "features": {k: list(v) for k, v in comp.features.items()},
-            "group": "comparison %s" % ids.get("group", "")}
+            "group": "comparison %s" % ids.get("group", ""), "group_id": ids.get("group_id"),
+            "table_warnings": table_warnings}
 
 
-def save_group(store: Any, comp: Any, data: Dict[str, Any], name: str, notes: str, scheme: str) -> Dict[str, Any]:
-    """Keep A, B and C as experiments named "<name> A" ..., one group: the same tag "comparison <group>" and
-    `data["comparison"]`; A and B are linked as a pair. Returns {variant: exp_id, "group": the group's key}."""
+def used_row_labels(df: Any, features: Sequence[str], target: str) -> List[str]:
+    """The labels of the rows `compare_with_images` used (a value of every feature and of the target), in order: the
+    table's identifying columns joined, for `rows_digest`."""
+    import numpy as np
+    import pandas as pd
+    ok = np.isfinite(pd.to_numeric(df[target], errors="coerce").to_numpy(dtype=np.float64))
+    for f in features:
+        if f in df.columns:
+            ok &= np.isfinite(pd.to_numeric(df[f], errors="coerce").to_numpy(dtype=np.float64))
+    cols = [c for c in ("LOTID", "WAFERID", "XINDEX", "YINDEX", "SITE", "SRCROW", "STRUCTURE") if c in df.columns]
+    sub = df.loc[ok]
+    if not cols:
+        return [str(i) for i in sub.index]
+    return ["|".join(str(v) for v in r) for r in sub[cols].itertuples(index=False)]
+
+
+def save_group(store: Any, comp: Any, data: Dict[str, Any], name: str, notes: str, scheme: str,
+               labels: Sequence[str] = ()) -> Dict[str, Any]:
+    """Keep A, B and C as experiments named "<name> A" ... and as one stored group (`store.save_group`, kind "image
+    comparison", roles A, B, C, the shared facts: validation, n, rows digest, sentence). The tag "comparison <group>" and
+    `data["comparison"]` stay (an old store's runs are read through them); no `link_pair`. Returns {variant: exp_id,
+    "group": the group's key, "group_id": the stored group's id}."""
+    from semlab.ml import rows_digest
     group = "%s %s" % (name, datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     variants = list(comp.results)
     ids = {}   # type: Dict[str, Any]
@@ -109,9 +132,11 @@ def save_group(store: Any, comp: Any, data: Dict[str, Any], name: str, notes: st
         d["pool"] = list(comp.features[v])
         ids[v] = store.save("%s %s" % (name, v), comp.results[v], d, notes=notes,
                             tags=["comparison", "comparison %s" % group])
-    if "A" in ids and "B" in ids:
-        store.link_pair(ids["A"], ids["B"])
     ids["group"] = group
+    ids["group_id"] = store.save_group(
+        group, "image comparison", dict((v, ids[v]) for v in variants), validation=comp.scheme or scheme, n=int(comp.n),
+        rows_digest=rows_digest(list(labels)), sentence=comp.sentence,
+        facts={"features": dict((v, list(comp.features[v])) for v in variants)})
     return ids
 
 

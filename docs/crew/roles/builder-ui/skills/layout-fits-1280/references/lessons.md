@@ -216,3 +216,31 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-051701-b85f0c#1622e66593
+
+## L-408 — 2026-12-18 — [crew-builder-ui] A narrower side column to give the image 1100 px cut the sente
+- What: [crew-builder-ui] A narrower side column to give the image 1100 px cut the sentences and the chart cell (test_lines_rest) => rule: when moving width between columns, run test_lines_rest and test_layout_stable at once, and give the sentences lines (3) rather than width.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-065618-a2f19f#716e306384
+
+## L-415 — 2026-12-18 — [crew-builder-ui] A fixed side column cut buttons at 1280x775 that the pane's ow
+- What: [crew-builder-ui] A fixed side column cut buttons at 1280x775 that the pane's own request had widened => rule: a fixed column is the widest pane's request, never a typed number.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#ad86d48ff4
+
+## L-419 — 2026-12-18 — [crew-builder-ui] A note beside a Segmented was cut in the whole run only => rul
+- What: [crew-builder-ui] A note beside a Segmented was cut in the whole run only => rule: a text that must stay whole gets its own full-width row, and the test reads the cut state (`cut == []`), not just the text.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#1ecb33b251
+
+## L-420 — 2026-12-18 — [crew-builder-ui] A short window (525 px page) cannot hold the page of 560 px =>
+- What: [crew-builder-ui] A short window (525 px page) cannot hold the page of 560 px => rule: decide the fold by the frame's own height (`_fit_short`), not by the screen size.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#f992356f5a

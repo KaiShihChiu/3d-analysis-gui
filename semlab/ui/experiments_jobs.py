@@ -130,9 +130,17 @@ def list_job(ctx: Any, store: Any, ws: Any = None) -> List[Dict[str, Any]]:
             tem_names = {int(i): str(n) for i, n in zip(t["id"], t["name"])}
         except Exception:  # noqa: BLE001 - no TEM table yet
             tem_names = {}
+    in_group = {}   # type: Dict[int, str]
+    try:
+        for g in store.groups():          # one read of the groups: "image comparison, A of 3 runs" (W11-ui-group)
+            for m in g.members:
+                in_group[int(m["exp_id"])] = "%s, %s of %d runs" % (g.kind, m["role"], len(g.members))
+    except Exception:  # noqa: BLE001 - a store without groups (an old build)
+        in_group = {}
     for r in rows:
         ctx.check()
         r["model"] = names.get(int(r["id"]), "")
+        r["group"] = in_group.get(int(r["id"]), "")
         try:
             r.update(_record_bits(store, int(r["id"]), str(r["created_at"]), tem_names))
         except Exception:  # noqa: BLE001 - deleted in between: listed without the extras
@@ -543,14 +551,18 @@ def export_job(ctx: Any, store: Any, ids: Sequence[int], folder: str) -> List[st
     return paths
 
 
-def delete_job(ctx: Any, store: Any, ids: Sequence[int]) -> List[int]:
-    """Delete runs; a registered model's version keeps its model (contracts 2.6, ExperimentStore.delete)."""
+def delete_job(ctx: Any, store: Any, ids: Sequence[int]) -> Dict[str, Any]:
+    """Delete runs; a registered model's version keeps its model (contracts 2.6, ExperimentStore.delete). Returns {"ids":
+    the deleted, "effects": the words of what happened to each group a run was in (`store.delete`'s GroupEffect)}."""
     done = []
+    effects = []
     for i in ids:
         ctx.check()
-        store.delete(int(i))
+        eff = store.delete(int(i))
         done.append(int(i))
-    return done
+        if eff is not None:
+            effects.append(str(eff.words))
+    return {"ids": done, "effects": effects}
 
 
 def settings_job(ctx: Any, store: Any, ws: Any, exp_id: int) -> Dict[str, Any]:

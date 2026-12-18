@@ -83,17 +83,21 @@ Example: `semlab/ui/tabs/model.py` keeps the cross and reference lines in one ro
 
 Lessons: L-330
 
-### Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %; size a new toolbar control from the layout test's measured need, and move a table to the page's width when the least column widths exceed its pane
+### Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %; size a new toolbar control from the layout test's measured need, make a fixed column the widest pane's request, and move a table to the page's width when the least column widths exceed its pane
 
 A grid column of weight 0 grows to its widest child and pushes everything to its right off the window: size what goes in it for 1280 at the owner's 125 % (one button per line, `wraplength` on labels). A toolbar wider than the window gets a second row. In a table, the long free-text column goes last, so the short numeric columns the owner reads stay in view. Read the right edge of every 1280 capture.
 
 A control added to an always-there toolbar is sized from the layout test's measured need (the cut report, e.g. "96 px of 102"), and the gap comes from paddings, not from a combobox width. When the sum of a table's least column widths exceeds its pane (a beside-the-table layout whose first column needed 225 px of 472 and the other five 352), column trimming cannot fit it: move the table to the page's width.
 
+A fixed side column is the widest pane's own request, never a typed number. When you move width between columns (to give an image room), run `test_lines_rest` and `test_layout_stable` at once, and give the sentences more lines rather than more width.
+
+Why (L-408, L-415): a narrower side column made to give the image 1100 px cut the sentences and the chart cell (test_lines_rest); a fixed side column cut buttons at 1280x775 that the pane's own request had widened.
+
 Why: in W3-ui-flow two suggestion buttons per line widened column 0 of Alignment and cut every button on the right of the tab. In W3-ui-models walk1 at 1280 put the Models formula buttons and the status table's R2 here / Own best columns off the right edge while all 114 tests passed. Placing a new control in an always-there toolbar made the layout test report "96 px of 102" at once; and a beside-the-table layout had no column set that fitted, because a table that lacks 100 px cannot be saved by trimming columns.
 
 Example: the Alignment status columns are ordered R2 here, check, Own best, then the long STR label, with `fit_columns()` after every fill; the head line wraps in the room left (`_wrap_status_head`).
 
-Lessons: L-104, L-123, L-370, L-371
+Lessons: L-104, L-123, L-370, L-371, L-408, L-415
 
 ### Give a new screen a layout class on a fixture that fills it, with empty, loading, loaded, error and long-name states, before it is called done
 
@@ -105,25 +109,29 @@ Example: a class beside tests/ui/test_layout_stable.py that opens the page on th
 
 Lessons: L-356
 
-### Test a text fit against the label's drawn text and its style's padding, and read the capture's last character, not only is_cut()
+### Test a text fit against the label's drawn text and its style's padding, read the capture's last character, not only is_cut(), and give a text that must stay whole its own full-width row
 
-A fit test compares the label's drawn text against the room its style leaves, padding included, and the walk reads the last character of the text in the capture.
+A fit test compares the label's drawn text against the room its style leaves, padding included, and the walk reads the last character of the text in the capture. A text that must stay whole (a note beside a Segmented) gets its own full-width row, and its test reads the cut state (`cut == []`), not just the text.
+
+Why (L-419): a note beside a Segmented was cut in the whole run only; the text-only test passed.
 
 Why: the status message counted as whole (is_cut False, qa's test passed on that) while its last letters were clipped in the pixels: CutLabel cut to `width - 4` and Status.TLabel pads 12 px each side. CutLabel now subtracts the padding.
 
 Example: `semlab/ui/widgets/cutlabel.py` `CutLabel` on the status line: a test that sets a message as long as the room and reads the drawn text, then the capture of the bar's right end, beside `is_cut()`.
 
-Lessons: L-369
+Lessons: L-369, L-419
 
 ### Set fold thresholds and scale-grown minimums from the tab heights the walk measures, not from window sizes
 
-A fold threshold compares `frame.winfo_height()` with `theme.px(THRESHOLD)`, and `theme.px` scales by the owner's 125 %. Read the tab's real height at both sizes in the walk and put the threshold between them; write both heights in the handoff. A minimum height that grows with the plot or interface scale grows by a share of the factor, and stays only after a 1280x775 walk at the larger scale shows every line and chart of the tab.
+A fold threshold compares `frame.winfo_height()` with `theme.px(THRESHOLD)`, and `theme.px` scales by the owner's 125 %. Read the tab's real height at both sizes in the walk and put the threshold between them; write both heights in the handoff. A minimum height that grows with the plot or interface scale grows by a share of the factor, and stays only after a 1280x775 walk at the larger scale shows every line and chart of the tab. Decide a fold by the frame's own height (`_fit_short`), never by the screen size.
+
+Why (L-420): a short window (525 px page) cannot hold the page of 560 px; the screen size said nothing about it.
 
 Why: the Experiments run list folded at 2048x1100 too: `theme.px(800)` is 1000 real px at 125 % and the tab there is about 915 px high, so a number thought of as "a window size" folded on both windows. It is `LIST_FOLD_HEIGHT = 640` now. In W3-ui-align-large the Model body's minimum raised by the full plot factor pushed the notes line out of the 1280x775 tab at plot 150 % (walk4); 0.3x the factor took the DIE canvas from 533x215 to 533x290 and kept the notes line.
 
 Example: `semlab/ui/tabs/experiments.py` `short = self.frame.winfo_height() < theme.px(LIST_FOLD_HEIGHT)`; the same shape in `alignment.py` `OPTS_OPEN_HEIGHT` (800) and `model.py` `NOTES_OPEN_HEIGHT` (640). `model.py` `_body_min`, called from `on_plot_scale` (which `App.set_plot_scale` calls on each tab), sets the scale-grown minimum.
 
-Lessons: L-111, L-199
+Lessons: L-111, L-199, L-420
 
 ### Keep one 1 px slave in a container whose children can all fold
 

@@ -160,3 +160,17 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261217-052341-47bf0a#6ebf2a41bf
+
+## L-414 — 2026-12-18 — [crew-builder-ui] A job held on purpose made `settle` wait its whole timeout (a
+- What: [crew-builder-ui] A job held on purpose made `settle` wait its whole timeout (a 400 s test) => rule: to capture a running state, hold the job with an Event and draw with `update()` only (`shot(..., busy=True)`).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#fe75b2ffb6
+
+## L-421 — 2026-12-18 — [crew-builder-ui] A job held on purpose made `settle` wait its whole timeout =>
+- What: [crew-builder-ui] A job held on purpose made `settle` wait its whole timeout => rule: to capture a running state, hold the job with an Event and draw with `update()` only.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#f41c433594

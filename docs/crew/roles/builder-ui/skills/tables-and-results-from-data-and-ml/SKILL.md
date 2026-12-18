@@ -96,15 +96,35 @@ Example: `semlab/ui/project.py` `to_table_spelling(prep, frame)` and `table_wafe
 
 Lessons: L-246
 
-### Follow an event that renames the wafers in every tab that caches a prepared table, and A/B walk both settings
+### Follow an event that renames the wafers or stores position features in every tab that caches a prepared table, and A/B walk both settings
 
-A setting that renames the wafers or changes the keys ("A wafer is", roles, names) publishes a `datasets` event with its `kind`. Every tab that keeps a prepared table (through `App.prepared` or `TableCache`) must re-read on that kind, or it keeps the old table and says nothing. Grep the tabs' subscriptions when you add such a setting, and walk sample_data once with each setting, comparing the dies with TEM.
+A setting that renames the wafers or changes the keys ("A wafer is", roles, names) publishes a `datasets` event with its `kind`. Every tab that keeps a prepared table (through `App.prepared` or `TableCache`) must re-read on that kind, or it keeps the old table and says nothing. Grep the tabs' subscriptions when you add such a setting, and walk sample_data once with each setting, comparing the dies with TEM. Whatever stores position features does the same: it drops `app.tables` for that dataset and publishes `datasets` (L-417: Predict still refused after Apply recipe, because the table cache kept the old table).
 
 Why: in W5-ui-wafer-by the Model tab re-read only on `kind="roles"`; switching "A wafer is" to Lot + Wafer id publishes `kind=sem`, so it kept the old table and showed 0 dies with TEM. Every test passed; only the A/B walk of both settings showed it.
 
 Example: `semlab/ui/tabs/model.py` marks every step stale when a `datasets` event's kind is "roles" or "sem"; the sample_data probe of that run gave LOWO R2 0.856330764038 under Each csv and the same to the last digit under Lot + Wafer id.
 
-Lessons: L-247
+Lessons: L-247, L-417
+
+### A recipe replay passes a stored value only when it was typed, and its check is asked before the missing-feature refusals
+
+A replay of a recipe passes a stored value only when the owner typed it (above 0); a resolved value (an automatic smoothing that came out as 0) is not passed as typed. Compare the sites a replay skips with the first run's. In Predict, a model that kept a recipe asks the recipe check before the generic missing-feature refusals, so a csv with no image feature gets its way out; a stand-in workspace in tests has no recipe.
+
+Why: a replay turned a resolved smoothing 0 into a typed 0 and skipped a site (L-413); a csv with no image feature got no way out because the missing-feature refusal came first (L-418).
+
+Example: replay the recipe on the same wafer and compare the skipped-site list with the first run's; a test with a recipe-keeping model on a csv without image features reads the recipe refusal, not the generic one.
+
+Lessons: L-413, L-418
+
+### A comparison test asserts the group's kind and layout and that features enter at the TEM position before it asserts RMSE
+
+A comparison of two runs is meaningful only if both ran on the same kind of group. Assert the group's kind and layout (site, mixed or collapsed) and that the features enter at the TEM position first; only then compare RMSE.
+
+Why: a collection mixing um and mm csv collapsed to "site average" and the comparison lost its signal (A 2.599 = B 2.598).
+
+Example: in the comparison test, assert the group kind and the entry position of each feature before `assertAlmostEqual` on RMSE.
+
+Lessons: L-416
 
 ### When rows are filtered before the TEM join, drop the joined rows with no SEM value and test a whole run with the filter on
 

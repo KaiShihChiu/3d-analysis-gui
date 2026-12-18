@@ -1046,7 +1046,9 @@ class LinesMixin(object):
         cols = list(getattr(fit, "columns", None) or []) if fit is not None else []
         csites = [int(f.site) for f in fit.sites] if fit is not None else []
         self._submit(pj.store_refined_job, self.app.ws, int(self.did), self.ca, rr, self.channel, dict(self.offsets),
-                     cols, csites, model["x_pitch"], name="Keeping the refined points", view="store_refined",
+                     cols, csites, model["x_pitch"],
+                     {"smooth_px": self.adv["smooth_px"], "polarity_x": self.pol_x, "polarity_y": self.pol_y,
+                      "x_pitch": self.adv["x_pitch"]}, name="Keeping the refined points", view="store_refined",
                      on_done=self._refined_kept, on_error=lambda e, t: self._failed("refine", e))
         self._update_marks()
 

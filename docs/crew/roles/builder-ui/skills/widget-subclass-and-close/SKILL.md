@@ -94,6 +94,16 @@ Example: `semlab/ui/app.py` `_cancel_pending_afters` loops over `tcl.splitlist(t
 
 Lessons: L-13
 
+### Read a ttk button's state with instate(["disabled"]), never cget("state")
+
+`cget("state")` on a ttk button can say enabled for a button that is disabled, because ttk keeps its state flags apart from the option. Ask the widget: `btn.instate(["disabled"])`.
+
+Why: a test read `cget("state")` and got enabled for a disabled button, so it asserted the wrong thing.
+
+Example: `assert btn.instate(["disabled"])` in a tab test that checks a button is off while a job runs.
+
+Lessons: L-412
+
 ## Before hand-back
 
 - `python docs/crew/roles/builder-ui/skills/widget-subclass-and-close/scripts/shadow_scan.py` prints OK.

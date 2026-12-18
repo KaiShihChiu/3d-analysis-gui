@@ -255,9 +255,8 @@ def prepare_job(ctx: Any, ws: Any, name: str, did: int, crop: int, replace_roi_s
           "roi_y": None if pr is None or pr.get("y") is None else tuple(int(v) for v in pr["y"]),
           "polarity_x": str(args.get("polarity_x") or "dark"), "polarity_y": str(args.get("polarity_y") or "bright"),
           "pixel_sizes": [float(nm)] if nm else None, "x_pitch": args.get("x_pitch"),
-          # the refine stores the smoothing it used (0: none); the placing reads 0 as "no smoothing" and None as "found",
-          # so a stored 0 would change the placing of another csv: only a smoothing above 0 is passed on (W11 request)
-          "smooth_px": args.get("smooth_px") if (args.get("smooth_px") or 0) > 0 else None,
+          # as typed (E-601): None stays automatic, a typed 0 stays 0; the store keeps the typed ones (`typed=`)
+          "smooth_px": args.get("smooth_px"),
           "strip_half": float(args.get("strip_half") or 4.0), "point": str(args.get("point") or "peak"),
           "min_match": args.get("min_match"), "min_amp": args.get("min_amp"), "centre_level": args.get("centre_level"),
           "refined_only": bool(args.get("refined_only", True)), "norm": str(args.get("norm") or "raw"),
@@ -269,7 +268,9 @@ def prepare_job(ctx: Any, ws: Any, name: str, did: int, crop: int, replace_roi_s
     job = CsvJob(csv_name, ca, out, size,
                  arithmetic_of(arith_mod), unit_nm, check, RoiSet.from_dict(args["roiset"]), chans, channel, **kw)
     return {"job": job, "applied": applied.words, "stale": int(applied.n_tables_stale), "replaced": applied.roi_set_replaced,
-            "channel": channel, "channels": chans, "unit_nm": unit_nm, "x_pitch": kw["x_pitch"]}
+            "channel": channel, "channels": chans, "unit_nm": unit_nm, "x_pitch": kw["x_pitch"],
+            "typed": {"smooth_px": kw["smooth_px"], "polarity_x": kw["polarity_x"], "polarity_y": kw["polarity_y"],
+                      "x_pitch": kw["x_pitch"]}}
 
 
 def _gate_rows(res: Any, missing: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -320,7 +321,8 @@ def store_job(ctx: Any, ws: Any, name: str, did: int, ca: str, prep: Dict[str, A
         ctx.check()
         cols = list(getattr(res.fit, "columns", None) or [])
         csites = [int(f.site) for f in res.fit.sites]
-        rp = pj.store_refined_job(ctx, ws, int(did), ca, res.refined, channel, offs, cols, csites, prep.get("x_pitch"))
+        rp = pj.store_refined_job(ctx, ws, int(did), ca, res.refined, channel, offs, cols, csites, prep.get("x_pitch"),
+                                  typed=prep.get("typed"))
         ws.set_placement_proof(int(did), ca, res.proof, None, accepted_by="auto", channel=channel,
                                refined=channel, made_by=MADE_BY)
         missing = []

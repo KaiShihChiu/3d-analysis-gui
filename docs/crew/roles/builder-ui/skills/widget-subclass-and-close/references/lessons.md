@@ -76,3 +76,10 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261217-222917-06416c#13694928a9
+
+## L-412 — 2026-12-18 — [crew-builder-ui] ttk `cget("state")` said enabled for a disabled button => rule
+- What: [crew-builder-ui] ttk `cget("state")` said enabled for a disabled button => rule: read a ttk button's state with `instate(["disabled"])`.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#1571c7b5f4

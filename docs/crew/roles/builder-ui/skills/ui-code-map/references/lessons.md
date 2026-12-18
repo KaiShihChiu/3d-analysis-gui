@@ -34,3 +34,17 @@
 - How to apply: when a shown text gets cut, test_state gives the whole text and the key beside it (`semlab/ui/tabs/model.py` test_state `training_dies`: "wafer" whole, "key" the (lot, wafer), "shown" as drawn), and tests read the key, never parse the shown text.
 - Rule: When a shown text gets cut, test_state gives the whole text and the key beside it, and tests read the key
 - Source: handoff-rule of run 20261217-025230-6f3b81#ad5dec44cb
+
+## L-410 — 2026-12-18 — [crew-builder-ui] A test read `sum_shown` (empty at the Place step) as the summa
+- What: [crew-builder-ui] A test read `sum_shown` (empty at the Place step) as the summaries => rule: test the model method (`summaries()`) for what is finished, the page state for what is shown.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-065618-a2f19f#fc0ec0a76c
+
+## L-411 — 2026-12-18 — [crew-builder-ui] test_10 ran before test_1 and found no features => rule: a tes
+- What: [crew-builder-ui] test_10 ran before test_1 and found no features => rule: a test class sharing state numbers its tests with a letter after 9 (test_a_...), not 10.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#8d9554d1ba

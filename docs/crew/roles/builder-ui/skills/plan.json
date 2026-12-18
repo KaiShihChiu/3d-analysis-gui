@@ -40,7 +40,8 @@
         {"rule": "Never clear an evidence folder; write new captures beside the old ones", "lessons": ["L-46"]},
         {"rule": "When the check or the watcher goes red or names a window, find out whose it is, on before trees with the live and the run-start data, before reading your own code", "lessons": ["L-75", "L-232", "L-328"]},
         {"rule": "While another role edits a shared package, walk on a copy of the run-start tree with only your owned paths overlaid", "lessons": ["L-282"]},
-        {"rule": "Run no walk or probe while the suite or the check runs", "lessons": ["L-263"]}
+        {"rule": "Run no walk or probe while the suite or the check runs", "lessons": ["L-263"]},
+        {"rule": "After a scan option changes which files exist, re-read every test that names a path", "lessons": ["L-409"]}
       ],
       "lessons": []
     },
@@ -64,7 +65,8 @@
         {"rule": "When a stall shows only inside the full suite, time the collector and count live Apps before changing a tab", "lessons": ["L-294"]},
         {"rule": "Profile settle and wait_idle time first when a UI test class is slow and wait on the thing itself, never a fixed sleep; keep a timing class's quiet setup and rerun the module's timing tests alone three times after a setup change", "lessons": ["L-348", "L-349"]},
         {"rule": "Keep a card's size while it is busy or reloading: place busy words, and hold a changing line's height until its new words come", "lessons": ["L-295"]},
-        {"rule": "Run a deferred chart draw through TabBase.draw_turn, so one Tk pass runs at most one chart draw", "lessons": []}
+        {"rule": "Run a deferred chart draw through TabBase.draw_turn, so one Tk pass runs at most one chart draw", "lessons": []},
+        {"rule": "To capture a running state, hold the job with an Event and draw with update() only, never settle", "lessons": ["L-414", "L-421"]}
       ],
       "lessons": []
     },
@@ -81,10 +83,10 @@
         {"rule": "Keep a Configure-driven layout from rocking: reserve a toggling scroll bar's width, and run the whole tests/ui after the change", "lessons": ["L-280", "L-281"]},
         {"rule": "Walk a fixture with more rows than a table's fold when the table grows with its rows", "lessons": ["L-248"]},
         {"rule": "Give each chart its own page, keep a line under a chart to one line that folds on a short card, and fold lists before squeezing a chart", "lessons": ["L-73", "L-132", "L-262"]},
-        {"rule": "Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %; size a new toolbar control from the layout test's measured need and take the gap from paddings, and move a table to the page's width when the least column widths exceed its pane", "lessons": ["L-104", "L-123", "L-370", "L-371"]},
+        {"rule": "Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %; size a new toolbar control from the layout test's measured need and take the gap from paddings, and move a table to the page's width when the least column widths exceed its pane", "lessons": ["L-104", "L-123", "L-370", "L-371", "L-408", "L-415"]},
         {"rule": "Give a new screen a layout class on a fixture that fills it, with empty, loading, loaded, error and long-name states, before it is called done", "lessons": ["L-356"]},
-        {"rule": "Test a text fit against the label's drawn text and its style's padding, and read the capture's last character, not only is_cut()", "lessons": ["L-369"]},
-        {"rule": "Set fold thresholds and scale-grown minimums from the tab heights the walk measures, not from window sizes", "lessons": ["L-111", "L-199"]},
+        {"rule": "Test a text fit against the label's drawn text and its style's padding, and read the capture's last character, not only is_cut()", "lessons": ["L-369", "L-419"]},
+        {"rule": "Set fold thresholds and scale-grown minimums from the tab heights the walk measures, not from window sizes", "lessons": ["L-111", "L-199", "L-420"]},
         {"rule": "Keep one 1 px slave in a container whose children can all fold", "lessons": ["L-188"]},
         {"rule": "Measure again after each sash move in a bounded loop, and refit the sash on resize unless the user placed it", "lessons": ["L-257"]},
         {"rule": "Set a label's font as a widget option and check any style change in a capture", "lessons": ["L-74"]},
@@ -120,7 +122,8 @@
         {"rule": "Blank a hidden canvas image item before its photo can be freed, and paint a slot before showing it", "lessons": ["L-139"]},
         {"rule": "Run a tab's reads of the store at build through app.when_ready", "lessons": ["L-130"]},
         {"rule": "Set the state a handler compares before calling select from inside it, and keep a row in view with see, never select", "lessons": ["L-122", "L-219"]},
-        {"rule": "Cancel pending afters at the Tcl level and run each close step in its own try", "lessons": ["L-13"]}
+        {"rule": "Cancel pending afters at the Tcl level and run each close step in its own try", "lessons": ["L-13"]},
+        {"rule": "Read a ttk button's state with instate([\"disabled\"]), never cget(\"state\")", "lessons": ["L-412"]}
       ],
       "lessons": []
     },
@@ -139,7 +142,9 @@
         {"rule": "Send every ml config field explicitly and have a test read it back from the stored config", "lessons": ["L-131"]},
         {"rule": "When the UI joins sparse columns, the readiness line states the missing share and what ml will do", "lessons": ["L-141"]},
         {"rule": "When a TEM and SEM join finds nothing, compare the wafer spelling of both sides before touching the join", "lessons": ["L-246"]},
-        {"rule": "Follow an event that renames the wafers in every tab that caches a prepared table, and A/B walk both settings", "lessons": ["L-247"]},
+        {"rule": "Follow an event that renames the wafers in every tab that caches a prepared table, and A/B walk both settings", "lessons": ["L-247", "L-417"]},
+        {"rule": "A recipe replay passes a stored value only when it was typed, and its check is asked before the missing-feature refusals", "lessons": ["L-413", "L-418"]},
+        {"rule": "A comparison test asserts the group's kind and layout and that features enter at the TEM position before it asserts RMSE", "lessons": ["L-416"]},
         {"rule": "When rows are filtered before the TEM join, drop the joined rows with no SEM value and test a whole run with the filter on", "lessons": ["L-256"]},
         {"rule": "Pair a ROI with a reference ground ROI before judging an image feature", "lessons": ["L-390"]},
         {"rule": "For 'the check feature' name the record (alignment, direction, placement score) and test with a fixture where they differ", "lessons": ["L-394"]}
@@ -160,8 +165,8 @@
         {"rule": "Look up Model, Experiments, Predict and Models here, with D-34 and D-36 in the window", "lessons": []},
         {"rule": "Look up the Images tab and image sets here", "lessons": []},
         {"rule": "Look up the project layer and the shared widgets here", "lessons": []},
-        {"rule": "Look up test helpers and fixtures here, and give a test that changes project-wide state its own class", "lessons": ["L-220"]},
-        {"rule": "Before the first full check, grep tests/ui for what your change alters (tab counts, a chart's caption), and let tests read a key from test_state, never a cut text", "lessons": ["L-124", "L-305", "L-341"]}
+        {"rule": "Look up test helpers and fixtures here, and give a test that changes project-wide state its own class; a class sharing state numbers tests with a letter after 9", "lessons": ["L-220", "L-411"]},
+        {"rule": "Before the first full check, grep tests/ui for what your change alters (tab counts, a chart's caption), and let tests read a key from test_state, never a cut text; test the model method for what is finished and the page state for what is shown", "lessons": ["L-124", "L-305", "L-341", "L-410"]}
       ],
       "lessons": []
     }

@@ -118,12 +118,13 @@ Why: every tab reads the project through these functions and draws with these wi
 
 Example: an amber cell in a table is `Column(color=...)` in `virtualtable.py`, as the Predict output's Outside column does; a row kept in view after a note line appears is `VirtualTable.see`, not `select`.
 
-### Look up test helpers and fixtures here, and give a test that changes project-wide state its own class
+### Look up test helpers and fixtures here, give a test that changes project-wide state its own class, and number tests of a class that shares state with a letter after 9
 
 - `tests/ui/helpers.py`: `pump`, `background_root(size)`, `background_subprocess_kwargs(env)` (`SEMLAB_BACKGROUND=1`, SW_SHOWNOACTIVATE), `idle_lateness(root, seconds)` (with `cpu_pct`), `check_budget` (prints `[budget met]` / `[budget not shown]`), `is_loaded`, `baseline_text`, `CPU_LOADED_PCT` (read from `tests/_timing.py`, never set here; tests/ui/test_budget_rule.py holds that), `TempHome` (`SEMLAB_HOME`).
 - W5 tests: tests/ui/test_rolelist.py; `RegistryRolesTest`, `RegistryMixedRolesTest`, `RegistryPathTest` in test_tabs.py; tests/ui/test_wafer_by.py ("A wafer is", the TEM line, Assign, Series, LOWO / LOFO by csv); tests/ui/test_meta_filter.py (the Rows filter); tests/ui/test_map_grid.py (`map_grid`, no window). `ProjectApp.DPI` patches `winfo_fpixels` for one class (96: 100 %, 120: 125 %): `AlignmentRoomTest` runs at 96, `AlignmentRoom125Test` at 120.
 - `tests/ui/fixtures.py` `make_project(folder, line=True)`; `tests/ui/test_tabs.py` (`ProjectApp`, `RegistryTest`, `FeaturesTest`, `AlignmentTest`, `AlignmentRoomTest` (its own workspace; no chart "Too small" at 1280x775 with or without an alignment in use), `MainFeatureTest`, `NoTemInThisCsvTest`, `StallWithRealJobsTest`, `CloseEarlyTest`); `tests/ui/test_background.py` (`CloakedRootTest`, `FallbackTest`, `FirstWindowForegroundTest`); `tests/ui/test_tkthread.py` with the child `_tk_cycle_child.py`; `tests/ui/test_model.py` (`ModelApp`, `SetupTest`, `LatencyTest`: the stall during a model run); `tests/ui/test_predict.py` (`PredictApp`, `PredictTest`, `FilesWordsTest`, `LargeOutputScrollTest`, `test_one_csv_at_a_time_equals_the_stack`, `test_each_member_hands_its_groups_and_table_on` (E-334), `test_cancel_inside_a_file_puts_nothing_more`; its class folders use the prefix `semlab-predict-`); `tests/ui/test_names.py` (`NamesTest`: a dialog change reaches a training pool and a prediction with no restart; `WordsTest`); `tests/ui/test_tabs_f.py` (`WordsTest`: words, cuts, baselines, the few-dies notes); `tests/ui/test_models.py`; `tests/ui/test_app.py` `FirstSizeTest`; `tests/ui/test_card.py`; `tests/ui/test_experiments.py` `ExperimentsTest` (test 7 reopens the App with 2,000 runs); `tests/ui/test_images.py` (`ImagesApp`, `ImagesTabTest`, `LargeGridTest` on 20,000 names, `ThumbGridCentredTest`, `CoefWordsTest`); `tests/ui/test_tabs_e.py` (`TabsETest`, one App for D-35, D-36, plot / interface size and the three-jobs stall test, about 27 s).
 - A test that stores project-wide state (an alignment in use for the project, a name map, a main feature) is a class of its own subclassing `ProjectApp`: the tests of one class share a workspace.
+- A test class whose tests share state numbers them `test_1` .. `test_9`, then `test_a_...`: unittest runs in name order, so `test_10` ran before `test_1` and found no features (L-411).
 - `tools/bench/app_driver.py` (qa's) starts `python -m semlab` with a Tk hook; start it with `background_subprocess_kwargs()`.
 - The scratch tools of earlier runs went with their scratch folders; write them again when needed, from what they did: a gap probe that times each Tk callback, each job and the worker's stack inside the gaps; a load timer from `App(...)`; a per-csv compare of before and after trees; the 20 x 238k set builder; a per-step timer of Predict at the data level (no window); a runner of one test that dumps every thread's stack on a hang; a foreground monitor that samples every 2 s whether the process holds the foreground right; from W5: a gap-to-callback timeline of Tk and job callbacks with per-method stats, a test_state cost probe, an A/B of the three-jobs stall against a before tree with the makers of the before, mixed (run-start UI, live data) and mine trees, a by_dataset walk with captures at 100 % emulated through `winfo_fpixels`, the walk's watched launcher, a sample_data model probe of both "A wafer is" settings, and a timed suite runner. Skills tk-stays-responsive-under-jobs and tables-and-results-from-data-and-ml say how they were used.
 
@@ -131,17 +132,17 @@ Why: a fixture built for the test misses what `sample_data/` holds (a collection
 
 Example: a tab test subclasses `ProjectApp`; a Predict test subclasses `PredictApp`; tests/ui/test_tabs.py `AlignmentRoomTest(ProjectApp)` ("Its own workspace: the alignment it puts in use for the whole project reaches no other test").
 
-Lessons: L-220
+Lessons: L-220, L-411
 
-### Before the first full check, grep tests/ui for what your change alters (tab counts, a chart's caption), and let tests read a key from test_state, never a cut text
+### Before the first full check, grep tests/ui for what your change alters (tab counts, a chart's caption), and let tests read a key from test_state, never a cut text; test the model method for what is finished and the page state for what is shown
 
-Tests in other modules read what your change alters: the number of tabs, a chart's caption or annotation, a text they split back into a key. Before the first `checks/builder-ui.py`, grep tests/ui for those reads and update them. A tab is one `TabSpec` in `semlab/ui/tabs/__init__.py` `TAB_SPECS` and a module with a class `Tab(TabBase)`: derive a count from `len(TAB_SPECS)` where you touch it. When a shown text gets cut, test_state gives the whole text and the key beside it, and tests read the key.
+Tests in other modules read what your change alters: the number of tabs, a chart's caption or annotation, a text they split back into a key. Before the first `checks/builder-ui.py`, grep tests/ui for those reads and update them. A tab is one `TabSpec` in `semlab/ui/tabs/__init__.py` `TAB_SPECS` and a module with a class `Tab(TabBase)`: derive a count from `len(TAB_SPECS)` where you touch it. When a shown text gets cut, test_state gives the whole text and the key beside it, and tests read the key. Ask the model method (`summaries()`) what is finished and the page state what is shown: a test that read `sum_shown` (empty at the Place step) as the summaries asserted the wrong thing (L-410).
 
 Why: each of these cost a whole check round (about 13 minutes on 250-odd tests). Models became the seventh tab in W3-ui-models and test_app.py, which hard-coded six (`[True] + [False] * 5`), failed. W7's fit words in the parity caption failed tests/ui/test_meta_filter.py test_2, which still asserted E-376's empty caption. In W7-ui-csv-label long wafer names got cut in the Training dies cells and tests/ui/test_model.py SetupTest, which split the shown text back into lot and wafer, failed.
 
 Example: `grep -rn "\* 5\|n_tabs\|six" tests/ui` for a tab; `grep -rn "caption\|left_out" tests/ui` for a chart's words. `semlab/ui/tabs/model.py` test_state `training_dies` gives "wafer" (whole), "key" (the lot and wafer) and "shown" (as drawn); SetupTest reads "key".
 
-Lessons: L-124, L-305, L-341
+Lessons: L-124, L-305, L-341, L-410
 
 ## Before hand-back
 
@@ -150,4 +151,4 @@ Lessons: L-124, L-305, L-341
 
 ## References
 
-- `references/lessons.md`: the full lessons of the rules that cite one (L-340; L-220; L-124, L-305, L-341); the rest of the map cites no lesson (D-62).
+- `references/lessons.md`: the full lessons of the rules that cite one (L-340; L-220, L-411; L-124, L-305, L-341, L-410); the rest of the map cites no lesson (D-62).

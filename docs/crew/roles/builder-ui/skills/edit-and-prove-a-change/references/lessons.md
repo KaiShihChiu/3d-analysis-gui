@@ -195,3 +195,10 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261217-090123-faa8e4#2f1d02c28a
+
+## L-409 — 2026-12-18 — [crew-builder-ui] The first SumEx test expected the derived key but the scan had
+- What: [crew-builder-ui] The first SumEx test expected the derived key but the scan had written the file => rule: after a scan option changes what files exist, re-read every test that names a path.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-065618-a2f19f#c5d5222364

@@ -145,6 +145,16 @@ Why: the main asked for this practice to stand on its own. In W6-ui-after-scope 
 
 Example: `semlab/ui/tabs/base.py` `DRAW_GAP_S = 0.004` and `TabBase.draw_turn`; `semlab/ui/tabs/features.py` `_map_draw` and `_diagram_draw` run through it.
 
+### To capture a running state, hold the job with an Event and draw with update() only, never settle
+
+A walk or test that shows a job while it runs must not call `settle` or `wait_idle` while the job is held: they wait for the job, so a job held on purpose makes them wait their whole timeout. Hold the job on a `threading.Event` in the test, draw with `update()` only, take the shot (`shot(..., busy=True)`), then set the Event and wait.
+
+Why: a job held on purpose made `settle` wait its whole timeout (a 400 s test), in two runs in a row.
+
+Example: the job function waits on `release.wait()`; the test calls `app.root.update()` a few times, `shot(..., busy=True)`, then `release.set()` and only then `app.wait_idle()`.
+
+Lessons: L-414, L-421
+
 ## Before hand-back
 
 - New thread-job work, redraw paths and stall fixes have a number taken while a real job runs (`StallMonitor`), before and after, quoted in the handoff.

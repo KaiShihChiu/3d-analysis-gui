@@ -527,7 +527,13 @@ class ComparePage(object):
         self.which = self.which_seg.value or "B"
         self._draw_chart()
         self.sentence_label.configure(text=r["sentence"])
-        self.warning_label.configure(text=r["tem_warning"])
+        self.warning_label.configure(text=self._warning_text(r))
+
+    @staticmethod
+    def _warning_text(r: Dict[str, Any]) -> str:
+        """The TEM warning, then the table's own warnings (the csv a mixed-unit collection multiplied by 1000 ...), in the
+        one fixed room of the card (six lines, cut after a whole word, the whole in the tooltip)."""
+        return "\n".join([x for x in [r["tem_warning"]] + ["- " + w for w in r.get("table_warnings") or []] if x])
 
     def _draw_chart(self) -> None:
         r = self.result
@@ -593,6 +599,7 @@ class ComparePage(object):
             "cut": [n for n, w in (("fold_note", self.fold_note), ("sentence", self.sentence_label),
                                    ("warning", self.warning_label), ("rows", self.rows_label)) if w.is_cut()],
             "chart_shown": self.chart_shown(), "sentence": r["sentence"] if r else "",
-            "warning": r["tem_warning"] if r else "", "exp_ids": dict(r["exp_ids"]) if r else {},
+            "warning": r["tem_warning"] if r else "", "table_warnings": list(r.get("table_warnings") or []) if r else [],
+            "warning_shown": self._warning_text(r) if r else "", "exp_ids": dict(r["exp_ids"]) if r else {},
             "message": self.message,
         }

@@ -748,12 +748,15 @@ def with_lines_extra(result: Any, columns: Optional[Sequence[Any]], sites: Seque
 
 def store_refined_job(ctx: Any, ws: Any, did: int, ca: str, result: Any, channel: str,
                       offsets: Dict[int, Any], columns: Optional[Sequence[Any]] = None,
-                      column_sites: Sequence[int] = (), x_pitch: Optional[float] = None) -> Any:
+                      column_sites: Sequence[int] = (), x_pitch: Optional[float] = None,
+                      typed: Optional[Dict[str, Any]] = None) -> Any:
     by = ("semlab.ml.fswrefine 1 (Images tab)" if getattr(result, "lines", None) is not None
           else "semlab.ml.refine 1 (Images tab)")
     result = with_lines_extra(result, columns, column_sites, x_pitch)
+    # `typed` (E-601; the kind lines): the settings as typed, None for automatic, kept in place of what the result used
     return ws.set_refined(int(did), ca, result, channel=channel,
-                          site_offsets={int(s): o for s, o in offsets.items() if o is not None}, made_by=by)
+                          site_offsets={int(s): o for s, o in offsets.items() if o is not None}, made_by=by,
+                          typed=dict(typed) if typed and getattr(result, "lines", None) is not None else None)
 
 
 def lines_stale_job(ctx: Any, ws: Any, did: int, ca: str, channel: Optional[str]) -> str:

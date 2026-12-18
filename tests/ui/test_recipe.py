@@ -163,6 +163,10 @@ class RecipeBatchTest(RecipeApp):
         self.assertEqual(R["selected"], RECIPE)
         self.assertTrue(any("Structure: Lines between bars" in x for x in R["detail"]), R["detail"])
         self.assertTrue(any("Not in the recipe" in x for x in R["detail"]))
+        # E-601: the refine was made with automatic smoothing; the recipe keeps it as typed (None), and the polarities
+        fp = ws.recipe(RECIPE).fingerprint
+        self.assertIsNone(fp["refine"]["smooth_px"], fp["refine"])
+        self.assertIn(fp["placing"]["polarity_x"], ("dark", "bright"))
         # Delete is off with its reason: the csv's own table carries the digest
         ok, why = R["buttons"]["delete"]
         self.assertFalse(ok)
@@ -239,6 +243,11 @@ class RecipeBatchTest(RecipeApp):
         self.assertIn("not above chance", sk2[3])
         self.assertIn("30 rows", sk4[2])
         # a csv that was run holds the recipe's features
+        # (E-601: smoothing automatic, passed as typed, no `> 0` workaround: every csv the batch finished holds it)
+        for n in NAMES:
+            if by[n][1] == "done":
+                h = ws.recipe_holds(RECIPE, self.ids[n])
+                self.assertTrue(h.holds, (n, h.words))
         h3 = ws.recipe_holds(RECIPE, self.ids["LOT11_W03"])
         self.assertTrue(h3.holds, h3.words)
         # the row of W02 lists its skipped site with the reason
@@ -537,7 +546,7 @@ class RecipeBatchTest(RecipeApp):
                                                                    ("says", c.sentence_card), ("table", c.table)))))
         self.assertEqual(sh.what, "data", "the fold chart says %r at 1280x775" % sh.text)
         self.assertEqual(sh.left_out, ())
-        # three experiments, one group: the same tag, A and B linked as a pair
+        # three experiments, one stored group (E-599): roles A, B, C, the shared facts; no link_pair, the tag stays
         ids = S["exp_ids"]
         store = app.store
         for v in ("A", "B", "C"):
@@ -545,7 +554,15 @@ class RecipeBatchTest(RecipeApp):
             self.assertEqual(rec.data["comparison"]["variant"], v)
             self.assertEqual(rec.data["comparison"]["group"], ids["group"])
             self.assertIn("comparison %s" % ids["group"], rec.tags)
-        self.assertEqual(store.get(int(ids["A"])).data["pair"], int(ids["B"]))
+            self.assertIsNone(rec.data.get("pair"), "no link_pair for the image comparison")
+        g = store.group_of(int(ids["A"]))
+        self.assertFalse(g.legacy)
+        self.assertEqual(g.kind, "image comparison")
+        self.assertEqual(g.roles, {"A": int(ids["A"]), "B": int(ids["B"]), "C": int(ids["C"])})
+        self.assertEqual((g.facts["validation"], g.facts["n"]), ("LODO", S["n"]))
+        self.assertEqual(len(g.facts["rows_digest"]), 16)
+        self.assertTrue(g.facts["sentence"])
+        self.assertEqual(len(store.groups()), 1)
         self.shot("compare_done")
         # the refusal at prediction (test 9), shown on the Predict page of a chosen experiment
         exp = app.tab("experiments")
@@ -645,7 +662,105 @@ class RecipeBatchTest(RecipeApp):
         self.assertEqual(p["fix"], "")
         self.assertTrue(any("left out" in w and "LOT11_W04" in w for w in p["warnings"]), p["warnings"])
 
-    def same_as_ml(self, S):
+    def test_c_the_five_clean_wafers_through_the_collection_at_lowo_and_a_run_of_the_group_is_deleted(self):
+        """E-602: the five wafers W01, W02, W03, W04, W06 mix um and mm csv; the collection keeps one position per line (the
+        features enter at the TEM position), 540 rows (510 of builder-ml's table, plus W01 site 2: see below), LOWO, the same numbers as compare_with_images on the same rows; the
+        table's warnings (the csv multiplied by 1000) are in the card's fixed room. Then E-599: a run of the group is deleted
+        after a question that says what happens to the group."""
+        app, ws = self.app, self.app.ws
+        from semlab.ui.project import collection_key
+        five = ["LOT11_W01", "LOT11_W02", "LOT11_W03", "LOT11_W04", "LOT11_W06"]
+        cid = ws.create_sem_collection("five wafers", [self.ids[n] for n in five], wafer_by="dataset")
+        app.bus.publish("project", kind="collections")
+        self.idle()
+        app.set_context(sem_dataset=collection_key(cid), carearea=CA, tem_dataset="tem_ds")
+        self.idle(120)
+        from semlab.data import AlignmentSpec
+        facts = ws.collection_facts(cid, carearea=CA)
+        grp = [g for g in facts.groups if CHECK in g.features][0]
+        self.assertEqual((grp.kind, grp.layout), ("series", "grid"))
+        ws.save_project_alignment(grp.key, AlignmentSpec(kind="series", axis="col", index=10, reverse=False, offset=0),
+                                  list(grp.features), carearea=CA, feature=CHECK)
+        app.bus.publish("alignment", kind="saved")
+        self.idle()
+        m = app.tab("model")
+        app.select_tab("model")
+        self.idle(180)
+        m.test_action("pool_all")
+        self.idle()
+        m.act_set_page("images")
+        self.idle(120)
+        for _ in range(40):
+            self.idle(30)
+            if self.cmp().page_state()["screen"]:
+                break
+        c = self.cmp()
+        self.assertEqual(set(m.test_state()["enters"].values()), {"at TEM position"})
+        c.act_set_scheme("LOWO")
+        c.act_set_features([CHECK])
+        self.idle()
+        self.assertTrue(c.act_compare())
+        self.wait_compare()
+        S = c.page_state()
+        say("five wafers LOWO: n %s; table %s; table warnings %s" % (S["n"], [(r[0], round(r[3], 3)) for r in S["table"]],
+                                                                    [w[:140] for w in S["table_warnings"]]))
+        self.assertEqual(self.app.errors, [])
+        from tests.ui.helpers import settle
+        self.app.root.geometry("1920x1080")           # layout is judged at 1920x1080 (test a leaves the window short)
+        settle(self.app, rounds=1)
+        S = c.page_state()
+        self.rows_by_wafer(S)
+        # 540, not builder-ml's 510: its table also leaves out W01 site 2 (its Topography3 image is missing); this recipe reads
+        # the Internal channel only, W01 was made by hand (no batch gate), so the site's 30 rows are in. Every other cut is the
+        # same: W02 site 3 and W04 site 2 (the batch's gate), W05 (another image size).
+        self.assertEqual(S["n"], 540)
+        self.assertTrue(any("1000" in w for w in S["table_warnings"]), S["table_warnings"])
+        self.assertIn("1000", S["warning_shown"])
+        self.assertIn("LOT11_W02, LOT11_W04: written in a unit 1000 times larger", S["table_warnings"][0])
+        self.assertEqual([x for x in S["cut"] if x != "warning"], [], S["cut"])   # the warnings' room is six lines, cut after a word
+        self.same_as_ml(S, "LOWO")
+        # E-599: three runs, one group, LOWO
+        ids = S["exp_ids"]
+        store = app.store
+        g = store.group_of(int(ids["A"]))
+        self.assertEqual((g.kind, g.facts["validation"], g.facts["n"]), ("image comparison", "LOWO", 540))
+        self.assertEqual(sorted(g.roles), ["A", "B", "C"])
+        exp = app.tab("experiments")
+        app.select_tab("experiments")
+        exp.act_reload()
+        self.idle()
+        exp.act_select(int(ids["C"]))
+        self.idle()
+        self.assertIn("image comparison, C of 3 runs", exp.test_state()["detail"])
+        self.assertTrue(exp.act_delete(confirm=True, ids=[int(ids["C"])]))
+        self.assertIn("is one of the 3 runs of image comparison", exp.question, "asked before, with the group's words")
+        self.idle()
+        self.assertEqual(exp.test_state()["deleted"], [int(ids["C"])])
+        self.assertEqual(sorted(store.group_of(int(ids["A"])).roles), ["A", "B"])
+        self.assertTrue(exp.act_delete(confirm=True, ids=[int(ids["B"])]))
+        self.assertIn("dissolved", exp.question)
+        self.idle()
+        self.assertIsNone(store.group_of(int(ids["A"])))
+        self.assertEqual(self.app.errors, [])
+
+    def rows_by_wafer(self, S):
+        import numpy as np
+        import pandas as pd
+        from semlab.ui import compare_jobs as cj
+        app, m, st = self.app, self.app.tab("model"), self.app.state
+        pool = [CHECK, S["pairs"][0][1]]
+        tbl, _t = cj._table(Ctx(), app.ws, app.tem_cache, m.prep, st.sem_dataset, st.tem_dataset, m.setup["site_scope"],
+                            m._excluded(), m.img_set, pool, "LOWO")
+        df = tbl.df
+        ok = np.isfinite(pd.to_numeric(df["TEM"], errors="coerce").to_numpy(dtype=float))
+        for f in pool:
+            ok &= np.isfinite(pd.to_numeric(df[f], errors="coerce").to_numpy(dtype=float))
+        sub = df.loc[ok]
+        say("prep.warnings %s; few_notes %s" % ([w[:300] for w in m.prep.warnings], [w[:200] for w in m.prep.few_notes]))
+        say("rows used by wafer %s; by wafer and site %s" % (dict(sub.groupby("WAFERID", observed=True).size()),
+                                                             dict(sub.groupby(["WAFERID", "SITE"], observed=True).size())))
+
+    def same_as_ml(self, S, scheme="LODO"):
         import pandas as pd
         from semlab.ml import ValidationConfig, compare_with_images
         from semlab.ui import compare_jobs as cj
@@ -654,8 +769,8 @@ class RecipeBatchTest(RecipeApp):
         st = app.state
         pool = [CHECK, S["pairs"][0][1]]
         tbl, _t = cj._table(Ctx(), app.ws, app.tem_cache, m.prep, st.sem_dataset, st.tem_dataset, m.setup["site_scope"],
-                            m._excluded(), m.img_set, pool, "LODO")
-        cfg = m._setup_dict("LODO", "STR")
+                            m._excluded(), m.img_set, pool, scheme)
+        cfg = m._setup_dict(scheme, "STR")
         cfg["selection"] = {"method": "none", "n_features": None, "keep": [], "prune": False, "nested_rank": True}
         cfg["main_feature"] = None
         ref = compare_with_images(tbl.df, [CHECK], [S["pairs"][0][1]], ValidationConfig.from_dict(cfg),
