@@ -13,6 +13,8 @@ blocks are the compositions that were measured.
     FormRunPanel        form rows + readiness lines + Run/Cancel + ProgressSlot
     MasterDetailPanel   list + detail of fixed height
     ResultPages         Segmented + stacked pages + fixed summary lines  (tkkit.blocks.panels)
+    SteppedPanel        StepBar + StepPane + a main object area whose box holds across steps
+    BatchPanel          form + Run/Cancel + progress + BatchTable  (tkkit.blocks.stepped)
     Dialogs             one dialog service: sized before shown, centred, answers in test mode;
                         the shell keeps it as `shell.dialogs` (tkkit.blocks.dialogs)
 
@@ -25,6 +27,7 @@ _NAMES = {
     "TabBase": "tab",
     "FilterTablePanel": "panels", "ChartPanel": "panels", "FormRunPanel": "panels",
     "MasterDetailPanel": "panels", "ResultPages": "panels", "Panel": "panels", "STATES": "panels",
+    "SteppedPanel": "stepped", "BatchPanel": "stepped",
     "Dialogs": "dialogs", "Dialog": "dialogs", "dialog_geometry": "dialogs",
 }
 

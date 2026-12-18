@@ -64,6 +64,7 @@ import importlib.util  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 import re  # noqa: E402
+import tempfile  # noqa: E402
 import time  # noqa: E402
 import traceback  # noqa: E402
 
@@ -314,6 +315,61 @@ def check_charts(charts):
 
 # ---- one walk ---------------------------------------------------------------------------------------
 
+_PRIVATE = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]|/Users/|/home/|AppData|/tmp/|[\\/]Temp[\\/]", re.I)
+
+
+def _strings(value, depth=0):
+    if isinstance(value, str):
+        yield value
+    elif depth < 6 and isinstance(value, dict):
+        for v in value.values():
+            for t in _strings(v, depth + 1):
+                yield t
+    elif depth < 6 and isinstance(value, (list, tuple)):
+        for v in value[:200]:
+            for t in _strings(v, depth + 1):
+                yield t
+
+
+def window_texts(root):
+    """Every text the window draws: the `text` of its widgets and of the text items of its canvases."""
+    out, todo = [], [root]
+    while todo:
+        w = todo.pop()
+        todo.extend(w.winfo_children())
+        try:
+            out.append(str(w.cget("text")))
+        except Exception:  # noqa: BLE001
+            pass
+        if w.winfo_class() == "Canvas":
+            try:
+                for item in w.find_all():
+                    if w.type(item) == "text":
+                        out.append(str(w.itemcget(item, "text")))
+            except Exception:  # noqa: BLE001
+                pass
+    return out
+
+
+def private_paths(app, root):
+    """The texts of the window and the strings of the app's `test_state()` that hold a path of the
+    machine's user (the home folder, the temp folder, a drive's Users folder): a capture or a report
+    must read the same on every machine, so a step names a folder that does not exist by a neutral
+    relative name. Returns the offending texts, cut to 80 characters."""
+    found = []
+    homes = [h.lower() for h in (os.path.expanduser("~"), tempfile.gettempdir()) if len(h) > 3]
+    texts = window_texts(root)
+    fn = _first(app, "test_state")
+    try:
+        texts += list(_strings(fn() if callable(fn) else {}))
+    except Exception:  # noqa: BLE001
+        pass
+    for text in texts:
+        if _PRIVATE.search(text) or any(h in text.lower() for h in homes):
+            found.append(text[:80])
+    return sorted(set(found))
+
+
 def _slug(text):
     return re.sub(r"[^A-Za-z0-9]+", "-", str(text)).strip("-").lower() or "x"
 
@@ -497,6 +553,7 @@ def walk_once(make_app, steps, size, dpi, out_dir, number=1, captures=True, allo
                     rec["layout"] = probe.table(state_key, base_allow + list(step.get("allow", ())))
                 rec["overflow"] = layout.overflow(widgets)
                 rec["cut"] = layout.cut_texts(widgets)
+            errors += ["a path of this machine's user is shown: %r" % t for t in private_paths(app, root)]
             rec["charts"] = check_charts(_charts(app, widgets))
             if not captures:
                 rec["capture_note"] = "captures were not asked for (--no-capture)"

@@ -166,6 +166,9 @@ root does not:
 - A child process that opens a console window. Start children with
   `harness.background_subprocess_kwargs()`.
 
+The suite targets Python 3.8 (the interpreter of the product); on 3.12 three runner-format tests of
+`test_testing_check.TestsPartTest` and nothing else fail, because the text of a failed test differs.
+
 ## 5. The three tests every product has
 
 They exist from the first tab and grow with every tab.
@@ -246,6 +249,10 @@ how many pixels.
   got, with the room needed and the room there. A text the application cut itself with an
   ellipsis is whole as far as Tk knows; this finds the ones Tk clips at a pixel.
 - `probe.table(state)`, `probe.text()`: the same as a table for the report or a failure message.
+- `layout.assert_rows_visible(testcase, table, at_least)`: fails when the table holds `at_least` rows
+  or more and shows fewer of them (a table of fewer rows must show all). A table squeezed to no rows
+  moves nothing and cuts no text, so the probe and the cut-text check pass it: use this for the main
+  table of every tab, at the smallest and at the largest window.
 
 What to name in `probe_widgets()`: every region of the tab's layout in `docs/spec/ui.md`, every
 card, the control rows, the tables, the charts, the notice and progress slots. Name the

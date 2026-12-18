@@ -54,7 +54,7 @@
       ],
       "gates": [
         {"id": "structure", "type": "exists",
-         "paths": ["tkkit/__init__.py", "tkkit/core/fingerprint.py", "tkkit/core/batch.py", "checks/check.py", "checks/stage.py", "tools/synth/make_dataset.py", "tools/wireframe/render.py", "tests/kit", "docs/stages.json", "docs/progress.json", "docs/decisions.md", "docs/briefs/_template.md", "docs/wireframes", "docs/captures", "docs/spec/ui.md", "{package}/__init__.py"],
+         "paths": ["tkkit/__init__.py", "tkkit/core/fingerprint.py", "tkkit/core/batch.py", "tkkit/widgets/stepbar.py", "tkkit/widgets/imageview.py", "tkkit/widgets/batchtable.py", "tkkit/blocks/stepped.py", "checks/check.py", "checks/stage.py", "tools/synth/make_dataset.py", "tools/wireframe/render.py", "tests/kit", "docs/stages.json", "docs/progress.json", "docs/decisions.md", "docs/briefs/_template.md", "docs/wireframes", "docs/captures", "docs/spec/ui.md", "{package}/__init__.py"],
          "why": "the kit, the checks and the collaboration folders are in place",
          "fix": "run scripts/scaffold.py again into an empty folder, or copy the missing files from assets/project"},
         {"id": "baseline-green", "type": "window", "command": ["{python}", "checks/check.py", "--quick"], "part": "quick",

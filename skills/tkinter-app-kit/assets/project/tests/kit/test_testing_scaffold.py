@@ -377,7 +377,11 @@ class RealTemplateTest(unittest.TestCase):
         self.assertGreater(got["files"], 30)
         for rel in ("tkkit/testing/harness.py", "tkkit/testing/watch.py", "tools/walk/walk.py", "tools/walk/steps.py",
                     "tools/synth/make_dataset.py", "tools/wireframe/render.py", "tools/wireframe/page.html",
-                    "tools/wireframe/serve.py", "tests/kit/test_testing_wireframe.py", "checks/check.py", "checks/data.py", "checks/compute.py",
+                    "tools/wireframe/serve.py", "tests/kit/test_testing_wireframe.py", "tkkit/widgets/stepbar.py",
+                    "tkkit/widgets/imageview.py", "tkkit/widgets/batchtable.py", "tkkit/blocks/stepped.py",
+                    "tests/kit/test_widgets_stepbar.py", "tests/kit/test_widgets_imageview.py",
+                    "tests/kit/test_widgets_batchtable.py", "tests/kit/test_blocks_stepped.py",
+                    "labtool/ui/tabs/batch.py", "tests/ui/test_batch.py", "checks/check.py", "checks/data.py", "checks/compute.py",
                     "checks/charts.py", "checks/interface.py", "checks/test.py", "tests/kit/test_testing_harness.py",
                     ".gitignore"):
             self.assertTrue(os.path.isfile(os.path.join(target, *rel.split("/"))), rel)

@@ -337,13 +337,18 @@ class VirtualTable(ttk.Frame):
 
     def __init__(self, parent, columns, variant="plain", rows=(), jobs=None, height_rows=10,
                  on_select=None, on_activate=None, on_view=None, empty_text="No rows", job_name="Table",
-                 sync_cells=None, **kw):
+                 sync_cells=None, min_rows=0, hscroll=True, **kw):
         if variant not in self.VARIANTS:
             raise ValueError("VirtualTable variant %r is not one of %s" % (variant, ", ".join(self.VARIANTS)))
         super(VirtualTable, self).__init__(parent, **kw)
         _TABLES.add(self)
         self.variant = variant
         self.height_rows = max(1, int(height_rows))
+        # min_rows: a window that gives the table less room than it asks for takes the room from
+        # others, never below this many rows; hscroll=False: no horizontal bar and no room for one
+        # (the owner keeps the columns inside the width)
+        self.min_rows = max(0, min(int(min_rows), self.height_rows))
+        self.hscroll = bool(hscroll)
         self._rows = rows
         self._view = range(len(rows))
         self._jobs = jobs
@@ -394,11 +399,13 @@ class VirtualTable(ttk.Frame):
                               highlightcolor=c["accent"], bd=0, background=c["panel"], takefocus=1,
                               width=self._req_w, height=self.height_rows * self.row_h)
         self.body.grid(row=1, column=0, sticky="nsew")
+        self._floor()
         # both scrollbars are gridded now and stay: their room never appears with the data
         self.vsb = ttk.Scrollbar(self, orient="vertical", command=self.yview)
         self.vsb.grid(row=1, column=1, sticky="ns")
         self.hsb = ttk.Scrollbar(self, orient="horizontal", command=self.xview)
-        self.hsb.grid(row=2, column=0, sticky="ew")
+        if self.hscroll:
+            self.hsb.grid(row=2, column=0, sticky="ew")
         self.body.configure(xscrollcommand=self.hsb.set)
         self._far = self.winfo_screenwidth()      # a row's fill reaches past any column
         self._msg_id = self.body.create_text(0, 0, text="", fill=c["muted"], anchor="center",
@@ -802,6 +809,10 @@ class VirtualTable(ttk.Frame):
 
     # ------------------------------------------------------------------ scrolling
 
+    def _floor(self):
+        """The least height of the rows' row: `min_rows` rows and the body's ring."""
+        self.rowconfigure(1, weight=1, minsize=self.min_rows * self.row_h + 2 * self._inset if self.min_rows else 0)
+
     def _full_rows(self):
         """The whole rows the rows' area holds (the body less its ring); at least one."""
         return max(1, int((self.body.winfo_height() - 2 * self._inset) // self.row_h))
@@ -1020,6 +1031,7 @@ class VirtualTable(ttk.Frame):
         try:
             self.header.configure(height=self._head_h)
             self.body.configure(height=self.height_rows * self.row_h)
+            self._floor()
         except tk.TclError:
             return
         self._rebuild_items()

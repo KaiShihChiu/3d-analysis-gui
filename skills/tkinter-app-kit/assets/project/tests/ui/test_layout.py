@@ -15,7 +15,7 @@ from tools.walk import steps
 
 ALLOW = tuple(steps.ALLOW)      # the walk's list, each name with its reason there. It is empty:
 #                                 a chart's plot rectangle may not move either
-TABS = ["data", "explore", "fit"]
+TABS = ["data", "explore", "fit", "batch"]
 
 
 @support.per_case("check_layout", "No region moves through the states")

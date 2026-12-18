@@ -8,7 +8,8 @@ and unseen, and leaves numbers.
               test processes is a violation
     timing    quiet_baseline / is_loaded / check_budget / judge_reading / budget_log: the verdicts
               met, noted, outlier, not shown
-    layout    snapshot / LayoutProbe: the geometry of named widgets per state, and what moved
+    layout    snapshot / LayoutProbe: the geometry of named widgets per state, and what moved;
+              rows_visible / assert_rows_visible: a table shows at least N of its rows
     capture   capture / sha256 / same_images: a PNG of a window nobody sees
     scans     source scans that return findings (file, line, rule, text)
     runner    run_suite: a unittest run in a child process with the watcher and a time limit

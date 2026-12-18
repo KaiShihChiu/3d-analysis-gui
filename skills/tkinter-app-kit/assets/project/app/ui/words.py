@@ -30,6 +30,9 @@ SCANNING = "Looking for csv files"
 PREPARING = "Preparing the rows"
 SOLVING = "Solving"
 CANCELLED = "Cancelled: the fit was stopped before it ended"
+EMPTY_BATCH = "No batch has run yet: give a number of items and press Run"
+BATCH_RUNNING = "The batch is running"
+BATCH_CANCELLED = "Cancelled: the items that were not started are listed as cancelled"
 DRAWING = "Drawing..."
 READING = "Reading..."
 
@@ -98,6 +101,26 @@ def job_fit(scope, step, blocks=0):
     if step == "blocks":
         return "Fit of %s: %s" % (group_label(scope), count(blocks, "block"))
     return "Fit of %s: %s" % (group_label(scope), step)
+
+
+def job_batch(n, again=False):
+    """The name of the batch job in the list of jobs."""
+    return "Batch of %s%s" % (count(n, "item"), " (the refused again)" if again else "")
+
+
+def batch_progress(done, total, name):
+    """The progress of a batch: "Item 3 of 24: wafer-03"."""
+    return "Item %d of %d: %s" % (done, total, name)
+
+
+def batch_ready(n):
+    """The readiness line of the batch: how many items will run."""
+    return "%s will run" % count(n, "item")
+
+
+def batch_opened(name, state):
+    """What opening an item says in the status bar."""
+    return "Opened %s (%s)" % (name, state)
 
 
 def job_where(key):

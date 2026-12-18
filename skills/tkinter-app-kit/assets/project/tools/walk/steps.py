@@ -54,8 +54,9 @@ def sample_folder():
 
 
 def missing_folder():
-    """A folder that is not there: what a failed load is made of."""
-    return os.path.join(sample_folder(), "no such folder")
+    """A folder that is not there: what a failed load is made of. A neutral relative name, so no
+    capture or report shows a path of the machine's user (the walk checks that: `walk.private_paths`)."""
+    return "missing-folder"
 
 
 def make_app(root):
@@ -81,6 +82,14 @@ def shows(tab, key, value=True):
         got = app.test_state().get(tab, {}).get(key)
         return bool(got) if value is True else got == value
     return reached
+
+
+def holds(text):
+    """A list of lines (the readiness lines as shown) of which the first says `text`."""
+    def has_text(value):
+        return bool(value) and text in value[0]
+    has_text.__name__ = "first line holds %r" % text
+    return has_text
 
 
 def some(value):
@@ -183,4 +192,41 @@ STEPS = [
      "expect": {"fit.ready": False, "fit.chosen": 0, "fit.readiness": ["ok", "error"], "fit.run": "idle"}},
     {"call": act("fit", "load", folder=missing_folder), "state": "error",
      "expect": {"fit.data": "error", "fit.pages": "error", "fit.ready": False}},
+
+    # ---- Batch --------------------------------------------------------------------------------------
+    {"tab": "batch", "state": "empty",
+     "expect": {"batch.run": "idle", "batch.panel": "empty", "batch.message": words.EMPTY_BATCH,
+                "batch.ready": True, "batch.run_enabled": True, "batch.cancel_enabled": False,
+                "batch.items": 0, "batch.rerun_enabled": False}},
+    {"call": act("batch", "run", hold=True), "wait": shows("batch", "run", "running"), "state": "running",
+     "expect": {"batch.run": "running", "batch.run_enabled": False, "batch.cancel_enabled": True,
+                "batch.message": words.BATCH_RUNNING}},
+    {"call": act("batch", "cancel"), "state": "cancelled, every item listed",
+     "expect": {"batch.run": "cancelled", "batch.panel": "loaded", "batch.items": 24,
+                "batch.summary": starts("24 items: 24 cancelled"), "batch.summary_kind": "info",
+                "batch.rerun_enabled": False}},
+    {"call": act("batch", "run"), "timeout": 60, "state": "after a run, refused and held items",
+     "expect": {"batch.run": "done", "batch.panel": "loaded", "batch.items": 24, "batch.refused": 3,
+                "batch.summary": starts("24 items: 18 done, 3 refused, 3 already holds; 18 sub-items skipped"),
+                "batch.rerun_enabled": True, "batch.run_enabled": True}},
+    {"call": act("batch", "choose", name="wafer-01"), "state": "an item chosen, its skipped sub-items",
+     "expect": {"batch.chosen": "wafer-01", "batch.detail": said,
+                "batch.caption": starts("wafer-01: skipped 3 sub-items")}},
+    {"call": act("batch", "open", name="wafer-02"), "state": "an item opened",
+     "expect": {"batch.opened": "wafer-02", "batch.chosen": "wafer-01"}},
+    {"call": act("batch", "rerun"), "timeout": 60, "state": "the refused run again",
+     "expect": {"batch.run": "done", "batch.refused": 0, "batch.items": 24,
+                "batch.summary": starts("24 items: 21 done, 3 already holds; 21 sub-items skipped"),
+                "batch.rerun_enabled": False, "batch.summary_kind": "info"}},
+    {"call": act("batch", "set", items="0"), "state": "a number that cannot run",
+     "expect": {"batch.ready": False, "batch.run_enabled": False,
+                "batch.readiness_text": holds("nothing to run")}},
+    {"call": act("batch", "set", items="3000"), "state": "thousands of items ready",
+     "expect": {"batch.ready": True, "batch.run_enabled": True,
+                "batch.readiness_text": holds("3,000 items will run")}},
+    {"call": act("batch", "run", pause_ms=0), "timeout": 120, "state": "thousands of items",
+     "expect": {"batch.run": "done", "batch.items": 3000, "batch.summary": starts("3000 items: ")}},
+    {"call": act("batch", "run", fail=True), "state": "error",
+     "expect": {"batch.run": "error", "batch.panel": "error", "batch.summary_kind": "error",
+                "batch.items": 0, "batch.message": starts("The workspace cannot be written")}},
 ]

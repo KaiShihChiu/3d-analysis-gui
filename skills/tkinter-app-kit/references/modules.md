@@ -17,7 +17,7 @@ Contents
 9. Writing a new module or variant
 10. The gallery
 11. Patterns (`tkkit.core`, pure Python): a settings fingerprint, a batch result
-12. Places kept for widgets not yet built
+12. Places kept for what is not a module yet
 
 ## 1. How the pieces stack
 
@@ -25,8 +25,9 @@ Contents
 AppShell                      the window: menu, ContextBar, tab stack, StatusBar, job loop
 └── TabBase                   one tab: built once, draws only when shown
     └── blocks                whole views with every state's room reserved
-        │                     FilterTablePanel, ChartPanel, FormRunPanel, MasterDetailPanel, ResultPages
-        └── modules           one job each: Card, Slot, FixedLabel, VirtualTable, Segmented, ...
+        │                     FilterTablePanel, ChartPanel, FormRunPanel, MasterDetailPanel, ResultPages,
+        │                     SteppedPanel, BatchPanel
+        └── modules           one job each: Card, Slot, FixedLabel, VirtualTable, Segmented, StepBar, ImageView, BatchTable, ...
             └── theme         tokens: P(), S(), FONT, COLOR, SPACE, SIZE
 ```
 
@@ -58,6 +59,11 @@ no module fits, and then follow section 8 by hand.
 | inputs, a Run button, progress, a result | `FormRunPanel` | |
 | a list and the details of the chosen one | `MasterDetailPanel` | |
 | several result views in one area | `ResultPages` | a nested notebook |
+| a sequence of work, the steps in order | `StepBar` (the bar) and `StepPane` (one step's controls at a time) | one page with every step's controls at once |
+| an image as the main object, with marks | `ImageView` | a canvas item per pixel or per mark; marks in screen pixels |
+| the end of every item of a batch | `BatchTable` (on `tkkit.core.batch`) | a log line that says "done" |
+| a sequence of steps around one main object | `SteppedPanel` | |
+| inputs, Run, Cancel, progress and a table of what happened to each item | `BatchPanel` | |
 | a question, a file choice, a settings window | `Dialogs` | `tkinter.messagebox` / `filedialog` called directly |
 
 ## 3. Modules (`tkkit.widgets`) and their variants
@@ -162,6 +168,11 @@ Other columns:
 |---|---|
 | `set_table(columns, rows)` | other columns and their rows in one step. Nothing is painted between the two, so no row is shown against columns it was not made for. Each new column takes its width from `width_chars`; the sort is dropped, a job of the old rows is cancelled, the filter stays and is applied, the selection is cleared. The table's own size stays |
 | `set_columns(columns)` | other columns for the rows on hand. Rows that hold a cell for every new column stay; rows that are too narrow are emptied, never painted. Use it alone only when the cells still mean the columns |
+
+`VirtualTable(..., min_rows=N)`: a window that gives the table less height than it asks for takes the
+room from the widgets beside it first; the rows' row never gets below N rows (the main table of a tab asks
+for its floor, and a test says so: `layout.assert_rows_visible`). `hscroll=False`: no horizontal bar and no
+room for one, for a table whose last column takes the width the others leave.
 
 What runs on the Tk thread, and what goes to a job. The cost follows the cells read, not the
 rows: a filter reads every cell (rows x columns), a sort one column, a copy every cell of the
@@ -301,6 +312,89 @@ or `Tooltip(widget, lambda event: text)` for a text that depends on where the po
 table cell). Every module that cuts a text uses these; a tab that cuts one by slicing a string
 is wrong on the next font.
 
+### StepBar, StepPane
+
+A sequence of work as numbered steps, and one step's controls at a time. **Use it when** a flow has
+three or more steps whose controls would otherwise stand on one page (the incident: 45 controls for
+five steps, the image a fifth of the window, `layout-rules.md` rule 1).
+
+| variant | what |
+|---|---|
+| `StepBar` `labelled` | a circle with the number and the label, a connector between two steps |
+| `StepBar` `compact` | circles only; the label is in the tooltip |
+| `StepPane` `stack` | a line per step (what a finished step made, a click goes back), the heading of the step shown, and a stack of pages of one fixed size |
+
+States of a step: `current` (bold, filled), `done` (a check mark), `available`, `disabled` (faint, and its
+reason in the tooltip and in `reason(key)`; `set_step_state(key, "disabled")` without a reason raises).
+`on_step(key)` is called for an available or done step only; the bar never moves on its own, so a refused
+step stays where it was. Keyboard: Left and Right skip disabled steps, Home and End, Return or space.
+The bar asks one size from its steps and label room (`label_chars`), never from the states; the pane asks
+`room` and one line per step, and `show(key)` raises a page in place (nothing is mapped or removed).
+`bar.test_state()["req_size"]` and the pane's boxes do not change with a state or a step (the kit tests
+this with the layout probe).
+
+```python
+bar = StepBar(parent, [("find", "Find the peaks"), ("check", "Check them")], on_step=go)
+pane = StepPane(parent, [("find", "Find the peaks"), ("check", "Check them")], on_back=go)
+ttk.Button(pane.page("find"), text="Find").grid()
+bar.set_step_state("check", "disabled", "Find the peaks first")
+pane.set_summary("find", "14 peaks found")
+```
+
+### ImageView
+
+An image as the main object. A 2-D array (grey), an (h, w, 3 or 4) array, a PIL image or a list of rows
+goes through `prepare(image)` (made once, from any thread, no Tk: use a job above a million pixels) and
+is fitted with its aspect kept in a picture area of fixed size. Wheel zooms about the pointer (to 64 screen
+pixels per image pixel), a drag pans, `+ - 0` and the arrows do the same. Marks are kept in image
+coordinates and placed again on every draw: a point is the centre of its pixel, a rectangle `(x0, y0, x1, y1)`
+is the slice `[y0:y1, x0:x1]`; `to_canvas` / `to_image` convert (the tests hold a mark to within a pixel
+after any zoom and pan).
+
+| variant | what |
+|---|---|
+| `plain` | the picture area, a read-out line (x, y and the value under the pointer, fixed width) and the zoom |
+| `profiles` | and the mean along x under the picture, along y beside it, aligned to the picture's pixels at any zoom, with a tick at each position of `set_peaks` |
+
+Marks: `set_points([(x, y, "found" | "not found" | "chosen")])` (green dot, red cross, accent ring),
+`set_rois({name: box})` / `add_roi` / `remove_roi`, `set_lines([(x0, y0, x1, y1, kind)])`; the tool
+`set_tool("roi", on_roi=fn)` lets the user draw named rectangles (`fn(name, box)`, return False to refuse).
+States, all in the same room: `empty`, `busy` (over a loaded image only the read-out says so), `loaded`,
+`error`. A draw is one image: 2,000 x 2,000 pixels with 5,000 points redraws in about 15 ms (the kit's
+test budget is 100 ms).
+
+Without numpy and Pillow (`tkkit/plot/_num.py`, as the charts): with Pillow only, the sample is Pillow's
+(an affine transform, nearest) and the points are canvas items (at most 800 in view; `test_state()
+["points_shown"]` says how many are in view); with neither, a 2-D list of numbers is sampled at no more than
+90,000 places and shown in blocks of `sample_step` screen pixels (a mark may lie that many pixels off its
+pixel), grey only, profiles from a sample of rows (`exact_profiles` False), and a colour image is refused.
+What is lost is speed, sharpness and colour, never the coordinates of the marks.
+
+### BatchTable
+
+`tkkit.core.batch.BatchResult` in a room that is there from the start: a summary line ("8 items: 6 done, 1
+refused, 1 already holds; 8.4 s"), a button "Run the refused again" (enabled only while an item is refused
+and `on_rerun` is given), one row per item with its state as a word in a colour (done ok, refused error,
+cancelled warn, already holds muted) and a totals row, and (variant `detail`) a second table of the
+sub-items the chosen item skipped, with the reason of each. `on_open(item)` is a double click or Return,
+`on_rerun(names)` the button, `on_select(item)` a choice. Built on `VirtualTable`: 20,000 items cost
+a first paint of a few milliseconds. The State column is exactly as wide as its longest word; the other
+columns are as wide as their `*_chars`, and nothing is fitted unless the application calls `fit_columns()`.
+
+| variant | what |
+|---|---|
+| `plain` | summary, button, items |
+| `detail` | and the caption and table of what the chosen item skipped |
+
+`set_result(result, seconds)`, `set_state("empty" | "busy" | "error", text)`, `choose(name)`, `refused_names()`.
+
+The items table keeps at least `min_rows` (8) rows on screen whatever height the window gives (the
+`VirtualTable` rows' row has that `minsize`); when the table gets less height than it asks for, the
+sub-item table gives its rows way first (down to two) and the items next, never below the floor, and
+with height to spare the items take it all. The summary line says the result once, in the normal text
+colour (`info`; `error` for a failed run, `busy` while it runs). Neither table has a horizontal bar
+(`VirtualTable(hscroll=False)`): the Reason column takes the width the others leave.
+
 ### words
 
 ```python
@@ -394,6 +488,32 @@ A list beside a detail card of fixed height, in a splitter.
 
 `set_items(items)`, `set_detail([(label, value), ...])`, `clear_detail(text)`; `list_variant=`
 is the `SearchList`'s; `detail_lines` fixes the detail's height.
+
+### SteppedPanel
+
+A `StepBar`, a `StepPane` and a main object area (`main=lambda area: ImageView(area)`, or a chart) whose box
+holds across steps. **Use it for** a flow of three or more steps around one picture or chart.
+
+| variant | what |
+|---|---|
+| `side` | the pane left of the main object |
+| `below` | the pane under it |
+
+`page(key)` is where a step's controls go; `show(key)`, `finish(key, summary)`, `reopen(key)`,
+`set_step_state(key, state, reason)`, `say(text)` (a line under the pane), `set_state(state, text)` (the main
+object's own, or an `EmptyState` over its area). The area asks `main_size` and keeps it: what a step does in
+the pane never moves the main object. This is what `layout-rules.md` rules 1 and 13 ask for.
+
+### BatchPanel
+
+A `FormRunPanel(layout="row")` (one compact line: the fields, a readiness line, Run, Cancel and a progress
+bar; no result line, because the result is said once, in the table's summary line) over a `BatchTable`
+that takes all the height left, with the floor of rows above.
+Variants `plain` and `detail` (the table's). `on_run(values)` and `on_cancel()` are the form's, `on_rerun(names)`
+and `on_open(item)` the table's; `set_progress(fraction, text)`; `set_result(result, seconds)` ends the run
+and makes the panel `loaded`. Run the batch as a thread job with its own stop `threading.Event` handed to
+`run_batch(cancelled=stop.is_set)`: a job cancelled through the manager returns nothing, a stopped
+`run_batch` returns the items not started as "cancelled" (the Batch tab of the example does exactly this).
 
 ### ResultPages
 
@@ -608,7 +728,8 @@ python -m tkkit.gallery --stall-report               the Tk thread's stalls, pri
 python -m tkkit.gallery --background                 a window nobody sees
 ```
 
-Pages: text, cards, controls, tables, frames, bars, filter, chart, form, dialogs, runtime. One
+Pages: text, cards, controls, tables, frames, bars, filter, chart, form, steps, stepped, image, batch,
+batchrun, batchrundetail, dialogs, runtime. One
 control takes every module on the page through empty, busy, loaded and error. Nothing may move
 between the states, and the kit's test holds that (`tests/kit/test_blocks_gallery.py`).
 
@@ -683,18 +804,15 @@ result.counts(), result.totals(), result.ok
 | `BatchResult` | `counts()`, `totals()` (sums over done items), `skipped_count()`, `ok` (nothing refused or cancelled; items that already held are fine), `summary()`, `columns()`, `rows(with_skipped=True)` (an item's row, its skipped sub-items indented under it, a totals row), `row_states()`, `text()` |
 | `run_batch(names, work, cancelled, progress)` | runs the items in order; once `cancelled()` is true the rest are `cancelled`; calls `progress(done, total, name)` after each item |
 
-A result is plain data and pickles, so a process job returns it. The rendering for a window is the batch result
-table (Part B, below); until it exists, show `rows()` in a `VirtualTable` and `summary()` in a `Slot`.
+A result is plain data and pickles, so a process job returns it. The rendering for a window is `BatchTable`
+(section 3), inside a `BatchPanel` (section 4).
 
-## 12. Places kept for widgets not yet built
+## 12. Places kept for what is not a module yet
 
-Named here so that specs, wireframes and tabs can refer to them; none exists yet and none may be faked in a
-tab (build it as a module, with its gallery entry and its test, section 9). Each is the Tk side of a pure
-piece or of a stage gate.
+Named here so that specs, wireframes and tabs can refer to them; none may be faked in a tab (build it as a
+module, with its gallery entry and its test, section 9). The step bar, the image viewer and the batch table
+are modules now (sections 3 and 4); what is left is the window gates.
 
-| place | module (to be) | what it is for | pure side that exists |
-|---|---|---|---|
-| step bar | `tkkit/widgets/stepbar.py` | a sequence of work: the steps in order, one step's controls at a time, the bar and the main object never move (`layout-rules.md` rules 1 and 13) | `steps` of `wireframe.json` (drawn numbered by the wireframe page) |
-| image viewer | `tkkit/widgets/imageview.py` | one image as the main object, with overlays and profiles (lines, regions, a cut along a line) in fixed bands | none yet |
-| batch result table | `tkkit/widgets/batchtable.py` | shows `BatchResult.columns()`, `rows()` and `row_states()`: states coloured, skipped sub-items indented, the totals row, the summary line in a fixed slot | `tkkit.core.batch` |
-| window gates | `docs/stages.json` gates of type `window` | layout, latency, charts, the walk and the tests, run by `python checks/stage.py --stage N --windows` | `checks/stage.py` runs every other gate type; window gates call `check.py --only ...` and `interface.py`, `charts.py` |
+| place | what it is for | pure side that exists |
+|---|---|---|
+| window gates | `docs/stages.json` gates of type `window`: layout, latency, charts, the walk and the tests, run by `python checks/stage.py --stage N --windows` | `checks/stage.py` runs every other gate type; window gates call `check.py --only ...` and `interface.py`, `charts.py` |

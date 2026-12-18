@@ -22,6 +22,10 @@ table whose widths cannot be read raises `ProbeError`: the probe never passes ov
 Names in `allow` (exact, or patterns like "cards.*") are reported but do not fail: they are for
 content inside a fixed room that is replaced as a whole.
 
+A table that is squeezed to no rows moves nothing and cuts no text, so the two checks above pass
+it. `rows_visible(table)` and `assert_rows_visible(test, table, at_least)` read the rows a table
+shows and fail when it holds at least `at_least` rows and shows fewer.
+
 Works on any tkinter widgets; nothing of the kit is imported. Standard library only.
 """
 import fnmatch
@@ -534,3 +538,27 @@ class LayoutProbe(object):
         head = "layout: %d state(s) (%s), %d difference(s), %d allowed" % (
             len(self.states), ", ".join(self.states), bad, len(rows) - bad)
         return "\n".join([head] + lines)
+
+
+# ---- the rows a table shows --------------------------------------------------------------------------
+
+def rows_visible(table):
+    """(shown, total): the rows of `table` that are on screen and how many it holds. `table` is a
+    VirtualTable, or anything that has one in `.table` (a BatchTable); it reads `test_state()`,
+    after the pending layout is done."""
+    inner = getattr(table, "table", None)
+    if inner is not None and hasattr(inner, "test_state"):
+        table = inner
+    table.update_idletasks()
+    state = table.test_state()
+    return len(state["visible"]), int(state["total"])
+
+
+def assert_rows_visible(test, table, at_least, what="the table"):
+    """Fail `test` when `table` holds `at_least` rows or more and shows fewer than `at_least` of
+    them. A table of fewer rows must show them all. Returns the shown count."""
+    shown, total = rows_visible(table)
+    need = min(int(at_least), total)
+    test.assertGreaterEqual(shown, need, "%s shows %d of its %d rows (at least %d must be visible)"
+                            % (what, shown, total, need))
+    return shown

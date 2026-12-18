@@ -29,8 +29,8 @@ write no bytecode (`sys.dont_write_bytecode`), so a run leaves no `__pycache__` 
 ├── tkkit/                      the kit, vendored: edit it when the product needs it, keep its tests green
 │   ├── theme.py                design tokens: scale, fonts, colours, spacing, ttk styles
 │   ├── runtime/                jobs.py (threads + process pool), stall.py, tkthread.py
-│   ├── widgets/                the modules: card, slot, fixedlabel, segmented, virtualtable, statusbar, ...
-│   ├── blocks/                 the compositions: shell, tabbase, the panel templates
+│   ├── widgets/                the modules: card, slot, fixedlabel, segmented, virtualtable, statusbar, stepbar, imageview, batchtable, ...
+│   ├── blocks/                 the compositions: shell, tabbase, the panel templates (filter, chart, form, master-detail, result pages, stepped, batch)
 │   ├── core/                   pure Python helpers (no tkinter): fingerprint.py (settings fingerprint), batch.py (batch result)
 │   ├── plot/                   charts on tk.Canvas: core, style, ticks, palette, scatter, line, bar, box,
 │   │                           histogram, heatmap, rules (the chart rule check), gallery

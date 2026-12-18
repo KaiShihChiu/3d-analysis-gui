@@ -594,13 +594,15 @@ class TreeTest(unittest.TestCase):
 class OwnFilesTest(unittest.TestCase):
     def test_the_testing_tools_pass_their_own_scans(self):
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        # the project's own folders, whatever the package is called (the scaffold renames app)
+        local = tuple(n for n in os.listdir(root) if os.path.isdir(os.path.join(root, n)) and not n.startswith("."))
         found = []
         for folder in ("tkkit/testing", "tools", "checks"):
             for path in scans.python_files(os.path.join(root, folder)):
-                found += scans.scan_file(path, "support", root, local=("tkkit", "tools", "tests", "checks"))
+                found += scans.scan_file(path, "support", root, local=local)
         for path in scans.python_files(os.path.join(root, "tests", "kit")):
             if os.path.basename(path).startswith("test_testing_"):
-                found += scans.scan_file(path, "test", root, local=("tkkit", "tools", "tests", "checks"))
+                found += scans.scan_file(path, "test", root, local=local)
         self.assertEqual([scans.format_finding(f) for f in found], [])
 
 

@@ -23,6 +23,10 @@ so that no test digs into private attributes.
     ProgressSlot   a progress bar whose room exists from the start
     EmptyState     the message of a panel without data, over the panel, same size
     ScrollFrame    a scrolled column whose scrollbar room is always reserved and that refits itself
+    StepBar        numbered steps with connectors: current, done, available, disabled with its reason
+    StepPane       one step's controls at a time in a fixed room, a clickable summary per finished step
+    ImageView      a 2-D array or image fitted, zoom and pan, overlays registered in image coordinates
+    BatchTable     a BatchResult: summary line, one row per item, the sub-items the chosen one skipped
     words          count(), labelled(), join_more(), numeric_order(); OnceNotes (tkkit.widgets.words)
 
 `test_state()` is cheap by contract: fields of constant size or bounded by what is on screen, never
@@ -50,6 +54,9 @@ _NAMES = {
     "EmptyState": "emptystate",
     "ScrollFrame": "scrollframe",
     "OnceNotes": "words",
+    "StepBar": "stepbar", "StepPane": "stepbar",
+    "ImageView": "imageview", "Prepared": "imageview", "prepare": "imageview",
+    "BatchTable": "batchtable", "summary_text": "batchtable", "seconds_text": "batchtable",
 }
 
 __all__ = sorted(_NAMES)

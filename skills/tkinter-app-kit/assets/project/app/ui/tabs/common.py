@@ -1,4 +1,4 @@
-"""What the three tabs share: the session, the scope, and the named actions of a test or a walk.
+"""What the tabs share: the session, the scope, and the named actions of a test or a walk.
 
 A tab never reads a file and never computes: it asks the session for what is loaded, hands work to
 `self.submit(...)`, and draws in `redraw()`, which the shell calls only while the tab is shown.

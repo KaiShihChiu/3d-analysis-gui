@@ -69,6 +69,16 @@ SIZE = {
     "dialog_w": 480,
     "dialog_h": 320,
     "fold_h": 640,            # REAL pixels, never scaled: a tab lower than this is "short"
+    "step_dot": 24,           # the circle of a step in a StepBar
+    "step_link": 20,          # the connector between two steps
+    "step_label_chars": 14,   # the least room (mean characters) a step's label has
+    "image_w": 480,           # an ImageView's picture area (px at 96 dpi): what it asks for
+    "image_h": 320,
+    "strip": 56,              # the thickness of an ImageView's profile strip
+    "marker": 4,              # the radius of an overlay point of an ImageView
+    "overlay_w": 2,           # the width of an overlay line or rectangle
+    "readout_chars": 38,      # an ImageView's pointer read-out
+    "batch_state_chars": 14,  # a BatchTable's state column: the longest state word
 }
 
 # family None: the platform's sans (Segoe UI on Windows) or fixed font

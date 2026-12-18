@@ -295,3 +295,35 @@ class FitTest(harness.HeadlessCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RowsVisibleTest(harness.HeadlessCase):
+    """A table squeezed to no rows moves nothing and cuts no text; only a count of its rows says so."""
+
+    def table(self, rows, room):
+        from tkkit.widgets.virtualtable import Column, VirtualTable
+        frame = ttk.Frame(self.root)
+        frame.place(x=0, y=0, width=400, height=room)
+        frame.columnconfigure(0, weight=1)
+        frame.rowconfigure(0, weight=1)
+        t = VirtualTable(frame, [Column("a", "A", 8)], rows=[(str(i),) for i in range(rows)], height_rows=10)
+        t.grid(row=0, column=0, sticky="nsew")
+        harness.pump(self.root, 40)
+        return t
+
+    def test_it_counts_the_rows_on_screen_and_what_the_table_holds(self):
+        shown, total = layout.rows_visible(self.table(50, 400))
+        self.assertEqual(total, 50)
+        self.assertGreaterEqual(shown, 5)
+
+    def test_it_passes_a_table_that_shows_its_floor_and_fails_one_squeezed_to_nothing(self):
+        layout.assert_rows_visible(self, self.table(50, 400), 5)
+        squeezed = self.table(50, 52)                 # the header and a sliver: the rows have no room
+        with self.assertRaises(AssertionError) as caught:
+            layout.assert_rows_visible(self, squeezed, 5, "the table")
+        self.assertIn("of its 50 rows", str(caught.exception))
+
+    def test_a_table_of_fewer_rows_must_show_them_all(self):
+        layout.assert_rows_visible(self, self.table(3, 400), 8)
+        with self.assertRaises(AssertionError):
+            layout.assert_rows_visible(self, self.table(3, 52), 8)

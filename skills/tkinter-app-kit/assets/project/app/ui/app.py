@@ -3,7 +3,7 @@
     shell = build_app(root, data="sample_data")
     shell.run()
 
-The window is the kit's AppShell with three tabs (app/ui/tabs/) and one field in the context bar:
+The window is the kit's AppShell with four tabs (app/ui/tabs/) and one field in the context bar:
 the group every tab shows. What is loaded lives in one `Session`, the only place that changes it:
 a load is a thread job keyed `data.load`, so a newer request supersedes an older one and a slow
 answer never overwrites a newer one. The tabs hear of a change on the shell's bus (topic `data`)

@@ -20,7 +20,7 @@ from tkkit.testing import harness, layout, scans
 from tkkit.widgets.card import Card
 from tkkit.widgets.tooltip import ELLIPSIS
 
-TABS = ["data", "explore", "fit"]
+TABS = ["data", "explore", "fit", "batch"]
 GROUP = "group_02"
 
 
@@ -51,7 +51,7 @@ class BuiltFromBlocksTest(support.AppCase):
             shell.select(name)
         self.settle(shell)
         state = shell.test_state()
-        self.assertEqual(sorted(state["tab"]), TABS)
+        self.assertEqual(sorted(state["tab"]), sorted(TABS))
         for name in TABS:
             for key, value in state["tab"][name].items():
                 self.assertIsInstance(value, (str, int, float, bool, list, tuple, type(None)),
@@ -424,8 +424,10 @@ class WrittenInOnePlaceTest(support.AppCase):
     def test_the_application_holds_no_size_colour_or_font_of_its_own(self):
         package = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(tabs_package.__file__))))
         found = []
+        root = os.path.dirname(package)
+        local = [n for n in os.listdir(root) if os.path.isdir(os.path.join(root, n)) and not n.startswith((".", "_"))]
         for path in scans.python_files(package):
-            for f in scans.scan_file(path, kind="product"):
+            for f in scans.scan_file(path, kind="product", local=local):
                 found.append(scans.format_finding(f))
         self.assertEqual(found, [])
 

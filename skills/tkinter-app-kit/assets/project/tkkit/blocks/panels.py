@@ -514,18 +514,27 @@ class FormRunPanel(Panel):
     readiness line is an error and nothing runs; Cancel only while something runs.
 
     Variants: the kinds of its fields, as FormRow: "entry", "combo", "check", "custom".
+
+    `layout="row"` puts the fields, the readiness line, Run and Cancel and the progress bar side by
+    side on one line (a form of a field or two over a table that needs the height): no title line
+    unless `title` is given, no result line (the owner says the result elsewhere), no progress
+    text, and the readiness has one line.
     """
 
     VARIANTS = FormRow.VARIANTS
 
     def __init__(self, parent, title="", fields=(), readiness_lines=3, run_text="Run",
                  cancel_text="Cancel", on_run=None, on_cancel=None, on_change=None, label_chars=14,
-                 control_chars=20, message_chars=28, **kw):
+                 control_chars=20, message_chars=28, layout="column", **kw):
+        if layout not in ("column", "row"):
+            raise ValueError("FormRunPanel layout %r is not 'column' or 'row'" % (layout,))
         super(FormRunPanel, self).__init__(parent, **kw)
+        self.layout = layout
         self.on_run = on_run
         self.on_cancel = on_cancel
         self.on_change = on_change
-        self.readiness_lines = max(1, int(readiness_lines))
+        wide = layout == "row"
+        self.readiness_lines = 1 if wide else max(1, int(readiness_lines))
         self._readiness = []
         self._more = 0
         self._cancelling = False
@@ -535,12 +544,16 @@ class FormRunPanel(Panel):
         card = self.card = Card(self, title)
         card.grid(row=0, column=0, sticky="nsew")
         body = card.body
-        body.columnconfigure(0, weight=1)
-        body.rowconfigure(5, weight=1)               # what is left stays under the form
+        if wide:
+            body.columnconfigure(1, weight=1)
+        else:
+            body.columnconfigure(0, weight=1)
+            body.rowconfigure(5, weight=1)           # what is left stays under the form
 
         form = self.form = ttk.Frame(body, style="CardBody.TFrame")
-        form.grid(row=0, column=0, sticky="ew")
-        form.columnconfigure(0, weight=1)
+        form.grid(row=0, column=0, sticky="w" if wide else "ew")
+        if not wide:
+            form.columnconfigure(0, weight=1)
         self.rows = {}
         self.field_keys = []
         for r, spec in enumerate(fields):
@@ -553,14 +566,20 @@ class FormRunPanel(Panel):
                           control_chars=d.get("control_chars", control_chars),
                           message_chars=d.get("message_chars", message_chars),
                           on_change=lambda value, k=key: self._changed(k, value))
-            row.grid(row=r, column=0, sticky="ew", pady=(0, theme.S("s")))
+            if wide:
+                row.grid(row=0, column=r, sticky="w", padx=(0, theme.S("m")))
+            else:
+                row.grid(row=r, column=0, sticky="ew", pady=(0, theme.S("s")))
             if "value" in d:
                 row.set(d["value"])
             self.rows[key] = row
             self.field_keys.append(key)
 
         ready = self.readiness = ttk.Frame(body, style="CardBody.TFrame")
-        ready.grid(row=1, column=0, sticky="ew", pady=(theme.S("s"), 0))
+        if wide:
+            ready.grid(row=0, column=1, sticky="ew", padx=(theme.S("m"), theme.S("m")))
+        else:
+            ready.grid(row=1, column=0, sticky="ew", pady=(theme.S("s"), 0))
         ready.columnconfigure(0, weight=1)
         self.readiness_slots = []
         for i in range(self.readiness_lines):
@@ -569,17 +588,23 @@ class FormRunPanel(Panel):
             self.readiness_slots.append(slot)
 
         buttons = self.buttons = ttk.Frame(body, style="CardBody.TFrame")
-        buttons.grid(row=2, column=0, sticky="w", pady=(theme.S("m"), 0))
+        if wide:
+            buttons.grid(row=0, column=2, sticky="e")
+        else:
+            buttons.grid(row=2, column=0, sticky="w", pady=(theme.S("m"), 0))
         self.run_button = ttk.Button(buttons, text=run_text, style="Accent.TButton", width=-8,
                                      command=self.run)
         self.run_button.pack(side="left")
         self.cancel_button = ttk.Button(buttons, text=cancel_text, width=-8, command=self.cancel)
         self.cancel_button.pack(side="left", padx=(theme.S("m"), 0))
 
-        self.progress = ProgressSlot(body, variant="bar+text")
-        self.progress.grid(row=3, column=0, sticky="ew", pady=(theme.S("m"), 0))
+        self.progress = ProgressSlot(body, variant="bar" if wide else "bar+text")
         self.result_slot = Slot(body, lines=1)
-        self.result_slot.grid(row=4, column=0, sticky="ew", pady=(theme.S("s"), 0))
+        if wide:
+            self.progress.grid(row=0, column=3, sticky="e", padx=(theme.S("m"), 0))
+        else:
+            self.progress.grid(row=3, column=0, sticky="ew", pady=(theme.S("m"), 0))
+            self.result_slot.grid(row=4, column=0, sticky="ew", pady=(theme.S("s"), 0))
         self._show_state("empty", None)
 
     # ------------------------------------------------------------------ fields

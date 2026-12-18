@@ -23,7 +23,7 @@ from tests.ui import support
 from tkkit.testing import harness, timing
 
 SIZE, DPI = support.SIZES[-1], support.DPIS[-1]
-TABS = ["data", "explore", "fit"]
+TABS = ["data", "explore", "fit", "batch"]
 TABLE_ROWS = 100000
 SCATTER_POINTS = 200000
 
@@ -129,7 +129,7 @@ class SwitchTest(LatencyCase):
         load = self.load()
         samples = dict((name, []) for name in TABS)
         for _ in range(5):
-            for name in ("explore", "fit", "data"):
+            for name in ("explore", "fit", "batch", "data"):
                 samples[name].append(self.painted(shell, lambda: shell.select(name)))
                 self.assertEqual(shell.current, name)
                 harness.pump(shell.root, 30)
@@ -150,9 +150,9 @@ class SwitchTest(LatencyCase):
         before = harness.idle_lateness(shell.root)
         load = self.load()
         samples = dict((name, []) for name in TABS)
-        for i in range(9):                              # three switches to each tab
-            name = ("explore", "fit", "data")[i % 3]
-            group = groups[(i + i // 3) % len(groups)]
+        for i in range(12):                             # three switches to each tab
+            name = ("explore", "fit", "batch", "data")[i % 4]
+            group = groups[(i + i // 4) % len(groups)]
             shell.set_context("group", group)           # every hidden tab has to draw again
             harness.pump(shell.root, 30)
             samples[name].append(self.painted(shell, lambda: shell.select(name)))

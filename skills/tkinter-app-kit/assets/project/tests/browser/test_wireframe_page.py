@@ -30,7 +30,7 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 try:
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import sync_playwright  # tkkit: allow import - optional, the test skips without it
     HAVE_PW = True
 except ImportError:                                      # pragma: no cover
     sync_playwright = None

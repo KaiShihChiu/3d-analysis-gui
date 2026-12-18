@@ -255,7 +255,7 @@ Detail, patterns and checks: `references/working-method.md`.
 | `references/layout-rules.md` | stages 2 and 3: what goes where and how much, each rule with why and how it is checked |
 | `references/design-template.md` | stage 3; any question of size, font, colour, spacing |
 | `references/working-method.md` | seeds, real-scale estimates, "not yet shown on real data", derived files, reviews |
-| `references/modules.md` | choosing a widget, a variant or a block; the patterns (fingerprint, batch); places for widgets not yet built |
+| `references/modules.md` | choosing a widget, a variant or a block; the patterns (fingerprint, batch); the step bar, image view, batch table and their panels; places for what is not a module yet |
 | `references/charts.md` | any chart: type, legend placement, tick and legend sizes, many points |
 | `references/latency.md` | jobs, slicing, tab switching, what each budget means |
 | `references/layout-stability.md` | a panel that must show different things in the same room |

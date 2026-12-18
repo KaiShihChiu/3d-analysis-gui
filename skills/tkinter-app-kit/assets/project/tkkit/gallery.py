@@ -7,6 +7,7 @@ empty -> busy -> loaded -> error with hostile data. Nothing may move between the
     python -m tkkit.gallery                       # the window; "Simulate data" goes to the next state
     python -m tkkit.gallery --state loaded --page tables      # pages: text, cards, controls, tables,
                                                               # frames, bars, filter, chart, form,
+                                                              # steps, stepped, image, batch, batchrun, batchrundetail,
                                                               # dialogs, runtime
     python -m tkkit.gallery --background          # a window nobody sees (as TKKIT_BACKGROUND=1)
     python -m tkkit.gallery --stall-report        # the Tk thread's stalls, printed at close
@@ -1116,8 +1117,253 @@ class _RuntimePage(_Page):
                 self.job_result.clear()
 
 
+IMAGE_SIDE = 2000             # px: the sample image is IMAGE_SIDE x IMAGE_SIDE with numpy
+IMAGE_SIDE_PURE = 160         # px: ... and this many without it (lists of lists)
+IMAGE_POINTS = 5000           # points laid over the sample image
+BATCH_ITEMS = 5000            # the items of a batch in the state "loaded"
+_SAMPLE = {}
+
+
+def sample_image():
+    """The sample image, made once: a 2-D float array (numpy) or a list of rows (without numpy):
+    soft blobs and a ramp, so that the profiles have peaks."""
+    if "image" not in _SAMPLE:
+        try:
+            import numpy as np
+        except ImportError:
+            n = IMAGE_SIDE_PURE
+            _SAMPLE["image"] = [[((x * 3 + y) % 255) + 60 * math.sin(x / 9.0) for x in range(n)] for y in range(n)]
+        else:
+            n = IMAGE_SIDE
+            ramp = np.linspace(0.0, 1.0, n, dtype=np.float32)
+            blobs = np.exp(-((ramp[None, :] - 0.3) ** 2 + (ramp[:, None] - 0.6) ** 2) * 60.0)
+            blobs += np.exp(-((ramp[None, :] - 0.7) ** 2 + (ramp[:, None] - 0.3) ** 2) * 90.0)
+            _SAMPLE["image"] = (ramp[None, :] * 0.4 + blobs).astype(np.float32)
+    return _SAMPLE["image"]
+
+
+def sample_prepared():
+    """The sample image made ready once (`imageview.prepare`), shared by every view of the gallery."""
+    if "prepared" not in _SAMPLE:
+        from tkkit.widgets.imageview import prepare
+        _SAMPLE["prepared"] = prepare(sample_image())
+    return _SAMPLE["prepared"]
+
+
+def sample_points(n=IMAGE_POINTS):
+    """`n` points (x, y, state) over the sample image, in the three states, in a fixed scatter."""
+    size = sample_prepared()
+    states = ("found", "not found", "chosen")
+    return [((i * 7919) % 10007 / 10007.0 * size.width, (i * 104729) % 10009 / 10009.0 * size.height,
+             states[i % 3]) for i in range(int(n))]
+
+
+def sample_batch(n=BATCH_ITEMS):
+    """A `BatchResult` of `n` items with long names: done, refused, already holds, some with skipped
+    sub-items, and the last few cancelled."""
+    from tkkit.core import batch
+    result = batch.BatchResult()
+    for i in range(int(n)):
+        name = "wafer-%05d-%s" % (i, LONG_NAME[:50])
+        if i >= n - 3:
+            result.add(name, batch.CANCELLED, "cancelled before it was started")
+        elif i % 7 == 3:
+            result.add(name, batch.REFUSED, "the file has no header row; add one and run it again. " + LONG[:60])
+        elif i % 7 == 5:
+            result.add(name, batch.HELD, "the output of this run is already in the workspace")
+        else:
+            skipped = [("point %d" % k, "outside the image: " + LONG[:50]) for k in range(1, 4)] if i % 3 == 0 else []
+            result.add(name, batch.DONE, "", {"points": 100 + i % 40, "area": 12.5 + i % 9}, skipped)
+    return result
+
+
+class _StepPage(_Page):
+    name, title = "steps", "Steps"
+    SHOWS = (("stepbar", "StepBar", "labelled"), ("stepbar", "StepBar", "compact"),
+             ("stepbar", "StepPane", "stack"))
+    STEPS = (("load", "Load"), ("find", "Find"), ("check", "Check"), ("write", "Write the result with a long name"))
+
+    def make(self):
+        from tkinter import ttk
+        from tkkit.widgets.stepbar import StepBar, StepPane
+        self.columns(1)
+        self.pressed = []
+        self.bars = {}
+        body = self.card("StepBar: where the work stands", 0, 0).body
+        for variant in ("labelled", "compact"):
+            self.caption(body, variant.capitalize())
+            bar = StepBar(body, self.STEPS, variant=variant, on_step=self.pressed.append, label_chars=9)
+            self.bars[variant] = self.demo(self.put(body, bar, sticky="w"), variant, "bar_" + variant)
+        body = self.card("StepPane: one step's controls at a time", 1, 0).body
+        self.pane = StepPane(body, self.STEPS, room=(260, 70), on_back=self.pressed.append)
+        self.pane.grid(row=0, column=0, sticky="nw")
+        for key, label in self.STEPS:
+            ttk.Label(self.pane.page(key), text="The controls of %s." % label.lower()[:30],
+                      style=theme.label_style("muted", "panel")).grid(row=0, column=0, sticky="w")
+        self.demo(self.pane, "stack", "pane", also=(("heading", self.pane.heading), ("stack", self.pane.stack)))
+
+    def apply(self, state):
+        done = state == "loaded"
+        for variant, bar in self.bars.items():
+            bar.set_steps(self.STEPS, current="check" if done else "load")
+            if state == "empty":
+                bar.set_step_state("write", "disabled", "Check the points first")
+            elif done:
+                bar.set_step_state("load", "done")
+                bar.set_step_state("find", "done")
+            elif state == "error":
+                bar.set_step_state("check", "disabled", LONG_ERROR)
+        for key, _label in self.STEPS:
+            self.pane.set_summary(key, LONG if done and key in ("load", "find") else "", "ok")
+        self.pane.show("check" if done else "load")
+
+
+class _SteppedPage(_Page):
+    name, title = "stepped", "Stepped work"
+    SHOWS = (("stepped", "SteppedPanel", "side"), ("stepped", "SteppedPanel", "below"))
+    STEPS = _StepPage.STEPS
+
+    def make(self):
+        from tkkit.blocks.stepped import SteppedPanel
+        from tkkit.widgets.imageview import ImageView
+        self.columns(2, stretch_row=0)
+        self.panels = {}
+        for i, variant in enumerate(("side", "below")):
+            main = (lambda area: ImageView(area, size=(150, 110))) if variant == "side" else None
+            panel = SteppedPanel(self.frame, self.STEPS, variant=variant, main=main, room=(160, 60),
+                                 main_size=(200, 150), note_chars=26, bar_variant="compact",
+                                 empty_text="Nothing to show yet")
+            panel.grid(row=0, column=i, sticky="nsew", padx=theme.S("s"), pady=theme.S("s"))
+            self.panels[variant] = self.demo(panel, variant, "panel_" + variant)
+            self.panel_probes("panel_" + variant, panel)
+
+    def apply(self, state):
+        for variant, panel in self.panels.items():
+            if state == "empty":
+                for key, _label in self.STEPS:
+                    panel.reopen(key)
+                panel.set_step_state("write", "disabled", "Check the points first")
+                panel.show("load")
+            elif state == "loaded":
+                panel.finish("load", LONG)
+                panel.finish("find", LONG)
+                panel.show("check")
+                if panel.main is not None:
+                    panel.main.set_image(sample_prepared())
+            panel.set_state(state, {"empty": None, "busy": "Finding " + LONG, "loaded": None,
+                                    "error": LONG_ERROR}[state])
+            panel.say(LONG if state in ("loaded", "error") else "")
+
+
+class _ImagePage(_Page):
+    name, title = "image", "Image"
+    park_when_hidden = True          # canvas-heavy
+    SHOWS = (("imageview", "ImageView", "plain"), ("imageview", "ImageView", "profiles"))
+
+    def make(self):
+        from tkkit.widgets.imageview import ImageView
+        self.columns(2, stretch_row=0)
+        self.views = {}
+        for i, variant in enumerate(("plain", "profiles")):
+            body = self.card("ImageView: %s" % variant, 0, i).body
+            body.rowconfigure(0, weight=1)
+            view = ImageView(body, variant=variant, size=(260, 180))
+            view.grid(row=0, column=0, sticky="nw")
+            self.views[variant] = self.demo(view, variant, "view_" + variant, also=(
+                ("canvas", view.canvas), ("readout", view.readout)))
+
+    def apply(self, state):
+        for variant, view in self.views.items():
+            if state == "loaded":
+                view.set_image(sample_prepared())
+                size = view.image_size
+                view.set_points(sample_points())
+                view.set_rois({"top left": (size[0] // 10, size[1] // 10, size[0] // 3, size[1] // 3)})
+                view.set_lines([(0, 0, size[0], size[1], "accent")])
+                if variant == "profiles":
+                    view.set_peaks(x=[size[0] // 3, size[0] * 2 // 3], y=[size[1] // 2])
+            elif state == "busy":
+                view.set_state("busy", "Reading " + LONG)
+            elif state == "error":
+                view.set_state("error", LONG_ERROR)
+            else:
+                view.set_state("empty")
+
+
+class _BatchPage(_Page):
+    name, title = "batch", "Batch"
+    SHOWS = (("batchtable", "BatchTable", "plain"), ("batchtable", "BatchTable", "detail"))
+    NARROW = {"item_chars": 10, "reason_chars": 10, "numbers_chars": 10, "summary_chars": 20}
+
+    def make(self):
+        from tkkit.widgets.batchtable import BatchTable
+        self.columns(2, stretch_row=0)
+        self.opened, self.reruns = [], []
+        self.tables = {}
+        for i, variant in enumerate(("plain", "detail")):
+            body = self.card("BatchTable: %s" % variant, 0, i).body
+            body.rowconfigure(0, weight=1)
+            table = BatchTable(body, variant=variant, jobs=self.shell.jobs, height_rows=4, detail_rows=2,
+                               on_open=self.opened.append, on_rerun=self.reruns.append, **self.NARROW)
+            table.grid(row=0, column=0, sticky="nsew")
+            self.tables[variant] = self.demo(table, variant, "table_" + variant)
+            self.panel_probes("table_" + variant, table)
+
+    def apply(self, state):
+        result = sample_batch() if state == "loaded" else None
+        for variant, table in self.tables.items():
+            if state == "loaded":
+                table.set_result(result, 8.4)
+            elif state == "busy":
+                table.set_state("busy", "Running 12 of %d: %s" % (BATCH_ITEMS, LONG))
+            elif state == "error":
+                table.set_state("error", LONG_ERROR)
+            else:
+                table.set_state("empty")
+
+
+class _BatchRunPage(_Page):
+    """One BatchPanel on a page of its own: the compact form row and the items table's floor of rows
+    need the width and the height of a tab, so a page holds one."""
+
+    name, title = "batchrun", "Batch run"
+    VARIANT = "plain"
+    SHOWS = (("stepped", "BatchPanel", "plain"),)
+    NARROW = _BatchPage.NARROW
+
+    def make(self):
+        from tkkit.blocks.stepped import BatchPanel
+        self.columns(1, stretch_row=0)
+        variant = self.VARIANT
+        panel = BatchPanel(self.frame, "", fields=[("folder", "Folder")], variant=variant,
+                           jobs=self.shell.jobs, height_rows=8, detail_rows=2, readiness_lines=1,
+                           table_options=self.NARROW, form_options={"control_chars": 14, "message_chars": 14,
+                                                                    "label_chars": 8})
+        panel.grid(row=0, column=0, sticky="nsew", padx=theme.S("s"), pady=theme.S("s"))
+        self.panels = {variant: self.demo(panel, variant, "panel_" + variant)}
+        self.panel_probes("panel_" + variant, panel)
+
+    def apply(self, state):
+        result = sample_batch() if state == "loaded" else None
+        for variant, panel in self.panels.items():
+            panel.form.set_values({"folder": LONG_NAME if state == "loaded" else ""})
+            panel.set_readiness([("ok", "The folder is there: " + LONG)] if state != "empty" else
+                                [("error", "Choose a folder")])
+            if state == "loaded":
+                panel.set_result(result, 8.4)
+            else:
+                panel.set_state(state, {"empty": None, "busy": "Running " + LONG, "error": LONG_ERROR}[state])
+
+
+class _BatchRunDetailPage(_BatchRunPage):
+    name, title = "batchrundetail", "Batch run (detail)"
+    VARIANT = "detail"
+    SHOWS = (("stepped", "BatchPanel", "detail"),)
+
+
 PAGES = (_TextPage, _CardPage, _ControlPage, _TablePage, _FramePage, _BarPage, _PanelTablePage,
-         _PanelChartPage, _PanelFormPage, _DialogPage, _RuntimePage)
+         _PanelChartPage, _PanelFormPage, _StepPage, _SteppedPage, _ImagePage, _BatchPage, _BatchRunPage, _BatchRunDetailPage, _DialogPage,
+         _RuntimePage)
 # what the gallery's own shell and tabs show of their variants
 SHELL_SHOWS = (("shell", "AppShell", "with context bar"), ("shell", "AppShell", "with notice line"),
                ("tab", "TabBase", "stacked"), ("tab", "TabBase", "parked"))

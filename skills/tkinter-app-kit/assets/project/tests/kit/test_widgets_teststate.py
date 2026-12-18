@@ -31,6 +31,12 @@ from tkkit.widgets.slot import Slot
 from tkkit.widgets.splitter import Splitter
 from tkkit.widgets.statusbar import StatusBar
 from tkkit.widgets.toast import Toast
+from tkkit.core import batch
+from tkkit.core.batch import BatchResult
+from tkkit.plot._num import numpy_or_none
+from tkkit.widgets.batchtable import BatchTable
+from tkkit.widgets.imageview import ImageView
+from tkkit.widgets.stepbar import StepBar, StepPane
 from tkkit.widgets.tooltip import Tooltip
 from tkkit.widgets.virtualtable import Column, VirtualTable
 
@@ -47,7 +53,10 @@ COVERED = {"Card": "test_card", "Slot": "test_slot", "FixedLabel": "test_fixed_l
            "Toast": "test_toast", "JobIndicator": "test_job_indicator_with_two_hundred_jobs",
            "JobPopover": "test_job_popover_with_two_hundred_jobs", "ContextBar": "test_context_bar",
            "Splitter": "test_splitter", "FormRow": "test_form_row", "ProgressSlot": "test_progress_slot",
-           "EmptyState": "test_empty_state", "ScrollFrame": "test_scroll_frame", "Tooltip": "test_tooltip"}
+           "EmptyState": "test_empty_state", "ScrollFrame": "test_scroll_frame", "Tooltip": "test_tooltip",
+           "StepBar": "test_step_bar", "StepPane": "test_step_pane",
+           "ImageView": "test_image_view_of_four_million_pixels_and_5000_points",
+           "BatchTable": "test_batch_table_of_20000_items"}
 
 
 class ManyRows(object):
@@ -250,6 +259,48 @@ class CheapStateTests(TestStateCase):
         seg.pack(fill="x")
         self.settle()
         self.measure(seg, "a segmented control of 12")
+
+    def test_step_bar(self):
+        keys = [("s%d" % i, "Step %d %s" % (i, LONG)) for i in range(12)]
+        bar = StepBar(self.root, keys)
+        bar.pack(anchor="w")
+        bar.set_step_state("s3", "disabled", LONG)
+        self.settle()
+        self.measure(bar, "a step bar of 12 steps")
+
+    def test_step_pane(self):
+        keys = [("s%d" % i, "Step %d" % i) for i in range(12)]
+        pane = StepPane(self.root, keys)
+        pane.pack(anchor="w")
+        for key, _label in keys:
+            pane.set_summary(key, LONG)
+        self.settle()
+        self.measure(pane, "a step pane of 12 steps")
+
+    def test_image_view_of_four_million_pixels_and_5000_points(self):
+        if numpy_or_none() is None:
+            self.skipTest("numpy is not installed: the sample is a 160 x 160 list (see the pure tests)")
+        import numpy
+        view = ImageView(self.root, variant="profiles")
+        view.pack(anchor="w")
+        view.set_image(numpy.random.RandomState(0).rand(2000, 2000).astype(numpy.float32))
+        view.set_points([(float(i % 2000), float((i * 7) % 2000)) for i in range(5000)])
+        self.settle()
+        state, size = self.measure(view, "an image view of 2,000 x 2,000 with 5,000 points")
+        self.assertLess(size, 2000, "the state does not list the points")
+
+    def test_batch_table_of_20000_items(self):
+        result = BatchResult()
+        for i in range(20000):
+            result.add("item %d %s" % (i, LONG[:20]), batch.DONE if i % 5 else batch.REFUSED, LONG[:30],
+                       {"n": i}, [("sub", "why")] if i % 3 == 0 else None)
+        t = BatchTable(self.root)
+        t.pack(anchor="w")
+        t.set_result(result, 3.0)
+        t.choose("item 0 " + LONG[:20])
+        self.settle()
+        state, size = self.measure(t, "a batch table of 20,000 items", TABLE_LIMIT_MS)
+        self.assertLess(size, 6000)
 
     def test_toast(self):
         slot = Slot(self.root, lines=1, width_chars=30)
