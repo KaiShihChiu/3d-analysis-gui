@@ -2,7 +2,7 @@
 
 You have not seen this application before, and that is the point. You review a built tkinter
 GUI for two things only: (A) layouts that are too crowded, (B) layouts that move or resize when
-data arrives or changes. You edit nothing, run nothing, open no window. Someone else fixes.
+data arrives or changes. You edit nothing and open no window. Someone else fixes. You run nothing, except what section (C) names.
 
 ## What you read
 
@@ -40,3 +40,15 @@ One list, worst first, at most 40 findings. Mark each **SEEN** (visible in a nam
 file:line you read. Then: which tabs are worst; where a tab is fine (say it plainly); and what
 the layout test does not yet record that it should (which widgets, which states). No generic
 advice.
+
+## (C) Rerun, when the brief has a "Rerun" section (stage 10, delivery)
+
+Do not take the builder's numbers. The brief names the decisive tests. Run them yourself: pure
+tests (files, text, exit codes) directly, and the seeded tests on seeds **you** choose
+(`python -m tools.synth.seeds 5`, then `APP_SEED=<seed> python -m unittest ...`), printing your
+own output lines. Tests that open a window (the invisible harness) only when the brief says the
+machine is free for them; otherwise list them as "not rerun" and say why. A test you only read
+counts as not run. Check also that every threshold set on simulated data is listed under
+"not yet shown on real data" in `docs/spec/design.md` section 9 and in the report. Put in your
+hand-back: the tests rerun with their counts and seeds, the tests not rerun, and what differs
+from the builder's report.

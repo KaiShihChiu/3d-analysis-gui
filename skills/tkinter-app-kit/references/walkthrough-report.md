@@ -1,7 +1,7 @@
 # The walk-through and its HTML report
 
 `tools/walk` drives the application through every tab and state at every window size and dpi,
-unseen, and writes one page a person can read. Read this when writing walk steps (step 8) and
+unseen, and writes one page a person can read. Read this when writing walk steps (stage 9) and
 when reading a report.
 
 Contents

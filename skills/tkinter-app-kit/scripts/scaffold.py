@@ -207,6 +207,21 @@ def _files(source):
             yield os.path.relpath(os.path.join(where, f), source)
 
 
+def seal_docs(target):
+    """Write docs/.seal.json: a hash of each markdown document of docs/ and of each of its sections as
+    copied, so that `python checks/stage.py` can tell a template that was filled from one that was
+    not. Done by the project's own checks/stage.py (the same code reads the seal). Returns how many
+    documents were sealed, 0 when the template has no stage script."""
+    import importlib.util
+    path = os.path.join(target, "checks", "stage.py")
+    if not os.path.isfile(path):
+        return 0
+    spec = importlib.util.spec_from_file_location("tkkit_stage_seal", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.write_seal(target)
+
+
 def scaffold(target, name, title=None, force=False, source=TEMPLATE, say=print):
     """Copy the template at `source` to `target` with the example package named `name`. Returns
     {"files": n, "renamed": n files whose text changed, "package": whether an example package was
@@ -260,6 +275,9 @@ def scaffold(target, name, title=None, force=False, source=TEMPLATE, say=print):
             fh.write("__pycache__/\n*.pyc\n.venv/\nreport/\nsample_data/\n.budget_history.json\n"
                      ".check.lock/\n")
         copied += 1
+    sealed = seal_docs(target)
+    if sealed:
+        say("sealed the %d template document(s) of docs/ (docs/.seal.json): a stage gate knows an untouched one" % sealed)
     say("scaffolded %s: %d file(s), package %s%s" % (
         target, copied, name, "" if has_package else " (the template has no example package `%s` yet: "
         "nothing was renamed)" % EXAMPLE))
@@ -275,7 +293,9 @@ Next, in {target}:
   2. python -m {name}                          the example window ({title})
   3. python tools/synth/make_dataset.py --out sample_data --preset real --seed 1
      python tools/synth/verify.py sample_data
-  4. write docs/requirements.md, then replace the example tabs in {name}/ui/tabs/ one at a time;
+  4. python checks/stage.py --status          where the project is, stage by stage (stages 0 to 10, each with
+                                              its template files and its exit gate: references/stages.md)
+     write docs/requirements.md (stage 0), then replace the example tabs in {name}/ui/tabs/ one at a time;
      add each tab and state to tools/walk/steps.py and to tests/ui/test_layout.py as it is built
   5. python checks/check.py                   then open report/index.html and look at every capture
 When several people build it, each proves a part alone: python checks/data.py, compute.py,

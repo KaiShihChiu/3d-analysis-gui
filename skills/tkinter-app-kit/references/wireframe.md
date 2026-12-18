@@ -20,7 +20,7 @@ Contents
 
 ## 1. When to offer it
 
-Offer it at the end of step 0 / step 1 when the product has more than one tab or any tab with more than
+Offer it at stage 2 (after the scaffold, before the UI spec) when the product has more than one tab or any tab with more than
 one panel: the cost of a wrong structure is highest before `docs/spec/ui.md` is written. Skip it for
 a one-window tool with one table and one chart; say so and move on. The user decides; "no" is final.
 Nothing is built in tkinter until a round is approved (or the user says to go on without).
@@ -182,7 +182,7 @@ Traditional Chinese comments round-trip unchanged (tested).
    what it flags or say why not; `render`; tell the user to run `serve` (or open `index.html`).
 2. The user comments and sends. Read `round-N/feedback.json` (verdicts and text first, then marks with
    their region ids and views; `feedback.md` is the quick read).
-3. If `approved` is true: `to_spec`, copy the sections into `docs/spec/ui.md`, continue with step 2 of
+3. If `approved` is true: `to_spec`, copy the sections into `docs/spec/ui.md`, continue with stage 3 of
    SKILL.md. If not: `python -m tools.wireframe.next docs/wireframes/<set>`.
 4. Edit `round-(N+1)/wireframe.json` and answer **every** entry of `changes.md`: `Answer: done` or `Answer:
    not done`, and `Note:` with what changed or why not. A comment that is not answered is a defect; `render`

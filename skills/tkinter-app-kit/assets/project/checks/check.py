@@ -6,6 +6,8 @@ needs to act on, writes the report, and exits 0 or 1.
     python checks/check.py --quick          # tests with TKKIT_QUICK=1; the walk at its first size and dpi
     python checks/check.py --only tests     # one part: tests | layout | scans | walk
     python checks/check.py --only layout    # the walk without captures: geometry and chart rules only
+    python checks/check.py --stage N        # the exit gates of stage N and every stage before it (checks/stage.py);
+                                            # --windows also runs the gates that open (invisible) windows
 
 The first line printed is the interpreter that runs the children, asked of the interpreter itself
 (path, Python version, Tk version): a suite that passed on another Python has proved nothing.
@@ -299,9 +301,22 @@ def _options(prog, description):
     return p
 
 
+def run_stage_gates(args):
+    """`check.py --stage N [--windows] [--root DIR]`: the exit gates of the stages (checks/stage.py,
+    which opens no window unless --windows is given; its window gates call the parts of this script)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("tkkit_stage", os.path.join(HERE, "stage.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.main(args)
+
+
 def main(argv=None):
     """The command line of the whole check; returns the exit code (0 passed, 1 failed, 2 refused
     because another run is under way on the project)."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if any(x == "--stage" or x.startswith("--stage=") for x in args):
+        return run_stage_gates(args)
     p = _options("python checks/check.py", "Run the tests, the scans and the walk unseen; write the report.")
     p.add_argument("--only", choices=PARTS, help="one part only")
     p.add_argument("--beside", action="store_true", help="run although another check runs on the project")

@@ -27,7 +27,7 @@ work must not be the part that built it.
 Agents can build at the same time only against something written down. Before the first
 parallel wave the lead writes, in `docs/spec/`:
 
-- `ui.md`: every tab, every panel, its four states, its budgets (step 2 of the skill).
+- `ui.md`: every tab, every panel, its four states, its budgets (stage 3 of the skill).
 - `contracts.md`: every function one part calls of another: name, arguments, what it returns,
   what it raises, how long it may take, whether it runs in a thread or a process. The interface
   part codes against these signatures with a stub until the real one lands; the data part

@@ -10,9 +10,9 @@ no product code. Read `SKILL.md` and `references/parallel.md` first.
 
 ## Before the first wave
 
-1. Step 0 of the skill: ask the owner the four things (display and scaling, data scale, package
+1. Stage 0 of the skill: ask the owner the four things (display and scaling, data scale, package
    limits, whether tests run beside their work). Record the answers in their words, dated.
-2. Scaffold (step 1) and run `python checks/check.py --quick`: green before anything changes.
+2. Scaffold (stage 1) and run `python checks/check.py --quick`: green before anything changes.
 3. Write `ui.md`: each tab, each panel, its four states in the same room, the budgets, the two
    window sizes. Write `design.md` from the design template: density at the smallest window.
 4. Write `contracts.md`: every call between parts, with timing and thread/process.

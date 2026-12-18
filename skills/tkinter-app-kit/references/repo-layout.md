@@ -31,6 +31,7 @@ write no bytecode (`sys.dont_write_bytecode`), so a run leaves no `__pycache__` 
 │   ├── runtime/                jobs.py (threads + process pool), stall.py, tkthread.py
 │   ├── widgets/                the modules: card, slot, fixedlabel, segmented, virtualtable, statusbar, ...
 │   ├── blocks/                 the compositions: shell, tabbase, the panel templates
+│   ├── core/                   pure Python helpers (no tkinter): fingerprint.py (settings fingerprint), batch.py (batch result)
 │   ├── plot/                   charts on tk.Canvas: core, style, ticks, palette, scatter, line, bar, box,
 │   │                           histogram, heatmap, rules (the chart rule check), gallery
 │   ├── testing/                harness, watch, timing, layout, capture, scans, report
@@ -38,7 +39,7 @@ write no bytecode (`sys.dont_write_bytecode`), so a run leaves no `__pycache__` 
 │
 ├── tests/
 │   ├── kit/                    the kit's own tests (leave them; they prove the guarantees after an edit)
-│   ├── data/  core/            package tests: no window at all
+│   ├── data/  core/            package tests: no window at all; data/test_seeded.py: the seed-from-environment pattern
 │   ├── ui/                     one test module per tab + the three that every product has:
 │   │   ├── test_layout.py      the geometry of every tab in every state at both window sizes
 │   │   ├── test_latency.py     stall while jobs run, tab switch, press feedback, table scroll, chart draw
@@ -46,25 +47,34 @@ write no bytecode (`sys.dont_write_bytecode`), so a run leaves no `__pycache__` 
 │   └── e2e/                    acceptance: the walk of a whole task on the simulated data, against truth
 │
 ├── tools/
-│   ├── synth/                  make_dataset.py, verify.py, presets; writes data + truth.json
+│   ├── synth/                  make_dataset.py, verify.py, seeds.py (the APP_SEED pattern), presets; writes data + truth.json
 │   ├── walk/                   walk.py, steps.py (the product's scripted walk); writes report/index.html;
 │                               demo_app.py (a demo window with its own steps, for the walk's tests)
-│   └── wireframe/              the wireframe review loop (no tkinter): render, serve, next, to_spec, density;
+│   └── wireframe/              the wireframe review loop (no tkinter): render, serve, next, to_spec, density, spec_density;
 │                               docs/wireframes/<set>/round-N/ holds each round, index.html all of them
 │
 ├── checks/
 │   ├── check.py                the one command: tests in the background with the window watcher,
-│   │                           scans, layout, walk, report; exit 0 or 1
+│   │                           scans, layout, walk, report; exit 0 or 1; `--stage N` hands over to stage.py
+│   ├── stage.py                the stages and their exit gates: --status, --stage N, --confirm N "words"
 │   └── data.py compute.py charts.py interface.py test.py     one command per part
 │
-├── docs/
-│   ├── requirements.md         what the owner said, in their words, dated; and the limits
-│   ├── spec/
-│   │   ├── ui.md               the window, each tab with its states, the budgets, the sizes
+├── docs/                       the collaboration folders: what was asked, drawn, specified, delegated, decided, seen
+│   ├── requirements.md         what the owner said, in their words, dated; and the limits        (stage 0)
+│   ├── wireframes/<set>/       round-N/wireframe.json, feedback.json, changes.md; index.html      (stage 2)
+│   ├── spec/                   the specification                                                  (stages 3 and 4)
+│   │   ├── ui.md               the window, each tab with its states, the budgets, the sizes; the wireframe's regions merged in
 │   │   ├── acceptance.md       numbered lines a test or the walk proves
-│   │   └── design.md           the design template filled in: tokens chosen, chart sizes, densities
-│   ├── wireframes/<set>/       the wireframe rounds (round-N/wireframe.json, feedback.json, changes.md) and index.html
-│   └── lessons.md              what went wrong and the rule that came of it
+│   │   ├── design.md           the design template filled in: tokens, chart sizes, densities, thresholds not yet
+│   │   │                       shown on real data, sizes and times at the real scale
+│   │   └── contracts.md        the calls between data, computation and interface
+│   ├── briefs/                 one file per piece of delegated work (_template.md: goal, owned paths, done means, hand-back)
+│   ├── decisions.md            D-1, D-2 ...: dated, with the person's words, what changed, when to revisit
+│   ├── captures/stage-N/       the screens a person looked at, per stage
+│   ├── stages.json             the stages and their exit gates (the single source; references/stages.md is made from it)
+│   ├── progress.json           written by checks/stage.py: per stage its status, date, what passed, what a person said
+│   ├── .seal.json              written by the scaffold: the hash of each template document, so a gate knows an untouched one
+│   └── lessons.md              what went wrong and the rule that came of it (written when the first thing goes wrong)
 │
 ├── sample_data/                git-ignored: `make_dataset.py --preset real` output for trying by hand
 ├── report/                     git-ignored: the last walk's HTML report and captures
@@ -101,7 +111,25 @@ write no bytecode (`sys.dont_write_bytecode`), so a run leaves no `__pycache__` 
 | `tkkit/plot`, `tests/kit/test_plot_*` | charts | `tkkit.theme` |
 | `<package>/ui`, `tkkit/widgets`, `tkkit/blocks`, `tests/ui` | interface | everything above |
 | `tools/`, `tests/e2e`, `checks/`, `tkkit/testing` | test | everything, read-only for product code |
-| `docs/spec`, `docs/requirements.md`, `docs/wireframes` | the lead | - |
+| `docs/` (all of it: requirements, wireframes, spec, briefs, decisions, captures, progress) | the lead | - |
 
 A defect found in another owner's path is a request to that owner with a reproduction, not an
 edit. Each owner's hand-back carries the check's summary line and the numbers it measured.
+
+## The collaboration folders
+
+Each folder is one kind of record, and each has a stage that fills it (`stages.md`):
+
+- **`docs/requirements.md`**: the owner's words, dated. Never paraphrased in place of the words.
+- **`docs/wireframes/<set>/round-N/`**: a round is never edited after the owner has seen it; the next round
+  answers every comment in `changes.md`.
+- **`docs/spec/`**: derived from the requirements and the approved wireframe; when they disagree, the
+  requirements are right and the spec is corrected.
+- **`docs/briefs/`**: one file per piece of delegated work, copied from `_template.md`; the hand-back is written at its
+  bottom. A brief names the stage and the gate it must pass. A review is a brief with a "Rerun" section.
+- **`docs/decisions.md`**: an entry whenever the owner (or the lead for the owner) decides something that changes
+  what is built, with their words; also "no, leave it as it is".
+- **`docs/captures/stage-N/`**: the screens of a stage, kept so that "a person looked" has something to point at.
+- **`docs/progress.json`**: not written by hand, except through `python checks/stage.py --confirm N "words"`.
+
+`python scripts/scaffold.py` creates all of them, empty and with their templates, and seals the templates.

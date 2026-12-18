@@ -1,30 +1,34 @@
 ---
 name: tkinter-app-kit
-description: Build a high-quality, low-latency tkinter desktop application step by step, with the code to do it bundled - a vendorable kit (tkkit) of design tokens, widgets and their variants, layout blocks, Canvas charts with correct legend placement and tick/legend sizes, a background job system, plus automated checks (tests that never show a window, a layout-stability probe, chart rule checks, timing budgets, source scans), a simulated dataset generator with truth, and an HTML walk-through report. Use this skill whenever the task is to create, extend, restyle, test or debug a tkinter / ttk GUI - a data tool, dashboard, experiment recorder, viewer, internal desktop app - especially when the user says tkinter, Tk, ttk, Canvas chart, "no matplotlib / no Qt", "standard library only", GUI 延遲, 卡頓, 版面跳動, layout shift, legend 蓋住圖, 字太小, tick labels overlap, 切 tab 很慢, 測試視窗跳到前景, or asks for a GUI in Python under package limits. Use it before writing the first widget, not after the problems show.
+description: Lead someone stage by stage, each stage with its template and its exit gate, from a requirement to a complete, well-organised tkinter desktop application, with the code bundled - a vendorable kit (tkkit) of design tokens, widgets and their variants, layout blocks, Canvas charts with correct legend placement and tick/legend sizes, a background job system, pure helpers (settings fingerprint, batch result), plus automated checks (tests that never show a window, a layout-stability probe, chart rule checks, timing budgets, source scans, a stage-gate runner that writes progress.json), a simulated dataset generator with truth and a seed variable, a wireframe review loop, and an HTML walk-through report. Use this skill whenever the task is to create, extend, restyle, test or debug a tkinter / ttk GUI - a data tool, dashboard, experiment recorder, viewer, internal desktop app - especially when the user says tkinter, Tk, ttk, Canvas chart, "no matplotlib / no Qt", "standard library only", GUI 延遲, 卡頓, 版面跳動, layout shift, legend 蓋住圖, 字太小, tick labels overlap, 切 tab 很慢, 測試視窗跳到前景, or asks for a GUI in Python under package limits. Use it before writing the first widget, not after the problems show.
 ---
 
 # tkinter-app-kit
 
 A tkinter application goes wrong in the same few ways every time: the window freezes while work
 runs, panels jump when data arrives, legends cover the data, text is cut or tiny on a scaled
-display, tests pop windows over the user's work, and nobody notices until a person looks. This
-skill is the method and the code that came out of building one such application and meeting
-all of them. Follow the steps in order; each step ends with a check that runs unattended.
+display, tests pop windows over the user's work, a page grows forty controls, and nobody notices
+until a person looks. This skill is the method and the code that came out of building one such
+application and meeting all of them. The work goes in **eleven stages, 0 to 10**; each has a
+template to fill and an **exit gate** that a script runs. Do not start a stage before the one
+before it passes its gate.
 
-What is bundled (copied into the project by step 1):
+What is bundled (copied into the project by stage 1):
 
 | piece | where | what it gives |
 |---|---|---|
-| design template | `tkkit/theme.py`, `references/design-template.md` | one dpi scale, fonts, colours, spacing, chart sizes as tokens |
+| stages and gates | `docs/stages.json`, `checks/stage.py`, `references/stages.md` | the stages, their templates and exit gates; `--status`, `--stage N`, `--confirm`; `docs/progress.json` |
+| design template | `tkkit/theme.py`, `references/design-template.md`, `references/layout-rules.md` | tokens for scale, fonts, colours, spacing, chart sizes; the layout rules with how each is checked |
 | modules and variants | `tkkit/widgets/` | Card, Slot, FixedLabel, Segmented, VirtualTable, StatusBar, ... each with variants |
 | blocks | `tkkit/blocks/` | the app shell with a tab stack, TabBase, five panel templates |
 | charts | `tkkit/plot/` | scatter, line, bar, box, histogram, heatmap on Canvas; legend outside; thinned ticks |
 | job system | `tkkit/runtime/` | threads + process pool, latest-wins keys, cancel, progress, stall monitor |
+| pure patterns | `tkkit/core/` | settings fingerprint, batch result model (no Tk) |
 | automated checks | `tkkit/testing/`, `checks/check.py` | invisible test windows, window watcher, layout probe, chart rules, timing judge, scans |
-| simulated data | `tools/synth/` | datasets at real scale with `truth.json` |
+| simulated data | `tools/synth/` | datasets at real scale with `truth.json`; the seed from `APP_SEED` |
 | walk-through report | `tools/walk/` | every tab in every state, captured and measured, as one HTML page |
-| wireframe review loop | `tools/wireframe/` | gray-box HTML wireframe, comments and marks, rounds, approval, spec skeleton (no tkinter, no display) |
-| project template | `assets/project/` | the repository layout, an example app, tests, docs templates |
+| wireframe review loop | `tools/wireframe/` | gray-box HTML wireframe, comments, rounds, approval, spec skeleton, density of wireframe and spec |
+| collaboration folders | `docs/` | requirements, wireframes, spec, briefs, decisions, captures, progress |
 
 Read `references/problems.md` once before the first project: it is the catalogue of what went
 wrong (symptom, cause, rule, which check catches it). The rules below are its summary.
@@ -34,8 +38,8 @@ wrong (symptom, cause, rule, which check catches it). The rules below are its su
 1. **The Tk thread never waits.** Work over one frame goes to a job; results are polled with a
    time budget; long draws are sliced. Budgets: stall p99 under 50 ms and never over 100 ms.
 2. **A layout does not move when data comes in.** Same geometry when empty, loading, loaded and
-   in error. Reserve room; cut text with an ellipsis and a tooltip; notices go in slots or
-   overlays; size table columns once.
+   in error, and when a step changes or a job runs. Reserve room; cut text with an ellipsis and a
+   tooltip; notices go in slots or overlays; size table columns once.
 3. **Nothing lies over a plot.** Legend, colour bar, title, caption and messages have their own
    bands. Tick labels never overlap. Below a minimum size the chart says "Too small".
 4. **Sizes come from tokens.** No pixel or point number inside a widget; one scale for dpi.
@@ -49,221 +53,209 @@ wrong (symptom, cause, rule, which check catches it). The rules below are its su
 The reason for each, with the measurements, is in `references/problems.md`. When a rule seems
 to cost too much in some place, read its entry before bending it: most were bent once already.
 
-## Step 0: ask before building
+## The stages
+
+```
+python checks/stage.py --status              where the project is; what blocks the current stage; writes docs/progress.json
+python checks/stage.py --stage N             the gates of stage N and every stage before it: PASS / FAIL / SKIP, each with its reason
+python checks/stage.py --confirm N "words"   record what a person said, in their words
+python checks/stage.py --stage N --windows   also the gates that need a window (the existing check parts; minutes)
+```
+
+| stage | name | fills | exit gate (summary) | a person confirms |
+|---|---|---|---|---|
+| 0 | requirements | `docs/requirements.md` | request, limits and tasks written, not the template | the task list |
+| 1 | scaffold | the project folder | structure present; `check.py --quick` green | |
+| 2 | wireframe | `docs/wireframes/<set>/round-N/` | valid, every comment answered, density under thresholds, approved | approval |
+| 3 | UI spec | `docs/spec/` (ui, design, contracts, acceptance) | spec carries the wireframe's regions, per page controls and main object, under thresholds | the page list |
+| 4 | simulated data | `tools/synth`, `tests/data/` | generator and verify run; seed variable; sizes estimated at real scale | what the simulation gets wrong |
+| 5 | shell and tabs | `<package>/ui/` | tabs with `probe_widgets`, scans clean, layout stable | the captures |
+| 6 | background jobs | `<package>/ui/jobs/` | jobs with keys; stall budget | |
+| 7 | charts | `tests/ui/test_charts.py` | chart rules clean | the captures |
+| 8 | tests | `tests/` | the three tests; harness only; every acceptance line proved; seeded | |
+| 9 | walk and report | `tools/walk/steps.py`, `report/` | walk passes; no acceptance line open | looked at every capture |
+| 10 | delivery and review | `docs/briefs/review-N.md`, `docs/decisions.md` | review reran the tests; decisions recorded; `check.py` green | the owner accepts |
+
+Every stage's purpose, inputs, files, commands, gates (with the reason of each), what a person
+confirms and the mistakes it prevents are in `references/stages.md` (made from `docs/stages.json`,
+the single source). **A person's confirmation is theirs**: record their words with `--confirm`;
+never record your own. When nobody can be asked, the stage stays open and the report says so.
+Each piece of delegated work gets a brief (`docs/briefs/_template.md`); each decision the owner
+makes goes into `docs/decisions.md` with their words.
+
+### Stage 0: ask before building
 
 Ask the user (once, together) what cannot be found in the repository:
 
-- The display the application is used on: resolution and scaling (for example 2048x1152 at
-  125 %), and the smallest window that must work. These set the two sizes every check runs at.
-- The scale of the data: rows per table, points per chart, files per folder, how long the
-  slowest computation takes. A GUI built on ten rows hides every problem.
-- The package limits (often: tkinter, the standard library, numpy, pandas, Pillow) and the
-  Python version. The kit itself needs only the standard library; numpy and Pillow speed up
-  large charts and make captures possible.
-- Whether the user works on the same machine while tests run (then nothing may take the
-  foreground: the kit's harness and the watcher guarantee and prove it).
+- The display: resolution and scaling (for example 2048x1152 at 125 %), the smallest window.
+- The scale of the data, **real**: rows per table, points per chart, files per folder, image size,
+  sites per wafer, how long the slowest computation takes. A GUI built on ten rows hides every problem.
+- The package limits (often: tkinter, the standard library, numpy, pandas, Pillow) and the Python version.
+  The kit itself needs only the standard library.
+- Whether the user works on the same machine while tests run (then nothing may take the foreground).
 
 Write the answers into `docs/requirements.md` in the user's words.
 
-## Step 1: scaffold the repository
+### Stage 1: scaffold
 
 ```
 python <skill>/scripts/scaffold.py <target folder> --name <package> --title "<window title>"
 python checks/check.py --quick        # in the target: must be green before anything is changed
+python checks/stage.py --status
 ```
 
-The layout and why it is cut that way: `references/repo-layout.md`. Keep `data/` and `core/`
-free of tkinter; keep everything that runs off the Tk thread in `ui/jobs/`.
+The layout, the collaboration folders and why they are cut that way: `references/repo-layout.md`.
+Keep `data/` and `core/` free of tkinter; keep everything that runs off the Tk thread in `ui/jobs/`.
 
-## Step 1b: the wireframe review loop (offer it before the UI spec)
+### Stage 2: the wireframe loop (offer it before the UI spec)
 
-For a product with several tabs, or a tab with several panels, offer a quick HTML wireframe before
-writing `docs/spec/ui.md`; the user can say no. It is made from one `wireframe.json` and is a
-browser page, not tkinter (full method, schema and the page's behaviour: `references/wireframe.md`).
+For a product with several tabs, or a tab with several panels, offer a quick HTML wireframe; the
+user can say no (record their words with `--confirm 2`). It is one `wireframe.json` and a browser
+page, not tkinter (method, schema and page: `references/wireframe.md`).
 
 ```
 python -m tools.wireframe.render docs/wireframes/<set>     # all rounds -> one index.html to open
-python -m tools.wireframe.serve  docs/wireframes/<set>     # optional: 127.0.0.1 only, so Submit saves feedback.json
+python -m tools.wireframe.serve  docs/wireframes/<set>     # optional: 127.0.0.1 only; Submit saves feedback.json
 python -m tools.wireframe.next   docs/wireframes/<set>     # round N+1 + changes.md, after the feedback
+python -m tools.wireframe.density <wireframe.json>         # controls, depth, main object's share, duplicates
 ```
 
-Write `round-1/wireframe.json` from the requirements (tabs, steps, regions with their four states,
-the main object of each page), run `python -m tools.wireframe.density <wireframe.json>` and look at
-its flags, render, and tell the user what to open. Read `round-N/feedback.json` (region id, verdict,
-text, marks with their view and pixels). Round N+1 must come with `changes.md` answering **every**
-comment `done` or `not done` with the reason. Nothing is built in tkinter until a round is approved;
-then `python -m tools.wireframe.to_spec <approved wireframe.json>` gives the skeleton for step 2.
+Write `round-1/wireframe.json` from the requirements: a sequence of work is `steps`, every page names
+its `main` object (rules: `references/layout-rules.md`). Round N+1 comes with `changes.md` answering
+**every** comment `done` or `not done` with the reason. Nothing is built until a round is approved.
 
-## Step 2: write the UI spec before the UI
+### Stage 3: write the UI spec before the UI
 
-Fill `docs/spec/ui.md` from its template: the window (context bar, tabs, status bar), and for
-**each panel of each tab its four states**: empty, loading, loaded, error. For every state say
-what is shown *in the same room*. A panel whose states cannot be written this way will move;
-redesign it now. Then list the budgets that apply and the two window sizes.
+`python -m tools.wireframe.to_spec <approved wireframe.json>` gives the skeleton: merge it into
+`docs/spec/ui.md` section 3 (each page with its main object, controls, share and regions) and fill the
+purposes. Per panel, **its four states**: empty, loading, loaded, error, each saying what is shown *in
+the same room*; a panel that cannot be written so will move. Then the budgets and the two window sizes.
 
-Fill `docs/spec/design.md` from `references/design-template.md`: the tokens chosen (or the
-defaults kept), the chart sizes, and the density per tab at the smallest window (how many
-controls in a row, how many rows of a table are visible). Crowding is designed out here, at
-the smallest window, not fixed later at the largest.
+Fill `docs/spec/design.md` (`references/design-template.md`): tokens, chart sizes, density per tab at
+the smallest window, **what comes later** per page (room is kept), and every threshold set on simulated
+data under "not yet shown on real data". Turn each task of the requirements into numbered lines of
+`docs/spec/acceptance.md` (one sentence each, proved by a test or a walk step with a number), and write the
+calls between data, computation and interface into `docs/spec/contracts.md`. The gate checks the spec
+against the wireframe: `python -m tools.wireframe.spec_density <wireframe.json> docs/spec/ui.md`.
 
-Turn each task of the requirements into numbered lines of `docs/spec/acceptance.md` (each one
-sentence that a test or a walk step proves with a number), and write the calls between data,
-computation and interface into `docs/spec/contracts.md` before two parts are built against
-each other.
-
-## Step 3: simulated data first
+### Stage 4: simulated data first
 
 ```
 python tools/synth/make_dataset.py --out sample_data --preset real --seed 1
 python tools/synth/verify.py sample_data
 ```
 
-Adapt `tools/synth` to the product's files (`references/simulation-data.md`): the real scale,
-the awkward files (empty, one row, text in a number column, duplicate keys, renamed columns, a
-huge file), and `truth.json` with what the generator knows. Tests assert against truth, never
-against the application's own output. Ask the user what real data looks like that the
-simulation gets wrong; each answer becomes a preset.
+Adapt `tools/synth` to the product's files (`references/simulation-data.md`): the real scale, the awkward
+files (empty, one row, text in a number column, duplicate keys, renamed columns, a huge file), and
+`truth.json`. Tests assert against truth, never against the application's own output. Estimate sizes and
+times at the real scale before a storage format is chosen (`references/working-method.md`). Ask what real
+data looks like that the simulation gets wrong; each answer becomes a preset.
 
-## Step 4: build the shell and the tabs from blocks
+### Stage 5: the shell and the tabs, from blocks
 
-- The shell is `tkkit.blocks.AppShell`: menu, context bar, tab stack, status bar, the job poll
-  loop. Do not use `ttk.Notebook` panes for content: mapping a pane again costs time per widget
-  on every switch.
-- A tab subclasses `TabBase` and is assembled from the panel templates in
-  `references/modules.md` (filter + table, chart panel, form + run, master-detail, result
-  pages). Pick the variant from the catalogue before writing a new widget:
-  `python -m tkkit.gallery` shows every module and block in every variant, through empty, busy,
-  loaded and error.
+- The shell is `tkkit.blocks.AppShell`: menu, context bar, tab stack, status bar, the job poll loop. No
+  `ttk.Notebook` panes for content: mapping a pane again costs time per widget on every switch.
+- A tab subclasses `TabBase` and is assembled from the panel templates of `references/modules.md`. Pick the
+  variant from the catalogue before writing a widget: `python -m tkkit.gallery`.
 - Every tab declares `probe_widgets()`: the named containers whose geometry must not move.
-  Declaring them is what makes step 6 automatic.
-- Text built from data goes through `ui/words.py` and into a `FixedLabel` or a `Slot`. A notice
-  goes into a Card's notice slot. Nothing is shown by `grid()` and hidden by `grid_remove()`
-  outside these modules (a scan fails the check when it is).
+- Text built from data goes through `ui/words.py` into a `FixedLabel` or a `Slot`. Nothing is shown by
+  `grid()` and hidden by `grid_remove()` outside these modules (a scan fails the check).
+- Build one tab at a time; copy its walk captures to `docs/captures/stage-5/` and ask a person to look.
 
-## Step 5: move work off the Tk thread
+### Stage 6: move work off the Tk thread
 
-For each action decide: under one frame (do it), I/O (thread job), CPU (process job, a
-picklable top-level function in `ui/jobs/`). Use a `key` so that the latest request wins and
-the older one is cancelled. Show the press at once (`Card.busy()`), the result when it comes.
-Details and the measured costs: `references/latency.md`.
+Per action: under one frame (do it), I/O (thread job), CPU (process job: a picklable top-level function in
+`ui/jobs/`). Use a `key` so the latest request wins and the older one is cancelled. Show the press at once
+(`Card.busy()`), the result when it comes. Many items one after another: `tkkit.core.batch`.
+Details and measured costs: `references/latency.md`.
 
-## Step 6: charts
+### Stage 7: charts
 
-Choose the chart and its variant in `references/charts.md`. The points that are decided there,
-not per chart:
+Choose the chart and variant in `references/charts.md`. Legend `right` by default, `bottom` in a narrow
+column, `none` with a caption naming the series; never inside the plot. Reserve the bands (`reserve=True`;
+a `ChartPanel` does it). Sizes are `ChartStyle` tokens in points. Above the raster threshold the chart draws
+an image; above `point_cap` (400,000) it samples and says "showing N of M" itself; bin a histogram in the
+job. `python -m tkkit.plot.gallery --size 1280x775 --scale 1.25` shows every chart and variant. Run
+`tkkit.plot.rules.check_chart(chart)` in `tests/ui/test_charts.py` at both window sizes and both scales.
 
-- Legend placement: `right` by default, `bottom` for a chart in a narrow column, `none` with a
-  caption that names the series when there is one series or a reference line only. Never inside
-  the plot.
-- Reserve the bands of every chart (`reserve=True` or `reserve={...}`; a `ChartPanel` does it for
-  its chart): the plot rectangle then depends on the canvas size only and the axes do not jump
-  when data, a longer legend name or a caption arrives. A bare chart's plot moves with its data,
-  and the layout test names it.
-- Sizes of title, axis titles, x and y tick labels, legend text and markers: tokens of
-  `ChartStyle` in points, scaled by dpi, the same physical size on every canvas size.
-- Many points: above the raster threshold the chart draws an image, and above `point_cap`
-  (400,000) it samples and writes "showing N of M" itself; do not thin the data by hand. Bin a
-  histogram in the job (`histogram_bins`) and hand the counts to `set_counts`.
-- `python -m tkkit.plot.gallery --size 1280x775 --scale 1.25` shows every chart and variant,
-  the hard cases included; look at it before changing a chart token.
-- Run `tkkit.plot.rules.check_chart(chart)` in `tests/ui/test_charts.py` for every chart the
-  product shows, at both window sizes and both scales.
+### Stage 8: the tests every product has
 
-## Step 7: the three tests every product has
+`tests/ui/test_layout.py` (every tab through its states; `LayoutProbe.assert_stable`; shown red once on a
+deliberate move), `tests/ui/test_latency.py` (stall while real jobs run and tabs switch; verdicts through
+`judge_reading`; never loosen a budget to pass), `tests/ui/test_charts.py`; all through
+`tkkit.testing.harness` so no window is visible (`references/testing.md`). Tests on random data take
+their seed from `APP_SEED` and are rerun on seeds you did not look at. Every acceptance line names its proof.
 
-Write them with the first tab and extend them with every tab (`references/testing.md`):
+### Stage 9: the walk and the report
 
-- `tests/ui/test_layout.py`: for each tab, drive it through its states (empty, loading, loaded,
-  with a notice, no rows, error, after a run, and loaded again with longer names) and call
-  `LayoutProbe.assert_stable`. It must be shown red once on a deliberate move, so it is known to see.
-- `tests/ui/test_latency.py`: stall while real jobs run and tabs are switched; press feedback;
-  table scroll; chart draw. Verdicts go through `judge_reading`: a miss on a quiet machine is
-  noted, an outlier beyond the median + 5 standard deviations of its own history fails, a
-  reading on a loaded machine is "not shown". Do not loosen a budget to pass and do not skip.
-- `tests/ui/test_charts.py`: step 6.
+Write the walk in `tools/walk/steps.py` (every tab, every state, both window sizes), then
+`python tools/walk/walk.py` (writes `report/index.html`). **Look at every capture**: checks prove
+nothing moved or overlaps; only looking shows a column too narrow for its content, a crowded row, a
+capture of the wrong view. Identical hashes for different steps mean the view did not change.
+Structure of the report: `references/walkthrough-report.md`.
 
-All of them use `tkkit.testing.harness`: the windows are never visible.
+### Stage 10: the one command, and an independent look
 
-## Step 8: the walk and the report
-
-Write the walk of the product in `tools/walk/steps.py` (every tab, every state, both window
-sizes), then:
-
-```
-python tools/walk/walk.py            # writes report/index.html
-```
-
-Open the report and **look at every capture**. The checks prove that nothing moved and
-nothing overlaps; only looking shows that a table column is too narrow for its content, that a
-row of controls is crowded, or that a capture is of the wrong view. Compare the capture
-hashes the report lists: identical hashes for different steps mean the view did not change.
-Structure of the report and of a step: `references/walkthrough-report.md`.
-
-## Step 9: the one command, and an independent look
-
-```
-python checks/check.py               # tests + watcher + scans + layout + walk; exit 0 or 1
-```
-
-Green means: every suite passed, the watcher saw no window, no exception was raised inside a Tk
-callback, no process was left running, no scan finding, no layout move, no chart rule violation,
-no timing outlier. Run it in the background and wait for it; it takes minutes. (To prove that
-the watcher sees, each check shows a 4 x 4 pixel, transparent, click-through probe window for
-half a second; it takes no focus.)
-
-Before calling the work done, have someone who did not build it (a reviewer agent, read-only,
-started from `agents/reviewer.md`) read the report's captures and the layout code for two
-things above all: crowding, and geometry that depends on data. A finding becomes a failing
-test or walk step first, then a fix by the modules; then run the check again.
+`python checks/check.py` (tests + watcher + scans + layout + walk; exit 0 or 1). Green means: every suite
+passed, the watcher saw no window, no exception inside a Tk callback, no process left running, no scan
+finding, no layout move, no chart rule violation, no timing outlier. Run it in the background and wait.
+Then someone who did not build it (`agents/reviewer.md`, spawned fresh) reads the captures and the layout
+code for crowding and data-dependent geometry, **and reruns the decisive tests on their own seeds**. A
+finding becomes a failing test or walk step first, then a fix. Deliver with a list of what was not done
+and what is not yet shown on real data.
 
 ## Building in parallel with subagents
 
-The nine steps are written for one session. When subagents (or a crew of persistent role
-agents) are available, the same work is cut into parts that build at the same time, each with
-its own paths and a ready entry point:
+When subagents (or a crew of persistent role agents) are available, the work is cut into parts that
+build at the same time, each with its own paths and a ready entry point:
 
 | entry point | part | owns |
 |---|---|---|
-| `agents/lead.md` | the session that talks to the owner | `docs/`: requirements, UI spec, contracts, briefs |
+| `agents/lead.md` | the session that talks to the owner | `docs/`: requirements, wireframes, spec, contracts, briefs, decisions |
 | `agents/data.md` | data | `<package>/data/`, `tests/data/` |
 | `agents/compute.md` | compute | `<package>/core/`, `tests/core/` |
 | `agents/charts.md` | charts | `tkkit/plot/`, chart tests |
 | `agents/interface.md` | interface | `<package>/ui/`, `tkkit/widgets|blocks|runtime/`, `tests/ui/` |
 | `agents/test.md` | test | `tools/`, `tests/e2e/`, `checks/`, `tkkit/testing/` |
-| `agents/reviewer.md` | reviewer, read-only, spawned fresh | nothing |
+| `agents/reviewer.md` | reviewer, spawned fresh | nothing (reruns what its brief names) |
 
-To dispatch a part: give the subagent the text of its entry point, the brief of the item, and
-its owned paths. Steps 0 to 2 (requirements, scaffold, UI spec) and the contracts between parts
-are the lead's and come first: agents can only build at the same time against something
-written down. Each part proves itself alone with its own command (`python checks/data.py`,
-`compute.py`, `charts.py`, `interface.py`, `test.py`), so nobody waits for, or is failed by,
-another part's half-built work; the lead runs `python checks/check.py` on the whole. The waves, the shape of a hand-back, and what went wrong in parallel are in
-`references/parallel.md`. With agent-crew, `python <skill>/scripts/crew_roles.py --package
-<package>` prints the role commands with these owned paths.
+Stages 0 to 3 and the contracts are the lead's and come first: agents can only build at the same time
+against something written down. Dispatch with the entry point's text, a brief from `docs/briefs/_template.md`
+and the owned paths. Each part proves itself alone (`python checks/data.py`, `compute.py`, `charts.py`,
+`interface.py`, `test.py`); the lead runs `python checks/stage.py --stage N` and `check.py` on the whole.
+Waves, hand-backs and what went wrong: `references/parallel.md`. With agent-crew,
+`python <skill>/scripts/crew_roles.py --package <package>` prints the role commands.
 
 ## Working method (what kept going wrong when it was skipped)
 
-- **Measure before changing.** A stall or a slow switch gets a probe first (the stall monitor's
-  worst ticks, a per-widget cost probe); the fix is at the cause the probe shows.
-- **A number without the machine's state is not a number.** Every timing reading carries the
-  CPU baseline; readings on a loaded machine prove nothing either way.
+- **Measure before changing.** A stall or slow switch gets a probe first; the fix is at the cause it shows.
+- **A number without the machine's state is not a number.** Every timing reading carries the CPU baseline.
 - **A capture is evidence only after it is looked at** and its hash differs from its neighbours.
-- **A new widget is a new module**, with its guarantee tested, added to the gallery in every
-  variant. A one-off inside a tab is where the next layout move comes from.
-- **When the user reports something on screen, reproduce it in the walk first**, so the report
-  shows it before and after.
-- **Record what the user said in their words** in `docs/requirements.md`, and what went wrong
-  in `docs/lessons.md` as symptom, cause, rule.
+- **A new widget is a new module**, with its guarantee tested, in the gallery in every variant.
+- **When the user reports something on screen, reproduce it in the walk first**, so the report shows before and after.
+- **Record what the user said in their words** (`docs/requirements.md`, `docs/decisions.md`) and what went
+  wrong in `docs/lessons.md` as symptom, cause, rule.
+- **Seeds:** tests on random simulated data take the seed from `APP_SEED` (`tools/synth/seeds.py`) and are
+  rerun on seeds the author did not look at.
+- **Real scale first:** ask the real image size, rows and sites and multiply before a storage format is chosen.
+- **Not yet shown on real data:** a threshold set on simulated data is marked so in the spec and the report.
+- **Derived files** the app writes go under the workspace, never into the user's data folders.
+- **Reviewers rerun** the decisive tests themselves; they do not read the builder's numbers.
+
+Detail, patterns and checks: `references/working-method.md`.
 
 ## Reference files
 
 | file | read it when |
 |---|---|
+| `references/stages.md` | any stage: its template, commands, gate, confirmation, mistakes; the gate types |
 | `references/problems.md` | before the first project; when a symptom appears (search it) |
-| `references/repo-layout.md` | scaffolding; deciding where a new file goes |
-| `references/wireframe.md` | step 1b: the wireframe schema, the review page, feedback files, the loop, the density thresholds, what was not tested in a browser |
-| `references/design-template.md` | step 2; any question of size, font, colour, spacing |
-| `references/modules.md` | choosing a widget, a variant or a block; before writing a new one |
+| `references/repo-layout.md` | scaffolding; where a new file goes; the collaboration folders |
+| `references/wireframe.md` | stage 2: the schema, the review page, feedback files, the loop, the density thresholds |
+| `references/layout-rules.md` | stages 2 and 3: what goes where and how much, each rule with why and how it is checked |
+| `references/design-template.md` | stage 3; any question of size, font, colour, spacing |
+| `references/working-method.md` | seeds, real-scale estimates, "not yet shown on real data", derived files, reviews |
+| `references/modules.md` | choosing a widget, a variant or a block; the patterns (fingerprint, batch); places for widgets not yet built |
 | `references/charts.md` | any chart: type, legend placement, tick and legend sizes, many points |
 | `references/latency.md` | jobs, slicing, tab switching, what each budget means |
 | `references/layout-stability.md` | a panel that must show different things in the same room |

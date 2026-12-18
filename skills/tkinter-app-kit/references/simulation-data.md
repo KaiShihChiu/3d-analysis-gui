@@ -1,6 +1,6 @@
 # The simulated dataset
 
-`tools/synth` writes data at the real scale with its truth beside it. Read this at step 3, before
+`tools/synth` writes data at the real scale with its truth beside it. Read this at stage 4, before
 the first tab, and whenever a preset or the truth must grow.
 
 Contents

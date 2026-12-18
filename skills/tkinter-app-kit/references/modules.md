@@ -16,6 +16,8 @@ Contents
 8. What every module promises
 9. Writing a new module or variant
 10. The gallery
+11. Patterns (`tkkit.core`, pure Python): a settings fingerprint, a batch result
+12. Places kept for widgets not yet built
 
 ## 1. How the pieces stack
 
@@ -612,3 +614,87 @@ between the states, and the kit's test holds that (`tests/kit/test_blocks_galler
 
 Use it when choosing (it is the catalogue with real behaviour), when changing a token, and after
 editing a module. The charts have their own: `python -m tkkit.plot.gallery`.
+
+
+## 11. Patterns (`tkkit.core`, pure Python)
+
+Two helpers that are not widgets: standard library only, no tkinter, so they run in a data layer,
+in a worker process and in a test with no window (`tests/kit/test_core_fingerprint.py`,
+`test_core_batch.py`). Import them from `tkkit.core`; importing the package imports neither.
+
+### Settings fingerprint (`tkkit.core.fingerprint`)
+
+**Use it when** a result is made with settings and used later with settings that must be the same: a
+fit applied to other data than it was fitted on, a cache read for another threshold, a derived file
+reused after an option changed, a model saved and loaded. Store `digest(settings)` beside the
+result; compare it on use; when it differs, show `differences(...)`, in sentences, in the place where
+the user decides. **Do not use it** for settings that may differ freely, or as a secret hash.
+
+```python
+from tkkit.core import fingerprint
+made = {"smoothing": 0.5, "window": (3, 3), "channels": ["r", "g"]}
+key = fingerprint.digest(made)                       # 16 hex characters; store with the result
+fingerprint.digest({"channels": ["r", "g"], "window": [3, 3], "smoothing": 0.50}) == key   # True
+fingerprint.differences(made, used, there="when it was made", here="now")
+# ['smoothing is 0.5 when it was made and 0.55 now', 'channels has 2 items when it was made and 3 now']
+```
+
+| function | does |
+|---|---|
+| `canonical(value, digits=6)` | the canonical form: sorted keys, tuples and sets as lists, numbers rounded to `digits` significant digits (0.5 and 0.50 are one; 2.0 is 2; NaN and infinity have names), numpy values read through `item()` / `tolist()`; an object it cannot canonicalise is a `TypeError` naming its place |
+| `canonical_text(value, digits)` | the canonical form as one line of ASCII JSON |
+| `digest(value, digits, length=16)` | SHA-256 of that text, cut to `length` hex characters |
+| `same(a, b)` | whether two settings have one canonical form |
+| `differences(a, b, there, here)` | one sentence per differing field, naming it by path (`fit.order`, `window[1]`), what each side holds, a field missing on one side, a list of another length |
+
+State the number of digits in the spec (`docs/spec/contracts.md`): two runs that round differently do not
+match. Put the settings that matter in one mapping; do not fingerprint the whole options object.
+
+### Batch result (`tkkit.core.batch`)
+
+**Use it when** many items run one after another (files, wafers, images, sites) and one failure must not
+stop the rest, and the end must say what happened to each: done, refused with a reason, cancelled, or
+already held. **Do not use it** for one action with one result.
+
+```python
+from tkkit.core.batch import AlreadyHolds, Refused, run_batch
+
+def work(name):                                    # runs in a job, off the Tk thread
+    if exists(name):
+        raise AlreadyHolds("the output of this run is already in the workspace")
+    pts = load(name)
+    if pts is None:
+        raise Refused("the file has no header row")
+    return {"numbers": {"points": len(pts)}, "skipped": [("site 17", "outside the image")]}
+
+result = run_batch(names, work, cancelled=handle.cancelled, progress=handle.progress)
+result.summary()   # '5 items: 3 done, 1 refused, 1 already holds; 2 sub-items skipped.'
+result.columns(), result.rows()    # header and one tuple of text per row, for a table
+result.row_states()                # the state of each row, to colour or filter by
+result.text()                      # plain text with aligned columns, for a log or a dialog
+result.counts(), result.totals(), result.ok
+```
+
+| piece | does |
+|---|---|
+| states | `done`, `refused`, `cancelled`, `already holds` (`batch.STATES`) |
+| `Refused(reason)`, `AlreadyHolds(reason)` | raised by an item's work to say why nothing was made; any other exception refuses the item with its words (and the traceback in `item.detail`), and the batch goes on; `KeyboardInterrupt` is not caught |
+| `Item` | `name`, `state`, `reason`, `numbers` (a dict), `skipped` (list of (name, reason)) |
+| `BatchResult` | `counts()`, `totals()` (sums over done items), `skipped_count()`, `ok` (nothing refused or cancelled; items that already held are fine), `summary()`, `columns()`, `rows(with_skipped=True)` (an item's row, its skipped sub-items indented under it, a totals row), `row_states()`, `text()` |
+| `run_batch(names, work, cancelled, progress)` | runs the items in order; once `cancelled()` is true the rest are `cancelled`; calls `progress(done, total, name)` after each item |
+
+A result is plain data and pickles, so a process job returns it. The rendering for a window is the batch result
+table (Part B, below); until it exists, show `rows()` in a `VirtualTable` and `summary()` in a `Slot`.
+
+## 12. Places kept for widgets not yet built
+
+Named here so that specs, wireframes and tabs can refer to them; none exists yet and none may be faked in a
+tab (build it as a module, with its gallery entry and its test, section 9). Each is the Tk side of a pure
+piece or of a stage gate.
+
+| place | module (to be) | what it is for | pure side that exists |
+|---|---|---|---|
+| step bar | `tkkit/widgets/stepbar.py` | a sequence of work: the steps in order, one step's controls at a time, the bar and the main object never move (`layout-rules.md` rules 1 and 13) | `steps` of `wireframe.json` (drawn numbered by the wireframe page) |
+| image viewer | `tkkit/widgets/imageview.py` | one image as the main object, with overlays and profiles (lines, regions, a cut along a line) in fixed bands | none yet |
+| batch result table | `tkkit/widgets/batchtable.py` | shows `BatchResult.columns()`, `rows()` and `row_states()`: states coloured, skipped sub-items indented, the totals row, the summary line in a fixed slot | `tkkit.core.batch` |
+| window gates | `docs/stages.json` gates of type `window` | layout, latency, charts, the walk and the tests, run by `python checks/stage.py --stage N --windows` | `checks/stage.py` runs every other gate type; window gates call `check.py --only ...` and `interface.py`, `charts.py` |

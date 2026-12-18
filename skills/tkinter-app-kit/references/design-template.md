@@ -1,6 +1,6 @@
 # The design template
 
-How the look is decided once and held everywhere. Read it at step 2 (before the first tab) and
+How the look is decided once and held everywhere. Read it at stage 3 (before the first tab) and
 whenever a size, a font, a colour or a spacing is in question. The product's own choices go into
 `docs/spec/design.md`, whose template mirrors the sections here.
 
@@ -161,6 +161,9 @@ own.
   `theme.py` beside the others, where its test is.
 
 ## 7. Density and fixed rooms
+
+What goes where, and how much (step bars, navigation depth, the main object's share, one control per concept,
+what comes later) is in `layout-rules.md`; its thresholds are checked on the wireframe and on the spec.
 
 A layout must not move when data arrives (`layout-stability.md`). The design decides the rooms
 before any data exists:

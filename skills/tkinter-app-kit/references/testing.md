@@ -1,6 +1,6 @@
 # Testing a tkinter application, unattended and unseen
 
-How the checks are written and run. Read it with the first tab (step 7) and whenever a check
+How the checks are written and run. Read it with the first tab (stage 8) and whenever a check
 fails in a way you do not understand.
 
 Contents

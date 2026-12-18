@@ -10,7 +10,7 @@ import argparse
 import os
 import sys
 
-from tools.wireframe import rounds, schema
+from tools.wireframe import density, rounds, schema
 
 
 def _size_rule(node):
@@ -27,7 +27,7 @@ def _cell(text):
     return str(text).replace("|", "/").replace("\n", " ")
 
 
-def _page_section(path, page, number, lines):
+def _page_section(path, page, number, lines, data):
     titles = " > ".join(n["title"] for n in path)
     lines += ["### %s %s" % (number, titles), "",
               "Purpose: TODO one sentence, what the user decides or does here.", ""]
@@ -35,6 +35,11 @@ def _page_section(path, page, number, lines):
     main = page.get("main")
     lines += ["Main object: %s" % (
         "**%s** (`%s`)" % ({r["id"]: r["title"] for r in regions}[main], main) if main else "TODO: not named in the wireframe"), ""]
+    row = {r["id"]: r for r in density.measure(data)}[page["id"]]
+    shares = ", ".join("%.0f%% at %s" % (v * 100, k) for k, v in ((k, row["shares"][k]) for k, _, _ in schema.sizes_of(data)) if v is not None)
+    lines += ["Controls on the page: %d (most %d)" % (row["controls"], density.MAX_CONTROLS), "",
+              "Main object share of the window: %s (least %d%%)" % (shares or "not named",
+                                                                   round(density.MIN_MAIN_SHARE * 100)), ""]
     lines += ["| region | id | kind | size rule | controls |", "|---|---|---|---|---|"]
     for r in regions:
         lines.append("| %s | `%s` | %s | %s | %s |" % (_cell(r["title"]), r["id"], r["kind"], _size_rule(r), _cell(_controls(r))))
@@ -62,7 +67,7 @@ def build(data):
             sub = 0
             last_tab = path[0]["id"]
         sub += 1
-        _page_section(path, page, "3.%d.%d" % (index, sub) if len(path) > 1 else "3.%d" % index, lines)
+        _page_section(path, page, "3.%d.%d" % (index, sub) if len(path) > 1 else "3.%d" % index, lines, data)
     return "\n".join(lines)
 
 

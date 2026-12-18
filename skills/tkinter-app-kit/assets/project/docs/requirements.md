@@ -42,7 +42,7 @@ What may be used and what may not. A scan in `checks/check.py` holds the import 
 
 Each becomes a walk in `tools/walk/steps.py` and a block of lines in `docs/spec/acceptance.md`.
 
-1. ...
+1. TODO the first task, in the order a user does it.
 
 ## 6. Open questions to the owner
 

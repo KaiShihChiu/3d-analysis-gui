@@ -25,6 +25,7 @@ if __package__ in (None, ""):
 
 from tools.synth.generate import PRESETS, extend_dataset, make_dataset  # noqa: E402
 from tools.synth.verify import verify  # noqa: E402
+from tools.synth import seeds  # noqa: E402
 
 
 def _extend(a):
@@ -60,7 +61,7 @@ def main(argv=None):
     p.add_argument("--out", required=True, help="the folder to write (created)")
     p.add_argument("--preset", default=None, choices=sorted(PRESETS),
                    help="default: small (with --extend: the folder's own)")
-    p.add_argument("--seed", type=int, default=None, help="default: 1 (with --extend: the folder's own)")
+    p.add_argument("--seed", type=int, default=None, help="default: the environment variable of tools/synth/seeds.py (APP_SEED), else 1 (with --extend: the folder's own)")
     p.add_argument("--extend", action="store_true",
                    help="add what is missing to an existing folder; touch no file that is right")
     p.add_argument("--replace-changed", action="store_true",
@@ -72,7 +73,7 @@ def main(argv=None):
         if code or a.no_verify:
             return code
     else:
-        preset, seed = a.preset or "small", 1 if a.seed is None else a.seed
+        preset, seed = a.preset or "small", seeds.env_seed(1) if a.seed is None else a.seed
         t0 = time.perf_counter()
         truth = make_dataset(a.out, preset=preset, seed=seed)
         dt = time.perf_counter() - t0

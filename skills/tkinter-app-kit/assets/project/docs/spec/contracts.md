@@ -17,6 +17,8 @@ Version: 0.1 (YYYY-MM-DD)
   `cancel.is_set()` between steps and stop). It does not sleep, poll or print.
 - An error the user can act on is raised as the package's `UserError(what, do)`; anything else is
   a defect and is shown with its place.
+- A file the app writes (a cache, a mask, a converted copy, a result) goes under the workspace folder, named
+  by the run and the settings fingerprint; the user's data folders are opened read-only.
 - Every function says what it guarantees about time ("under 50 ms for 100,000 rows") or says that
   it must run in a job.
 

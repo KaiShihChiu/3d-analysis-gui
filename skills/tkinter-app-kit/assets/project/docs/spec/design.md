@@ -71,6 +71,10 @@ numbers). One accent. State colours are for state.
 | cards per tab | at most (4) | |
 | charts per tab | at most (2) at 1280 x 720 | each needs its `min_size()` |
 
+Per page of the approved wireframe (the numbers of `python -m tools.wireframe.spec_density`):
+TODO the page, its number of controls, its main object and that object's share of the window at the
+smallest size, and what comes later (what the page will need next, so that room is kept).
+
 ## 6. Charts
 
 Sizes are the defaults of `tkkit/plot/style.py` unless a row here says otherwise.
@@ -112,3 +116,24 @@ Every sentence built from data is in `ui/words.py`.
 
 | date | what | why |
 |---|---|---|
+
+## 9. Thresholds not yet shown on real data
+
+Every number set on simulated data (a threshold, a tolerance, a cut-off, a budget that depends on the
+data) is listed here, with the value, what it was set on, and what would show it on real data. The
+report repeats this list. A threshold is not a finding until it has been shown on real data.
+
+| threshold | value | set on | to be shown by |
+|---|---|---|---|
+
+TODO list them, or write "none: no number depends on the data" and say why.
+
+## 10. Sizes and times at the real scale
+
+Before a storage format is chosen: ask the owner for the real image size, rows and sites, and multiply.
+The table is in `references/working-method.md` section 2 of the skill.
+
+| what | real size or count | times | total | format chosen and why |
+|---|---|---|---|---|
+
+TODO fill one row per kind of data the app stores or reads.

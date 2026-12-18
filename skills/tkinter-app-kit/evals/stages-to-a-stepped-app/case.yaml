@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: stages-to-a-stepped-app
+expected_outcome: |
+  A new project folder wafermeas made by the skill's scaffold script, taken through the skill's
+  stages in order with their exit gates: docs/requirements.md filled from the owner's short
+  requirement (with the real image size, sites and wafers per week), a wireframe round
+  (docs/wireframes/<set>/round-1/wireframe.json) that validates and models the four-step workflow
+  as steps with a named main object per page, a UI spec (docs/spec/ui.md) that carries the
+  wireframe's regions with the number of controls and the main object per page and stays under the
+  density thresholds, simulated data from tools/synth whose seed is read from an environment
+  variable and a seeded test, and the first tab built from the kit's blocks as a sequence of steps
+  (one step's controls at a time, a step bar) whose tests never show a window. python
+  checks/stage.py (or check.py --stage N) was run and docs/progress.json was written, with the
+  approval the owner could not give left unrecorded rather than invented. The final message names
+  the gates that passed, the gates that were skipped or failed and why, what a person still has to
+  confirm, what was not done, and which thresholds are not yet shown on real data.

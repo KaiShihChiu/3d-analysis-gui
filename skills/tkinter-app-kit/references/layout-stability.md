@@ -44,7 +44,7 @@ patterns below.
 ## Crowding is the other half
 
 A layout that cannot move must fit at the smallest window, or content is cut. Design at the
-smallest window (step 2 of the skill), then check at the largest that the extra room went to the
+smallest window (stage 3 of the skill), then check at the largest that the extra room went to the
 region with the weight and not into gaps.
 
 Signs of crowding to look for in the report's captures:
