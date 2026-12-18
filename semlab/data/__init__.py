@@ -16,7 +16,7 @@ from .dataset import (LEVELS, ModelTable, build_die_table, build_model_table, bu
                       join_site_features)
 from .inference import inference_output, write_inference_csv
 from .rows import WHERE_ATTR, filter_rows, same_where, where_json, where_of, where_words
-from .images import (DEFAULT_IMAGE_PATTERNS, IMAGE_EXTENSIONS, SUM_EXTERNAL, SUM_EXTERNAL_OF, ImageName,
+from .images import (DEFAULT_IMAGE_PATTERNS, IMAGE_EXTENSIONS, SUM_EXTERNAL, SUM_EXTERNAL_OF, ImageFile, ImageName,
                      ImagePattern, channel_order, check_image_pattern, fold_channel, guess_wafer_from_path,
                      image_pixel_size, load_image_array, make_thumbnail, mean_of_images, parse_image_name, PixelSize,
                      preview_image_patterns, suggest_image_pattern, to_display_image)
@@ -51,7 +51,7 @@ __all__ = [
     "SeriesAnchor", "anchor_spec", "resolve_spec",
     "ModelTable", "build_model_table", "join_site_features", "LEVELS", "build_die_table", "build_predict_table",
     "filter_rows", "where_json", "where_of", "same_where", "where_words", "WHERE_ATTR", "SeriesChoice",
-    "ImageName", "parse_image_name", "guess_wafer_from_path", "load_image_array", "to_display_image",
+    "ImageFile", "ImageName", "parse_image_name", "guess_wafer_from_path", "load_image_array", "to_display_image",
     "make_thumbnail", "ImagePattern", "DEFAULT_IMAGE_PATTERNS", "IMAGE_EXTENSIONS", "check_image_pattern",
     "suggest_image_pattern", "preview_image_patterns", "fold_channel", "image_pixel_size", "PixelSize",
     "ScanSummary", "Workspace", "ALL_SEM", "normalize_carearea", "CollectionFacts", "CollectionPlan", "CsvLabels",

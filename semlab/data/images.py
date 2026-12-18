@@ -397,6 +397,58 @@ def load_image_array(path: str, crop_bottom: int = 0) -> np.ndarray:
     return np.ascontiguousarray(arr, dtype=np.float32)
 
 
+class ImageFile:
+    """W12-data-derived-path (E-620): where one site's channel image is and how to read it, picklable (a path, a crop and a
+    name: no workspace, no array). `Workspace.image_file` makes it; calling it gives what `Workspace.read_channel` gives for
+    the same site, channel and crop (float32, 2-D, the file's gray units), read in the caller's process. For a derived
+    channel (sumExternal) `path` is the site's `SumEx_Site_<N>.tiff` in the workspace's derived folder; the file is read, never
+    recomputed: a file that is gone (a Topography file changed, or the scan never wrote it) is a DataError sentence."""
+    __slots__ = ("path", "crop", "label")
+
+    def __init__(self, path: str, crop: int = 0, label: str = "") -> None:
+        self.path = str(path)
+        self.crop = int(crop or 0)
+        self.label = str(label or "")           # '' for a file channel; the channel's name for a derived one
+
+    def __call__(self) -> np.ndarray:
+        if not self.label:
+            return load_image_array(self.path, crop_bottom=self.crop)
+        if not os.path.isfile(self.path):
+            raise DataError("%s is not kept on disk any more (%s): take it again with the scan of the source with "
+                            "sum_external, or build_sum_external, before reading it." % (self.label, self.path))
+        arr = load_image_array(self.path)
+        if arr.dtype != np.float32:
+            arr = arr.astype(np.float32)
+        if self.crop > 0:
+            if self.crop >= arr.shape[0]:
+                raise DataError("Cropping %d rows leaves nothing of %s (%d rows)." % (self.crop, self.label, arr.shape[0]))
+            arr = arr[:-self.crop]
+        return np.ascontiguousarray(arr)
+
+    def __getstate__(self):
+        return (self.path, self.crop, self.label)
+
+    def __setstate__(self, st) -> None:
+        self.path, self.crop, self.label = st
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, ImageFile) and self.__getstate__() == other.__getstate__()
+
+    def __hash__(self) -> int:
+        return hash(self.__getstate__())
+
+    def __repr__(self) -> str:
+        return "ImageFile(%r, crop=%d%s)" % (self.path, self.crop, ", %r" % self.label if self.label else "")
+
+    def size(self) -> Tuple[int, int]:
+        """(width, height) before any crop, from the file's header (nothing decoded); DataError when the file is gone."""
+        try:
+            with Image.open(self.path) as img:
+                return int(img.size[0]), int(img.size[1])
+        except Exception as e:
+            raise DataError("%s cannot be read as an image: %s" % (os.path.basename(self.path), e))
+
+
 def to_display_image(arr: np.ndarray, p_low: float = 1.0, p_high: float = 99.0):
     a = np.asarray(arr, dtype=np.float32)
     if a.ndim != 2:

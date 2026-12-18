@@ -602,6 +602,7 @@ def position_features(job: FeatureJob, cancel=None, progress=None) -> PositionFe
                     raise MlError("Site %d, %s: an image is 2-D, not of shape %s." % (int(s.site), ch, a.shape))
                 for b in rs.rois:                      # a loop over the ROIs of the image
                     st[b.name], cd[b.name] = _box_stats(a, cen, by_name[b.name], base)
+            img = a = None                             # the image goes before the next one is read
             for c in cd.values():
                 cell += np.bincount(c.astype(np.int64), minlength=len(REASONS) + 1)
             tn = time.perf_counter()

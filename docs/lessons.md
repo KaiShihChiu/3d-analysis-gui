@@ -3062,3 +3062,17 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-211127-8df7fb#31179cd11e
+
+## L-438 — 2026-12-18 — [crew-builder-data] A fixture workspace of qa's preset shows no image channels u
+- What: [crew-builder-data] A fixture workspace of qa's preset shows no image channels until `summarise_sem` links the csv's image folders => rule: a test that reads a csv's channels calls `summarise_sem(did)` first and takes site numbers from `site_channels`, not from assumption.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-215607-19b24b#71eb65fa20
+
+## L-439 — 2026-12-18 — [crew-builder-ml] A test bound of 2 lost lines a site, set on seed 7 only, faile
+- What: [crew-builder-ml] A test bound of 2 lost lines a site, set on seed 7 only, failed on 5 of 22 seeds (the count is Poisson, mean 0.74) and the failure first read [cut here: 15 of 415 characters] => rule: before calling a seed failure a defect, print which line, which assert and which quantity (here the y match, not x), sweep 20+ seeds for the count per site, and set a count bound from the measured max with the sweep in the comment.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-215615-1496b1#515fabd5b7

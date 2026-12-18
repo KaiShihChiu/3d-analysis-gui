@@ -150,6 +150,7 @@ class FreedImagesTest(unittest.TestCase):
     """E-609: with `image` and `images` given as functions the job reads a site's image when it needs it and lets it go."""
 
     def _small_sites(self, n, loaded):
+        self.alive_at_read = []
         from tools.synth import fsw as F
         from tools.synth import fsw_recipe as R
         from tools.synth import images
@@ -181,6 +182,7 @@ class FreedImagesTest(unittest.TestCase):
                                   "ROW": rel // 6, "COL": rel % 6})
 
             def read(a=arr, s=site):
+                self.alive_at_read.append(sum(1 for w in loaded if w() is not None))     # before this read: the earlier ones
                 c = a.copy()
                 loaded.append(weakref.ref(c))
                 return c
@@ -197,6 +199,9 @@ class FreedImagesTest(unittest.TestCase):
         print("[owner scale freed] %d image reads, %d still alive after the job" % (len(loaded), alive))
         self.assertEqual(alive, 0, "images the job holds after it has returned")
         self.assertGreaterEqual(len(loaded), 6)
+        print("[owner scale freed] images alive when a read begins: max %d over %d reads" % (max(self.alive_at_read),
+                                                                                       len(self.alive_at_read)))
+        self.assertEqual(max(self.alive_at_read), 0, "an image is still held when the next is read (two alive at once)")
         # the same job on the arrays gives the same verdicts and features
         arrays = [ml.CsvSite(s.site, s.positions, s.keys, s.values, s.image(), {"Internal": s.image()}) for s in sites]
         r2 = cj.apply_to_csv(job_of(arrays, size, rows_ok))

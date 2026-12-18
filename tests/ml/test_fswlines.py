@@ -44,7 +44,14 @@ PITCH = (59.0, 49.0)            # the profiles' pitches along x and y (a gap per
 X_MAX, X_MEDIAN = 0.5, 0.15     # X_MAX bounds the 99th percentile of |error| per site; the single worst line of
 X_ABS_MAX = 1.0                 # several thousand is noise's tail (0.52 seen on another seed) and gets this absolute bound
 MEAN_MAX, MEDIAN_MAX, P95_MAX, WORST_MAX = 0.3, 0.5, 1.3, 5.0
-LOST_MAX = 2                    # real lines (not wiped) a site may leave at level 2: about 1 in 900 are lost (fswrefine)
+# Lines a site leaves at level 2 (their y match is under MIN_MATCH, the null's 99th percentile: not an x failure) are
+# Poisson-like, mean 0.74 a site. Measured over 22 seeds (7 9 59 61 88 4242 1-6 8 10-18), 132 sites: 0 lost on 63 sites,
+# 1 on 47, 2 on 16, 3 on 5, 4 on 1 (seed 61, LOT10_W02 site 1); the six sites of a seed together 1 to 10, mean 4.5. A
+# bound of 2 a site failed on 5 of the 22 seeds (3, 11, 13, 14, 61), so it was tighter than the method gives at this
+# noise: 5 a site (the measured max 4; Poisson at 0.74 puts 6 or more at 5e-4 a site) and 12 over the six sites.
+LOST_MAX = 5
+LOST_ALL_MAX = 12
+LOST_COLUMNS_MAX = 4            # ColumnsTest's shifted fixture (it was LOST_MAX + 2 when that was 2)
 SEED = int(os.environ.get("SEMLAB_FSW_SEED", "7"))     # the fixture's seed: run the module on another one without editing it
 _FIX = {}
 _CACHE = {}
@@ -386,10 +393,12 @@ class RefineLinesTest(unittest.TestCase):
     def test_x_by_the_midline(self):
         """x against `mid_x` at every line that is not wiped, on every site: 99 % of the lines within 0.5 px, none over
         1.0 px (a max of 0.5 over a few thousand lines is a noise tail that moves with the seed), median at most 0.15."""
+        lost_all = 0
         for name, w in wafers().items():
             for s, rs, pts in zip(w.sites, w.result.sites, w.result.lines.points):
                 ok = ~s.wiped & rs.found
                 lost = int((~rs.found & ~s.wiped).sum())
+                lost_all += lost
                 self.assertLessEqual(lost, LOST_MAX, (name, s.site))
                 e = pts.peak_px[ok, 0] - s.mid[ok]
                 print("\n[fsw x] %s site %d: %s px (%d lines not found besides the wiped one)" % (name, s.site, stats(e),
@@ -397,6 +406,37 @@ class RefineLinesTest(unittest.TestCase):
                 self.assertLessEqual(float(np.percentile(np.abs(e), 99)), X_MAX, (name, s.site))
                 self.assertLessEqual(float(np.abs(e).max()), X_ABS_MAX, (name, s.site))
                 self.assertLessEqual(float(np.median(np.abs(e))), X_MEDIAN, (name, s.site))
+        self.assertLessEqual(lost_all, LOST_ALL_MAX, "lines lost over the six sites")
+
+    def test_seed_61_loses_lines_by_the_match_not_by_x(self):
+        """Seed 61 (SEMLAB_FSW_SEED=61 once failed `test_x_by_the_midline` on LOT10_W02 site 1: 4 lines lost, 2 allowed):
+        its 4 lost lines there are the noise tail of the y match (each under MIN_MATCH, none because the midline strayed),
+        the lines found keep their x within the bounds, and the count is inside the bound set from 22 seeds. Own fixture."""
+        if P is None:
+            raise unittest.SkipTest(_WHY)
+        tmp = tempfile.mkdtemp(prefix="semlab-ml-fsw61-")
+        try:
+            root = os.path.join(tmp, "fx")
+            truth = make_fixtures(root, preset="fsw", seed=61)["fsw"]
+            e = truth["csv"]["LOT10_W02"]
+            df = pd.read_csv(os.path.join(root, *e["path"].split("/")))
+            w = Wafer("LOT10_W02", e, df, root)
+            w.fit = w.propose()
+            w.result = w.refine()
+            s, rs, pts = w.sites[0], w.result.sites[0], w.result.lines.points[0]
+            lost = np.flatnonzero(~rs.found & ~s.wiped)
+            ok = ~s.wiped & rs.found
+            e_x = pts.peak_px[ok, 0] - s.mid[ok]
+            print("\n[fsw seed 61] LOT10_W02 site 1: %d lines lost, match %s; max |x error| of the %d found %.2f px" % (
+                len(lost), np.round(rs.match[lost], 2).tolist(), int(ok.sum()), float(np.abs(e_x).max())))
+            self.assertEqual(len(lost), 4)                                     # as measured: the count is the seed's
+            self.assertLessEqual(len(lost), LOST_MAX)
+            self.assertTrue(bool((rs.match[lost] < fr.MIN_MATCH).all()), "a line lost for another reason than its match")
+            self.assertTrue(bool((np.abs(rs.level2_px[lost, 0] - s.mid[lost]) < 0.5 * PITCH[0]).all()))   # x was not the cause
+            self.assertLessEqual(float(np.percentile(np.abs(e_x), 99)), X_MAX)
+            self.assertLessEqual(float(np.abs(e_x).max()), X_ABS_MAX)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     def _check_points(self, which, label):
         for name, w in wafers().items():
@@ -736,7 +776,7 @@ class ColumnsTest(unittest.TestCase):
         self.assertTrue(w.fit.counts_ok, w.fit.words)
         for s, rs in zip(w.sites, w.result.sites):
             lost = int((~rs.found & ~s.wiped).sum())
-            self.assertLessEqual(lost, LOST_MAX + 2, (label, s.site))
+            self.assertLessEqual(lost, LOST_COLUMNS_MAX, (label, s.site))
         for which in ("peak", "centre"):
             e = peak_err(w, w.result, which)
             print("[fsw columns] %s %s %s error: %s px (%d lines)" % (label, name, which, stats(e), len(e)))

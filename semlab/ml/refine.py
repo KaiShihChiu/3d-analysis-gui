@@ -38,6 +38,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from .errors import Cancelled, MlError
+from .lazyimg import image_of
 from .profiles import EDGE_LEVEL, POLARITIES, _crossing
 
 WINDOW = 0.4                # the search reaches this share of the pitch from the level-2 point
@@ -384,7 +385,7 @@ def refine_positions(job: RefineJob, cancel=None, progress=None) -> RefineResult
     pads, starts, oks = [], [], []
     for s in job.sites:
         st = np.asarray(s.start_px, dtype=np.float64).reshape(-1, 2)
-        pads.append(_padded(s.image, margin))
+        pads.append(_padded(image_of(s.image), margin))
         starts.append(st)
         oks.append(np.isfinite(st).all(axis=1))
     if not any(o.any() for o in oks):

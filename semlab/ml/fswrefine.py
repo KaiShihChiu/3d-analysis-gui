@@ -571,6 +571,7 @@ def refine_lines(job, cancel=None, progress=None):
         w.prof[w.bad] = 0.0
         w.prof_s = gaussian_filter1d(w.prof, smooth, axis=1, mode="nearest") if smooth > 0 else w.prof
         w.y = np.zeros(w.n)                                              # the place relative to y0 (rows)
+        del img, prof                                                    # the image goes before the next site's is read
     # rounds: the mean line of each kind from the aligned strips, every line matched to it
     u = np.arange(-tr, tr + 1, dtype=np.float64)
     means = {}

@@ -7088,7 +7088,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T20:53:07",
       "answers": [
         "E-618",
@@ -7098,16 +7098,25 @@
         {
           "n": "1",
           "text": "E-618: `del img` (or a helper) frees it before the next read, so a job holds one site's image at a time (the test in tests/ui/test_lazy_images.py `test_2_...` can then assert 0 alive at a read).",
-          "state": "open",
+          "state": "done",
           "from": "E-618"
         },
         {
           "n": "2",
           "text": "E-619: they read `image_of(s.image)` per site inside their loop, so the Place fit and the grid refine can pass `FileImage`s too.",
-          "state": "open",
+          "state": "done",
           "from": "E-619"
         }
-      ]
+      ],
+      "started": "2026-12-18T21:55:57",
+      "runsBefore": 206,
+      "runs": [
+        "20261218-215615-1496b1"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-18T22:32:28",
+      "note": "seed 61: 4 lines lost by the y match, not x; bounds from a 22-seed sweep; images freed; fit and grid refine lazy; 346 tests OK"
     },
     {
       "id": "W12-data-derived-path",
@@ -7116,7 +7125,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T21:40:31",
       "answers": [
         "E-620"
@@ -7125,8 +7134,38 @@
         {
           "n": "1",
           "text": "E-620: `SiteImages.get` can return a `FileImage` for sumExternal too.",
-          "state": "open",
+          "state": "done",
           "from": "E-620"
+        }
+      ],
+      "started": "2026-12-18T21:55:56",
+      "runsBefore": 206,
+      "runs": [
+        "20261218-215607-19b24b"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T22:18:48",
+      "note": "Workspace.image_file gives a picklable reader for any channel incl. SumEx; 521 tests OK"
+    },
+    {
+      "id": "W12-ui-sumex-lazy",
+      "role": "builder-ui",
+      "title": "siteimage uses Workspace.image_file for every channel so SumEx is read per site; SumEx built before a job; fit and grid refine lazy",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T22:10:11",
+      "answers": [
+        "E-622"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-622: a job on SumEx holds no site's array before its step and the missing-file sentence is shown",
+          "state": "open",
+          "from": "E-622"
         }
       ]
     }

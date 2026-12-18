@@ -45,6 +45,7 @@ from typing import Any, List, Optional, Sequence, Tuple
 import numpy as np
 
 from .errors import MlError
+from .lazyimg import image_of
 
 POLARITIES = ("bright", "dark")
 MIN_PITCH_PX = 3.0          # peaks closer than this are not a pitch
@@ -1394,7 +1395,7 @@ def _fit_one(job: SitesJob, s: SiteInput) -> SiteFit:
     arith = job.arith
     xy = _xy(s.positions)
     nan2 = np.full((len(xy), 2), np.nan)
-    prof = roi_profiles(s.image, job.roi)
+    prof = roi_profiles(image_of(s.image), job.roi)    # a function reads the file here
     py = profile_peaks(prof.y, job.polarity, prof.y_start)
     px = profile_peaks(prof.x, job.polarity, prof.x_start)
     if not (py.found and px.found):

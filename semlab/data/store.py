@@ -30,7 +30,7 @@ from .errors import Cancelled, DataError, ProgressThrottle, WorkspaceError, chec
 from .features import (FLAT_SHARE, GAP_RULE, GROUP_SHARE, LOCAL_FRAME, MEDIAN_RATIO, SPLIT_RATIO, WEAK_SPLIT_RATIO,
                        _combine_members, _member_labels, _slope_safe, add_local_coords, features_in_carearea, is_layout_note,
                        is_rider, location_groups, own_features, position_grid, rider_flags)
-from .images import (DERIVED_CHANNELS, IMAGE_EXTENSIONS, SUM_EXTERNAL, SUM_EXTERNAL_OF, ImagePattern,
+from .images import (DERIVED_CHANNELS, IMAGE_EXTENSIONS, ImageFile, SUM_EXTERNAL, SUM_EXTERNAL_OF, ImagePattern,
                      _builtin_channel, _ChannelSpelling, both_detector_words, channel_order, check_image_pattern,
                      derived_key, guess_wafer_from_path, image_pixel_size, load_image_array, mean_of_images,
                      parse_image_name, path_parts)
@@ -5149,6 +5149,38 @@ class Workspace(RecipeMixin):
                 raise DataError("Cropping %d rows leaves nothing of %s (%d rows)." % (crop, SUM_EXTERNAL, arr.shape[0]))
             arr = arr[:-crop]
         return np.ascontiguousarray(arr)
+
+    def image_file(self, site: int, channel: str, dataset_id: Optional[int] = None, folder: Optional[str] = None,
+                   crop_bottom: int = 0) -> ImageFile:
+        """W12-data-derived-path (E-620): a picklable `ImageFile` for the image `read_channel` would read, nothing read
+        now (one query and a file check): calling it gives the same float32 array (`crop_bottom` rows cut off), in any
+        process, without the workspace. A file channel: its file. sumExternal: the site's `SumEx_Site_<N>.tiff` of the
+        four files as they are now, which must be on disk (the scan with sum_external, or `build_sum_external`, wrote it);
+        it is never computed here: a missing or stale one (a Topography file changed, so the key moved) is a DataError
+        saying so. Same refusals as read_channel for a channel the site lacks, two files, a site lacking a Topography
+        image. [thread]"""
+        if dataset_id is None and folder is None:
+            raise WorkspaceError("Name the csv (dataset_id=) or the folder (folder=) of the site's images.")
+        files = self._site_files(int(site), dataset_id=dataset_id, folder=folder)
+        ch = str(channel)
+        own = files.loc[files["channel"].str.lower() == ch.lower()] if len(files) else files
+        crop = int(crop_bottom or 0)
+        if ch in DERIVED_CHANNELS and not len(own):
+            paths, _missing, note = self._sum_external_files(files, int(site))
+            if paths is None:
+                raise DataError(note)
+            tiff = self._sumex_path(paths, int(site))
+            if not os.path.isfile(tiff):
+                raise DataError("%s of site %d is not kept for the files it is now the mean of (a Topography file is new or "
+                                "changed, or it was never taken): take it with the scan of the source with sum_external, "
+                                "or build_sum_external." % (SUM_EXTERNAL, int(site)))
+            return ImageFile(tiff, crop, SUM_EXTERNAL)
+        if not len(own):
+            raise DataError("Site %d has no image of channel %s here." % (int(site), ch))
+        if len(own) > 1:
+            raise DataError("Site %d has %d files of channel %s (%s): name the folder." % (
+                int(site), len(own), ch, "; ".join(str(p) for p in own["path"])))
+        return ImageFile(str(own["path"].iloc[0]), crop)
 
     def build_sum_external(self, dataset_id: Optional[int] = None, folder: Optional[str] = None,
                            sites: Optional[Sequence[int]] = None, cancel=None, progress=None,

@@ -355,6 +355,39 @@ class BestPointTest(unittest.TestCase):
         print("\n[refine best point] " + "; ".join(lines))
 
 
+class LazyImagesTest(unittest.TestCase):
+    """E-619: the profiles' site fit and the grid refine take a site's image as a function too (`lazyimg.image_of`)."""
+
+    def test_functions_give_the_arrays_results(self):
+        c = chain("LOT07_W02", "LE500")
+        reads = []
+
+        def lazy(a):
+            def read():
+                reads.append(1)
+                return a
+            return read
+        fsites = [pf.SiteInput(s.site, lazy(s.image), s.xy) for s in c.sites]
+        prof = pf.roi_profiles(c.sites[0].image)
+        fits = pf.fit_sites(pf.SitesJob(c.pin.placement, c.sites[0].size, None, prof.polarity_guess, fsites,
+                                        pf.arithmetic_of(P)))
+        self.assertEqual(len(reads), len(c.sites))
+        for a, b in zip(fits.sites, c.fits.sites):
+            self.assertEqual((a.site, a.offset), (b.site, b.offset))
+            self.assertEqual(float(np.nanmax(np.abs(np.asarray(a.grid_px) - np.asarray(b.grid_px)))), 0.0)
+        del reads[:]
+        rsites = [rf.RefineSite(s.site, lazy(s.image), s.start_px, s.csv_px, s.keys) for s in c.job.sites]
+        job = rf.RefineJob(rsites, c.job.pitch_px, c.job.polarity, best_point=c.job.best_point, matrix=c.job.matrix,
+                           channel="internal")
+        res = rf.refine_positions(job)
+        self.assertEqual(len(reads), len(c.sites))
+        d = max(float(np.nanmax(np.abs(a.refined_px - b.refined_px))) for a, b in zip(res.sites, c.result.sites))
+        print("\n[lazy images] %d site fits and %d grid reads through functions: refined points differ by %g px" % (
+            len(fits.sites), len(reads), d))
+        self.assertEqual(d, 0.0)
+        self.assertEqual([a.found.tolist() for a in res.sites], [b.found.tolist() for b in c.result.sites])
+
+
 class MeanStructureTest(unittest.TestCase):
     def test_mean_structure_alone(self):
         """`mean_structure` of the level-2 points: about one pitch each way, its centre near its middle pixel."""
