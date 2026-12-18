@@ -21,6 +21,5 @@ docs/owner-sketches/private/
 /skills/*-workspace/
 /.*.log
 
-# the owner's drawings and what was made from them stay on this machine (docs/owner-sketches/README.md)
-docs/owner-sketches/cases/
+# the sketchpad's runtime state
 docs/owner-sketches/outbox/

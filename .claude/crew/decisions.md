@@ -296,3 +296,8 @@ Append-only. Written only by `crew decide`; each entry reaches its named roles o
 **Why**: Owner 2026-12-18 after a design critique: '照建議'. Brief docs/briefs/W11-ui-split.md
 **Changed**: -
 **Roles**: builder-ui
+
+## D-60 — 2026-12-18 — design: Owner: images are 16-bit; one ROI set per care area per project is accepted; the owner's sketches may be pushed
+**Why**: Owner's answers of 2026-12-18. 16-bit sets the SumEx size (about 11.6 MB a site, 2000x2000, 90 sites a wafer) and the fixtures to test on; the ROI limit of D-58 stays; docs/owner-sketches/cases is no longer ignored.
+**Changed**: -
+**Roles**: builder-data, builder-ml, qa

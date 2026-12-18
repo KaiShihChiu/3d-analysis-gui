@@ -2950,3 +2950,45 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-105534-9586ba#f41c433594
+
+## L-422 — 2026-12-18 — [crew-builder-data] A mixed-unit collection was blamed on the grid's tolerance b
+- What: [crew-builder-data] A mixed-unit collection was blamed on the grid's tolerance but the stack held two units side by side, so pitch, groups and grids were all wrong => rule: before changing a tolerance for a layout that breaks, print the frame's pitch and group on the failing set and on each part alone.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-120631-7b9e2e#32cc4fd0cf
+
+## L-423 — 2026-12-18 — [crew-builder-data] A member's own caches (facts, keys) stayed valid because the
+- What: [crew-builder-data] A member's own caches (facts, keys) stayed valid because the scale was applied where the member joins the stack, not where it is read => rule: put a stack-wide change at the join of members, so the per-member caches stay in the member's own terms and no version moves.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-120631-7b9e2e#2f6e84c7dd
+
+## L-424 — 2026-12-18 — [crew-builder-data] The facts name had to hold the factors only when not 1 => ru
+- What: [crew-builder-data] The facts name had to hold the factors only when not 1 => rule: a new input to a cache name is added only when it differs from the default, so existing files keep their names on unchanged data.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-120631-7b9e2e#70cbfe812d
+
+## L-425 — 2026-12-18 — [crew-builder-ui] A model table has no `.warnings`: the collection load's notes
+- What: [crew-builder-ui] A model table has no `.warnings`: the collection load's notes are `prep.warnings`; I coded `getattr(tbl, "warnings")` from the request's wording and the warning room stayed empty => rule: before showing "table.warnings", print where the text lives on the real object in the test (a say line) instead of trusting the name in the request.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-124143-b96507#a4a65b29ed
+
+## L-426 — 2026-12-18 — [crew-builder-ui] The expected 510 rows came from builder-ml's hand-built table,
+- What: [crew-builder-ui] The expected 510 rows came from builder-ml's hand-built table, the UI's recipe gave 540 (W01 made by hand has no gate) => rule: a row count taken from another role's table is checked on the UI's own table by wafer and site before it is pinned; say the difference, do not force it.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-124143-b96507#c9dda7ff55
+
+## L-427 — 2026-12-18 — [crew-builder-ui] A test after test_a inherited the 1280x775 window and read "cu
+- What: [crew-builder-ui] A test after test_a inherited the 1280x775 window and read "cut" labels => rule: a test that asserts layout sets its own size first (1920x1080) and settles.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-124143-b96507#0a60441b6d
