@@ -35,7 +35,9 @@
         {"rule": "Base a verdict or a request on a run of your own: reproduce another role's number with its setup, and run its test change on a copy", "lessons": ["L-225", "L-267", "L-347", "L-354"]},
         {"rule": "Keep a new helper or child to what A1 allows and smoke it on a small set before a slow case", "lessons": ["L-170", "L-172"]},
         {"rule": "Assert the product's state by its structured fields (spec, fix, in_use), never by its display text, and turn keys into text before searching words", "lessons": ["L-288", "L-289", "L-302", "L-345", "L-360"]},
-        {"rule": "Keep a product function on a test class as a module or a staticmethod, never a bare function", "lessons": ["L-276"]}
+        {"rule": "Keep a product function on a test class as a module or a staticmethod, never a bare function", "lessons": ["L-276"]},
+        {"rule": "A window test sets its own page state and runs at the owner's scale: set it in the shared opener, ask for real pixels at import, run a new class alone and after the module", "lessons": ["L-366", "L-367", "L-368"]},
+        {"rule": "Fix a test's reader and its bounds on a seeded fixture from a measured spread: the reader's setting and lean in the docstring, a truth sign asserted on the lines drawn to have it, old bounds run first on a new wafer", "lessons": ["L-372", "L-373", "L-375"]}
       ],
       "lessons": []
     },
@@ -51,7 +53,10 @@
         {"rule": "When a fixture adds an effect or a condition column, recheck every recovery bar with the features that carry it and cross the column with the TEM dies per csv", "lessons": ["L-39", "L-234"]},
         {"rule": "Give a fixture the columns a sampled or first-rows guess would misread, with their roles in truth.json", "lessons": ["L-97", "L-316"]},
         {"rule": "Name a profile by the axis it runs along, test a flip by enumerating every turn and flip, and assert each level of a fixture with input error against its own truth", "lessons": ["L-315", "L-317", "L-359"]},
-        {"rule": "When a fixture's shape changes, walk the default flow on it in the window and give every scenario of an old csv a collection of the new ones", "lessons": ["L-264", "L-266"]}
+        {"rule": "When a fixture's shape changes, walk the default flow on it in the window and give every scenario of an old csv a collection of the new ones", "lessons": ["L-264", "L-266"]},
+        {"rule": "When a fixture's image grows, draw the addition apart and compare old and new truth per key with csv hashes before claiming unchanged", "lessons": ["L-374"]},
+        {"rule": "Before planting a winner (image beats csv, a feature the product must align), measure each reader's r with the driver in the first generation and the product's search on every csv, then set the plant's strength", "lessons": ["L-384", "L-385", "L-399"]},
+        {"rule": "To make two validations differ, plant the unseen component at the group level left out and print both RMSE from the first generation", "lessons": ["L-400"]}
       ],
       "lessons": []
     },

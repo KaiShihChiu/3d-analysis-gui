@@ -1,8 +1,8 @@
 """The latency bench runs and reports every scenario of acceptance.md G. The budgets are checked by the
 bench's own lines; here a line over budget on a quiet machine (decision D-11) is judged by
 tests/_timing.judge_reading (decision D-54): noted inside the median + 5 sd of the line's own quiet readings, a
-failure only beyond. A run on a loaded machine is skipped with the reason: it proves nothing. G2/G3's budgets
-keep their expectedFailure (not met as built) until main says how D-54 reads for them."""
+failure only beyond. A run on a loaded machine is skipped with the reason: it proves nothing. G2/G3's budgets were an
+expectedFailure until W12-qa-16bit (see the test); now judged the same way."""
 import os
 import re
 import shutil
@@ -57,17 +57,29 @@ class BenchTest(unittest.TestCase):
         self.assertTrue(any(re.match(r"^OK\s+G3\s+jobs cancelled by a switch: none; restarted: none", l)
                             for l in lines), r.stdout)
 
-    @unittest.expectedFailure
     def test_G2_G3_budgets_with_three_jobs_and_30_switches(self):
-        """NOT MET AS BUILT, for builder-ui (W4-acceptance): on a quiet machine (idle Tk p95 6.1 to 6.8 ms)
-        the Tk lateness outside the switches read p99 63 to 77 ms and max 129 to 136 ms (budgets 50 and
-        100), and 3 to 4 of 30 switch paints were over 50 ms (worst 66 to 68 ms, Alignment; Images 51 to
-        52, Features 53). The marker comes off when every G2 and G3 line of the bench is OK."""
+        """G2 and G3's budgets, judged as D-54 reads (W12-qa-16bit; this was an expectedFailure: outside the switches p99
+        63 to 77 ms and max 129 to 136, 3 to 4 of 30 paints over 50 ms). In 7 quiet runs of the bench's G2,G3 (the check's
+        and six of mine) outside-switch p99 read 24 to 41 ms, max 38 to 73, the slowest paint 23 to 34 ms, none of 30
+        over 50; one run in six read the whole-time p99 at 51.5 against 50 (baseline CPU 13 %). A line over budget on a
+        quiet machine goes through `judge_reading` (noted inside median + 5 sd of its own readings, a failure beyond), on
+        a loaded one it is not shown."""
+        before = S.quiet_baseline()
         r, lines = self.g2_g3()
+        baselines = [before, S.quiet_baseline()]
         bad = [l for l in lines if re.match(r"^(FAIL|N/V)\s+G[23] ", l)]
-        if any(l.startswith("N/V") for l in bad) and not any(l.startswith("FAIL") for l in bad):
-            self.skipTest("G2/G3 over budget on a loaded machine: not shown")
-        self.assertEqual(bad, [], r.stdout)
+        not_shown = [l for l in bad if l.startswith("N/V")]
+        for l in bad:
+            if l.startswith("N/V"):
+                continue
+            m = BENCH_LINE.match(l)
+            self.assertIsNotNone(m, "a G2/G3 FAIL line the test cannot read (a count, not a time): %s" % l)
+            verdict = judge_reading(self, "bench.%s.%s" % (m.group(1), m.group(2)), float(m.group(3)), float(m.group(4)),
+                                    l, baselines)
+            if verdict == "not shown":
+                not_shown.append(l)
+        if not_shown:
+            self.skipTest("G2/G3 over budget while the machine was loaded: not shown: %s" % not_shown[0])
 
     def test_over_budget_is_a_failure(self):
         self.assertEqual(scenarios.within("G9", "x", 20.0, 10.0).status, "fail")

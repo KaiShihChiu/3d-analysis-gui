@@ -86,6 +86,7 @@ def setUpModule():
     _APP["ids"] = ids
     tab = app.tab("images")
     _APP["tab"] = tab
+    _APP["feat"] = app.tab("imgfeat")        # D-59: the placing workflow is on the Image features tab
     app.select_tab("images")
     wait(120, "images tab")
     tab.test_action("reload")
@@ -182,12 +183,17 @@ def st():
     return _APP["tab"].test_state()
 
 
+def fst():
+    """The Image features tab's state (D-59: Place, Refine, Proof, Position features moved there from the Images tab)."""
+    return _APP["feat"].test_state()
+
+
 def ps():
-    return st()["place"]
+    return fst()["place"]
 
 
 def page():
-    return _APP["tab"].place
+    return _APP["feat"].place
 
 
 def folder_of(kind, name):
@@ -215,7 +221,8 @@ def placed_now():
 
 
 def open_place(kind, name, ca, site=None):
-    tab = _APP["tab"]
+    tab = _APP["feat"]
+    _APP["app"].select_tab("imgfeat")
     tab.test_action("select_folders", folders=[folder_of(kind, name)])
     wait(120, "select %s" % name)
     tab.test_action("set_page", page="place")
@@ -471,7 +478,7 @@ class B_ViewerTest(unittest.TestCase):
             for s, off in P["csv"][name]["site_shift_px"].items():
                 if int(s) in P["csv"][name]["careareas"][ca]["sites"]:
                     ws.set_site_offset(did, int(s), off, carearea=ca)
-        _APP["tab"].placement_changed()
+        _APP["feat"].placement_changed()
 
     @classmethod
     def tearDownClass(cls):
@@ -481,7 +488,7 @@ class B_ViewerTest(unittest.TestCase):
         tab = _APP["tab"]
         tab.test_action("positions", on=False)
         _APP["app"].state.set(feature=None)
-        tab.placement_changed()
+        _APP["feat"].placement_changed()
         wait(60, "cleared")
 
     def show(self, name, site, channel="internal"):
@@ -1104,16 +1111,17 @@ class E_BudgetTest(unittest.TestCase):
 # ============================================ F: the Position features page (F8, W8-ui-position-features; D-56)
 
 def posfeat():
-    return _APP["tab"].posfeat
+    return _APP["feat"].posfeat
 
 
 def pf_state():
-    return st()["posfeat"]
+    return fst()["posfeat"]
 
 
 def open_posfeat(kind, name, ca):
     """The Position features page on a folder, its care area picked (what the user does: folder, page, care area)."""
-    tab = _APP["tab"]
+    tab = _APP["feat"]
+    _APP["app"].select_tab("imgfeat")
     tab.test_action("select_folders", folders=[folder_of(kind, name)])
     wait(120, "select %s" % name)
     tab.test_action("set_page", page="posfeat")
@@ -1595,7 +1603,7 @@ class G_PlaceAdditionsTest(unittest.TestCase):
         p.act_set_site(site)
         wait(120, "site back")
         # the care area changes
-        tab = _APP["tab"]
+        tab = _APP["feat"]
         tab.act_place("set_carearea", ca="LE1000")
         wait(120, "care area")
         s = ps()
@@ -1703,7 +1711,7 @@ class H_LayoutTest(unittest.TestCase):
         finally:
             _APP["app"].ws.clear_placement(did, ca)
             page().act_leave()
-            _APP["tab"].placement_changed()
+            _APP["feat"].placement_changed()
             wait(60, "cleared")
 
     def test_H2_the_correlations_first_column_is_whole(self):
@@ -1799,7 +1807,7 @@ class H_LayoutTest(unittest.TestCase):
         finally:
             _APP["app"].ws.clear_placement(did, ca)
             page().act_leave()
-            _APP["tab"].placement_changed()
+            _APP["feat"].placement_changed()
             wait(60, "cleared")
 
 

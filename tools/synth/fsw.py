@@ -76,6 +76,7 @@ MID_ROWS = 4                        # mid_x: the bars' edges over rows round(top
 PROFILE_REACH = 12                  # the truth's profile: rows round(top) +- 12
 CSV_ERR_SD, CSV_ERR_MAX = 2.0, 4.5  # the csv's error per line, px, per axis
 GAIN, OFFSET = (0.85, 1.0), (0.0, 0.06)
+DARK16, SPAN16, READ16 = (1200.0, 3000.0), 42000.0, 9.0   # 16-bit write (quantise): dark level counts, span, read noise sd
 FEATURE_NOISE = 0.6                 # GLR_FSW_L0 = 40 + 2 z + 0.6 e, z = (amp factor - 1) / amp_sd
 
 # the anchor (W10-qa-fsw-anchor, brief W10 second round point 4): a structure that has nothing to do with FSW, at the
@@ -242,6 +243,23 @@ def noise(rng, sig, p=DEFAULTS):
     return noisy
 
 
+def quantise(raw, bits, key):
+    """The stored image from the float image `raw` (0 dark .. 1 the Internal bar's white, before clipping).
+    8 bit: `placed`'s rule, nothing else drawn (the stream of the preset is untouched). 16 bit (W12-qa-16bit, D-60): the
+    SAME float image `raw` (same seed, same truth), then a realistic 16-bit acquisition: a dark level DARK16 counts (drawn
+    per image from the stream `key`, not 0), signal span SPAN16 counts (raw 1.0 lands at about two thirds of the range, the
+    anchor's 1.07 does not clip), and a white read noise of READ16 counts sd on top of the shot, streak and grain noise
+    that `raw` already holds. The result is NOT 257 x the 8-bit image: the 8-bit one has a zero dark level, a 1/255
+    step, clips at 1.0 and has lost all noise below its step; here a step is 1 count of 65535 (1/256 of an 8-bit step).
+    Returns (array, dark counts or None)."""
+    if bits == 8:
+        return P._quantise(raw, 8), None
+    rng = np.random.RandomState(key)
+    dark = float(rng.uniform(*DARK16))
+    arr = np.rint(np.clip(dark + SPAN16 * raw + READ16 * rng.standard_normal(raw.shape), 0.0, 65535.0))
+    return arr.astype(np.uint16), dark
+
+
 def strip(img, mid_x, r0, r1, half=STRIP_HALF):
     m = int(round(mid_x))
     return img[r0:r1, m - half:m + half + 1].astype(np.float64).mean(axis=1)
@@ -314,8 +332,9 @@ def _measured_heights(img, mids, ys, reach=25):
     return out
 
 
-def write(out, seed, record):
-    """Write `fsw/` under `out` (csv, images) and return its truth (the `fsw` key of truth.json)."""
+def write(out, seed, record, bits=8):
+    """Write `fsw/` under `out` (csv, images) and return its truth (the `fsw` key of truth.json). `bits` 16: the same
+    images as 16-bit tiff (see `quantise`), the same csv and truth points; `bits` 8 (default) changes nothing."""
     p = DEFAULTS
     w0, h, period = image_size(p)
     w = w0 + ANCHOR_PAD                                          # the image: the pattern, then the anchor's strip
@@ -426,7 +445,7 @@ def write(out, seed, record):
             os.makedirs(folder)
         entry = {"path": rel, "lot": wafer["lot"], "wafer": wafer["wafer"], "unit": wafer["unit"],
                  "mirror": wafer["mirror"], "flip": flip, "image_folder": folder_rel, "nm_per_px": 1.0,
-                 "image_size": [w, h], "anchor_box_px": abox, "bits": 8, "tags": wafer["tags"], "careareas": {}, "sites": {},
+                 "image_size": [w, h], "anchor_box_px": abox, "bits": bits, "tags": wafer["tags"], "careareas": {}, "sites": {},
                  "site_shift_px": {str(s): [-v[0], -v[1]] for s, v in sorted(wafer["sites"].items())}}
         entry["careareas"][CAREAREA] = {
             "sites": sorted(wafer["sites"]), "grid_cols_rows": [p["cols"], 2 * p["pairs"]],
@@ -511,7 +530,7 @@ def write(out, seed, record):
             # the five images
             arrays = {}
             ch_signal = P._channels(np.hstack([clean, a_clean]))
-            for ch in images.CHANNELS:
+            for chi, ch in enumerate(images.CHANNELS):
                 noisy = noise(rng, ch_signal[ch])
                 gain = float(rng.uniform(*GAIN))
                 off = float(rng.uniform(*OFFSET))
@@ -521,18 +540,21 @@ def write(out, seed, record):
                     bar[1:-1, 2:w // 3] = 0.0
                     bar[1:-1, w // 2:w // 2 + 4] = 0.0
                     raw[-images.DATA_BAR_ROWS:, :] = bar
-                arr = P._quantise(raw, 8)
+                arr, dark = quantise(raw, bits, [seed, 1601, wi, site, chi])
                 arrays[ch] = arr
                 name = images.image_name(ch, site)
                 frel = folder_rel + "/" + name
                 P._save(os.path.join(folder, name), arr, wafer["tags"], 1.0)
                 record(frel, "image")
-                truth["files"].append({
+                rec = {
                     "path": frel, "csv": wafer["csv"], "LOTID": wafer["lot"], "WAFERID": wafer["wafer"],
                     "SITE": int(site), "careareas": [CAREAREA], "channel": ch, "gain": round(gain, 6),
                     "offset": round(off, 6), "ground_level": round(gain * p["ground"] + off, 6),
-                    "tag": wafer["tags"], "tag_nm_per_px": 1.0, "bits": 8, "size": [w, h],
-                    "saturated_share": round(float((arr == 255).mean()), 6)})
+                    "tag": wafer["tags"], "tag_nm_per_px": 1.0, "bits": bits, "size": [w, h],
+                    "saturated_share": round(float((arr == (255 if bits == 8 else 65535)).mean()), 6)}
+                if bits != 8:
+                    rec.update(dark_counts=round(dark, 3), span_counts=SPAN16, read_noise_counts=READ16)
+                truth["files"].append(rec)
             se["_internal"] = arrays["internal"]
             se["_bare"] = bare
         df = pd.concat(frames, ignore_index=True)
@@ -753,8 +775,8 @@ def point_gap(entry):
     return out
 
 
-def make(out, seed=7):
-    """The `fsw` preset alone: `fsw/` and a truth.json whose `fsw` key is `write`'s truth."""
+def make(out, seed=7, bits=8):
+    """The `fsw` preset alone: `fsw/` and a truth.json whose `fsw` key is `write`'s truth (`bits` 16: preset `fsw_16bit`)."""
     out = os.path.abspath(out)
     if not os.path.isdir(out):
         os.makedirs(out)
@@ -763,8 +785,8 @@ def make(out, seed=7):
     def record(rel, kind):
         files[rel] = kind
 
-    fsw = write(out, seed, record)
-    truth = {"preset": "fsw", "seed": seed, "fsw": fsw, "files": dict(sorted(files.items()))}
+    fsw = write(out, seed, record, bits=bits)
+    truth = {"preset": "fsw" if bits == 8 else "fsw_16bit", "seed": seed, "fsw": fsw, "files": dict(sorted(files.items()))}
     with open(os.path.join(out, "truth.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(truth, fh, indent=1, sort_keys=True)
     with open(os.path.join(out, "truth.json"), encoding="utf-8") as fh:

@@ -160,3 +160,45 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261217-090139-91e9fa#1f3b0f4daa
+
+## L-366 — 2026-12-17 — [crew-qa] G1 passed alone and failed in module order: an earlier class (E, the b
+- What: [crew-qa] G1 passed alone and failed in module order: an earlier class (E, the big site) left the Place page's channel on Internal, and the next csv's Internal image had no peaks => rule: a page setting a test relies on is set in the shared opener (`open_place` sets sumExternal), never inherited from a class that ran before; run a new class alone and after the whole module before trusting it.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-103206-9cd139#171ab5310e
+
+## L-367 — 2026-12-17 — [crew-qa] Layout lines passed in the suite and failed alone, because a Tk root m
+- What: [crew-qa] Layout lines passed in the suite and failed alone, because a Tk root made by an earlier module left the process at 100 % (the application asks Windows for real pixels only when it is made firs [cut here: 2 of 402 characters] => rule: the e2e support asks for real pixels at its own import, and a layout test prints the scale it ran at; run any layout test once in the check's own process before marking it expectedFailure.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-103206-9cd139#5059a1e1cc
+
+## L-368 — 2026-12-17 — [crew-qa] Sizing a 100 % window as 1280 x 775 / 1.25 did not give the owner's la
+- What: [crew-qa] Sizing a 100 % window as 1280 x 775 / 1.25 did not give the owner's layout (status label 361 px against 354, two lines passed) => rule: a layout check at the owner's scale runs at the owner's scale, not at a scaled copy of its window.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-103206-9cd139#5cf3257d70
+
+## L-372 — 2026-12-17 — [crew-qa] With the sketchpad's reader (Gaussian 1.0 px), the plain strip peak mi
+- What: [crew-qa] With the sketchpad's reader (Gaussian 1.0 px), the plain strip peak missed the brief's 3 px bound on 2 of 2398 lines (max 3.27 px). A Gaussian of 2 px k [cut here: 85 of 485 characters] => rule: before fixing a test's reader to a bound the brief sets on a noisy fixture, measure its spread and its lean at a few settings in a scratch study, and put the chosen setting and its lean in the test's docstring and the hand-back.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-164846-6376a8#b5910e50aa
+
+## L-373 — 2026-12-17 — [crew-qa] The brief said "one sign per kind", but the generator's +-15 % sigmas
+- What: [crew-qa] The brief said "one sign per kind", but the generator's +-15 % sigmas draw a few lines nearly symmetric (3 of 1199 on LOT10_W02 against their kind's sign, |d| <= 0.14 px) => rule: a sign or ordering a fixture's truth is said to have is asserted on the lines drawn to have it (here, sides differing by 1.25x or more) plus a share on all of them, with the exceptions counted in the hand-back.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-164846-6376a8#9f135b5091
+
+## L-375 — 2026-12-17 — [crew-qa] A test's absolute bound on a seeded fixture (all negative, a neighbour
+- What: [crew-qa] A test's absolute bound on a seeded fixture (all negative, a neighbour over 0.5 of a median) failed on the new wafer's seed by a hair (+0.21 on a nearly symmetric line, 0.50) => rule: when a wafer is added to a per-wafer loop, run the old bounds on it first and loosen a bound only with the measured value and its cause in a comment.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-171906-abfe63#d596f26a67

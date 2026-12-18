@@ -22,7 +22,8 @@ def main(argv=None):
     p.add_argument("--out", required=True, help="folder to write (created; existing files are overwritten)")
     p.add_argument("--preset", default="small", choices=["small", "medium", "real", "large", "per_wafer",
                                                          "per_wafer_edge", "by_dataset", "placed", "placed_approx",
-                                                         "fsw", "fsw_recipe", "sample"])
+                                                         "fsw", "fsw_recipe", "fsw_16bit", "fsw_recipe_16bit",
+                                                         "sample"])
     p.add_argument("--seed", type=int, default=7)
     a = p.parse_args(argv)
     t0 = time.perf_counter()

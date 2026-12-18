@@ -2992,3 +2992,31 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-124143-b96507#0a60441b6d
+
+## L-428 — 2026-12-18 — [crew-steward] `crew` is not on PATH in the Bash or PowerShell tools of this rep
+- What: [crew-steward] `crew` is not on PATH in the Bash or PowerShell tools of this repository => rule: call `.claude/crew/bin/crew` by that path from Bash.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-192634-9e922b#2b0cef87f0
+
+## L-429 — 2026-12-18 — [crew-qa] On the 16-bit fixture the gate, the lines and the comparison all agree
+- What: [crew-qa] On the 16-bit fixture the gate, the lines and the comparison all agree with 8-bit to three decimals, and only the feature VA [cut here: 59 of 459 characters] => rule: when a change cannot alter a pipeline's verdicts, test the places where a number is carried across (a model trained on one input kind and used on another, a fingerprint, a stored feature) and print the cross-use numbers, not only the side-by-side verdicts.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-192751-ad7f9c#425b50732d
+
+## L-430 — 2026-12-18 — [crew-qa] A probe at the owner's grid scale with csv shifts copied from the smal
+- What: [crew-qa] A probe at the owner's grid scale with csv shifts copied from the small fixture skipped a site in both depths; I took it first for a 16-bit effect => rule: run the other depth (or the small fixture's setup) of every probe site that behaves oddly before naming the cause, and keep the arguments that reproduce it in the probe's command line.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-192751-ad7f9c#9ee72c3c81
+
+## L-431 — 2026-12-18 — [crew-qa] A threshold I set on a plain strip-mean feature (r between depths abov
+- What: [crew-qa] A threshold I set on a plain strip-mean feature (r between depths above 0.9) failed on the second seed at 0.84 because of the planted per-image dark level => rule: set a bar on a feature that is not differenced from the numbers of two seeds, and say in the assertion's comment what the planted cause is; do not tighten it to the first seed.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-192751-ad7f9c#df0076f45f

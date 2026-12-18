@@ -46,6 +46,9 @@ PRESETS = {
     "fsw": {"kind": "fsw", "image_size": None, "image_bits": None},
     # the image recipe's fixture (tools/synth/fsw_recipe.py; D-58, W11-qa-recipe-fixture): 8 wafers, TEM, five cases, alone
     "fsw_recipe": {"kind": "fsw_recipe", "image_size": None, "image_bits": None},
+    # the same two as 16-bit tiff (W12-qa-16bit, D-60: the owner's images are 16-bit): same seed, csv, TEM and truth points
+    "fsw_16bit": {"kind": "fsw", "bits": 16, "image_size": None, "image_bits": None},
+    "fsw_recipe_16bit": {"kind": "fsw_recipe", "bits": 16, "image_size": None, "image_bits": None},
     # sample_data: `real` value for value, plus `placed/` (W8-qa-image-fixture), `placed_approx/`
     # (W8-qa-fixture-approx) and `fsw/` (W10-qa-fsw-fixture); the tests read `real`
     "sample": {"kind": "real", "image_size": 256, "image_bits": 16, "placed": True, "placed_approx": True,
@@ -641,10 +644,10 @@ def make_fixtures(out, preset="small", seed=7):
         return placed_approx.make(out, seed=seed)
     if cfg["kind"] == "fsw":
         from tools.synth import fsw
-        return fsw.make(out, seed=seed)
+        return fsw.make(out, seed=seed, bits=cfg.get("bits", 8))
     if cfg["kind"] == "fsw_recipe":
         from tools.synth import fsw_recipe
-        return fsw_recipe.make(out, seed=seed)
+        return fsw_recipe.make(out, seed=seed, bits=cfg.get("bits", 8))
     rng = np.random.RandomState(seed)
     out = os.path.abspath(out)
     for sub in ("sem", "tem", "images", "awkward") + (("line",) if cfg["kind"] == "real" else ()):

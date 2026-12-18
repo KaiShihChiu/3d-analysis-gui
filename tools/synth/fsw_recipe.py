@@ -173,8 +173,10 @@ def _tem_site(se, img, hv, S_csv, lev, rng, ysign, df_check_all, srcrows, gl_all
              "signal": round(float(s[j]), 5)} for j, i in enumerate(idx)]
 
 
-def write(out, seed, record):
-    """Write `fsw_recipe/` under `out` and return its truth (the `fsw_recipe` key)."""
+def write(out, seed, record, bits=8):
+    """Write `fsw_recipe/` under `out` and return its truth (the `fsw_recipe` key). `bits` 16 (preset `fsw_recipe_16bit`,
+    W12-qa-16bit, D-60): the same float images, csv, TEM and truth points written as 16-bit tiff by `fsw.quantise`; the
+    truth's image-read numbers (`image_true`, `gate.r`) are on the 16-bit files. `bits` 8: bytes unchanged."""
     lev = _levels(seed)
     site_rng = np.random.RandomState([seed, 1104])
     shifts = {(wi, s): (float(site_rng.uniform(-SHIFT_MAX[0], SHIFT_MAX[0])),
@@ -202,7 +204,7 @@ def write(out, seed, record):
         os.makedirs(folder, exist_ok=True)
         entry = {"path": rel, "lot": LOT, "wafer": wafer["wafer"], "unit": wafer["unit"], "mirror": wafer["mirror"],
                  "flip": flip, "image_folder": folder_rel, "nm_per_px": 1.0, "image_size": [w, h],
-                 "pattern_size": [w0, h], "anchor_box_px": abox, "bits": 8, "held_out": bool(wafer.get("held_out")),
+                 "pattern_size": [w0, h], "anchor_box_px": abox, "bits": bits, "held_out": bool(wafer.get("held_out")),
                  "in_tem_file": csv in IN_FILE, "sites": {}, "cases": [],
                  "level_seen": round(float(lev["seen_w"][wi]), 4), "tem_offset_unseen": round(float(lev["unseen_w"][wi]), 4),
                  "careareas": {CAREAREA: {
@@ -286,7 +288,7 @@ def write(out, seed, record):
             se["positions_px"] = [[sr, a, b] for sr, a, b in zip(srcrows, pts["mid_x"], pts["peak_y"])]
             ch_signal = P._channels(np.hstack([clean, a_clean]))
             internal = None
-            for ch in images.CHANNELS:
+            for chi, ch in enumerate(images.CHANNELS):
                 noisy = F.noise(rng, ch_signal[ch], p)
                 gain = float(rng.uniform(*GAIN))
                 off = float(rng.uniform(*F.OFFSET))
@@ -296,7 +298,7 @@ def write(out, seed, record):
                     bar[1:-1, 2:w // 3] = 0.0
                     bar[1:-1, w // 2:w // 2 + 4] = 0.0
                     raw[-images.DATA_BAR_ROWS:, :] = bar
-                arr = P._quantise(raw, 8)
+                arr, dark = F.quantise(raw, bits, [seed, 1601, wi, site, chi])
                 if ch == "internal":
                     internal = arr
                 name = images.image_name(ch, site)
@@ -307,9 +309,12 @@ def write(out, seed, record):
                     continue
                 _save(os.path.join(folder, name), arr, "fei", 1.0)
                 record(frel, "image")
-                truth["files"].append({"path": frel, "csv": csv, "LOTID": LOT, "WAFERID": wafer["wafer"],
-                                       "SITE": site, "careareas": [CAREAREA], "channel": ch, "gain": round(gain, 6),
-                                       "offset": round(off, 6), "bits": 8, "size": [w, h]})
+                rec = {"path": frel, "csv": csv, "LOTID": LOT, "WAFERID": wafer["wafer"],
+                       "SITE": site, "careareas": [CAREAREA], "channel": ch, "gain": round(gain, 6),
+                       "offset": round(off, 6), "bits": bits, "size": [w, h]}
+                if bits != 8:
+                    rec.update(dark_counts=round(dark, 3), span_counts=F.SPAN16, read_noise_counts=F.READ16)
+                truth["files"].append(rec)
             hv, gate = _gate_numbers(se, internal, df[CHECK].to_numpy(dtype=float))
             gate["expected"] = ("fail" if ("b_other_field" in cases or "c_fewer_lines" in cases
                                            or "d_other_size" in entry["cases"]) else "pass")
@@ -502,8 +507,8 @@ def reference(truth):
         "tem_sd": round(float(t.std()), 4)}
 
 
-def make(out, seed=7):
-    """The `fsw_recipe` preset alone."""
+def make(out, seed=7, bits=8):
+    """The `fsw_recipe` preset alone (`bits` 16: preset `fsw_recipe_16bit`)."""
     out = os.path.abspath(out)
     os.makedirs(out, exist_ok=True)
     files = {}
@@ -511,8 +516,8 @@ def make(out, seed=7):
     def record(rel, kind):
         files[rel] = kind
 
-    tr = write(out, seed, record)
-    truth = {"preset": "fsw_recipe", "seed": seed, "fsw_recipe": tr, "files": dict(sorted(files.items()))}
+    tr = write(out, seed, record, bits=bits)
+    truth = {"preset": "fsw_recipe" if bits == 8 else "fsw_recipe_16bit", "seed": seed, "fsw_recipe": tr, "files": dict(sorted(files.items()))}
     with open(os.path.join(out, "truth.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(truth, fh, indent=1, sort_keys=True)
     with open(os.path.join(out, "truth.json"), encoding="utf-8") as fh:

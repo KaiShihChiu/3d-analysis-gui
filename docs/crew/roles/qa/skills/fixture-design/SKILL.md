@@ -82,6 +82,36 @@ Example: `real` (`generate.py` `REAL_CSV`) writes `sem/LOT01_W01` ... `LOT03_W01
 
 Lessons: L-264, L-266
 
+### When a fixture's image grows, draw the addition apart and compare old and new truth per key with csv hashes before claiming unchanged
+
+Draw the added part (an anchor strip, say) with its own blur and its own random stream, so the old pixels keep their noise. Then compare the old and new truth lists per key and the csv hashes, list what moved and why, and only then write "unchanged".
+
+Why: a grown image changes every stored pixel's noise draw even when the pattern is drawn identically, so the stored scores moved while the noiseless ones and all truth points stayed. (A stub: the Why is read from its What.)
+
+Example: after the anchor strip was added, qa listed the truth keys that moved against the old truth.json and the csv sha1s, with the cause, instead of saying the fixture was unchanged.
+
+Lessons: L-374
+
+### Before planting a winner (image beats csv, a feature the product must align), measure each reader's r with the driver in the first generation and the product's search on every csv, then set the plant's strength
+
+When a test says "the image beats the csv column", measure each reader's r with the planted driver in a numpy study in the first run of the generator, and lower the image noise until the planted gap is at least 0.1, not after the tests are written. When the product must align the plant's TEM, run its search on each csv (not only the planted r) before fixing the strength; a column cut needs the feature r above about 0.6.
+
+Why: the csv's GL (kept unchanged) reads the line's true brightness with less noise than the image, so a TEM planted on the true brightness favours GL (GL 0.96 to z, image 0.5): the winner must be planted on what it can see. With fsw's noise the image read the signal at r about 0.57 against GL 0.74, so "the image beats GL" first failed; the image noise went to 0.4 x fsw's. A first plant with GL r 0.3 to 0.5 left the alignment search finding the right column on one csv of three. (Stubs: the Why is read from their What.)
+
+Example: the generator's first run prints GL r and image r against the planted driver for each csv; the plant's strength is set from those numbers, then truth.json and the bars follow.
+
+Lessons: L-384, L-385, L-399
+
+### To make two validations differ, plant the unseen component at the group level left out and print both RMSE from the first generation
+
+LOWO and LODO of a one-feature model differ by little whatever the between-wafer and between-die parts, because the model has no group term. Plant the unseen component at the level of the group that is left out, and do not expect the groups' sizes alone to do it.
+
+Why: the difference was 4 % at first and 8 % after raising U_w, still small, because nothing in the model carries a group term. (A stub: the Why is read from its What.)
+
+Example: the generator prints LOWO and LODO RMSE side by side in its first run, and the planted component is moved until the gap the line asserts shows.
+
+Lessons: L-400
+
 ## Before hand-back
 
 - The handoff quotes, per TEM file, the true r2 and the noiseless worst wrong window, and the recovery bars rechecked.

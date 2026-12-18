@@ -133,6 +133,26 @@ Example: `tests/e2e/test_d_layouts.py` keeps `cls.marker, cls.is_note = feats.LA
 
 Lessons: L-276
 
+### A window test sets its own page state and runs at the owner's scale: set it in the shared opener, ask for real pixels at import, run a new class alone and after the module
+
+A setting a test relies on (the Place page's channel, the window size) is set in the shared opener, never inherited from a class that ran before. The e2e support asks Windows for real pixels at its own import and a layout test prints the scale it ran at. A layout check at the owner's scale (2048x1152 at 125 %) runs at that scale, not at a scaled copy of a 100 % window. Run a new class alone and again after the whole module before trusting it, and run a layout test once in the check's own process before marking it expectedFailure.
+
+Why: G1 passed alone and failed in module order, because the big-site class E left the channel on Internal and the next csv's Internal image had no peaks. Layout lines passed in the suite and failed alone, because a Tk root made by an earlier module had left the process at 100 %. A 1280 x 775 / 1.25 window gave a status label of 361 px against the owner's 354, so two lines passed that should have failed. (These three lessons are stubs: the Why is read from their What.)
+
+Example: `open_place` sets `sumExternal` for every Place test; `tests/e2e/_support.py` asks for real pixels when imported; run `py -3.12 -I checks\qa.py` once before a layout test is marked expectedFailure.
+
+Lessons: L-366, L-367, L-368
+
+### Fix a test's reader and its bounds on a seeded fixture from a measured spread: the reader's setting and lean in the docstring, a truth sign asserted on the lines drawn to have it, old bounds run first on a new wafer
+
+Before fixing a test's reader to a bound the brief sets on a noisy fixture, measure its spread and lean at a few settings in a scratch study and write the chosen setting and its lean in the test's docstring and the hand-back. A sign or ordering the truth is said to have ("one sign per kind") is asserted on the lines drawn to have it (sides differing by 1.25x or more) plus a share on all lines, and the exceptions are counted in the hand-back. When a wafer is added to a per-wafer loop, run the old bounds on it first, and loosen a bound only with the measured value and its cause in a comment.
+
+Why: with the sketchpad's reader (Gaussian 1.0 px) the plain strip peak missed the 3 px bound on 2 of 2398 lines (max 3.27 px). The generator's +-15 % sigmas draw a few lines nearly symmetric (3 of 1199 on LOT10_W02, |d| <= 0.14 px), so "one sign per kind" is not true of every line. A new wafer's seed missed an absolute bound by a hair (+0.21 on a nearly symmetric line; 0.50 for a neighbour over 0.5 of a median). (Stubs: the Why is read from their What.)
+
+Example: a per-wafer test that gains LOT10_W02 runs its old bounds on that wafer first and states "3 of 1199 nearly symmetric lines, excluded from the sign assertion" in the hand-back, not a silently looser bound.
+
+Lessons: L-372, L-373, L-375
+
 ## Before hand-back
 
 - The handoff's table has one row per line touched: result (pass, FAIL, expected failure, no test, not shown), measured numbers, "before the fix" where a switch exists, where shown (window or package), and the role a fail goes to.

@@ -6872,6 +6872,100 @@
       "achieved": 0,
       "closed": "2026-12-18T12:41:31",
       "note": "14 lessons placed in existing topics; check clean"
+    },
+    {
+      "id": "M9-digest-qa",
+      "role": "steward",
+      "title": "Digest qa's loose lessons into its skills",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T19:26:29",
+      "started": "2026-12-18T19:26:29",
+      "runsBefore": 198,
+      "runs": [
+        "20261218-192634-9e922b"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T19:27:38",
+      "note": "11 lessons placed in existing topics; check clean"
+    },
+    {
+      "id": "W12-qa-16bit",
+      "role": "qa",
+      "title": "D-60: the lines fixtures also as 16-bit tiff; FSW lines, gate, features and comparison checked on them",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T19:26:30",
+      "started": "2026-12-18T19:27:38",
+      "runsBefore": 199,
+      "runs": [
+        "20261218-195911-4d0d60"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T20:24:30",
+      "note": "16-bit presets; 11 tests equal verdicts to 8-bit on seeds 11, 23, 37; test_w_place on the new tab; 265 tests OK"
+    },
+    {
+      "id": "W12-data-depth",
+      "role": "builder-data",
+      "title": "The fingerprint carries the pixel mode (bit depth) of the images, so tables of another depth do not agree",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T19:59:18",
+      "answers": [
+        "E-606"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-606: the digest of the same settings differs between a csv of 8-bit and a csv of 16-bit images (pixel mode kept with the images or the features), shown by a test that makes both depths of `fsw_re...",
+          "state": "open",
+          "from": "E-606"
+        }
+      ]
+    },
+    {
+      "id": "W12-ml-depth",
+      "role": "builder-ml",
+      "title": "check_prediction refuses another bit depth; gate skips a 11.6 px y-shifted site at 30x76; csv job frees each site's image",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T19:59:19",
+      "answers": [
+        "E-607",
+        "E-608",
+        "E-609"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-607: with builder-data's pixel mode in the fingerprint a csv of the other depth is refused by `check_prediction` as a csv under other settings (`test_fsw_recipe_16bit.DepthOfAModelTest` prints th...",
+          "state": "open",
+          "from": "E-607"
+        },
+        {
+          "n": "2",
+          "text": "E-608: `python -m tools.bench.probe_16bit_site --out <scratch> --sites 2 --shift-x 11 --shift-y 13` (the probe writes `reason` per run) keeps site 2, or the limit is said in words (how far a csv ma...",
+          "state": "open",
+          "from": "E-608"
+        },
+        {
+          "n": "3",
+          "text": "E-609: main says whether 1.9 GB is acceptable on the owner's machine, or a job takes its images one site at a time and the probe at `--sites 6` shows a flat peak.",
+          "state": "open",
+          "from": "E-609"
+        }
+      ]
     }
   ]
 }

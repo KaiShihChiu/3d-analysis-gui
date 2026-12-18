@@ -97,3 +97,38 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261217-090139-91e9fa#01f114328b
+
+## L-374 — 2026-12-17 — [crew-qa] A grown image (anchor strip) changes every stored pixel's noise draw e
+- What: [crew-qa] A grown image (anchor strip) changes every stored pixel's noise draw even when the pattern is drawn identically, so the stored scores moved while the noiseless ones and all truth poi [cut here: 10 of 410 characters] => rule: when a fixture's image grows, draw the addition apart (own blur, own stream) and compare old against new truth lists per key with csv hashes, listing what moved and why, before claiming "unchanged".
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-171906-abfe63#7b2a64995c
+
+## L-384 — 2026-12-18 — [crew-qa] The csv's GL (kept unchanged) reads the line's true brightness with le
+- What: [crew-qa] The csv's GL (kept unchanged) reads the line's true brightness with less noise than the image does, so a TEM planted on the true brightness favours GL; the image wins only if TEM carries what the image shows at th [cut here: 12 of 412 characters] => rule: before planting "image beats csv column", measure each one's r with the driver in a numpy study (GL 0.96 to z, image 0.5 here) and plant the driver the winner can see.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-235907-e0415d#c0e013e41a
+
+## L-385 — 2026-12-18 — [crew-qa] A first plant with GL r 0.3 to 0.5 left the product's alignment search
+- What: [crew-qa] A first plant with GL r 0.3 to 0.5 left the product's alignment search finding the right column on one csv of three => rule: for a fixture whose TEM the product must align, check the product's search on each csv (not only the planted r) before fixing the plant's strength; a column cut needs the feature r above about 0.6.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-235907-e0415d#c696d01ac9
+
+## L-399 — 2026-12-18 — [crew-qa] With fsw's noise the stored image read the true signal at r about 0.57
+- What: [crew-qa] With fsw's noise the stored image read the true signal at r about 0.57 only (GL at 0.74 in the same fixture), so "the image beats GL" first failed (pooled [cut here: 21 of 421 characters] => rule: before planting "image beats csv", measure both readers' r with the driver in a first run of the generator and lower the image noise (here to 0.4 x fsw's) until the planted gap is at least 0.1, not after the tests are written.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-060158-3044e3#0c1c230ead
+
+## L-400 — 2026-12-18 — [crew-qa] LOWO and LODO of a one-feature model differ by little whatever the bet
+- What: [crew-qa] LOWO and LODO of a one-feature model differ by little whatever the between-wafer and between-die parts, because the model has no group term (4 % at first, 8 % after raising U_w [cut here: 12 of 412 characters] => rule: when a fixture must make two validations differ, plant the unseen component at the group level to be left out and print both RMSE from the first generation; do not expect the groups' sizes alone to do it.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-060158-3044e3#09563a498e
