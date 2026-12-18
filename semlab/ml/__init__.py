@@ -39,6 +39,7 @@ from .posfeat import (CorrelationJob, CorrelationTable, FeatureJob, FeatureSite,
                       RoiPixels, RoiSet, correlation_table, feature_names, jump_table, position_features,
                       roi_from_pixels)
 from .experiments import ExperimentRecord, ExperimentStore
+from .expgroups import ExperimentGroup, GroupEffect, rows_digest
 from .formula import STYLES, coefficient_table, evaluate_formula, formula
 from .registry import STAGES, ModelRegistry, ModelVersion
 
@@ -56,7 +57,7 @@ __all__ = [
     "select_features",
     "ImageFeatureConfig", "STAT_NAMES", "image_stats", "image_vector", "PcaResult", "fit_pca",
     "ImageFeatureResult", "extract_image_features", "assemble_image_features", "site_feature_table",
-    "ExperimentRecord", "ExperimentStore",
+    "ExperimentRecord", "ExperimentStore", "ExperimentGroup", "GroupEffect", "rows_digest",
     "Arithmetic", "arithmetic_of", "Profiles", "roi_profiles", "Peaks", "profile_peaks", "CsvAxis", "csv_axis",
     "csv_axes", "PitchScale", "scale_from_pitch", "Orientation", "propose_orientation", "shared_turn", "CombFit",
     "comb_fit", "OneScale", "one_scale", "candidate_scales",

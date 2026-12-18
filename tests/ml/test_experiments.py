@@ -106,7 +106,8 @@ class ExperimentStoreTest(unittest.TestCase):
         tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         mode = con.execute("PRAGMA journal_mode").fetchone()[0]
         con.close()
-        self.assertEqual(tables, {"experiment", "image_feature_set", "combination_run"})
+        self.assertEqual(tables, {"experiment", "image_feature_set", "combination_run", "experiment_group",
+                                  "experiment_group_member"})
         self.assertEqual(len(s.combination_runs()), 0)
         self.assertEqual(mode.lower(), "wal")
 

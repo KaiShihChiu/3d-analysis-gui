@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from . import expgroups
 from .errors import MlError
 from .imgfeat import ImageFeatureConfig, ImageFeatureResult
 from .validate import ValidationResult
@@ -174,7 +175,7 @@ class ExperimentStore:
         self._all = []   # type: List[sqlite3.Connection]
         con = self._con()
         with con:
-            for stmt in _SCHEMA:
+            for stmt in _SCHEMA + expgroups.SCHEMA:
                 con.execute(stmt)
             have = {r[1] for r in con.execute("PRAGMA table_info(experiment)").fetchall()}
             for name, decl in _ADDED_COLUMNS:
@@ -378,6 +379,36 @@ class ExperimentStore:
                 pass
             raise
 
+    # ------------------------------------------------------------------------------ groups (E-589)
+    def save_group(self, name: str, kind: str, members: Dict[str, int], validation: Optional[str] = None,
+                   n: Optional[int] = None, rows_digest: Optional[str] = None, sentence: Optional[str] = None,
+                   facts: Optional[Dict[str, Any]] = None) -> int:
+        """Keep two or more saved runs as one group: `kind` ("image comparison"), `members` {role: experiment id}
+        ({"A": 3, "B": 4, "C": 5}), the shared facts (validation, n, rows_digest, sentence; `facts` adds more).
+        One run is in one group. Returns the group id. See `expgroups`."""
+        return expgroups.save_group(self, name, kind, members, validation, n, rows_digest, sentence, facts, _now())
+
+    def groups(self) -> List[expgroups.ExperimentGroup]:
+        """Every group: kept by `save_group` (id), then the runs the UI tagged "comparison <group>" before (id None,
+        legacy True)."""
+        return expgroups.groups(self)
+
+    def group(self, group: Any) -> expgroups.ExperimentGroup:
+        """One group by id (int) or key ("group:3", "legacy:<name>"); MlError when there is none."""
+        return expgroups.get_group(self, group)
+
+    def group_of(self, exp_id: int) -> Optional[expgroups.ExperimentGroup]:
+        """The group of a run, None when it is in none."""
+        return expgroups.group_of(self, exp_id)
+
+    def delete_group(self, group_id: int) -> None:
+        """Remove a kept group; its runs stay."""
+        expgroups.delete_group(self, group_id)
+
+    def delete_effect(self, exp_id: int) -> Optional[expgroups.GroupEffect]:
+        """What `delete(exp_id)` does to the run's group (words included), without deleting; None when none."""
+        return expgroups.delete_effect(self, exp_id)
+
     def extras(self, exp_id: int) -> Dict[str, Any]:
         """Warnings, dropped features, the group of the largest fold RMSE (worst_group, None for a run
         saved before it was kept) and the D-36 check against one feature alone (reference_check: the
@@ -548,15 +579,17 @@ class ExperimentStore:
         with con:
             con.execute("UPDATE experiment SET %s WHERE id = ?" % ", ".join(sets), args + [int(exp_id)])
 
-    def delete(self, exp_id: int) -> None:
+    def delete(self, exp_id: int) -> Optional[expgroups.GroupEffect]:
         """Delete a run and its folder. Registered versions that came from it stay whole: their
         experiment_id becomes None and the model history says so, in the same transaction."""
         from .registry import on_experiment_deleted
         self._check_exp(exp_id)
+        effect = expgroups.delete_effect(self, exp_id)
         con = self._con()
         try:
             con.execute("BEGIN IMMEDIATE")
             on_experiment_deleted(con, int(exp_id))
+            expgroups.leave(con, int(exp_id))
             con.execute("DELETE FROM experiment WHERE id = ?", (int(exp_id),))
             con.execute("COMMIT")
         except Exception:
@@ -566,6 +599,7 @@ class ExperimentStore:
                 pass
             raise
         shutil.rmtree(self._exp_dir(exp_id), ignore_errors=True)
+        return effect
 
     # --------------------------------------------------------------------------- image features
     def save_image_features(self, name: str, result: ImageFeatureResult,

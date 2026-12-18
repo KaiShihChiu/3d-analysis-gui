@@ -6709,7 +6709,7 @@
       "wave": "W11",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T10:44:01",
       "answers": [
         "E-589",
@@ -6721,28 +6721,37 @@
         {
           "n": "1",
           "text": "E-589: `ExperimentStore` offers the group and the UI can use it.",
-          "state": "open",
+          "state": "done",
           "from": "E-589"
         },
         {
           "n": "2",
           "text": "E-591: the setup is named in a handoff.",
-          "state": "open",
+          "state": "done",
           "from": "E-591"
         },
         {
           "n": "3",
           "text": "E-595: `ExperimentStore` offers the group and the UI can use it.",
-          "state": "open",
+          "state": "done",
           "from": "E-595"
         },
         {
           "n": "4",
           "text": "E-596: the setup is named in a handoff.",
-          "state": "open",
+          "state": "done",
           "from": "E-596"
         }
-      ]
+      ],
+      "started": "2026-12-18T12:06:18",
+      "runsBefore": 194,
+      "runs": [
+        "20261218-120637-b3472b"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-18T12:23:07",
+      "note": "save_group/group/group_of/delete_effect in ExperimentStore; 510-row setup in handoff; 338 tests passed at integration"
     },
     {
       "id": "W11-data-recipe-keep",
@@ -6772,7 +6781,7 @@
       "wave": "W11",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "running",
       "added": "2026-12-18T11:53:27",
       "answers": [
         "E-594"
@@ -6783,6 +6792,29 @@
           "text": "E-594: a mixed-unit collection keeps ('series','grid') per csv, or the handoff names that this is meant.",
           "state": "open",
           "from": "E-594"
+        }
+      ],
+      "started": "2026-12-18T12:06:18",
+      "runsBefore": 194
+    },
+    {
+      "id": "W11-ui-group",
+      "role": "builder-ui",
+      "title": "Comparison window uses store.save_group and delete_effect; drop link_pair and the prepare_job workaround",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T12:17:25",
+      "answers": [
+        "E-599"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-599: the three runs of a comparison are one stored group read back with roles A, B, C and the shared facts, and deleting one asks first and says what happens to the group.",
+          "state": "open",
+          "from": "E-599"
         }
       ]
     }

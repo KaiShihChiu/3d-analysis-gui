@@ -56,6 +56,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - The pin's scale (E-521): `tests/ml/test_pinscale.py` (about 7 s) prints `[pin scale approx]`, `[pin scale disturbed]`,
   `[pin scale far row]`, `[pin scale off candidate]`, `[pin scale words]`, `[pin scale timing]`.
 - D-58 image recipe: `tests/ml/test_recipe.py` (about 40 s; qa's `fsw_recipe` made once a process, seed `SEMLAB_RECIPE_SEED` default 11): the per-csv job `csvjob.apply_to_csv`, the gate (`gate.py`), the model record and the check at prediction (`recipe.py`), A/B/C (`compare.py`). `SEMLAB_SLOW=1` adds the false-skip rate over five more seeds (about 170 s). Prints `[recipe csv]`, `[recipe gate truth]`, `[recipe cases]`, `[recipe compare fsw]`, `[recipe scale]`, `[recipe false skip]`.
+- Groups of runs (E-589): `semlab/ml/expgroups.py` (tables `experiment_group`, `experiment_group_member`, made beside the old ones on open); `ExperimentStore.save_group/groups/group/group_of/delete_group/delete_effect`, `delete` returns a `GroupEffect` (a group left with one run is dissolved); the UI's old tags "comparison <group>" and `data["pair"]` are read as legacy groups (id None). Tests `tests/ml/test_groups.py` (1 s).
 - The image feature that works is a difference: the strip across a line minus a ground ROI beside it (`IMG_x_strip3_minus_dn` r 0.76 with TEM); the plain strip mean follows the file's gain and trend (r 0.40) and loses to the csv's own feature.
 
 ## Conventions
