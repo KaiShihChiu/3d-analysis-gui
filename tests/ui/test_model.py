@@ -10,7 +10,7 @@ import tempfile
 import time
 import unittest
 
-from tests.ui.fixtures import make_project
+from tests.ui.fixtures import assert_registered, drop_live, live_dir, make_project, registered_workspace
 from tests.ui.helpers import check_budget, idle_lateness
 
 _DATA = {}
@@ -19,11 +19,12 @@ MAIN = "GLR_FSW_L0"
 
 def setUpModule():
     _DATA["tmp"] = tempfile.mkdtemp(prefix="semlab-model-data-")
-    _DATA["data"] = make_project(os.path.join(_DATA["tmp"], "data"), line=False)
+    _DATA["data"] = make_project(live_dir("project7"), line=False)    # one path for every module: a shared workspace
 
 
 def tearDownModule():
     shutil.rmtree(_DATA.get("tmp", ""), ignore_errors=True)
+    drop_live(_DATA.get("data", ""))
 
 
 class ModelApp(unittest.TestCase):
@@ -35,27 +36,17 @@ class ModelApp(unittest.TestCase):
         cls._old_home = os.environ.get("SEMLAB_HOME")
         os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
         from semlab.ui.app import App
-        cls.app = App(workspace=os.path.join(cls.tmp, "ws"), test_mode=True)
+        ws = os.path.join(cls.tmp, "ws")
+        registered_workspace(ws, _DATA["data"], ('tem_row7', 'tem_2dies'))   # scan, TEM, alignment: once per process
+        cls.app = App(workspace=ws, test_mode=True)
         app = cls.app
         from semlab.ui import background
         sys.stderr.write("[background] %s root: %s\n" % (cls.__name__, background.mode_of(app.root)))
         assert app.wait_idle(60), "the project did not open"
-        reg = app.tab("registry")
-        reg.test_action("add_folder", path=_DATA["data"])
-        assert app.wait_idle(120), "the scan did not finish"
-        for n in ("tem_row7", "tem_2dies"):
-            assert reg.test_action("create_tem_dataset", name=n + ".csv", dataset_name=n)
-            assert app.wait_idle(60)
+        assert app.wait_idle(60), "the project did not open"
         app.set_context(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_row7")
         assert app.wait_idle(60)
-        # D-32: the search starts only on a main feature; the fixture's TEM follows GLR_FSW_L0
-        app.ws.set_main_feature(app.state.tem_dataset, MAIN, carearea="LE500")
-        a = app.tab("alignment")
-        app.select_tab("alignment")
-        assert app.wait_idle(60)
-        assert a.test_state()["best"] == "Row 7, forward, offset +2", a.test_state()["best"]
-        assert a.test_action("use_alignment", scope="Project", confirm=True)
-        assert app.wait_idle(60)
+        assert_registered(app, ('tem_row7', 'tem_2dies'))
         app.select_tab("model")
         assert app.wait_idle(60)
         cls.m = app.tab("model")

@@ -17,7 +17,7 @@ import time
 import unittest
 
 from semlab.ui import experiments_jobs as xj
-from tests.ui.fixtures import make_project
+from tests.ui.fixtures import assert_registered, drop_live, live_dir, make_project, registered_workspace
 
 _DATA = {}
 MAIN = "GLR_FSW_L0"
@@ -25,11 +25,12 @@ MAIN = "GLR_FSW_L0"
 
 def setUpModule():
     _DATA["tmp"] = tempfile.mkdtemp(prefix="semlab-exps-data-")
-    _DATA["data"] = make_project(os.path.join(_DATA["tmp"], "data"), line=False)
+    _DATA["data"] = make_project(live_dir("project7"), line=False)    # one path for every module: a shared workspace
 
 
 def tearDownModule():
     shutil.rmtree(_DATA.get("tmp", ""), ignore_errors=True)
+    drop_live(_DATA.get("data", ""))
 
 
 def _open_app(ws):
@@ -56,20 +57,11 @@ class ExperimentsTest(unittest.TestCase):
         cls._old_home = os.environ.get("SEMLAB_HOME")
         os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
         cls.ws = os.path.join(cls.tmp, "ws")
+        registered_workspace(cls.ws, _DATA["data"])      # the scan, the TEM dataset, the alignment: once per process
         app = cls.app = _open_app(cls.ws)
-        reg = app.tab("registry")
-        reg.test_action("add_folder", path=_DATA["data"])
-        assert app.wait_idle(120), "the scan did not finish"
-        assert reg.test_action("create_tem_dataset", name="tem_row7.csv", dataset_name="tem_row7")
-        assert app.wait_idle(60)
         app.set_context(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_row7")
         assert app.wait_idle(60)
-        app.ws.set_main_feature(app.state.tem_dataset, MAIN, carearea="LE500")
-        a = app.tab("alignment")
-        app.select_tab("alignment")
-        assert app.wait_idle(60)
-        assert a.test_action("use_alignment", scope="Project", confirm=True)
-        assert app.wait_idle(60)
+        assert_registered(app, ('tem_row7',))
         app.select_tab("model")
         assert app.wait_idle(60)
         m = cls.m = app.tab("model")

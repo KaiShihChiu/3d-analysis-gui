@@ -22,6 +22,9 @@ from unittest import mock
 from tests.data import test_depth as td
 from tests.data.test_recipe import CA, _roiset
 
+from tests.ui.fixtures import use_sample_tree
+
+use_sample_tree("fsw_recipe")      # W12-ui-suite-time: the 8-bit tree is sample_data's, not generated again (26 s); the 16-bit one is
 CHECK = "GLR_FSW_L0"
 CROP = 6
 

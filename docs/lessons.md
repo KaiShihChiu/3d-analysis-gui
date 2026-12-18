@@ -3118,3 +3118,17 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261219-011212-7fae18#25a24a5841
+
+## L-446 — 2026-12-19 — [crew-builder-ui] A scanned workspace copied from a template lacks what the scan
+- What: [crew-builder-ui] A scanned workspace copied from a template lacks what the scan wrote into the data folder (SumEx files): ImgFeatFolders.test_4 failed in the full run only => rule: a shared scanned workspace needs its data folder as the scan left it, and I run the module that uses it before the full suite.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-024701-45cfd1#949f9431cd
+
+## L-447 — 2026-12-19 — [crew-builder-ui] Sharing a scanned workspace saved 1-2 s a class, not the 3 s I
+- What: [crew-builder-ui] Sharing a scanned workspace saved 1-2 s a class, not the 3 s I expected, because opening a registered workspace costs 3.3 s of the App's own loading => rule: probe each step of a setUpClass (scan, open, context, close) before choosing what to share; the table of the measurement decides, not the guess.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-024701-45cfd1#43d8430e51

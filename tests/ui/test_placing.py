@@ -14,7 +14,7 @@ import tempfile
 import time
 import unittest
 
-from tests.ui.fixtures import ROOT
+from tests.ui.fixtures import ROOT, drop_live, live_copy, workspace_copy
 
 PLACED = os.path.join(ROOT, "sample_data", "placed")
 with open(os.path.join(ROOT, "sample_data", "truth.json")) as _fh:
@@ -44,18 +44,16 @@ class PlacedApp(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp(prefix="semlab-placing-")
         cls._old_home = os.environ.get("SEMLAB_HOME")
         os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
-        cls.data = os.path.join(cls.tmp, os.path.basename(cls.SOURCE))
-        shutil.copytree(cls.SOURCE, cls.data)
+        # W12-ui-suite-time: the data at one path for every class of the process, scanned and summarised once into a
+        # workspace that each class copies (the scan and the summaries were 2-3 s of each class)
+        cls.data = live_copy(cls.SOURCE, os.path.basename(cls.SOURCE))
+        ws = os.path.join(cls.tmp, "ws")
+        workspace_copy(("placed", cls.data), ws, lambda a: cls._scan_and_summarise(a, cls.data))
         from semlab.ui.app import App
-        cls.app = App(workspace=os.path.join(cls.tmp, "ws"), test_mode=True)
+        cls.app = App(workspace=ws, test_mode=True)
         app = cls.app
         assert app.wait_idle(60), "the project did not open"
-        reg = app.tab("registry")
-        reg.test_action("add_folder", path=cls.data)
-        assert app.wait_idle(240), "the scan did not finish"
         ds = app.ws.sem_datasets()
-        for did in ds["id"]:
-            app.ws.summarise_sem(int(did))
         cls.ids = dict(zip(ds["name"], (int(x) for x in ds["id"])))
         cls.tab = app.tab("imgfeat")       # W11-ui-split: the Image features tab (Place, Position features)
         cls.imgs = app.tab("images")       # the viewer
@@ -65,6 +63,15 @@ class PlacedApp(unittest.TestCase):
         cls.imgs.test_action("reload")
         assert app.wait_idle(120)
 
+    @staticmethod
+    def _scan_and_summarise(app, data):
+        reg = app.tab("registry")
+        reg.test_action("add_folder", path=data)
+        assert app.wait_idle(240), "the scan did not finish"
+        ds = app.ws.sem_datasets()
+        for did in ds["id"]:
+            app.ws.summarise_sem(int(did))
+
     @classmethod
     def tearDownClass(cls):
         if cls.app is not None:
@@ -72,6 +79,7 @@ class PlacedApp(unittest.TestCase):
             cls.app.jobs.shutdown(wait=True)
             cls.app = cls.tab = cls.imgs = None
         gc.collect()
+        drop_live(cls.data)
         if cls._old_home is None:
             os.environ.pop("SEMLAB_HOME", None)
         else:

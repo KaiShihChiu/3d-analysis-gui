@@ -30,20 +30,17 @@ class ScopeRowsApp(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from tests.ui.fixtures import by_dataset
+        from tests.ui.fixtures import by_dataset, by_dataset_workspace, live_dir
         cls.tmp = tempfile.mkdtemp(prefix="semlab-scope-rows-")
         cls._old_home = os.environ.get("SEMLAB_HOME")
         os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
-        cls.data = os.path.join(cls.tmp, "data")
-        by_dataset(cls.data)          # generated once per process (E-503)
+        cls.data = by_dataset(live_dir("by_dataset"))      # generated once per process (E-503), at one path for every class
+        ws = os.path.join(cls.tmp, "ws")
+        by_dataset_workspace(ws, cls.data)                 # its sem/ and tem/ folders scanned once per process
         from semlab.ui.app import App
-        cls.app = app = App(workspace=os.path.join(cls.tmp, "ws"), test_mode=True)
+        cls.app = app = App(workspace=ws, test_mode=True)
         assert app.wait_idle(60), "the project did not open"
         reg = app.tab("registry")
-        reg.test_action("add_folder", path=os.path.join(cls.data, "sem"))
-        assert app.wait_idle(180), "the scan did not finish"
-        reg.test_action("add_folder", path=os.path.join(cls.data, "tem"))
-        assert app.wait_idle(180), "the scan did not finish"
         assert reg.test_action("create_tem_dataset", name="with_dataset.csv", dataset_name="tem_ds")
         assert app.wait_idle(120)
         app.set_context(sem_dataset="All SEM csv", tem_dataset="tem_ds", carearea=CA)
@@ -61,6 +58,8 @@ class ScopeRowsApp(unittest.TestCase):
             os.environ.pop("SEMLAB_HOME", None)
         else:
             os.environ["SEMLAB_HOME"] = cls._old_home
+        from tests.ui.fixtures import drop_live
+        drop_live(cls.data)
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def idle(self, timeout=240):

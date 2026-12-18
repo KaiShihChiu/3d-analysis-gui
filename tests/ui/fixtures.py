@@ -79,6 +79,112 @@ def workspace_copy(key, folder, build):
     return folder
 
 
+def use_sample_tree(preset, seed=7):
+    """W12-ui-suite-time: `tests.data.synth.fixture_tree(preset)` writes the preset's tree once a process (26 s for the
+    8-bit `fsw_recipe`); sample_data/<preset> is that tree, file for file (md5 of its 168 files checked at this change,
+    truth.json's "fsw_recipe" equal), so the process's cache takes it instead of generating it. Read only, as the
+    generated one. Returns whether the sample tree was there."""
+    import json
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
+    from tests.data import synth
+    sample = os.path.join(ROOT, "sample_data")
+    if (preset, seed) in synth._TREES or not os.path.isdir(os.path.join(sample, preset)):
+        return False
+    with open(os.path.join(sample, "truth.json"), encoding="utf-8") as fh:
+        truth = json.load(fh)
+    if preset not in truth:
+        return False
+    synth._TREES[(preset, seed)] = (sample, truth)
+    return True
+
+
+def live_dir(name):
+    """W12-ui-suite-time: a data folder at a path that is the same for every class and module of the process (the
+    cache root's `live/<name>`), emptied. A workspace holds its data's absolute paths, so a scanned workspace
+    (`workspace_copy`) can be shared by every class only if its data is always at one path; classes run one after
+    the other, so each re-copies its data to the path (a test that writes into it harms no later class)."""
+    import shutil
+    import tempfile
+    if "root" not in _CACHE:
+        import atexit
+        _CACHE["root"] = tempfile.mkdtemp(prefix="semlab-uifixture-cache-")
+        atexit.register(shutil.rmtree, _CACHE["root"], True)
+    path = os.path.join(_CACHE["root"], "live", name)
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path
+
+
+def live_copy(source, name):
+    """`source` (a read-only tree of the repository) copied to the live path of `name`; its path."""
+    import shutil
+    path = live_dir(name)
+    shutil.copytree(source, path)
+    return path
+
+
+def drop_live(path):
+    import shutil
+    shutil.rmtree(path, ignore_errors=True)
+
+
+def registered_workspace(ws, data, tems=("tem_row7",), alignment=True):
+    """`register_project` done once per process for this data folder (it must be a `live_dir` path: the same for every
+    class) and copied to `ws`; the caller opens an App on `ws` and sets the context again."""
+    return workspace_copy(("p7", data, tems, alignment), ws, lambda a: register_project(a, data, tems, alignment))
+
+
+def assert_registered(app, tems=("tem_row7",), alignment=True):
+    """What `register_project` made, read back in the App a class opened on the copy (the asserts each class used to make
+    while it made them): the three csv scanned, the TEM datasets there, the context, the alignment in use."""
+    assert app.wait_idle(60), "the project did not open"
+    assert app.tab("registry").test_state()["files_by_kind"]["sem_csv"] == 3
+    assert len(app.ws.sem_datasets()) == 3
+    assert app.state.tem_dataset is not None and app.state.sem_dataset is not None
+    names = [str(n) for n in app.ws.tem_datasets()["name"]]
+    assert all(t in names for t in tems), (tems, names)
+    if alignment:
+        a = app.tab("alignment")
+        app.select_tab("alignment")
+        assert app.wait_idle(60)
+        assert a.test_state()["best"] == "Row 7, forward, offset +2", a.test_state()["best"]
+
+
+def register_project(app, data, tems=("tem_row7",), alignment=True):
+    """The steps every App class of the fixture project used to repeat (the scan 2.5 s, the TEM datasets, the context,
+    the main feature, the alignment in use for the project), run once through `workspace_copy`:
+    the folder scanned, each of `tems` (a file of tem/) made a dataset, LOT01_grid / LE500 / the first of them."""
+    reg = app.tab("registry")
+    reg.test_action("add_folder", path=data)
+    assert app.wait_idle(120), "the scan did not finish"
+    for n in tems:
+        assert reg.test_action("create_tem_dataset", name=n + ".csv", dataset_name=n)
+        assert app.wait_idle(60)
+    app.set_context(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset=tems[0])
+    assert app.wait_idle(60)
+    app.ws.set_main_feature(app.state.tem_dataset, "GLR_FSW_L0", carearea="LE500")
+    if alignment:
+        a = app.tab("alignment")
+        app.select_tab("alignment")
+        assert app.wait_idle(60)
+        assert a.test_state()["best"] == "Row 7, forward, offset +2", a.test_state()["best"]
+        assert a.test_action("use_alignment", scope="Project", confirm=True)
+        assert app.wait_idle(60)
+
+
+def by_dataset_workspace(ws, data):
+    """The `by_dataset` data (a `live_dir` path) with its sem/ and tem/ folders added and scanned, made once per process
+    and copied to `ws` (the two scans were 3 s of each class that starts from them)."""
+    def build(app):
+        reg = app.tab("registry")
+        reg.test_action("add_folder", path=os.path.join(data, "sem"))
+        assert app.wait_idle(180), "the scan did not finish"
+        reg.test_action("add_folder", path=os.path.join(data, "tem"))
+        assert app.wait_idle(180), "the scan did not finish"
+    return workspace_copy(("by_dataset", data), ws, build)
+
+
 def make_project(folder, line=True):
     return _cached("project_line" if line else "project", folder, lambda where: _make_project(where, line))
 

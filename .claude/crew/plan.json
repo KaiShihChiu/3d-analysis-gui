@@ -7194,8 +7194,17 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
-      "added": "2026-12-18T23:37:56"
+      "status": "done",
+      "added": "2026-12-18T23:37:56",
+      "started": "2026-12-19T02:46:48",
+      "runsBefore": 211,
+      "runs": [
+        "20261219-024701-45cfd1"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-19T04:06:50",
+      "note": "not met: 845 to 834 s; 475 s is test bodies of real work, 125 s cold-start layout walks; assertions 3120 to 3108 (setup checks run once)"
     },
     {
       "id": "W12-ml-per-site-growth",
@@ -7226,6 +7235,27 @@
       "achieved": 1,
       "closed": "2026-12-19T02:46:36",
       "note": "strips rebuilt per pass; jump_table by bincount; working set +22 MB from 30 to 90 sites (was +127); 348 tests OK"
+    },
+    {
+      "id": "W12-qa-sample-16bit",
+      "role": "qa",
+      "title": "sample_data/fsw_recipe_16bit kept ready so tests/ui does not generate it (saves 29 s); rerun the 90-site probe for the new peak",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-19T03:52:55",
+      "answers": [
+        "E-629"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-629: `tests.data.synth.fixture_tree(\"fsw_recipe_16bit\")` equals it file for file (as `fsw_recipe` does), so tests/ui can take it instead of generating it (29 s of the suite; `fixtures.use_sample_...",
+          "state": "open",
+          "from": "E-629"
+        }
+      ]
     }
   ]
 }
