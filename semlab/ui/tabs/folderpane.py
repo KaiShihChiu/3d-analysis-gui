@@ -58,7 +58,7 @@ class FolderPane(object):
         self.ftree.heading("#0", text="Folder")
         self.ftree.heading("n", text="Images")
         self.ftree.column("#0", width=P(100 if self.compact else 170), stretch=True)
-        self.ftree.column("n", width=P(48 if self.compact else 56), anchor="e", stretch=False)
+        self.ftree.column("n", width=P(60 if self.compact else 60), anchor="e", stretch=False)
         self.ftree.tag_configure("guessed", font=theme_italic())
         self.ftree.grid(row=0, column=0, sticky="nsew")
         # the Extract card grows with the channels and the 1280 window is short: three folders already

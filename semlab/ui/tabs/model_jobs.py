@@ -527,6 +527,30 @@ def prepare_run(ctx: Any, table: Any, other: Any, features: Sequence[str], confi
             "other": other, "note": note}
 
 
+def image_record_job(ctx: Any, ws: Any, dataset_ids: Sequence[int], carearea: str, features: Sequence[str]
+                     ) -> Dict[str, Dict[str, str]]:
+    """What a model trained on `features` keeps of its image features (W11-ui-recipe C; `FinalModel.image_recipes`): per
+    care area the digest, the fingerprint text and the recipe's name. {} when no feature is an image feature of the
+    csv's positions (a move or an image set carries no digest). The store's answer on the csv trained on: when they do not
+    all hold their features under one digest, `MlError` with the words that name the csv which differ (the run says it
+    and trains nothing)."""
+    from semlab.data import fingerprint_text, image_feature_kind
+    from semlab.ml import TrainedUnder, image_recipe_record
+    pos = [str(f) for f in features if str(f).startswith("IMG_") and image_feature_kind(str(f)) == "position"]
+    if not pos:
+        return {}
+    dids = [int(d) for d in dataset_ids]
+    ag = ws.fingerprint_agreement(dids, carearea, pos)
+    text, name = "", ""
+    if ag.ok and ag.digest:
+        now = ws.fingerprint_now(dids[0], carearea)
+        fp = now.table_fingerprint or now.fingerprint
+        text = fingerprint_text(fp) if fp else ""
+        rec = ws.recipe_for_digest(ag.digest, carearea)
+        name = "" if rec is None else str(rec.name)
+    return image_recipe_record(pos, [TrainedUnder(str(carearea), ag, text, name)])
+
+
 def _keys_of(df: Any, rows: Any) -> Dict[str, Any]:
     import numpy as np
     idx = np.asarray(rows, dtype=np.int64)

@@ -190,6 +190,13 @@ class PredictPage(ttk.Frame):
         self.names_btn.grid(row=0, column=3, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
         self.names_btn.grid_remove()
         self.names_csv = ""
+        # W11-ui-recipe C (D-58): image features made under other settings than the model's: the recipe it was trained
+        # with put on these csv (the Image features tab's step 5 opens with them chosen)
+        self.recipe_btn = ttk.Button(msg, text="Apply recipe", width=-4, command=lambda: self.act_apply_recipe())
+        self.recipe_btn.grid(row=0, column=2, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
+        self.recipe_btn.grid_remove()
+        self.recipe_name = ""
+        self.recipe_csv = []             # type: List[int]
         # D-48: a Rows condition that keeps no row of the target: Change rows... (the list under the top bar)
         self.rows_btn = ttk.Button(msg, text="Change rows...", width=-4,
                                    command=lambda: self.app.scope.act_open(True))
@@ -698,8 +705,14 @@ class PredictPage(ttk.Frame):
         self.progress_label.configure(text="")
         self._drop_runs(None)
         if isinstance(exc, pj.Refused):
-            self.names_csv = getattr(exc, "csv", "") or ""
-            self._set_message(exc.text, exc.fix)
+            fix = exc.fix
+            if fix == "recipe":
+                self.recipe_name = str(getattr(exc, "recipe", "") or "")
+                self.recipe_csv = [int(d) for d in (getattr(exc, "csv", None) or [])]
+                self.names_csv = ""
+            else:
+                self.names_csv = getattr(exc, "csv", "") or ""
+            self._set_message(exc.text, fix)
         else:
             self._set_message("The prediction failed: %s" % exc, "")
 
@@ -717,6 +730,11 @@ class PredictPage(ttk.Frame):
             self.names_btn.grid()
         else:
             self.names_btn.grid_remove()
+        if fix == "recipe":
+            self.recipe_btn.configure(text="Apply recipe %s to these csv" % self.recipe_name)
+            self.recipe_btn.grid()
+        else:
+            self.recipe_btn.grid_remove()
         if fix == "rows":                # D-48: the list under the top bar's Rows, or every row (E31)
             self.rows_btn.grid()
             self.every_btn.grid()
@@ -1289,6 +1307,14 @@ class PredictPage(ttk.Frame):
         if self.on_open_alignment is not None and self.info is not None:
             self.on_open_alignment(self.target, self.info)
 
+    def act_apply_recipe(self) -> bool:
+        """"Apply recipe <name> to these csv": the Image features tab, step 5, with the recipe and the refused csv chosen."""
+        if not self.recipe_name or not self.recipe_csv:
+            return False
+        tab = self.app.tab("imgfeat")
+        self.app.select_tab("imgfeat")
+        return bool(tab.recipe.act_prepare(self.recipe_name, list(self.recipe_csv)))
+
     def act_open_names(self) -> Any:
         """Open Names... (ui.md 3) with the refused csv in its preview."""
         return self.app.open_names(csv=self.names_csv or None)
@@ -1307,6 +1333,7 @@ class PredictPage(ttk.Frame):
             "where": dict(self.asked_where), "predicted_where": dict(r.get("where") or {}) if r else None,
             "where_note": next((w for w in (r["warnings"] if r else []) if w.startswith("The model was trained on ")),
                                ""),
+            "recipe_button": (self.recipe_btn.cget("text") if self.recipe_btn.grid_info() else ""),
             "rows_button": bool(self.rows_btn.grid_info()), "every_button": bool(self.every_btn.grid_info()),
             "score_line": r["score_line"] if r else "", "score": list(r["score"]) if r else [],
             "wafers": [{"wafer": tuple(w["wafer"]), "seen": w["seen"], "kind": w["kind"], "n_dies": w["n_dies"],

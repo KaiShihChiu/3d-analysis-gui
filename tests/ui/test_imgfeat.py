@@ -53,7 +53,7 @@ class ImgFeatFolders(ImagesApp):
     def test_2_step_bar_says_why_a_step_cannot_be_entered(self):
         feat = self.app.tab("imgfeat")
         steps = feat.test_state()["steps"]
-        self.assertEqual([s[0] for s in steps["steps"]], ["place", "refine", "proof", "posfeat"])
+        self.assertEqual([s[0] for s in steps["steps"]], ["place", "refine", "proof", "posfeat", "recipe"])
         by = dict((s[0], s) for s in steps["steps"])
         self.assertTrue(by["place"][2])
         for k in ("refine", "proof", "posfeat"):
@@ -214,6 +214,39 @@ class ImgFeatSteps(LinesApp):
         self.assertEqual(at_place, at_refine)
         self.assertEqual(at_place, at_proof)
         self.assertEqual(at_place, boxes())
+
+    def test_6_the_image_and_the_side_column_have_one_geometry_for_every_step_and_kind(self):
+        """W11-ui-recipe A1: the image canvas's and the side column's x, y, width and height are equal across Place,
+        Refine and Proof, for both kinds of structure, at 1920x1080 and 2048x1152 (the side column was 18 px wider on
+        Refine, and the image moved)."""
+        from tests.ui.helpers import settle
+        tab = self.tab
+        place = tab.place
+        seen = {}
+        for size in ("1920x1080", "2048x1152"):
+            self.app.root.geometry(size)
+            settle(self.app, rounds=1)
+            for kind in ("lines", "grid"):
+                place.act_set_structure(kind, user=True)
+                self.idle()
+                for step in ("place", "refine", "proof"):
+                    self.assertTrue(tab.act_step(step), (kind, step))
+                    self.idle()
+                    place.frame.update_idletasks()
+                    seen[(size, kind, step)] = [(w.winfo_rootx(), w.winfo_rooty(), w.winfo_width(), w.winfo_height())
+                                                for w in (place.img, place.side)]
+            for kind in ("lines", "grid"):
+                base = seen[(size, kind, "place")]
+                say("%s %s: image %s, side column %s" % (size, kind, base[0], base[1]))
+                for step in ("refine", "proof"):
+                    self.assertEqual(seen[(size, kind, step)], base, "%s %s %s moved against Place" % (size, kind, step))
+            # the two kinds share the columns; the Lines kind hides the hand row by design (D-59 point 3), so its image
+            # is taller: x and width are one, y and height are each kind's own and still equal across the steps
+            one, two = seen[(size, "lines", "place")], seen[(size, "grid", "place")]
+            for k in (0, 1):
+                self.assertEqual((one[k][0], one[k][2]), (two[k][0], two[k][2]), "%s: the kinds' columns differ" % size)
+        tab.act_step("place")
+        self.assertEqual(self.app.errors, [])
 
 
 if __name__ == "__main__":

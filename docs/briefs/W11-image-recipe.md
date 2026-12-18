@@ -144,3 +144,10 @@ the same digest as a recipe's is computed always. Then:
 | W11-ml-recipe | builder-ml | the model record's recipe; the check at prediction; the comparison (same rows, folds, intervals) |
 | W11-ui-recipe | builder-ui | "Keep as recipe", the batch dialog and result table, the refusal with its button, "Compare with image features" |
 | W11-main-spec | main | contracts, ui.md, acceptance F11 |
+
+## The window (the owner, 2026-12-18: "都同意可以做 做完之後一步一步推上去")
+
+The wireframe docs/wireframes/recipe/round-1/wireframe.json (pages "Image features > Recipe and
+batch" and "Model > Compare with image features") is agreed as drawn; no comment was sent. The
+three comparison runs are kept as one comparison group in Experiments (the main's decision: the
+pair link takes two, a group takes any number). Each finished step is committed and pushed.

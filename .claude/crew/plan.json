@@ -1344,7 +1344,9 @@
         "E-576",
         "E-580",
         "E-586",
-        "E-587"
+        "E-587",
+        "E-588",
+        "E-593"
       ],
       "back": [
         {
@@ -6567,7 +6569,7 @@
         "W11-ui-split"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T06:01:41",
       "answers": [
         "E-579",
@@ -6579,28 +6581,37 @@
         {
           "n": "1",
           "text": "E-579: a batch job on `fsw_recipe` leaves W05 refused with the sizes named and W01 site 2 skipped on sumExternal.",
-          "state": "open",
+          "state": "done",
           "from": "E-579"
         },
         {
           "n": "2",
           "text": "E-581: a batch on `fsw_recipe` leaves W05 refused (\"another image size\"), W02 site 3 and W04 site 2 skipped with those words, and W01 site 2 skipped on sumExternal only.",
-          "state": "open",
+          "state": "done",
           "from": "E-581"
         },
         {
           "n": "3",
           "text": "E-582: deleting a recipe whose digest a registered model carries is refused (E-578) and a csv made under other settings is refused with its words.",
-          "state": "open",
+          "state": "done",
           "from": "E-582"
         },
         {
           "n": "4",
           "text": "E-583: \"Compare with image features\" shows A, B, C with intervals and the sentence.",
-          "state": "open",
+          "state": "done",
           "from": "E-583"
         }
-      ]
+      ],
+      "started": "2026-12-18T08:54:16",
+      "runsBefore": 192,
+      "runs": [
+        "20261218-105534-9586ba"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-18T12:06:04",
+      "note": "361 tests OK at integration; test_recipe 11 OK rerun by main; captures viewed; comparison full width; two bugs found by the window test mended"
     },
     {
       "id": "W11-data-sumex-size",
@@ -6690,6 +6701,90 @@
       "achieved": 1,
       "closed": "2026-12-18T08:04:55",
       "note": "lines args, polarities, typed x pitch in the fingerprint; 12 single changes give 12 digests; 484 OK; test_recipe rerun by main"
+    },
+    {
+      "id": "W11-ml-group",
+      "role": "builder-ml",
+      "title": "ExperimentStore: a comparison group of any number of runs; name in the handoff the setup (alignment, rows) that gives the 510 reference rows; small, sonnet",
+      "wave": "W11",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T10:44:01",
+      "answers": [
+        "E-589",
+        "E-591",
+        "E-595",
+        "E-596"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-589: `ExperimentStore` offers the group and the UI can use it.",
+          "state": "open",
+          "from": "E-589"
+        },
+        {
+          "n": "2",
+          "text": "E-591: the setup is named in a handoff.",
+          "state": "open",
+          "from": "E-591"
+        },
+        {
+          "n": "3",
+          "text": "E-595: `ExperimentStore` offers the group and the UI can use it.",
+          "state": "open",
+          "from": "E-595"
+        },
+        {
+          "n": "4",
+          "text": "E-596: the setup is named in a handoff.",
+          "state": "open",
+          "from": "E-596"
+        }
+      ]
+    },
+    {
+      "id": "W11-data-recipe-keep",
+      "role": "builder-data",
+      "title": "A recipe keeps the typed smoothing (None = automatic) and the polarities of a UI-made lines refine; recipe_holds true after a batch; small, sonnet",
+      "wave": "W11",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T10:44:02",
+      "answers": [
+        "E-590"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-590: `keep_recipe` stores them and `recipe_holds` is true after a batch without the workaround in `recipe_jobs.prepare_job`.",
+          "state": "open",
+          "from": "E-590"
+        }
+      ]
+    },
+    {
+      "id": "W11-data-mixed-units",
+      "role": "builder-data",
+      "title": "A collection mixing um and mm csv keeps one position per line (not one per die): positions compared in one unit; with W11-data-recipe-keep; sonnet",
+      "wave": "W11",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T11:53:27",
+      "answers": [
+        "E-594"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-594: a mixed-unit collection keeps ('series','grid') per csv, or the handoff names that this is meant.",
+          "state": "open",
+          "from": "E-594"
+        }
+      ]
     }
   ]
 }

@@ -115,7 +115,7 @@ class PlacePage(LinesMixin, object):
         # lines, so nothing is cut at 1280x775 (D-55)
         top = self.bar = ttk.Frame(f)
         top.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, P(3)))
-        bar = ttk.Frame(top)
+        bar = self.bar1 = ttk.Frame(top)
         bar.pack(side="top", fill="x")
         mid = self.bar2 = ttk.Frame(top)
         mid.pack(side="top", fill="x", pady=(P(3), 0))
@@ -151,11 +151,15 @@ class PlacePage(LinesMixin, object):
         self.pixel_typed = None     # type: Optional[float]
         self._build_structure(bar)
         self.csv_label.pack(side="left", fill="x", expand=True, padx=(P(4), 0))
-        ttk.Label(mid, text="Data bar").pack(side="left")
+        # W11-ui-recipe A4 (the main's decision): in the Lines kind "Data bar" and "Adjust by hand" stand in the first row, after
+        # the kind switch, and this second row is not there (its height goes to the side column's chart); the three are
+        # children of `top` so that either row can hold them (`_grid_rows_shown`)
+        self.crop_label = ttk.Label(top, text="Data bar")
+        self.crop_label.pack(in_=mid, side="left")
         self.crop_var = tk.StringVar(value="0")
-        self.crop_sb = ttk.Spinbox(mid, from_=0, to=400, width=4, textvariable=self.crop_var,
+        self.crop_sb = ttk.Spinbox(top, from_=0, to=400, width=4, textvariable=self.crop_var,
                                    command=lambda: self.act_set_crop(self.crop_var.get()))
-        self.crop_sb.pack(side="left", padx=(P(3), P(4)))
+        self.crop_sb.pack(in_=mid, side="left", padx=(P(3), P(4)))
         self.crop_sb.bind("<Return>", lambda e=None: self.act_set_crop(self.crop_var.get()))
         # W11-ui-split (D-59 point 3): one of each. The Grid kind's controls stand in two frames the Lines kind does not
         # show: the Bright / Dark pair of the grid (the Lines kind has one pair per projection, beside its ROI) and the
@@ -173,8 +177,9 @@ class PlacePage(LinesMixin, object):
         self.whole_btn = ttk.Button(self.grid_bits, text="Whole", width=-4, command=lambda: self.act_set_roi(None))
         self.whole_btn.pack(side="left", padx=(P(2), 0))
         self.adjust_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(mid, text="Adjust by hand", variable=self.adjust_var,
-                        command=lambda: self.act_adjust(self.adjust_var.get())).pack(side="right")
+        self.adjust_cb = ttk.Checkbutton(top, text="Adjust by hand", variable=self.adjust_var,
+                                         command=lambda: self.act_adjust(self.adjust_var.get()))
+        self.adjust_cb.pack(in_=mid, side="right")
         # the flip the profiles cannot tell (part B 4): the four ways scored at the comb, the user picks one
         ttk.Label(self.grid_bits, text="Flip").pack(side="left", padx=(P(4), 0))
         self.flip_var = tk.StringVar(value="")
@@ -250,7 +255,10 @@ class PlacePage(LinesMixin, object):
         self.xprof.grid(row=1, column=0, sticky="ew", pady=(P(2), 0))
         self.corner = ttk.Label(views, text="", style="Muted.TLabel", anchor="center", width=1)
         self.corner.grid(row=1, column=1, sticky="nsew")
-        side = self.side = ttk.Frame(f, width=P(300))
+        # W11-ui-recipe A1: one width for every step (a pane's own request moved the image 32 px between Place and
+        # Refine): the column is as wide as `_fit_fold` says and a pane takes what it is given (its sentences are CutLabels)
+        side = self.side = ttk.Frame(f, width=P(300), height=P(200))
+        side.grid_propagate(False)
         side.grid(row=2, column=1, sticky="nsew", padx=(P(6), 0))
         side.columnconfigure(0, weight=1)
         side.rowconfigure(0, weight=1, minsize=P(125))     # the csv positions chart stays readable (not "Too small")
@@ -447,9 +455,13 @@ class PlacePage(LinesMixin, object):
             # row under the image too (W10-ui-polish: the chart of the csv positions is not squeezed)
             wide = self.frame.winfo_width() >= theme.px(SIDE_WIDE_AT)
             want = theme.px(SIDE_WIDE_MIN) if wide else theme.px(300)
+            if not wide:        # the widest pane's own request: one width for every step, as wide as any needs (not less)
+                for pane in self.panes.values():
+                    want = max(want, pane.winfo_reqwidth())
             if want != self._side_min:
                 self._side_min = want
                 self.frame.columnconfigure(1, minsize=want)
+                self.side.configure(width=want)
                 self.side.grid(row=2, column=1, rowspan=2 if wide else 1, sticky="nsew", padx=(theme.px(6), 0))
                 self.words.grid(row=3, column=0, columnspan=1 if wide else 2, sticky="ew", pady=(theme.px(1), 0))
         except tk.TclError:

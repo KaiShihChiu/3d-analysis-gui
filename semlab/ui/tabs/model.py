@@ -92,10 +92,11 @@ from semlab.ui import rows as rows_words
 from semlab.ui import theme
 from semlab.ui.coefwords import COEF_BARS_TITLE, coef_bars_tip
 from semlab.ui.fitwords import FIT_LABEL, IDENTITY_LABEL, fit_words, join_words
-from semlab.ui.project import carearea_text, csv_label, group_tip, group_words, is_collection, wafer_label
+from semlab.ui.project import carearea_text, csv_label, group_tip, group_words, is_collection, member_ids, wafer_label
 from semlab.ui.scope import rows as scope_rows
 from semlab.ui.tabs import model_jobs as mj
 from semlab.ui.tabs.base import TabBase
+from semlab.ui.tabs.posfeat_page import short_name, short_text
 from semlab.ui.widgets.card import Card, card_gap, card_pad, grid_card
 from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.onerender import title_of
@@ -107,7 +108,7 @@ from semlab.ui.widgets.virtualtable import Column, VirtualTable
 
 PAGES = [("result", "Result"), ("radius", "Radius"), ("residuals", "Residuals"), ("folds", "Folds"),
          ("stability", "Stability"), ("combinations", "Combinations"), ("permutation", "Permutation"),
-         ("wafers", "Wafers needed")]
+         ("wafers", "Wafers needed"), ("images", "Image comparison")]
 RUN_PAGES = ("result", "radius", "residuals", "folds", "stability")     # pages that show one run's numbers
 N_PERMUTATIONS = 200
 # the setup column's height (px at 100 %) from which Training dies shows its table: measured 646 px at 1280x775 at
@@ -279,7 +280,7 @@ class Tab(TabBase):
         P = theme.px
         # the setup column scrolls when the window is short (1280x775: the pool was down to its header);
         # when it is tall enough the column fills the height and the pool takes the rest
-        outer = ttk.Frame(f)
+        outer = self.setup_outer = ttk.Frame(f)
         outer.grid(row=0, column=0, sticky="nsew")
         outer.rowconfigure(0, weight=1)
         outer.columnconfigure(0, weight=1)
@@ -684,6 +685,8 @@ class Tab(TabBase):
         self._build_combo_controls(self.pages["combinations"])
         self._build_perm_controls(self.pages["permutation"])
         self._build_curve_controls(self.pages["wafers"])
+        from semlab.ui.tabs.model_compare import ComparePage
+        self.compare_page = ComparePage(self, self.pages["images"])      # W11-ui-recipe D (D-58, R4)
         # the notes and their button in a row of their own: on a short tab the button sits beside the one
         # note line (W3-ui-align-large fault 2: its own line took the parity plot's room at plot 150 %)
         nr = self.notes_row = ttk.Frame(rs)
@@ -754,7 +757,7 @@ class Tab(TabBase):
         self.combo_note = ttk.Label(pg, text=COMBO_NOTE % "N", style="Muted.TLabel", justify="left")
         self.combo_note.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(P(2), P(4)))
         _wrap(self.combo_note)
-        cols = [Column("features", "Features", width=P(260)), Column("k", "k", width=P(30), anchor="e"),
+        cols = [Column("features", "Features", width=P(260), fmt=short_text), Column("k", "k", width=P(30), anchor="e"),
                 Column("r2", "R2", width=P(60), anchor="e", fmt=lambda v: "%.3f" % v),
                 Column("rmse", "RMSE", width=P(64), anchor="e", fmt=lambda v: "%.4g" % v),
                 Column("mae", "MAE", width=P(64), anchor="e", fmt=lambda v: "%.4g" % v),
@@ -872,7 +875,7 @@ class Tab(TabBase):
         st.rowconfigure(1, weight=2)
         self.charts["heat"] = HeatMap(st, width=P(480), height=P(240))
         self.charts["heat"].grid(row=0, column=0, sticky="nsew")
-        cols = [Column("feature", "Feature", width=P(150)),
+        cols = [Column("feature", "Feature", width=P(150), fmt=short_name),
                 Column("freq", "Selected %", width=P(76), anchor="e", fmt=lambda v: "%.0f" % v),
                 Column("rank", "Mean rank", width=P(70), anchor="e", fmt=lambda v: "" if v != v else "%.2g" % v),
                 Column("coef", "Coef mean", width=P(76), anchor="e", fmt=lambda v: "" if v != v else "%.3g" % v),
@@ -1130,7 +1133,7 @@ class Tab(TabBase):
                 words[g.name] = group_words(g, self.prep, labels)
         main = self._main()
         enters = self._enters()
-        self.pool_list.set_items([(f, f + ("   TEM" if f == main else ""), words.get(g, g), enters.get(f, ""))
+        self.pool_list.set_items([(f, short_name(f) + ("   TEM" if f == main else ""), words.get(g, g), enters.get(f, ""))
                                   for f, g in cands], keep_state=True)
         names = [f for f, _ in cands]
         if self.prep is not None:
@@ -1672,6 +1675,18 @@ class Tab(TabBase):
                                            "exact": bool(c.get("exact", True))}
         t["level"] = "DIE" if level == "DIE" else "STR"
         self._fill_pool()                      # "Enters as" now from the table's report["enters"]
+        # W11-ui-recipe C: a model that trains with image features keeps the settings they were made under (the digest,
+        # the recipe's name); csv that do not share one digest refuse the run, in the store's words
+        self._progress(None, "Reading the settings of the image features")
+        self.submit(mj.image_record_job, self.app.ws, member_ids(self.prep), st.carearea, r["pool"],
+                    name="Reading the settings of the image features", view="run", on_done=self._record_ready,
+                    on_error=self._run_failed)
+
+    def _record_ready(self, record: Dict[str, Any]) -> None:
+        r = self.running
+        if r is None:
+            return
+        r["image_record"] = dict(record or {})
         self._next_step()
 
     def _next_step(self) -> None:
@@ -1720,7 +1735,8 @@ class Tab(TabBase):
             self._try_finish()
         self.submit_map(run_fold_batch, pk["batches"], name="Folds of %s" % what, view="folds", on_item=item,
                         on_done=folds_done, on_error=self._run_failed)
-        self.submit_process(fit_final_model, pk["data"], pk["config"], name="Final model of %s" % what,
+        self.submit_process(fit_final_model, pk["data"], pk["config"], r.get("image_record") or None,
+                            name="Final model of %s" % what,
                             view="final", on_done=final_done, on_error=self._run_failed)
 
     def _try_finish(self) -> None:
@@ -1862,6 +1878,7 @@ class Tab(TabBase):
         self.message = message
         if self.built:
             self._show_results()
+            self.compare_page.context_changed()
 
     def _set_message(self, text: str) -> None:
         self.message = text
@@ -2063,6 +2080,9 @@ class Tab(TabBase):
         run = self._current()
         drawn = self.__dict__.setdefault("_drawn", {})
         page = self.page
+        if page == "images":              # the comparison keeps its own state (a job's result, the screen r)
+            self.compare_page.on_show()
+            return
         what = (id(run), self.cell, self.overlay) if page == "result" else (
             (id(run), self.setup["residuals"]) if page == "residuals" else (
                 id(run) if page in ("radius", "folds", "stability", "permutation", "wafers") else id(self.combo)))
@@ -2129,7 +2149,7 @@ class Tab(TabBase):
 
     def _show_page(self) -> None:
         self.page_seg.set(self.page)
-        own = self.page != "combinations"          # the combinations belong to the pool, not to one run
+        own = self.page not in ("combinations", "images")   # the combinations belong to the pool, not to one run
         # D-55 (item 12): on a run's page the lines keep their rooms, empty or not (a page change is the user's)
         for lab in (self.summary_label, self.base_label, self.warn_label, self.ref_row):
             if own:
@@ -2137,6 +2157,16 @@ class Tab(TabBase):
             else:
                 lab.grid_remove()
         self._place_notes_btn()
+        # the image comparison has no run's notes: their row (101 px at 1920x1080) goes to the page; and the page has
+        # the tab's whole width (the wireframe's page of its own): the training settings column is not shown on it
+        if self.page == "images":
+            self.notes_row.grid_remove()
+            self.setup_outer.grid_remove()
+            self.cards["results"].grid(row=0, column=0, columnspan=2, sticky="nsew")
+        else:
+            self.notes_row.grid()
+            self.setup_outer.grid()
+            self.cards["results"].grid(row=0, column=1, columnspan=1, sticky="nsew")
         if own:
             self.runs_host.grid()
         else:
@@ -2162,7 +2192,7 @@ class Tab(TabBase):
         self._draw_parity(run)
         b = v["bars"]
         if b["labels"]:
-            c["bars"].set_data(b["labels"], b["values"], secondary=b["secondary"])
+            c["bars"].set_data([short_name(f) for f in b["labels"]], b["values"], secondary=b["secondary"])
             c["bars"].set_title(COEF_BARS_TITLE)
             coef_bars_tip(c["bars"], b.get("coef") or [])
         else:
@@ -2331,7 +2361,7 @@ class Tab(TabBase):
             return
         s = run["view"]["stability"]
         if s["features"] and s["folds"]:
-            h.set_data(s["matrix"], s["folds"], s["features"], diverging_scale=True)
+            h.set_data(s["matrix"], s["folds"], [short_name(f) for f in s["features"]], diverging_scale=True)
             # short enough to stand whole at 528 px (1280x775 at 125 %): the longer one was cut
             h.set_title("Coefficient per feature and fold (white: not selected)")
         else:
@@ -3153,6 +3183,7 @@ class Tab(TabBase):
                              "note": self.combo_note.cget("text"),
                              "run_id": self.combo["run_id"] if self.combo else None, "error": self.combo_error},
             "permutation": self._perm_state(run),
+            "compare_images": self.compare_page.page_state(),
             "message": self.message,
             # D-49: "wafer" is the whole name (the row may show it cut), "key" the wafer's own (lot, wafer)
             "training_dies": [{"wafer": (self._train_whole.get(str(i)) or (None, self.train_tree.item(i, "text")))[1],

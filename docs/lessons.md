@@ -2873,3 +2873,80 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-065618-a2f19f#fc0ec0a76c
+
+## L-411 — 2026-12-18 — [crew-builder-ui] test_10 ran before test_1 and found no features => rule: a tes
+- What: [crew-builder-ui] test_10 ran before test_1 and found no features => rule: a test class sharing state numbers its tests with a letter after 9 (test_a_...), not 10.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#8d9554d1ba
+
+## L-412 — 2026-12-18 — [crew-builder-ui] ttk `cget("state")` said enabled for a disabled button => rule
+- What: [crew-builder-ui] ttk `cget("state")` said enabled for a disabled button => rule: read a ttk button's state with `instate(["disabled"])`.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#1571c7b5f4
+
+## L-413 — 2026-12-18 — [crew-builder-ui] A recipe replay turned a resolved smoothing 0 into a typed 0 a
+- What: [crew-builder-ui] A recipe replay turned a resolved smoothing 0 into a typed 0 and skipped a site => rule: a replay passes a stored value only when it was typed (above 0); compare the skipped sites with the first run's.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#db393fab18
+
+## L-414 — 2026-12-18 — [crew-builder-ui] A job held on purpose made `settle` wait its whole timeout (a
+- What: [crew-builder-ui] A job held on purpose made `settle` wait its whole timeout (a 400 s test) => rule: to capture a running state, hold the job with an Event and draw with `update()` only (`shot(..., busy=True)`).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#fe75b2ffb6
+
+## L-415 — 2026-12-18 — [crew-builder-ui] A fixed side column cut buttons at 1280x775 that the pane's ow
+- What: [crew-builder-ui] A fixed side column cut buttons at 1280x775 that the pane's own request had widened => rule: a fixed column is the widest pane's request, never a typed number.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-085439-04c3a5#ad86d48ff4
+
+## L-416 — 2026-12-18 — [crew-builder-ui] A collection mixing um and mm csv collapsed to "site average"
+- What: [crew-builder-ui] A collection mixing um and mm csv collapsed to "site average" and the comparison lost its signal (A 2.599 = B 2.598) => rule: a comparison test asserts the group's kind/layout and that features enter at the TEM position before it asserts RMSE.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#af04eafc65
+
+## L-417 — 2026-12-18 — [crew-builder-ui] Predict still refused after Apply recipe: the table cache kept
+- What: [crew-builder-ui] Predict still refused after Apply recipe: the table cache kept the old table => rule: whatever stores position features also drops `app.tables` for that dataset and publishes `datasets`.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#9a356ff8ec
+
+## L-418 — 2026-12-18 — [crew-builder-ui] A csv with no image feature got no way out because the generic
+- What: [crew-builder-ui] A csv with no image feature got no way out because the generic missing-feature refusal came first => rule: ask the recipe check before the missing-feature refusals, for a model that kept a recipe only (a stand-in workspace in tests has none).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#e763801506
+
+## L-419 — 2026-12-18 — [crew-builder-ui] A note beside a Segmented was cut in the whole run only => rul
+- What: [crew-builder-ui] A note beside a Segmented was cut in the whole run only => rule: a text that must stay whole gets its own full-width row, and the test reads the cut state (`cut == []`), not just the text.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#1ecb33b251
+
+## L-420 — 2026-12-18 — [crew-builder-ui] A short window (525 px page) cannot hold the page of 560 px =>
+- What: [crew-builder-ui] A short window (525 px page) cannot hold the page of 560 px => rule: decide the fold by the frame's own height (`_fit_short`), not by the screen size.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#f992356f5a
+
+## L-421 — 2026-12-18 — [crew-builder-ui] A job held on purpose made `settle` wait its whole timeout =>
+- What: [crew-builder-ui] A job held on purpose made `settle` wait its whole timeout => rule: to capture a running state, hold the job with an Event and draw with `update()` only.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-105534-9586ba#f41c433594

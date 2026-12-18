@@ -458,6 +458,12 @@ def refine_build_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: i
     for k in ("min_match", "min_amp", "centre_level", "smooth_px"):      # the Advanced row's (None: today's)
         if lines is not None and lines.get(k) is not None:
             extra[k] = float(lines[k])
+    if lines is not None:
+        for k in ("polarity_x", "polarity_y"):
+            if lines.get(k):
+                extra[k] = str(lines[k])
+        if lines.get("x_pitch") is not None:
+            extra["x_pitch"] = float(lines["x_pitch"])
     return RefineJob(out, (float(pitch[0]), float(pitch[1])), polarity,
                      None if best_point is None else (float(best_point[0]), float(best_point[1])),
                      np.asarray(placement.matrix(), dtype=np.float64), channel, **extra)

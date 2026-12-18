@@ -382,6 +382,21 @@ class LinesMixin(object):
                 self.hand.grid()
             else:
                 self.hand.grid_remove()
+            # A4: in the Lines kind the Data bar and "Adjust by hand" stand in the first row, after the kind switch, and
+            # the second row is there only while "Adjust by hand" is ticked (its Draw ROI, Whole, Flip and Turn 0 ok)
+            for w in (self.crop_label, self.crop_sb, self.adjust_cb):
+                w.pack_forget()
+            if lines:
+                self.crop_label.pack(in_=self.bar1, side="left", padx=(theme.px(8), 0), before=self.csv_label)
+                self.crop_sb.pack(in_=self.bar1, side="left", padx=(theme.px(3), 0), before=self.csv_label)
+                self.adjust_cb.pack(in_=self.bar1, side="left", padx=(theme.px(8), 0), before=self.csv_label)
+            else:
+                self.crop_label.pack(in_=self.bar2, side="left", before=self.grid_row)
+                self.crop_sb.pack(in_=self.bar2, side="left", padx=(theme.px(3), theme.px(4)), before=self.grid_row)
+                self.adjust_cb.pack(in_=self.bar2, side="right")
+            self.bar2.pack_forget()
+            if not lines or hand:
+                self.bar2.pack(in_=self.bar, side="top", fill="x", pady=(theme.px(3), 0))
         except tk.TclError:
             pass
 
@@ -994,7 +1009,9 @@ class LinesMixin(object):
         pitch = self._pitch()
         info = {"strip_half": float(self.strip_half), "point": self.point, "centre_by": "mean",
                 "min_match": self.adv["min_match"], "min_amp": self.adv["min_amp"],
-                "centre_level": self.adv["centre_level"], "smooth_px": self.adv["smooth_px"]}
+                "centre_level": self.adv["centre_level"], "smooth_px": self.adv["smooth_px"],
+                # what the placing ran with, handed to the refinement so the kept points' fingerprint has it (W11)
+                "polarity_x": self.pol_x, "polarity_y": self.pol_y, "x_pitch": self.adv["x_pitch"]}
         self._busy("refine", "Refining %d sites" % len(grids))
         self._t_ref = __import__("time").perf_counter()
 

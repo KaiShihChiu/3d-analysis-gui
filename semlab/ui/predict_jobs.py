@@ -32,11 +32,12 @@ KEEP_STALE_S = 12 * 3600         # a keep folder left by a closed program is rem
 class Refused(Exception):
     """The model cannot be applied to this target; `fix` names the tab that fixes it ('alignment') or ''."""
 
-    def __init__(self, text: str, fix: str = "", csv: Any = "") -> None:
+    def __init__(self, text: str, fix: str = "", csv: Any = "", recipe: str = "") -> None:
         Exception.__init__(self, text)
         self.text = text
         self.fix = fix
-        self.csv = csv          # fix 'names': the csv the Names dialog previews
+        self.csv = csv          # fix 'names': the csv the Names dialog previews; fix 'recipe': the dataset ids
+        self.recipe = recipe    # fix 'recipe': the recipe the model's image features were made under ('' for none)
 
 
 def closest_names(missing: Sequence[str], have: Sequence[str], n: int = 3) -> List[Tuple[str, List[str]]]:
@@ -322,6 +323,7 @@ class _Acc(object):
         self.columns = []                      # type: List[str]
         self.n_rows = 0
         self.img = [0, 0, 0, None]             # rows refused, their sites, rows offered, set name
+        self.image = None                      # semlab.ml.check_prediction's answer (D-58); None: no image feature at the positions
 
     # the numbers of predict_report, counted so that they add up over the members
     def count_outside(self, frame: Any) -> Tuple[Any, Any]:
@@ -505,6 +507,12 @@ def _member(ctx: Any, acc: _Acc, info: Dict[str, Any], model: Any, base: Any, ta
         raise Refused("%s: %s" % (base.name, exc), fix="alignment" if "align" in str(exc).lower() else "")
     ctx.check()
     pdf = tbl.df
+    if acc.image is not None and acc.image.left_out:
+        # D-58: the dies the per-site gate left without image features are not predicted (their values are not the model's)
+        from semlab.ml import rows_to_predict
+        want = rows_to_predict(acc.image, [_short(table, base)] * len(pdf), pdf["SITE"].to_numpy())
+        if not bool(want.all()):
+            pdf = pdf.loc[want].reset_index(drop=True)
     for w in (tbl.report or {}).get("warnings") or []:
         w = str(w)
         m = _HOLE.match(w)
@@ -765,6 +773,31 @@ def _scoped(fn: Any, kept: Dict[str, List[str]], *args: Any, **kwargs: Any) -> A
         raise
 
 
+def image_check_of(ws: Any, model: Any, base: Any, cid: Any, sem_key: Any, ca: Any) -> Tuple[Any, Dict[str, int]]:
+    """W11-ui-recipe C (D-58): what the store says of each csv's image features against the model's record, then
+    `semlab.ml.check_prediction`. (None, {}) for a model with no image feature at the positions. Else (the check, {csv name:
+    dataset id}); the csv's answer is `Workspace.features_ready(...)` with the digest and fingerprint the model kept."""
+    import json
+    from semlab.data import image_feature_kind
+    from semlab.ml import check_prediction
+    pos = [f for f in model.features if str(f).startswith("IMG_") and image_feature_kind(f) == "position"]
+    if not pos:
+        return None, {}
+    rec = dict(getattr(model, "image_recipes", None) or {})
+    mine = rec.get(str(ca)) or (next(iter(rec.values())) if len(rec) == 1 else {})
+    digest = str((mine or {}).get("digest") or "")
+    try:
+        fp = json.loads(mine.get("fingerprint") or "") if mine and mine.get("fingerprint") else None
+    except ValueError:
+        fp = None
+    members = [(int(sem_key), str(base.name))] if cid is None else [(int(d), str(n)) for d, n in base.sources]
+    checks, ids = {}, {}
+    for did, name in members:
+        checks[name] = ws.features_ready(did, ca, pos, digest, fingerprint=fp or None)
+        ids[name] = did
+    return check_prediction(model, checks), ids
+
+
 def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, Any], sem_key: int,
                 keep: Optional[str] = None, where: Any = None) -> Dict[str, Any]:
     """Apply the experiment's final model to the SEM data `sem_key` (a csv or a collection) in the model's
@@ -813,6 +846,13 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
         raise Refused("%s has no rows in the model's care area %s (it has %s): a model is applied only to "
                       "the care area it was trained on (D-27)." % (base.name, carearea_text(ca), carearea_text(base.area)))
     from semlab.data import image_feature_kind
+    # D-58: a model that kept its recipe asks the csv's image features against it FIRST: a csv with none at all is refused
+    # as one made under other settings is (csv, feature, what is wrong) with the recipe's batch as the way out
+    kept = bool(getattr(model, "image_recipes", None))      # a model with no recipe record goes to pos_gone below
+    check, ids = image_check_of(ws, model, base, cid, sem_key, ca) if kept else (None, {})
+    if check is not None and check.refused and check.recipe:
+        bad = [n for n in ids if n in check.refused]
+        raise Refused(" ".join(check.refused[n] for n in bad), fix="recipe", csv=[ids[n] for n in bad], recipe=check.recipe)
     # the moves and the features at the positions are csv features of the load (contracts 1.7): one the load does not
     # offer now (no accepted proof, a stale table) is refused with what the load says, never sought in an image set
     pos_gone = [f for f in model.features if image_feature_kind(f) in ("move", "position") and f not in base.features]
@@ -823,6 +863,14 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
             ", ".join(pos_gone[:3]) + (", ..." if len(pos_gone) > 3 else ""), base.name,
             (": " + warn[0]) if warn else ": accept the placement and compute them again (Images, Place and "
             "Position features)."), csv="")
+    # D-58: the image features of each csv against what the model was trained under; a csv made under other settings is
+    # refused whole, naming csv, feature and difference, with the way to make them again (the recipe's batch)
+    if not kept:
+        check, ids = image_check_of(ws, model, base, cid, sem_key, ca)
+    if check is not None and check.refused:
+        bad = [n for n in ids if n in check.refused]
+        raise Refused(" ".join(check.refused[n] for n in bad), fix="recipe" if check.recipe else "",
+                      csv=[ids[n] for n in bad], recipe=check.recipe)
     img_feats = [f for f in model.features if image_feature_kind(f) == "image_set" and f not in base.features]
     site_img = None
     set_name = (info.get("image_set") or {}).get("name", "?")
@@ -865,12 +913,14 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
     if cid is None:
         acc = _Acc(model, level, multi=False)
         acc.kept_where = rows_w
+        acc.image = check
         ctx.progress(0.2, "Building the prediction table (every position)")
         _member(ctx, acc, info, model, base, base.table, base.df, aligns, overrides, tem, img, ({}, {}), 0, keep,
                 (0.2, 0.97))
     else:
         acc = _Acc(model, level, multi=len(base.sources) > 1)
         acc.kept_where = rows_w
+        acc.image = check
         try:
             n = len(base.sources)
             for k, (did, mname) in enumerate(base.sources):
@@ -890,6 +940,7 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
                 drop_file(f["path"])
             acc = _Acc(model, level, multi=len(base.sources) > 1)
             acc.kept_where = rows_w
+            acc.image = check
             ctx.progress(0.3, "Reading every csv at once (%s)" % whole)
             prep = _scoped(prepare_table, rows_w, ctx, ws, tables, int(sem_key), ca, **more)
             resolved, _pair, overrides = resolved_alignments(ws, prep, int(tem_id))
@@ -901,6 +952,8 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
                       "read there, so no row is predicted." % (base.name, acc.img[3], acc.img[0]))
     ctx.progress(0.97, "Preparing the summary")
     warnings = acc.table_words(tem)
+    if check is not None:                  # D-58: the recipe and digest beside the model, the dies left out, the warning
+        warnings = list(dict.fromkeys(list(check.warnings) + [check.named] + list(check.left_out_words))) + warnings
     if acc.img[3] is not None and acc.img[0]:
         warnings.insert(0, "%d rows of %d sites refused: their sites have no images of the set %s, which the "
                            "model's image features need (not filled)." % (acc.img[0], acc.img[1], acc.img[3]))
@@ -982,7 +1035,7 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
     return {
         "sem_key": int(sem_key), "name": base.name, "carearea": base.area, "level": level, "where": dict(rows_w),
         "wafers": wafers, "dies": by_wafer, "score": parts, "score_line": score_line(parts, level),
-        "warnings": warnings, "columns": list(acc.columns), "added": list(acc.added), "files": files,
+        "warnings": warnings, "image": None if check is None else check.to_dict(), "columns": list(acc.columns), "added": list(acc.added), "files": files,
         "columns_by_source": dict(acc.by_source), "keep": keep, "whole": bool(whole), "left_out": left,
         "counts": {"csv": len(files), "rows": int(acc.n_rows), "dies": int(sum(f["dies"] for f in files)),
                    "tem_dies": int(sum(f["tem_dies"] for f in files)), "unseen_wafers": n_unseen, "wafers": n_wafers},

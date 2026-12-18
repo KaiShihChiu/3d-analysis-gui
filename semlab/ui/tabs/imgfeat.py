@@ -3,10 +3,12 @@ prove the placement, make position features.
 
 Left: the Folders card (tabs/folderpane.py, the same choice as on the Images tab: a folder picked on one tab is the
 selection on the other; the csv, care area, site and channel chosen are kept across the two tabs and the steps).
-Right: one card whose head holds the step bar (`steps`, widgets/stepbar.py: Place, Refine, Proof, Position features; a
-step that cannot be entered yet is disabled, its reason in the tooltip) and two pages: **Place** (tabs/placing.py
+Right: one card whose head holds the step bar (`steps`, widgets/stepbar.py: 1 Place, 2 Refine, 3 Proof, 4 Position features,
+5 Recipe and batch; numbered, a chevron between them, a check on a finished step; a step that cannot be entered yet is
+disabled, its reason in the tooltip) and three pages: **Place** (tabs/placing.py
 `PlacePage`: the controls of one step at a time, Place, Refine or Proof, with one summary line above for each finished step,
-a click goes back) and **Position features** (tabs/posfeat_page.py `PosFeatPage`). The Extract card (statistics, PCA)
+a click goes back) and **Position features** (tabs/posfeat_page.py `PosFeatPage`) and **Recipe and batch** (tabs/recipe_page.py `RecipePage`, W11-ui-recipe: the Folders column is hidden there).
+The Extract card (statistics, PCA)
 stays on the Images tab.
 
 Every read is a job (the pages submit them through this tab, keyed `imgfeat.<view>`). A stored placement or a proof is
@@ -14,8 +16,8 @@ published as the bus event "placement": the Images tab's viewer reads its marker
 
 test_state() keys:
     folders / selected_folders / empty / csv / coverage / coverage_line   as the Images tab (FolderPane.page_state)
-    page           "place" | "posfeat" ;  step  place | refine | proof | posfeat ;  steps  StepBar.page_state() (each step's
-                   enabled state and reason) ;  place  PlacePage.page_state() ;  posfeat  PosFeatPage.page_state()
+    page           "place" | "posfeat" | "recipe" ;  step  place | refine | proof | posfeat | recipe ;  steps  StepBar.page_state() (each step's
+                   enabled state and reason) ;  place  PlacePage.page_state() ;  posfeat  PosFeatPage.page_state() ;  recipe  RecipePage.page_state()
 test_action(...) names: reload() / select_folders(folders) / set_csv(choice) / set_wafer(lot, wafer) / coverage_notes() /
     image_names() / set_page(page: place | posfeat; the test hook enters a disabled step too) / step(step); the pages' through act_place(action, **kw) and act_posfeat(action, **kw) (their
     actions are in tabs/placing.py and tabs/posfeat_page.py).
@@ -34,12 +36,15 @@ from semlab.ui.widgets.stepbar import StepBar
 # The steps, left to right in the order of the work (D-59). A later step (W11-ui-recipe: "Recipe and batch") is one more
 # entry here, its page in `build_content` and its state in `steps_refresh`.
 FOLDERS_WIDTH = 185             # the Folders column (theme px): the image of the Place step takes the rest of the width
-STEPS = [("place", "Place"), ("refine", "Refine"), ("proof", "Proof"), ("posfeat", "Position features")]
+STEPS = [("place", "Place"), ("refine", "Refine"), ("proof", "Proof"), ("posfeat", "Position features"),
+         ("recipe", "Recipe and batch")]
 HINTS = {"place": "Place the csv's positions on the site's image: by the peaks of the profiles (Grid) or by the lines "
                   "between bars",
          "refine": "Refine every position to its own point on its image",
          "proof": "Score the placement against the csv's own feature and accept it",
-         "posfeat": "Make image features at the positions: ROIs, statistics, correlations, TEM"}
+         "posfeat": "Make image features at the positions: ROIs, statistics, correlations, TEM",
+         "recipe": "Keep the settings of a csv as a recipe and run it on other csv of the care area"}
+PAGE_OF = {"posfeat": "posfeat", "recipe": "recipe"}      # the steps with a page of their own; the others are the Place page
 
 
 class Tab(TabBase):
@@ -68,7 +73,7 @@ class Tab(TabBase):
         f.columnconfigure(0, weight=0, minsize=P(FOLDERS_WIDTH))
         f.columnconfigure(1, weight=1)
         f.rowconfigure(0, weight=1)
-        left = ttk.Frame(f)
+        left = self.left = ttk.Frame(f)
         left.grid(row=0, column=0, sticky="nsew")
         left.columnconfigure(0, weight=1)
         left.rowconfigure(0, weight=1)
@@ -82,14 +87,17 @@ class Tab(TabBase):
         b = self.main.body
         b.columnconfigure(0, weight=1)
         b.rowconfigure(0, weight=1)
-        self.pages = {"place": ttk.Frame(b), "posfeat": ttk.Frame(b)}
+        self.pages = {"place": ttk.Frame(b), "posfeat": ttk.Frame(b), "recipe": ttk.Frame(b)}
         for pg in self.pages.values():
             pg.grid(row=0, column=0, sticky="nsew")
         self.pages["posfeat"].grid_remove()
+        self.pages["recipe"].grid_remove()
         from semlab.ui.tabs.placing import PlacePage
         self.place = PlacePage(self, self.pages["place"])
         from semlab.ui.tabs.posfeat_page import PosFeatPage
         self.posfeat = PosFeatPage(self, self.pages["posfeat"])
+        from semlab.ui.tabs.recipe_page import RecipePage
+        self.recipe = RecipePage(self, self.pages["recipe"])
         self.subscribe("images", lambda **kw: self.act_reload())
         self.subscribe("datasets", lambda **kw: self.act_reload())
         self.subscribe("project", lambda **kw: self.act_reload())
@@ -108,6 +116,7 @@ class Tab(TabBase):
                         on_done=self.folders.overview_done)
             self.place.relabel()
             self.posfeat.relabel()
+            self.recipe.relabel()
 
     def act_reload(self) -> None:
         if not self.built or self.app.ws is None:
@@ -134,6 +143,8 @@ class Tab(TabBase):
             self.place.on_show()
         elif self.page == "posfeat":
             self.posfeat.on_show()
+        elif self.page == "recipe":
+            self.recipe.context_changed()
 
     def linked_csv(self) -> Optional[int]:
         return self.folders.linked_csv()
@@ -193,7 +204,7 @@ class Tab(TabBase):
     @property
     def step(self) -> str:
         """The step shown: place | refine | proof | posfeat."""
-        if self.page == "posfeat" or getattr(self, "place", None) is None:
+        if self.page in PAGE_OF or getattr(self, "place", None) is None:
             return self.page
         return self.place.step()
 
@@ -203,8 +214,8 @@ class Tab(TabBase):
             return False
         if not self.steps.is_enabled(step):       # a step not yet open goes nowhere (its tip says why)
             return False
-        if step == "posfeat":
-            self.act_set_page("posfeat")
+        if step in PAGE_OF:
+            self.act_set_page(PAGE_OF[step])
         else:
             self.act_set_page("place")
             self.place.act_side("sites" if step == "place" else step)
@@ -219,6 +230,10 @@ class Tab(TabBase):
             if self._steps_seen.get(k) != (ok, why):
                 self._steps_seen[k] = (ok, why)
                 self.steps.set_step(k, ok, why)
+        sums = self.place.summaries()
+        for k in ("place", "refine", "proof"):
+            self.steps.set_done(k, bool(sums[k]))
+        self.steps.set_done("posfeat", self.posfeat.features_kept())
         if self.steps.value != self.step:
             self.steps.set(self.step)
 
@@ -240,12 +255,33 @@ class Tab(TabBase):
             self.posfeat.on_show()
         elif was == "posfeat":
             self.posfeat.on_hide()
+        if page == "recipe":
+            self.recipe.on_show()
+        elif was == "recipe":
+            self.recipe.on_hide()
+        self._folders_shown(page != "recipe")
         self.steps_refresh()
+
+    def _folders_shown(self, on: bool) -> None:
+        """The Recipe and batch step has no Folders column (its csv are chosen in it): the room goes to its tables."""
+        if on == getattr(self, "_folders_on", True):
+            return
+        self._folders_on = on
+        if on:
+            self.left.grid()
+            self.frame.columnconfigure(0, minsize=theme.px(FOLDERS_WIDTH))
+        else:
+            self.left.grid_remove()
+            self.frame.columnconfigure(0, minsize=0)
+            self.main.grid_configure(padx=0)
+        if on:
+            self.main.grid_configure(padx=(card_gap(), 0))
 
     # ================================================================================== test hook
     def test_state(self) -> Dict[str, Any]:
         st = TabBase.test_state(self)
         st.update(self.folders.page_state())
         st.update({"page": self.page, "step": self.step, "steps": self.steps.page_state(),
-                   "place": self.place.page_state(), "posfeat": self.posfeat.page_state()})
+                   "place": self.place.page_state(), "posfeat": self.posfeat.page_state(),
+                   "recipe": self.recipe.page_state()})
         return st

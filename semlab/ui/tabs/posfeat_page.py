@@ -45,6 +45,13 @@ def short_name(value: Any) -> str:
     return "%s_%s" % (channel_label(channel), rest)
 
 
+def short_text(text: Any) -> str:
+    """`short_name` for every image feature named inside a text (a list of features, a words line): the Model tab's lists
+    show the channel as the Images tab does (SumEx, BSE, SE N); the stored names stay as they are (W11-ui-recipe E)."""
+    import re
+    return re.sub(r"IMG_[A-Za-z0-9]+_[A-Za-z0-9_]+", lambda m: short_name(m.group(0)), str(text))
+
+
 def cell_tip(table: Any, e: Any) -> Optional[str]:
     """The whole name of the cell under the mouse when the table shows it cut, else no tip."""
     if e is None:
@@ -675,6 +682,15 @@ class PosFeatPage(object):
         else:
             self.kept_label.configure(text=k.get("words", ""))
         self._enable()
+        fn = getattr(self.tab, "steps_refresh", None)
+        if fn is not None:
+            fn()
+
+    def features_kept(self) -> bool:
+        """The csv holds features that still hold (the step bar marks the step finished)."""
+        a = self._area()
+        k = a.get("kept") if a else None
+        return bool(a and a.get("accepted") and k is not None and not k.get("stale"))
 
     # ===================================================================================== jobs and busy
     def _submit(self, fn: Any, *args: Any, name: str, view: str, **kw: Any) -> Any:

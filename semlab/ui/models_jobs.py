@@ -268,8 +268,22 @@ def diff_job(ctx: Any, ws: Any, name: str, version: int, against: Optional[int])
 # ------------------------------------------------------------------------------------ changes
 
 def register_job(ctx: Any, ws: Any, exp_id: int, name: str, note: str, in_use: bool) -> Dict[str, Any]:
-    v = registry_of(ws).register(int(exp_id), name, note=note or "", stage="in_use" if in_use else "candidate")
+    reg = registry_of(ws)
+    v = reg.register(int(exp_id), name, note=note or "", stage="in_use" if in_use else "candidate")
+    _register_uses(ws, reg, v.name, int(v.version))
     return {"name": v.name, "version": int(v.version), "stage": v.stage, "exp_id": int(exp_id)}
+
+
+def _register_uses(ws: Any, reg: Any, name: str, version: Optional[int]) -> None:
+    """W11-ui-recipe C: the digests of a registered model's image features are in use: the recipe with that digest is not
+    deleted while the model stays (`image_uses` gives what to hand to the store)."""
+    for used_by, digest, ca in reg.image_uses(name, version):
+        ws.register_digest_use(digest, used_by, ca)
+
+
+def _unregister_uses(ws: Any, reg: Any, name: str, version: Optional[int]) -> None:
+    for used_by, digest, _ca in reg.image_uses(name, version):
+        ws.unregister_digest_use(digest, used_by)
 
 
 def stage_job(ctx: Any, ws: Any, name: str, version: int, stage: str) -> Dict[str, Any]:
@@ -278,12 +292,25 @@ def stage_job(ctx: Any, ws: Any, name: str, version: int, stage: str) -> Dict[st
 
 
 def rename_job(ctx: Any, ws: Any, name: str, new_name: str) -> str:
-    registry_of(ws).rename(name, new_name)
+    reg = registry_of(ws)
+    _unregister_uses(ws, reg, name, None)            # the registrations are by "<name> v<version>"
+    try:
+        reg.rename(name, new_name)
+    except Exception:
+        _register_uses(ws, reg, name, None)
+        raise
+    _register_uses(ws, reg, str(new_name).strip(), None)
     return str(new_name).strip()
 
 
 def delete_job(ctx: Any, ws: Any, name: str, version: Optional[int]) -> str:
-    registry_of(ws).delete(name, version)
+    reg = registry_of(ws)
+    _unregister_uses(ws, reg, name, version)
+    try:
+        reg.delete(name, version)
+    except Exception:
+        _register_uses(ws, reg, name, version)
+        raise
     return name
 
 
