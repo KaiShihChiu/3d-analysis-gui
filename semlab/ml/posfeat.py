@@ -518,10 +518,14 @@ def jump_table(table: pd.DataFrame, columns: Optional[Sequence[str]] = None, sit
     k = int(g.max()) + 1 if len(g) else 0
     ok = np.isfinite(v)
     v0 = np.where(ok, v, 0.0)
-    onehot = np.zeros((len(g), k))
-    onehot[np.arange(len(g)), g] = 1.0
-    cnt_g = onehot.T @ ok.astype(np.float64)           # k x F
-    sum_g = onehot.T @ v0
+    # per site the count and the sum of each feature: a bincount a feature. (A one-hot matrix, positions x sites, then
+    # onehot.T @ values, was 8 bytes x positions x sites: 150 MB at 90 sites of 2280 lines, growing with the square of
+    # the sites.)
+    cnt_g = np.empty((k, len(cols)))                   # k x F
+    sum_g = np.empty((k, len(cols)))
+    for f in range(len(cols)):                         # a loop over the features (tens)
+        cnt_g[:, f] = np.bincount(g, weights=ok[:, f], minlength=k)
+        sum_g[:, f] = np.bincount(g, weights=v0[:, f], minlength=k)
     n = ok.sum(axis=0).astype(np.float64)
     with np.errstate(invalid="ignore", divide="ignore"):
         mean = v0.sum(axis=0) / np.maximum(n, 1.0)

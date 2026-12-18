@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "run_id": "20261219-011212-7fae18",
+  "agent_id": "ac5c2b3ec84c50aba",
+  "role": "builder-ml",
+  "since": null,
+  "started": "2026-12-18T17:12:12.266000+00:00",
+  "ended": "2026-12-18T18:33:21.039000+00:00",
+  "duration_s": 4868,
+  "messages": 55,
+  "tools": {
+    "Read": 2,
+    "Bash": 48,
+    "PowerShell": 1,
+    "Write": 5,
+    "Edit": 3
+  },
+  "skills": {},
+  "tokens": {
+    "input": 110,
+    "output": 51273,
+    "cache_read": 4251506,
+    "cache_create": 468505,
+    "total": 4771394
+  },
+  "peak_context": 128865,
+  "start_context": 16685,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 112180,
+  "model_s": 397.1,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.5,
+    "test": 474.8,
+    "build": 0.0,
+    "read": 3.0,
+    "edit": 3.1,
+    "wait": 540.6,
+    "shell": 3449.6,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 5,
+    "build": 0,
+    "read": 8,
+    "edit": 8,
+    "wait": 1,
+    "shell": 36,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "test",
+    "count": 1,
+    "seconds": 214.8,
+    "label": "python.exe -B -m unittest"
+  },
+  "growth_by_kind": {
+    "read": 32788,
+    "check": 1658,
+    "tool": 21599,
+    "model": 49534,
+    "prompt": 6601,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.21,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 8366,
+    "chars": 18527,
+    "kind": "read",
+    "tool": "Bash",
+    "label": "sed -n 380,720p fswrefine.py"
+  },
+  "changed_lines": 132,
+  "tool_calls": {
+    "Read": 2,
+    "Bash": 48,
+    "PowerShell": 1,
+    "Write": 5,
+    "Edit": 3
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-ml/playbook.md"
+  },
+  "brief_rest": true,
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/inbox/E-626.md",
+        "first": 1,
+        "last": 14,
+        "delivered": 15,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 2,
+            "last": 2
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "docs/crew/roles/builder-ml/playbook.md",
+        "first": 1,
+        "last": 153,
+        "delivered": 153,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/csvjob.py",
+        "first": 251,
+        "last": 325,
+        "delivered": 75,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/fswlines.py",
+        "first": 820,
+        "last": 863,
+        "delivered": 4,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/fswrefine.py",
+        "first": 380,
+        "last": 749,
+        "delivered": 309,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/gate.py",
+        "first": 210,
+        "last": 224,
+        "delivered": 4,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/posfeat.py",
+        "first": 440,
+        "last": 788,
+        "delivered": 175,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/refine.py",
+        "first": 369,
+        "last": 427,
+        "delivered": 6,
+        "repeated": 0
+      },
+      {
+        "path": "tests/ml/test_owner_scale.py",
+        "first": 1,
+        "last": 147,
+        "delivered": 140,
+        "repeated": 0
+      },
+      {
+        "path": "tests/ml/test_posfeat.py",
+        "first": 314,
+        "last": 314,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "tools/bench/probe_16bit_site.py",
+        "first": 1,
+        "last": 150,
+        "delivered": 150,
+        "repeated": 0
+      }
+    ],
+    "searches": 25,
+    "search_batches": 25,
+    "search_requests": 33,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 8,
+      "succeeded": 8,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797615846.07
+    },
+    "unknown": 32,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 1,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 31,
+    "output_lines": {
+      "examined": 1627,
+      "attributed": 1032
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 6,
+      "bytes": 148779,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

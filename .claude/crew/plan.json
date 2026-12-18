@@ -7204,7 +7204,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-19T00:36:41",
       "answers": [
         "E-626"
@@ -7213,10 +7213,19 @@
         {
           "n": "1",
           "text": "E-626: the peak at 90 is within 50 MB of the peak at 30, or the held per-site data is named and judged fine (friction only: 490 MB is not a problem at the owner's scale).",
-          "state": "open",
+          "state": "done",
           "from": "E-626"
         }
-      ]
+      ],
+      "started": "2026-12-19T01:11:59",
+      "runsBefore": 210,
+      "runs": [
+        "20261219-011212-7fae18"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-19T02:46:36",
+      "note": "strips rebuilt per pass; jump_table by bincount; working set +22 MB from 30 to 90 sites (was +127); 348 tests OK"
     }
   ]
 }

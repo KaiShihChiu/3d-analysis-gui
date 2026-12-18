@@ -483,6 +483,21 @@ class _Site:
     prof_s: Optional[np.ndarray] = None
 
 
+def _site_strips(s, w, cut):
+    """(strips, strips smoothed for the match, bad) of one site, made from its image now (read through `image_of`): the
+    ground out, a NaN strip set to 0 (`bad`: not found). `cut` = (reach, half, mask_px, smooth). Nothing is kept."""
+    from scipy.ndimage import gaussian_filter1d
+    reach, half, mask_px, smooth = cut
+    img = np.asarray(image_of(s.image))
+    prof = _strips(img, np.where(np.isfinite(w.mid), w.mid, np.where(w.ok, w.start[:, 0], 0.0)), w.y0, half, reach)
+    prof = _ground_out(prof, w.y0, w.row_ys, mask_px, img.shape[0], _column_shifts(w.start, w.ok, w.lab, w.row_ys))
+    del img
+    bad = ~np.isfinite(prof).all(axis=1)                                 # a NaN pixel in the strip: not found
+    prof[bad] = 0.0
+    prof_s = gaussian_filter1d(prof, smooth, axis=1, mode="nearest") if smooth > 0 else prof
+    return prof, prof_s, bad
+
+
 def refine_lines(job, cancel=None, progress=None):
     """[process] Level 3 of D-53 for the kind `lines` (the module says how): `job` is a `refine.RefineJob` with kind
     'lines', `strip_half`, `point` and `centre_by`. Returns `refine.RefineResult` with `lines` set."""
@@ -555,7 +570,9 @@ def refine_lines(job, cancel=None, progress=None):
     wx = tr + int(math.ceil(win)) + 1
     reach = max(wx + 4, int(round(0.85 * px_y)))                        # the strip profile's rows each way
     mask_px = GROUND_SHARE * min_gap
-    # x and the strips, ground out
+    # x of each site; the strips are NOT kept (a site's strips are 2 reach + 1 floats a line, about 2 MB a site at 2280 lines,
+    # and the rounds below would hold every site's): each pass reads the site's image again and makes them (`_site_strips`)
+    cut = (reach, half, mask_px, smooth)
     for s, w in zip(job.sites, work):
         img = np.asarray(image_of(s.image))
         if img.ndim != 2:
@@ -563,16 +580,12 @@ def refine_lines(job, cancel=None, progress=None):
         w.mid = midlines(img, np.where(w.ok, w.start[:, 0], np.nan), np.where(w.ok, w.start[:, 1], np.nan),
                          reach_x)
         w.y0 = np.floor(np.where(w.ok, w.start[:, 1], 0.0) + 0.5).astype(np.int64)
-        prof = _strips(img, np.where(np.isfinite(w.mid), w.mid, np.where(w.ok, w.start[:, 0], 0.0)), w.y0, half,
-                       reach)
-        w.prof = _ground_out(prof, w.y0, w.row_ys, mask_px, img.shape[0],
-                             _column_shifts(w.start, w.ok, w.lab, w.row_ys))
-        w.bad = ~np.isfinite(w.prof).all(axis=1)                         # a NaN pixel in the strip: not found
-        w.prof[w.bad] = 0.0
-        w.prof_s = gaussian_filter1d(w.prof, smooth, axis=1, mode="nearest") if smooth > 0 else w.prof
+        w.bad = np.zeros(w.n, dtype=bool)
         w.y = np.zeros(w.n)                                              # the place relative to y0 (rows)
-        del img, prof                                                    # the image goes before the next site's is read
-    # rounds: the mean line of each kind from the aligned strips, every line matched to it
+        del img                                                          # the image goes before the next site's is read
+    # rounds: the mean line of each kind from the aligned strips, every line matched to it. Two passes over the sites a
+    # round, each with one site's strips alive: the kinds are disjoint lines, so a kind's mean and match do not read
+    # another kind's lines and all kinds share one pass.
     u = np.arange(-tr, tr + 1, dtype=np.float64)
     means = {}
     settle = []
@@ -581,15 +594,25 @@ def refine_lines(job, cancel=None, progress=None):
         if cancel is not None and cancel():
             raise Cancelled("The refinement was cancelled.")
         moved = 0.0
-        for kd in range(n_kinds):
-            parts = []
-            for w in work:
-                use = w.ok & (w.kind == kd) & (w.found if rnd else True)
-                if use.any():
-                    parts.append(_resample(w.prof[use], w.y[use], u))
-            if not parts:
+        sums = {}                                    # kind: (the running sum of the aligned strips' rows, how many rows)
+        for s, w in zip(job.sites, work):
+            uses = {kd: w.ok & (w.kind == kd) & (w.found if rnd else True) for kd in range(n_kinds)}
+            uses = {kd: use for kd, use in uses.items() if use.any()}
+            if not uses:
                 continue
-            tmean = np.vstack(parts).mean(axis=0)
+            prof = _site_strips(s, w, cut)[0]
+            for kd, use in uses.items():
+                part = _resample(prof[use], w.y[use], u)
+                if kd in sums:                       # the rows are added in the order vstack(parts).mean(axis=0) adds them
+                    sums[kd] = (np.add.reduce(np.vstack([sums[kd][0][None, :], part]), axis=0), sums[kd][1] + len(part))
+                else:
+                    sums[kd] = (np.add.reduce(part, axis=0), len(part))
+            del prof
+        tmatch_of = {}
+        for kd in range(n_kinds):
+            if kd not in sums:
+                continue
+            tmean = sums[kd][0] / sums[kd][1]
             # the mean line (its top and centre, what is reported) is read on the strips as they are; only the match
             # is made on smoothed strips against the same smoothing of the mean line, so that the shift found is the
             # shift of the unsmoothed line (a smoothing moves a skewed top toward its gentle side, strip and template
@@ -597,16 +620,19 @@ def refine_lines(job, cancel=None, progress=None):
             top, centre, height = _top_and_centre(u, tmean, level)
             if not height > 0:
                 raise MlError("The mean line of kind %d has no peak: nothing to match." % kd)
-            means[kd] = (tmean, top, centre, height, int(sum(len(p) for p in parts)))
-            tmatch = gaussian_filter1d(tmean, smooth, mode="constant") if smooth > 0 else tmean
-            for w in work:
-                sel = np.flatnonzero(w.ok & (w.kind == kd))
-                if not len(sel):
-                    continue
-                shift, val, inside, amp = _match(w.prof_s[sel], u, tmatch, top, win, wx)
+            means[kd] = (tmean, top, centre, height, int(sums[kd][1]))
+            tmatch_of[kd] = gaussian_filter1d(tmean, smooth, mode="constant") if smooth > 0 else tmean
+        for s, w in zip(job.sites, work):
+            sels = {kd: np.flatnonzero(w.ok & (w.kind == kd)) for kd in tmatch_of}
+            sels = {kd: sel for kd, sel in sels.items() if len(sel)}
+            if not sels:
+                continue
+            _prof, prof_s, bad = _site_strips(s, w, cut)
+            for kd, sel in sels.items():
+                shift, val, inside, amp = _match(prof_s[sel], u, tmatch_of[kd], means[kd][1], win, wx)
                 new = shift                                              # the line's top, relative to its whole row
                 found = (inside & (val >= min_match) & (amp >= min_amp) & (np.abs(new) < BOUND * min_gap)
-                         & ~w.bad[sel])
+                         & ~bad[sel])
                 w.amp[sel] = amp
                 if rnd:
                     both = found & w.found[sel]
@@ -616,6 +642,7 @@ def refine_lines(job, cancel=None, progress=None):
                 w.match[sel] = val
                 w.inside[sel] = inside
                 w.found[sel] = found
+            del _prof, prof_s, bad
         rounds = rnd + 1
         settle.append(moved)
         if progress is not None:
@@ -624,7 +651,8 @@ def refine_lines(job, cancel=None, progress=None):
             break
     if not means:
         raise MlError("No line matched a mean line: nothing is refined.")
-    return _finish(job, work, means, u, words_kinds, rounds, settle, n_kinds, rf, half, (min_match, min_amp, level, smooth))
+    return _finish(job, work, means, u, words_kinds, rounds, settle, n_kinds, rf, half, (min_match, min_amp, level, smooth),
+                   cut)
 
 
 def _own_gaps(prof: np.ndarray, y_rel: np.ndarray, level: float = EDGE_LEVEL) -> np.ndarray:
@@ -654,7 +682,8 @@ def _own_gaps(prof: np.ndarray, y_rel: np.ndarray, level: float = EDGE_LEVEL) ->
     return out
 
 
-def _finish(job, work, means, u, words_kinds, rounds, settle, n_kinds, rf, half, args=(MIN_MATCH, MIN_AMP, EDGE_LEVEL, 0.0)):
+def _finish(job, work, means, u, words_kinds, rounds, settle, n_kinds, rf, half, args=(MIN_MATCH, MIN_AMP, EDGE_LEVEL, 0.0),
+            cut=None):
     min_match, min_amp, level, smooth = args
     px_x, px_y = float(job.pitch_px[0]), float(job.pitch_px[1])
     inv = None
@@ -685,7 +714,7 @@ def _finish(job, work, means, u, words_kinds, rounds, settle, n_kinds, rf, half,
         # the matched shift put the mean line's TOP at y0 + y; the centre is the mean line's, carried over
         y_ctr = y_top + (ctr_of - top_of)
         if job.centre_by in ("own", "mix") and len(sel):
-            own = _own_gaps(w.prof[sel], w.y[sel], level)
+            own = _own_gaps(_site_strips(s, w, cut)[0][sel], w.y[sel], level)
             carried = (ctr_of - top_of)[sel]
             if job.centre_by == "own":
                 gap = np.where(np.isfinite(own), own, carried)

@@ -23,12 +23,19 @@ import semlab.ml as ml
 from semlab.data import placement as PL
 from semlab.ml import csvjob as cj
 from semlab.ml import fswlines as fl
+from semlab.ml import posfeat as pf_posfeat
 from semlab.ml import profiles as pf
 from semlab.ml.posfeat import RoiBox, RoiSet
 
 CHECK = "GLR_FSW_L0"
 COLS, ROWS = 30, 76
 _CACHE = {}
+# bytes a site, from `GrowthPerSiteTest` (6 x 6 lines, 10 against 80 sites, tracemalloc): kept result 40 kB measured (its own
+# arrays 8 kB; the fit, refinement and proof records hold the rest), traced peak 31 kB, alive after a refinement round 26 kB
+# (79 kB when every site's strips were held: the bound sits between). At 2000 x 2000 px, 90 sites: kept 0.71 MB a site.
+PER_SITE_KEPT_MAX = 60e3
+PER_SITE_PEAK_MAX = 45e3
+PER_SITE_ROUNDS_MAX = 45e3
 
 
 def _params():
@@ -226,6 +233,75 @@ class FreedImagesTest(unittest.TestCase):
         print("[owner scale peak] 3 sites %.1f MB, 9 sites %.1f MB (traced above the caller's own)" % (
             peaks[3] / 1e6, peaks[9] / 1e6))
         self.assertLess(peaks[9], 1.5 * peaks[3], "the peak grows with the sites: %s" % peaks)
+
+
+class GrowthPerSiteTest(unittest.TestCase):
+    """E-626: at 2000 x 2000 px a csv job's working set grew 1.9 MB a site beyond its result. Two things held it: the
+    lines refinement kept every site's strips (2280 lines x 105 columns of float64 = 1.9 MB a site) for its rounds, now made
+    again from the site's image in each pass; and `jump_table` built a one-hot matrix of positions x sites (8 bytes each:
+    150 MB at 90 sites, growing with the square of the sites), now a bincount a feature."""
+
+    def _traced(self, n):
+        import tracemalloc
+        loaded = []
+        sites, size, rows_ok = FreedImagesTest._small_sites(self, n, loaded)
+        gc.collect()
+        tracemalloc.start()
+        base = tracemalloc.get_traced_memory()[0]
+        held = []                                                # what is alive after each round of the refinement
+
+        def progress(f, text):
+            if ": round " in text:
+                held.append(tracemalloc.get_traced_memory()[0] - base)
+        r = cj.apply_to_csv(job_of(sites, size, rows_ok), progress=progress)
+        cur, peak = tracemalloc.get_traced_memory()
+        kept = cur - base
+        tracemalloc.stop()
+        self.assertEqual(r.state, "done", r.reason)
+        self.assertTrue(held)
+        return peak - base, kept, r, max(held)
+
+    def test_the_peak_and_the_result_grow_by_less_than_a_bound_a_site(self):
+        self._traced(3)                                          # imports and caches are made once
+        p10, k10, _, h10 = self._traced(10)
+        p80, k80, r, h80 = self._traced(80)
+        per_peak, per_kept, per_held = (p80 - p10) / 70.0, (k80 - k10) / 70.0, (h80 - h10) / 70.0
+        print("[owner scale growth] 10 sites: peak %.2f MB, kept %.2f MB; 80 sites: peak %.2f MB, kept %.2f MB; per site: peak "
+              "%.0f kB, kept %.0f kB, alive in the rounds %.0f kB (the result's own arrays %.0f kB a site)" % (
+                  p10 / 1e6, k10 / 1e6, p80 / 1e6, k80 / 1e6, per_peak / 1e3, per_kept / 1e3, per_held / 1e3,
+                  r.features.table.memory_usage(deep=True).sum() / len(r.sites_done) / 1e3))
+        self.assertLess(per_kept, PER_SITE_KEPT_MAX, "the kept result grows by %.0f kB a site" % (per_kept / 1e3))
+        self.assertLess(per_peak, PER_SITE_PEAK_MAX, "the traced peak grows by %.0f kB a site" % (per_peak / 1e3))
+        self.assertLess(per_held, PER_SITE_ROUNDS_MAX, "%.0f kB a site is alive in the refinement's rounds (every site's "
+                        "strips held?)" % (per_held / 1e3))
+
+    def test_the_jump_table_equals_a_loop_over_sites_and_holds_no_matrix_of_positions_by_sites(self):
+        import tracemalloc
+        rng = np.random.RandomState(3)
+        k, per = 120, 400
+        table = pd.DataFrame({"SRCROW": np.arange(k * per), "SITE": np.repeat(np.arange(k), per),
+                              "a": rng.normal(10, 1, k * per) + np.repeat(rng.normal(0, 2, k), per),
+                              "b": rng.normal(5, 1, k * per)})
+        table.loc[rng.uniform(size=len(table)) < 0.1, "b"] = np.nan
+        got = pf_posfeat.jump_table(table).set_index("feature")
+        for col in ("a", "b"):
+            v = table[col].to_numpy(float)
+            ok = np.isfinite(v)
+            mean = v[ok].mean()
+            sst = ((v[ok] - mean) ** 2).sum()
+            ssb = sum(float(ok[g].sum()) * (v[g][ok[g]].mean() - mean) ** 2 for g in
+                      (table["SITE"].to_numpy() == i for i in range(k)))
+            self.assertAlmostEqual(got.loc[col, "share"], ssb / sst, places=12)
+            self.assertAlmostEqual(got.loc[col, "expected"], (k - 1) / (ok.sum() - 1.0), places=12)
+        onehot_bytes = len(table) * k * 8
+        gc.collect()
+        tracemalloc.start()
+        pf_posfeat.jump_table(table)
+        peak = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        print("[owner scale jump] %d positions x %d sites: peak %.2f MB against the one-hot matrix's %.2f MB" % (
+            len(table), k, peak / 1e6, onehot_bytes / 1e6))
+        self.assertLess(peak, 0.5 * onehot_bytes, "a matrix of positions by sites is built again")
 
 
 if __name__ == "__main__":

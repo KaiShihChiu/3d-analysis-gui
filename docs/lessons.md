@@ -3104,3 +3104,17 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-235749-134ffe#85895beb80
+
+## L-444 — 2026-12-19 — [crew-builder-ml] The first fix (strips freed) left the traced peak at 327 MB be
+- What: [crew-builder-ml] The first fix (strips freed) left the traced peak at 327 MB because the peak was in another stage (`jump_table`'s one-hot matrix, quadratic in the sites), and the per-stage "held now" number [cut here: 15 of 415 characters] => rule: for a growth hunt, record the traced current at each stage and the stack at the traced maximum (polling thread), and look at the peak's place at both sizes before and after each fix.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-011212-7fae18#446de863ea
+
+## L-445 — 2026-12-19 — [crew-builder-ml] A one-hot matrix times a value matrix (`onehot.T @ v`) is posi
+- What: [crew-builder-ml] A one-hot matrix times a value matrix (`onehot.T @ v`) is positions x groups of floats: it grows with the square of the sites and its sums are not bit-reproducible => rule: group sums by `np.bincount(weights=...)` per column, never a one-hot product, when positions and groups both grow with the sites.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-011212-7fae18#25a24a5841
