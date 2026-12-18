@@ -46,7 +46,19 @@ def _record_of(model) -> Dict[str, Dict[str, str]]:
     for ca, v in dict(rec or {}).items():
         out[str(ca)] = {"digest": str(_get(v, "digest", "") or ""), "fingerprint": str(_get(v, "fingerprint", "") or ""),
                         "recipe": str(_get(v, "recipe", "") or "")}
+        mode = _mode_text(_get(v, PIXEL_MODE, ""))
+        if mode:                                   # absent on records kept before the bit depth was recorded
+            out[str(ca)][PIXEL_MODE] = mode
     return out
+
+
+PIXEL_MODE = "pixel_mode"      # the field builder-data writes (a text: the images' pixel mode, e.g. "L" 8-bit, "I;16" 16-bit)
+
+
+def _mode_text(v) -> str:
+    """A pixel mode as comparable text ('' when unknown): stripped and lower-cased; None, '' and 'unknown' are unknown."""
+    s = str(v if v is not None else "").strip().lower()
+    return "" if s in ("", "none", "unknown", "?") else s
 
 
 @dataclass(frozen=True)
@@ -59,6 +71,7 @@ class TrainedUnder:
     agreement: Any
     fingerprint: str
     recipe: str = ""
+    pixel_mode: str = ""
 
 
 def image_recipe_record(features: Sequence[str], trained: Sequence[TrainedUnder]) -> Dict[str, Dict[str, str]]:
@@ -84,6 +97,9 @@ def image_recipe_record(features: Sequence[str], trained: Sequence[TrainedUnder]
             raise MlError("Training with image features of care area %s is refused: the csv agree but name no digest."
                           % (t.carearea or "(none)"))
         out[str(t.carearea)] = {"digest": digest, "fingerprint": str(t.fingerprint or ""), "recipe": str(t.recipe or "")}
+        mode = _mode_text(t.pixel_mode)
+        if mode:
+            out[str(t.carearea)][PIXEL_MODE] = mode
     return out
 
 
@@ -176,6 +192,8 @@ def check_prediction(model: Any, checks: Mapping[str, Any], die_of_site: Optiona
     words: List[str] = [named]
     if not rec:
         warnings.append(named + " Its predictions on image features are used as they stand.")
+    model_modes = {v[PIXEL_MODE] for v in rec.values() if v.get(PIXEL_MODE)}
+    unknown: List[str] = []
     predict, refused = [], {}
     left_out: Dict[str, Dict[int, str]] = {}
     left_words: List[str] = []
@@ -189,6 +207,15 @@ def check_prediction(model: Any, checks: Mapping[str, Any], die_of_site: Optiona
                    "to the check)")
         else:
             msg = str(_get(c, "words", "") or ("the csv's image features are not ready (%s)" % (kind or "no answer")))
+        if ok and rec:
+            csv_mode = _mode_text(_get(c, PIXEL_MODE, ""))
+            if model_modes and csv_mode and csv_mode not in model_modes:
+                ok = False
+                msg = ("the model was trained on images of pixel mode %s and this csv's images are of pixel mode %s: a model "
+                       "does not predict images of another bit depth, make the model again on these images"
+                       % (" / ".join(sorted(model_modes)), csv_mode))
+            elif not (model_modes and csv_mode):
+                unknown.append(csv)
         if ok:
             predict.append(csv)
             lo = dict(_get(c, "left_out", {}) or {})
@@ -204,6 +231,12 @@ def check_prediction(model: Any, checks: Mapping[str, Any], die_of_site: Optiona
             refused[csv] = "Csv %s is not predicted: the model needs the image feature%s %s%s. %s" % (
                 csv, "" if len(what) == 1 else "s", ", ".join(str(f) for f in what[:4]), " ..." if len(what) > 4 else "",
                 msg if msg.endswith(".") else msg + ".")
+    unknown = [c for c in unknown if c in predict]
+    if unknown:
+        warnings.append("Bit depth unknown: %s not record the pixel mode of its images, so whether csv %s has images of the bit "
+                        "depth the model was trained on cannot be checked (an 8-bit model on 16-bit images predicts nonsense)."
+                        % ("the model's record does" if not model_modes else "the csv's answer does",
+                           ", ".join(unknown[:4]) + (" ..." if len(unknown) > 4 else "")))
     words.extend(refused[c] for c in refused)
     words.extend(left_words)
     if len(refused):

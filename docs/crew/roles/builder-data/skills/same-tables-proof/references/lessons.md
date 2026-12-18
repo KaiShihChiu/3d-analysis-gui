@@ -125,3 +125,10 @@
 - How to apply: attach a column the workspace adds to an existing location group, taking its key, rows and grid from that group's own features; then prove old and new tables equal on every fixture (load, location_groups, `build_die_table`, collection facts) before building anything on the column.
 - Rule: A column the workspace adds to a csv's table rides on an existing group (its key, rows and grid), and old and new tables are proved equal on every fixture first
 - Source: handoff-rule of run 20261217-015756-3840c3#d7fdaa64f6
+
+## L-338 — 2026-12-17 — [crew-builder-data] A rider rule by name also turns a csv's own column of that s
+- What: [crew-builder-data] A rider rule by name also turns a csv's own column of that spelling into a rider, and only a planted csv showed its group key change => rule: when a name rule widens which columns ride, plant a csv with an own column of the new spelling in the old-against-new run and tally its difference apart.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-031455-4e1482#934f2f87b9

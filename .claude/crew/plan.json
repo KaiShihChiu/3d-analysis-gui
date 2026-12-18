@@ -6918,19 +6918,35 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T19:59:18",
       "answers": [
-        "E-606"
+        "E-606",
+        "E-613"
       ],
       "parts": [
         {
           "n": "1",
           "text": "E-606: the digest of the same settings differs between a csv of 8-bit and a csv of 16-bit images (pixel mode kept with the images or the features), shown by a test that makes both depths of `fsw_re...",
-          "state": "open",
+          "state": "done",
           "from": "E-606"
+        },
+        {
+          "n": "2",
+          "text": "E-613: `TrainedUnder(carearea, agreement, fingerprint, recipe, pixel_mode)` is given it at training (it lands in `FinalModel.image_recipes[carearea][\"pixel_mode\"]`) and `Workspace.features_ready(.....",
+          "state": "done",
+          "from": "E-613"
         }
-      ]
+      ],
+      "started": "2026-12-18T20:24:49",
+      "runsBefore": 201,
+      "runs": [
+        "20261218-202803-65cb91"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-18T21:10:45",
+      "note": "pixel_mode in the fingerprint when known; old records unknown and unchanged digest; 516 tests OK"
     },
     {
       "id": "W12-ml-depth",
@@ -6939,7 +6955,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T19:59:19",
       "answers": [
         "E-607",
@@ -6950,22 +6966,121 @@
         {
           "n": "1",
           "text": "E-607: with builder-data's pixel mode in the fingerprint a csv of the other depth is refused by `check_prediction` as a csv under other settings (`test_fsw_recipe_16bit.DepthOfAModelTest` prints th...",
-          "state": "open",
+          "state": "done",
           "from": "E-607"
         },
         {
           "n": "2",
           "text": "E-608: `python -m tools.bench.probe_16bit_site --out <scratch> --sites 2 --shift-x 11 --shift-y 13` (the probe writes `reason` per run) keeps site 2, or the limit is said in words (how far a csv ma...",
-          "state": "open",
+          "state": "done",
           "from": "E-608"
         },
         {
           "n": "3",
           "text": "E-609: main says whether 1.9 GB is acceptable on the owner's machine, or a job takes its images one site at a time and the probe at `--sites 6` shows a flat peak.",
-          "state": "open",
+          "state": "done",
           "from": "E-609"
         }
+      ],
+      "started": "2026-12-18T20:24:59",
+      "runsBefore": 201,
+      "runs": [
+        "20261218-202513-10c065"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-18T20:53:07",
+      "note": "comb keeps the best 8 candidates; lazy site images; check_prediction refuses another depth; main's recheck of the whole check pending"
+    },
+    {
+      "id": "M10-digest-steward",
+      "role": "steward",
+      "title": "Digest steward's own loose lessons into its skills",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T20:24:58",
+      "started": "2026-12-18T20:24:58",
+      "runsBefore": 201,
+      "runs": [
+        "20261218-202503-a130bf"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T20:26:02",
+      "note": "11 lessons placed; check clean"
+    },
+    {
+      "id": "M11-digest-builder-data",
+      "role": "steward",
+      "title": "Digest builder-data's loose lessons into its skills",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T20:26:04",
+      "started": "2026-12-18T20:26:05",
+      "runsBefore": 203,
+      "runs": [
+        "20261218-202609-31450e"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T20:27:50",
+      "note": "10 lessons placed; check clean"
+    },
+    {
+      "id": "W12-ui-lazy-images",
+      "role": "builder-ui",
+      "title": "The csv job passes image functions (not arrays) so 90 sites do not sit in memory; show the bit depth refusal",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T20:44:37",
+      "answers": [
+        "E-615"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-615: a job of 90 sites holds one site's image at a time (peak working set flat in the number of sites).",
+          "state": "open",
+          "from": "E-615"
+        }
       ]
+    },
+    {
+      "id": "W12-qa-probe",
+      "role": "qa",
+      "title": "The 16-bit site probe runs past 4 sites and passes image functions; memory measured at 90 sites",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T20:44:38",
+      "answers": [
+        "E-614"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-614: the probe takes sites past 4 (die modulo 4, as `make` already does for the centre) and passes `image` as functions (`CsvSite.image = lambda: load_image_array(...)`) so `--sites 6` shows a fl...",
+          "state": "open",
+          "from": "E-614"
+        }
+      ]
+    },
+    {
+      "id": "W12-ml-midline-seed61",
+      "role": "builder-ml",
+      "title": "test_x_by_the_midline fails on SEMLAB_FSW_SEED=61 (LOT10_W02 site 1: 4 lines off the midline, max 2), also at e244820; find the cause",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T20:53:07"
     }
   ]
 }

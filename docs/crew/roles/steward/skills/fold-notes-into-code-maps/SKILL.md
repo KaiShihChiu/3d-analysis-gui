@@ -33,7 +33,9 @@ Why: the names check passes a stale number, because the name it hangs on still e
 
 Example: builder-ml's numeric-cost-at-scale said the check limit is 240 s in its `when`, do-first and grader for several runs, while `checks/builder-ml.py` has had `test_seconds=300` since D-36 (found in run 20261215-132141-800d8d).
 
-Lessons: L-204
+When a shared file's constant changed (`tests/_timing.py`, `checks/_common.py`), grep every role's skills for it and list the stale ones.
+
+Lessons: L-204, L-270
 
 ### Read the function's current code and the decisions that name it before folding a behaviour from a note
 
@@ -43,7 +45,19 @@ Why: inbox notes are written in the morning and a decision can change the behavi
 
 Example: in the qa digest (run 20261215-111324-aa617e) E-130 said `detect_roles` decides roles from a 50-row sample (D-33 made it whole-file), E-179 said `location_groups` groups only exactly the same rows (D-35: `GROUP_SHARE = 0.9`) and that `load_sem_csv` raises a DtypeWarning (`semcsv.py` now reads with `low_memory=False`). All three names still existed; all three behaviours were left out of qa-code-map.
 
-Lessons: L-184
+Write a tuple, dataclass or signature from its definition line, and read a held function's callers as they are now.
+
+Lessons: L-184, L-245, L-269
+
+### When a note says a role stopped using a helper, grep its skills and lessons' How for the helper and point to the replacement
+
+Grep the role's SKILL.md files and the How lines of its lessons for the helper's name; where one still sends a probe or test to it, change the text to the replacement.
+
+Why: the names check passes the old helper while it still exists elsewhere in the code, so only the grep finds the stale pointer.
+
+Example: builder-ml's scores-that-can-leak and L-166 still sent a probe to qa's e2e `project()` after W5-ml-tests gave tests/ml its own `per_wafer(test)`; skill_names.py passed because `project` still exists in tests/e2e (L-274).
+
+Lessons: L-274
 
 ### Fold a note naming a scratch file only as write it again, never as a path to open
 

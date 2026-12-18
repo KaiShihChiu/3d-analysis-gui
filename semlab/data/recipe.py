@@ -20,7 +20,17 @@ The fingerprint (version 1) is {"version", "carearea", "structure", "channel", "
   window, rounds, centre_by, without the fields above; a set kept before W11 has none: {}). `n_under_match` and
   `n_under_height` (counts the job found) are results and are not in it;
 - features: channels, norm, reference, refined_only, patch_nm and rois ({name: [x0, y0, x1, y1] nm}, the ROI set's
-  boxes), pairs (the differences and ratios).
+  boxes), pairs (the differences and ratios);
+- pixel_mode (W12-data-depth, E-606; present only when known): '8-bit' | '16-bit' | ..., the pixel mode of the image
+  files of the channels read (the features' channels and the refined one), as the files give it; all of one mode (a csv
+  whose sites or channels differ is refused); the derived channel sumExternal carries the mode of its four sources. Image feature values are in the files' own gray units
+  (0..255 against 0..65535), so a table made on one depth does not mean the same on the other.
+
+BIT DEPTH UNKNOWN: a fingerprint kept before W12 (a table, a recipe, a model's copy) has no `pixel_mode` key. It is read as
+"bit depth unknown" and agrees with either depth (`fingerprints_agree`: the depth is left out of both when one side lacks
+it); its digest is the one it always had, because the key is left out of the text when not known, so nothing kept
+before disagrees silently and no schema or version changes. Where both sides know the depth, a difference is a
+difference: `differences` says "the images are 8-bit in the recipe and 16-bit on the csv", the recipe does not fit.
 
 NOT in it, each csv's own: the placement's offset, direction and flip, a site's own offset, the proof, image files,
 dates. Numbers are rounded to 9 significant digits and whole numbers are ints, so 0.5 and 0.50 (and 5 and 5.0) are one;
@@ -33,6 +43,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 FINGERPRINT_VERSION = 1
 DIGEST_LENGTH = 16
+PIXEL_MODE = "pixel_mode"     # the fingerprint's key (and the field of the model's record, FeatureCheck, FingerprintNow)
 SIG_DIGITS = 9
 RECIPE_COLUMNS = ["name", "carearea", "digest", "made_from", "made_at", "made_by", "structure", "channels", "norm",
                   "n_rois", "n_tables", "n_uses"]
@@ -93,11 +104,57 @@ def fingerprint_digest(fp: Optional[Mapping]) -> str:
 
 
 def build_fingerprint(carearea: str, structure: str, channel: str, placing: Mapping, refine: Mapping,
-                      features: Mapping) -> Dict[str, Any]:
-    """The fingerprint from its parts, in the canonical form (what is stored and hashed)."""
-    return canonical_value({"version": FINGERPRINT_VERSION, "carearea": carearea, "structure": structure,
-                            "channel": channel, "placing": dict(placing), "refine": dict(refine),
-                            "features": dict(features)})
+                      features: Mapping, pixel_mode: Optional[str] = None) -> Dict[str, Any]:
+    """The fingerprint from its parts, in the canonical form (what is stored and hashed). `pixel_mode` ('16-bit'):
+    left out of the fingerprint when empty or None (bit depth unknown: the digest is the one before W12)."""
+    fp = {"version": FINGERPRINT_VERSION, "carearea": carearea, "structure": structure, "channel": channel,
+          "placing": dict(placing), "refine": dict(refine), "features": dict(features)}
+    if pixel_mode:
+        fp[PIXEL_MODE] = str(pixel_mode)
+    return canonical_value(fp)
+
+
+def depth_word(mode: Optional[str]) -> str:
+    """A Pillow pixel mode as the words of a bit depth: 'L' / 'P' '8-bit', 'I;16...' '16-bit', '1' '1-bit', 'I' '32-bit'
+    (a 32-bit integer), 'F' '32-bit float'; colour and other modes as the mode itself."""
+    m = str(mode or "")
+    if m in ("L", "P", "LA", "La", "PA"):
+        return "8-bit"
+    if m.startswith("I;16"):
+        return "16-bit"
+    return {"1": "1-bit", "I": "32-bit", "F": "32-bit float"}.get(m, m or "unknown")
+
+
+def fingerprint_depth(fp: Optional[Mapping]) -> str:
+    """The pixel mode a fingerprint keeps ('8-bit' | '16-bit' | ...; '' for bit depth unknown)."""
+    return str((fp or {}).get(PIXEL_MODE) or "")
+
+
+def strip_depth(fp: Optional[Mapping]) -> Dict[str, Any]:
+    """The fingerprint without its depth: what a fingerprint kept before W12 is (its digest is the old one)."""
+    return {k: v for k, v in (fp or {}).items() if k != PIXEL_MODE}
+
+
+def fingerprints_agree(a: Optional[Mapping], b: Optional[Mapping]) -> bool:
+    """Whether two fingerprints are the same settings: equal canonical text, with the depth left out of both when one
+    of them has none (bit depth unknown agrees with either). Two empty ones agree; one empty and one not do not."""
+    a, b = a or {}, b or {}
+    if bool(a) != bool(b):
+        return False
+    if fingerprint_depth(a) and fingerprint_depth(b):
+        return canonical(a) == canonical(b)
+    return canonical(strip_depth(a)) == canonical(strip_depth(b))
+
+
+def depth_unknown_on(a: Optional[Mapping], b: Optional[Mapping]) -> bool:
+    """One of two fingerprints (not empty) knows the bit depth and the other does not."""
+    return bool(a) and bool(b) and bool(fingerprint_depth(a)) != bool(fingerprint_depth(b))
+
+
+def depth_clash_words(name_a: str, depth_a: str, name_b: str, depth_b: str) -> str:
+    """The sentence for two image files of one csv that are not of one pixel mode (the wording of `mean_of_images`)."""
+    return "%s (%s) and %s (%s) differ: the images of one csv are all of one pixel mode, or no feature of them says " \
+           "anything" % (name_a, depth_a, name_b, depth_b)
 
 
 def from_text(text: str) -> Dict[str, Any]:
@@ -163,6 +220,9 @@ def differences(then: Optional[Mapping], now: Optional[Mapping], there: str = "t
     pair("the y polarity", p.get("polarity_y"), q.get("polarity_y"), lambda v: "not kept" if v is None else v)
     pair("the check feature", p.get("check"), q.get("check"), lambda v: v or "none")
     pair("the pixel size", p.get("pixel_nm"), q.get("pixel_nm"), lambda v: "unknown" if v is None else "%g nm" % v)
+    da, db = fingerprint_depth(then), fingerprint_depth(now)
+    if da and db and da != db:
+        out.append("the images are %s %s and %s %s" % (da, there, db, here))
     r, s = then.get("refine") or {}, now.get("refine") or {}
     for key, what in REFINE_FIELDS:
         if key == "point":
@@ -203,7 +263,9 @@ def differences(then: Optional[Mapping], now: Optional[Mapping], there: str = "t
         out.append("the difference and ratio of %s and %s is made %s only" % (x[0], x[1], there))
     for x in sorted(pb - pa):
         out.append("the difference and ratio of %s and %s is made %s only" % (x[0], x[1], here))
-    if not out and canonical(then) != canonical(now):
+    if out and depth_unknown_on(then, now):
+        out.append("bit depth unknown %s" % (there if not da else here))
+    if not out and not fingerprints_agree(then, now):
         out.append("the settings differ in a way these words do not name (version %s %s, %s %s)" % (
             then.get("version"), there, now.get("version"), here))
     return out
@@ -230,6 +292,7 @@ class FingerprintNow:
     made_under_these: bool
     differences: List[str]
     words: str
+    pixel_mode: str = ""      # the images' pixel mode now ('8-bit' | '16-bit' | ...; '' unknown), as the fingerprint keeps it
 
 
 @dataclass
@@ -251,6 +314,11 @@ class ImageRecipe:
     n_tables: int = 0
     n_uses: int = 0
 
+    @property
+    def pixel_mode(self) -> str:
+        """The pixel mode of the images the recipe was made on ('' for a recipe kept before W12: unknown)."""
+        return fingerprint_depth(self.fingerprint)
+
     def job_arguments(self) -> Dict[str, Any]:
         """What a batch job needs beyond what `apply_recipe` puts in the store, as plain data: structure, channel,
         point, the refine arguments (strip_half, min_match, min_amp, centre_level, smooth_px, x_pitch, args), the
@@ -264,15 +332,17 @@ class ImageRecipe:
                     "nm_per_px": pl.get("pixel_nm")})
         f = fp.get("features") or {}
         out.update({"channels": list(f.get("channels") or []), "norm": f.get("norm"), "reference": f.get("reference"),
-                    "refined_only": f.get("refined_only"), "roiset": self.payload.get("roiset")})
+                    "refined_only": f.get("refined_only"), "roiset": self.payload.get("roiset"),
+                    PIXEL_MODE: fingerprint_depth(fp)})
         return out
 
 
 @dataclass
 class RecipeFit:
     """`Workspace.recipe_fits`: whether the recipe can be put on the csv. `kind`: 'ok', 'carearea' (the csv lacks the
-    recipe's care area), 'image size' (the csv's images are not the size the ROIs were drawn on), 'no image' (no
-    readable image to tell the size), 'no recipe'. `words` say it; `csv_size`, `recipe_size` ((w, h) or None)."""
+    recipe's care area), 'bit depth' (the csv's images are of another depth than the recipe's, 8 against 16-bit, or
+    not all of one depth; a recipe kept before W12 knows none and fits either), 'image size' (the csv's images are not
+    the size the ROIs were drawn on), 'no image' (no readable image to tell the size), 'no recipe'. `words` say it; `csv_size`, `recipe_size` ((w, h) or None)."""
     ok: bool
     kind: str
     words: str
@@ -322,6 +392,7 @@ class FeatureCheck:
     differences: List[str] = field(default_factory=list)
     missing: List[str] = field(default_factory=list)
     left_out: Dict[int, str] = field(default_factory=dict)
+    pixel_mode: str = ""      # the pixel mode of the csv's kept image features ('' unknown: kept before W12 or none kept)
 
 
 @dataclass
@@ -333,6 +404,7 @@ class FingerprintAgreement:
     digest: str
     kinds: Dict[int, str]
     words: str
+    pixel_mode: str = ""      # the pixel mode the csv agree on ('' unknown)
 
 
 def skipped_words(carearea: str, n_kept: int, skipped: Mapping[int, str]) -> str:

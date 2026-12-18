@@ -48,3 +48,31 @@
 - How to apply: say what replaced a removed name ("members.py is now `Plan` and `plan_collection`") without writing the old name in backticks, and take every example name in a do-first or rule from a file that holds it (grep it first)
 - Rule: Describe a removed name without naming it, and take example names from code that exists
 - Source: handoff-rule of run 20261215-151202-8481dd#e1bcdf79ab
+
+## L-245 — 2026-12-15 — [crew-steward] the fold-queue's HOLD note expected the `_keys_only` branch to ch
+- What: [crew-steward] the fold-queue's HOLD note expected the `_keys_only` branch to change in W5; reading the code showed `tem_for` now shares that path through `_tem_side`, which the note did not foresee => rule: when settling a HOLD note, read the callers of the held function as they are now, not only the lines the note names.
+- Why: - pending
+- How to apply: - pending
+- Rule: Before folding a product behaviour from an inbox note into a skill, read the function's current code and the decisions that name it
+- Source: handoff-rule of run 20261215-182347-40c927#cd2c25e81f
+
+## L-269 — 2026-12-16 — [crew-steward] A note's tuple shape went stale within a day: E-330 said `Shown`
+- What: [crew-steward] A note's tuple shape went stale within a day: E-330 said `Shown` has six fields, and W5-plot-outside made it eight; the names check passed both => rule: for each named tuple, dataclass or signature a note states, read its definition line in the code and write its fields from there, not from the note.
+- Why: - pending
+- How to apply: - pending
+- Rule: Before folding a product behaviour from an inbox note into a skill, read the function's current code and the decisions that name it
+- Source: handoff-rule of run 20261216-085039-7ea92a#815d85e551
+
+## L-270 — 2026-12-16 — [crew-steward] qa's acceptance-timing said `CPU_LOADED_PCT = 30.0` a day after t
+- What: [crew-steward] qa's acceptance-timing said `CPU_LOADED_PCT = 30.0` a day after tests/_timing.py made it min(30, 8 + 200 / CPUs), and the names check passed it; builder-ml's fold-queue note found it => rule: when a note or a digest shows a constant of a shared file (tests/_timing.py, checks/_common.py) changed, grep every role's skills for that constant and list the stale ones for their digests or a mend.
+- Why: - pending
+- How to apply: - pending
+- Rule: Compare every number a skill takes from checks/ or a contract with the current file before the skill states it
+- Source: handoff-rule of run 20261216-090152-004eaf#94fdab17f6
+
+## L-274 — 2026-12-16 — [crew-steward] builder-ml's scores-that-can-leak and the archive's L-166 still s
+- What: [crew-steward] builder-ml's scores-that-can-leak and the archive's L-166 still sent a probe to qa's e2e `project()` a day after W5-ml-tests gave tests/ml its own `per_wafer(test)`; skill_names.py passed it because `project` still exists in tests/e2 [cut here: 1 of 401 characters] => rule: when a note says a role stopped using a helper, grep the role's skills and its lessons' How for that helper and point them to the replacement.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261216-091356-50fd9f#0389208b22

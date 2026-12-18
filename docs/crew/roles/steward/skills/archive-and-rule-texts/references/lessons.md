@@ -27,3 +27,17 @@
 - How to apply: write each rule text as a variable in a script file in the run's scratch folder (`R='...'`, then `--set-rule L-n "$R"` per lesson, then `--index`) and run that file with bash; never pass a rule text inline in the tool call
 - Rule: Write a cross-role rule text once in a script variable and set every lesson of that rule from it
 - Source: handoff-rule of run 20261215-025701-b7704f#4a24a14ad6
+
+## L-403 — 2026-12-18 — [crew-steward] `crew` is not on PATH in this shell => rule: call `python ~/.clau
+- What: [crew-steward] `crew` is not on PATH in this shell => rule: call `python ~/.claude/skills/agent-crew/scripts/crew.py <args>`.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-071220-f92b57#ada3f9e200
+
+## L-428 — 2026-12-18 — [crew-steward] `crew` is not on PATH in the Bash or PowerShell tools of this rep
+- What: [crew-steward] `crew` is not on PATH in the Bash or PowerShell tools of this repository => rule: call `.claude/crew/bin/crew` by that path from Bash.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-192634-9e922b#2b0cef87f0

@@ -6250,7 +6250,7 @@ class Workspace(RecipeMixin):
         fp = self._fingerprint_for(int(dataset_id), ca, Placement(pl.scale_x, pl.scale_y, pl.rotation, pl.flip,
                                                                   pl.offset_x, pl.offset_y, unit_nm=unit), rp,
                                    req.channels, req.norm, str(req.signature.get("reference", "") or ""),
-                                   bool(req.signature.get("refined_only", False)), json.loads(roi[1]))
+                                   bool(req.signature.get("refined_only", False)), json.loads(roi[1]), sites=sites)
         pj = json.dumps({"scale_x": pl.scale_x, "scale_y": pl.scale_y, "rotation": pl.rotation, "flip": pl.flip,
                          "offset_x": pl.offset_x, "offset_y": pl.offset_y, "set_by": pl.set_by, "set_at": pl.set_at,
                          "unit_nm": unit})

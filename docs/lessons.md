@@ -3020,3 +3020,24 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-192751-ad7f9c#df0076f45f
+
+## L-432 — 2026-12-18 — [crew-builder-ml] A comb search that moved only its best 2 px candidate looked r
+- What: [crew-builder-ml] A comb search that moved only its best 2 px candidate looked right at 20 lines and failed at 76: rounding error times teeth beat a lost end tooth => rule: a coarse candidate search refines its best several candidates, not one, and a scale feature gets a test at the owner's count (76 teeth), not the small fixture's.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-202513-10c065#c6301f1f93
+
+## L-433 — 2026-12-18 — [crew-builder-data] Two tools.synth trees (8 and 16-bit, same csv names) scanned
+- What: [crew-builder-data] Two tools.synth trees (8 and 16-bit, same csv names) scanned into one workspace left every dataset without linked image rows (`_site_image_rows` empty) => rule: a test that needs two fixture trees with the same csv names takes one workspace per tree and passes records (an `ImageRecipe`) between them.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-202803-65cb91#d4b2f82efc
+
+## L-434 — 2026-12-18 — [crew-builder-data] A new key in a stored/hashed record would change every old d
+- What: [crew-builder-data] A new key in a stored/hashed record would change every old digest => rule: add the field only when known (left out of the text when unknown) so old digests are unchanged, and compare old against new with a helper that leaves the new key out when one side lacks it; pin the old digest from a scratch copy of the old code.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-202803-65cb91#e9c86c6d0c

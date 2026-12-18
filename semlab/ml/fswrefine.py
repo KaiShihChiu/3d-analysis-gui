@@ -35,6 +35,7 @@ from typing import Any, List, Optional, Tuple
 import numpy as np
 
 from .errors import Cancelled, MlError
+from .lazyimg import image_of
 from .profiles import EDGE_LEVEL
 
 KINDS = ("lines",)
@@ -556,7 +557,7 @@ def refine_lines(job, cancel=None, progress=None):
     mask_px = GROUND_SHARE * min_gap
     # x and the strips, ground out
     for s, w in zip(job.sites, work):
-        img = np.asarray(s.image)
+        img = np.asarray(image_of(s.image))
         if img.ndim != 2:
             raise MlError("An image is 2-D, not of shape %s." % (img.shape,))
         w.mid = midlines(img, np.where(w.ok, w.start[:, 0], np.nan), np.where(w.ok, w.start[:, 1], np.nan),

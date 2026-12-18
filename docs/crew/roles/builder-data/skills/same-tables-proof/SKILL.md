@@ -21,9 +21,13 @@ Before a change to groups, a load or a speed path is done, run a scratch copy of
 
 Why: the literal D-35 rule let a code column filled on every row take the structure group over (per_wafer_edge LAYER_CODE: FSW covered 90.6 % of its rows); only the old-against-new run over 151 frames showed it, and the 10 differing frames were each named. The speed work that took the STR table from 0.81 s to 0.52 s is trusted because the comparison log stayed identical after every step. In W5-data-single-csv the dump flagged `alignments()` as different on every fixture because the run had stored one override (Gk2) in a collection's spelling to test the new read; with Gk2 set aside it was equal on every fixture under 'ids'.
 
-Example: run 20261215-045719-6c7cd3 wrote scratch `compare_groups.py` (old features.py against new: key, features, n_rows, kind, layout); run 20261215-103116-bc5bf2 compared 1,797 alignment items on 15 cases, old on every row against new with facts plus a `dies=` load: 0 differences, after the first run of it found 1. Run 20261215-175909-7013bb reported "`alignments()` under ids is equal on every fixture once the override stored on purpose (Gk2) is set aside".
+A name rule that widens which columns ride along (a rider rule by name) also turns a csv's own column of that spelling into a rider, and the group key of that csv moves with it. Plant such a csv, one with an own column of the new spelling, in the old-against-new run and tally its difference apart, like the planted override.
 
-Lessons: L-136, L-137, L-243
+Why: only the planted csv showed its group key change; the fixtures alone were equal, so the run would have said "equal" over a case the rule changes. The archive holds only the What of L-338 so far.
+
+Example: run 20261215-045719-6c7cd3 wrote scratch `compare_groups.py` (old features.py against new: key, features, n_rows, kind, layout); run 20261215-103116-bc5bf2 compared 1,797 alignment items on 15 cases, old on every row against new with facts plus a `dies=` load: 0 differences, after the first run of it found 1. Run 20261215-175909-7013bb reported "`alignments()` under ids is equal on every fixture once the override stored on purpose (Gk2) is set aside". For L-338 (run 20261217-031455-4e1482): the csv with an own column of the new rider spelling is the planted case, counted with and without it.
+
+Lessons: L-136, L-137, L-243, L-338
 
 ### Compare cached objects attribute by attribute, never by pickled bytes, and count the entries built per kind and side before calling a comparison equal
 

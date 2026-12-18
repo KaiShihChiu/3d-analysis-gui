@@ -90,3 +90,24 @@
 - How to apply: for a proof that spans two processes (old code builds, new code opens), generate the tree once with `python -m tools.synth.make_fixtures --out <scratch>/tree --preset <name>` and point both processes at it; keep `synth.fixture_tree` for tests within one process.
 - Rule: A warm-over-old proof across two processes generates its tree into the scratch folder with tools.synth.make_fixtures, not synth.fixture_tree
 - Source: handoff-rule of run 20261217-024025-1aed6c#8ee175adb1
+
+## L-379 — 2026-12-17 — [crew-builder-data] The first run of the new tests passed at once because the ol
+- What: [crew-builder-data] The first run of the new tests passed at once because the old tests' schema literal list was found by Grep before editing and bumped by one script => rule: when a schema number moves, list every literal of it in tests/ first (Grep the quoted old number with "schema_version" and `SCHEMA_VERSION`), and bump them in one script at a literal scratch path.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-181714-2b1e61#2132e1f494
+
+## L-423 — 2026-12-18 — [crew-builder-data] A member's own caches (facts, keys) stayed valid because the
+- What: [crew-builder-data] A member's own caches (facts, keys) stayed valid because the scale was applied where the member joins the stack, not where it is read => rule: put a stack-wide change at the join of members, so the per-member caches stay in the member's own terms and no version moves.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-120631-7b9e2e#2f6e84c7dd
+
+## L-424 — 2026-12-18 — [crew-builder-data] The facts name had to hold the factors only when not 1 => ru
+- What: [crew-builder-data] The facts name had to hold the factors only when not 1 => rule: a new input to a cache name is added only when it differs from the default, so existing files keep their names on unchanged data.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-120631-7b9e2e#70cbfe812d

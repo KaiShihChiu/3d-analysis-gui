@@ -32,6 +32,7 @@ import numpy as np
 
 from . import profiles as pf
 from .errors import Cancelled, MlError
+from .lazyimg import image_of
 
 GAP_HALF = 0.2              # the y projection reads each gap's middle +- this share of the x pitch (gap: 34 of 59 px)
 TREND_SHARE = 0.5           # the y profile's slow trend: a Gaussian of this share of the pitch, taken out
@@ -41,7 +42,8 @@ MIN_PROMINENCE = 0.45       # a line less prominent than this share of the typic
                             # ground's noise bumps 0.09 to 0.24, 0.34 once half the columns are staggered and pooled
                             # (0.3 let one in, seed 5: "31 lines" for 30 rows); 0.45 sits between with room each side
 TOOTH_SHARE = 0.25          # a tooth of the comb finds its line within this share of the smallest spacing
-PEN_EXTRA = 0.5            # a line inside the comb's span that no tooth reaches costs this (as profiles.PEN_SKIP)
+COMB_STARTS = 8             # the comb search moves this many best candidate offsets onto their lines (E-608)
+PEN_EXTRA = 0.5           # a line inside the comb's span that no tooth reaches costs this (as profiles.PEN_SKIP)
 SCALE_STEP = 0.004          # the scale searched in steps of 0.4 % ...
 SCALE_REACH = 0.16          # ... within 16 % of each candidate scale (and of the one the ends of the comb give)
 FLIP_MARGIN = pf.FLIP_MARGIN  # the spacings tell a way when the other costs this much more
@@ -437,14 +439,28 @@ def _comb_search(t: np.ndarray, peaks: np.ndarray, tau: float) -> Tuple[float, f
     is tried, then the best one's offset is moved by the mean distance of the teeth that reached a peak."""
     cand = np.unique(np.round((peaks[None, :] - t[:, None]).ravel() / 2.0) * 2.0)
     cost = _comb_costs(cand, t, peaks, tau)
-    a = float(cand[int(np.argmin(cost))])
-    for _ in range(2):
-        d, j = _nearest(a + t, peaks)
-        near = d <= tau
-        if not near.any():
-            break
-        a += float(np.mean(peaks[j][near] - (a + t)[near]))
-    return a, float(_comb_costs(np.array([a]), t, peaks, tau)[0])
+    # A candidate is up to 1 px off the true offset, and with many teeth that costs more than a comb that lost two teeth
+    # at its end (E-608: 76 teeth, tau 4.8 px: 76 * (1/4.8)^2 = 3.3 against 2 for the two lost). So the best few
+    # candidates, each one more than a tooth apart, are all moved onto their lines and the best moved one is taken.
+    order = np.argsort(cost, kind="stable")
+    picked: List[float] = []
+    for i in order:
+        if all(abs(float(cand[i]) - p) > tau for p in picked):
+            picked.append(float(cand[i]))
+            if len(picked) >= COMB_STARTS:
+                break
+    best_a, best_c = float(picked[0]), float("inf")
+    for a in picked:
+        for _ in range(2):
+            d, j = _nearest(a + t, peaks)
+            near = d <= tau
+            if not near.any():
+                break
+            a += float(np.mean(peaks[j][near] - (a + t)[near]))
+        c = float(_comb_costs(np.array([a]), t, peaks, tau)[0])
+        if c < best_c - 1e-9:
+            best_a, best_c = a, c
+    return best_a, best_c
 
 
 def rigid_comb(u: np.ndarray, peaks: np.ndarray, scale: float, sign: float, tau: Optional[float] = None) -> RigidComb:
@@ -619,15 +635,16 @@ def _read_site(job: LinesJob, s: LinesSite, ar: int, ac: int) -> _Read:
     r.axes = (csv[ar], csv[ac])
     roi_x = s.roi_x if s.roi_x is not None else job.roi_x
     roi_y = s.roi_y if s.roi_y is not None else job.roi_y
-    _prof, px = x_gaps(s.image, roi_x, job.polarity_x, job.x_pitch)
+    img = image_of(s.image)                                # a function reads the file here; the array goes with this call
+    _prof, px = x_gaps(img, roi_x, job.polarity_x, job.x_pitch)
     r.x_peaks = px
     if not px.found:
         r.why = "the x profile: %s" % px.words
         return r
-    yp, top, ncol = y_profile(s.image, px.centres, px.pitch_px, roi_y)
+    yp, top, ncol = y_profile(img, px.centres, px.pitch_px, roi_y)
     r.n_cols_read = ncol
     if job.match_columns:
-        r.columns, yp = column_offsets(s.image, px.centres, px.pitch_px, roi_y, job.polarity_y,
+        r.columns, yp = column_offsets(img, px.centres, px.pitch_px, roi_y, job.polarity_y,
                                        smooth_px=job.smooth_px)
     r.lines = line_peaks(yp, job.polarity_y, top, job.smooth_px)
     if not r.lines.found:

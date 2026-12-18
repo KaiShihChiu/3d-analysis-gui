@@ -23,7 +23,11 @@ Why: two new `by_die` columns broke an exact column-list assert in another test 
 
 Example: adding `r2_chance` and `determined` to `BY_DIE_COLUMNS` (`semlab/data/align.py`): Grep tests/ for `'agrees'` finds every literal list. For D-37: Grep tests/ for `TOPO` and for `detector` next to `''` (`test_renamed_names`, `test_suggest`). For the keys files (W3-data-status-time) a Grep for `listdir` found test_few_dies' count; each new file kind beside them moved it again (the meta files of W5-data-meta-filter, the dies files of D-48: 16 files, 22 after the csv change, read in `test_facts_files_are_rebuilt_without_an_error`). D-48's schema 7 moved the literal "6" in six test files (test_channel_case, test_collections, test_main_feature, test_names, test_store, test_wafer_by).
 
-Lessons: L-28, L-33, L-146, L-212
+When a schema number moves (`SCHEMA_VERSION` in `semlab/data/store.py`), first list every literal of it in tests/: Grep the quoted old number next to "schema_version" and `SCHEMA_VERSION`, then bump them all in one script written at a literal scratch path.
+
+Why: the first run of the new tests passed at once because the old tests' schema literals had been found by Grep before the edit and bumped by one script. The archive holds only the What of L-379 so far.
+
+Lessons: L-28, L-33, L-146, L-212, L-379
 
 ### Bump a cache's own version in the same edit that changes its layout, and prove the first warm load over old files on a tree generated into scratch
 
@@ -74,6 +78,16 @@ Why: the first `alignments()` of W5-data-single-csv renamed every stored overrid
 Example: `Workspace._stored_alignments` and `_overrides_as_cells` read a key stored in the csv's cells or in a collection's dataset spelling (`name`, `name:id`) and give it as `load_sem_dataset` spells the wafer; a key naming no wafer of the csv stays as stored.
 
 Lessons: L-242
+
+### Put a stack-wide change at the join of members so per-member caches stay in the member's own terms, and add a new input to a cache name only when it differs from the default
+
+When a change applies to the whole stack (a scale of the units, say), apply it where a member joins the stack, not where the member is read, so each member's own caches (facts, keys) stay valid in the member's own terms and no version moves. When the change must enter a cache file's name (the facts name holding the factors), add the new input only when it differs from the default (factors not 1), so existing files keep their names on unchanged data.
+
+Why: in run 20261218-120631-7b9e2e the scale went in at the join, so the member caches stayed valid; the facts name held the factors only when not 1, so no old file was renamed. The archive holds only the What of L-423 and L-424 so far.
+
+Example: the mixed-unit collection of run 20261218-120631-7b9e2e (E-594): `CollectionFacts.unit_scale` in `semlab/data/collfacts.py` holds {dataset id: factor} of the members written in a larger unit; the facts name holds the factors only when one is not 1.
+
+Lessons: L-423, L-424
 
 ### Keep a private name another package imports until it has a public call, and rename only with the old name kept
 

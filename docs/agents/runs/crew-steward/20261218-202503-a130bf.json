@@ -1,0 +1,194 @@
+{
+  "schema": 1,
+  "run_id": "20261218-202503-a130bf",
+  "agent_id": "a8dbd27d6d55bfc93",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-18T12:25:03.037000+00:00",
+  "ended": "2026-12-18T12:25:57.431000+00:00",
+  "duration_s": 54,
+  "messages": 9,
+  "tools": {
+    "Read": 8,
+    "Edit": 12,
+    "Bash": 3,
+    "Write": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 18,
+    "output": 6900,
+    "cache_read": 324183,
+    "cache_create": 55100,
+    "total": 386201
+  },
+  "peak_context": 55102,
+  "start_context": 16973,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 38129,
+  "model_s": 47.2,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 1.0,
+    "edit": 1.5,
+    "wait": 0.0,
+    "shell": 4.7,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 8,
+    "edit": 13,
+    "wait": 0,
+    "shell": 3,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 25670,
+    "check": 0,
+    "tool": 2276,
+    "model": 6071,
+    "prompt": 4112,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.62,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 7230,
+    "chars": 18936,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 90,
+  "tool_calls": {
+    "Read": 8,
+    "Edit": 12,
+    "Bash": 3,
+    "Write": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 10,
+    "model_s": 9.8,
+    "requests": 2,
+    "searches": 0,
+    "reads": 4,
+    "read_files": 4,
+    "tokens_in": {
+      "total": 18631,
+      "read_search": 14207,
+      "reads": 14207,
+      "searches": 0
+    },
+    "path": "docs/crew/roles/steward/skills/plan.json"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/archive-and-rule-texts/SKILL.md",
+        "first": 1,
+        "last": 47,
+        "delivered": 47,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/digest-plan-and-skills/SKILL.md",
+        "first": 1,
+        "last": 118,
+        "delivered": 118,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/fold-notes-into-code-maps/SKILL.md",
+        "first": 1,
+        "last": 78,
+        "delivered": 78,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 174,
+        "delivered": 174,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/plan.json",
+        "first": 1,
+        "last": 71,
+        "delivered": 71,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/scan-scripts-for-checks/SKILL.md",
+        "first": 1,
+        "last": 79,
+        "delivered": 79,
+        "repeated": 0
+      }
+    ],
+    "searches": 0,
+    "search_batches": 0,
+    "search_requests": 0,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 13,
+      "succeeded": 13,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797596713.266
+    },
+    "unknown": 1,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 1,
+    "output_lines": {
+      "examined": 777,
+      "attributed": 586
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

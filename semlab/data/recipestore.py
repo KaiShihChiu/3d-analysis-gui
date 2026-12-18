@@ -9,6 +9,7 @@ putting a recipe on a csv in pieces a batch job calls (`recipe_fits`, `apply_rec
 `rois`, `_refine_sets` and so on, and imports nothing of the store."""
 import datetime
 import json
+import os
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
 
 import pandas as pd
@@ -18,7 +19,8 @@ from .placement import Placement
 from .posfeat import StoredPositionFeatures, roiset_digest
 from .recipe import (DECIDED_BY, GATE_COLUMNS, RECIPE_COLUMNS, VERDICTS, FeatureCheck, FingerprintAgreement,
                      FingerprintNow, ImageRecipe, RecipeApplied, RecipeFit, RecipeHolds, build_fingerprint, canonical,
-                     differences, fingerprint_digest, from_text, verdict_words)
+                     depth_clash_words, depth_unknown_on, depth_word, differences, fingerprint_depth, fingerprint_digest,
+                     fingerprints_agree, from_text, strip_depth, verdict_words)
 
 NAME_MAX = 60
 IMAGE_RECIPE_TABLE = """CREATE TABLE IF NOT EXISTS image_recipe (
@@ -65,14 +67,47 @@ def _get(obj, name, default=None):
 class RecipeMixin(object):
     # ------------------------------------------------------------------------------------ the fingerprint
 
+    def _image_depth(self, dataset_id: int, ca: str, channels: Sequence[str], sites: Optional[Sequence[int]] = None) -> str:
+        """The pixel mode ('8-bit', '16-bit', ...) of the image files of csv `dataset_id` for `channels` over `sites` (None:
+        every site of the care area; headers only, kept per file stamp); '' when no file is readable (bit depth unknown).
+        The derived sumExternal carries the mode of its four sources. DataError, naming the two files, when the files are not
+        all of one pixel mode (the sites of a wafer, the channels of a site, the four sources of a sumExternal). [thread]"""
+        from .images import image_mode
+        chans = []                                      # type: List[str]
+        for c in channels:
+            if c and str(c) not in chans:
+                chans.append(str(c))
+        if not chans:
+            return ""
+        if sites is None:
+            sites = sorted(s for s, areas in self._site_careareas(int(dataset_id)).items() if ca in areas)
+        imgs = self._site_image_rows(int(dataset_id), sites)
+        first = None                                    # (label, depth) of the first file read
+        for ch in chans:                                # a loop over the channels
+            for s in sorted(imgs):                      # a loop over the sites
+                for p in self._channel_paths(imgs[s], ch, s):
+                    mode = image_mode(p)
+                    if mode is None:
+                        continue
+                    d = depth_word(mode)
+                    label = "%s (site %d)" % (os.path.basename(p), s)
+                    if first is None:
+                        first = (label, d)
+                    elif d != first[1]:
+                        raise DataError("%s." % depth_clash_words(first[0], first[1], label, d))
+        return "" if first is None else first[1]
+
     def _fingerprint_for(self, dataset_id: int, ca: str, placement: Optional[Placement], rp, channels: Sequence[str],
                          norm: Optional[str], reference: str, refined_only: bool,
-                         roiset: Optional[Mapping]) -> Dict[str, Any]:
+                         roiset: Optional[Mapping], sites: Optional[Sequence[int]] = None) -> Dict[str, Any]:
         """The fingerprint (semlab.data.recipe) of csv `dataset_id` in care area `ca` from what is kept now, read at
         the refined set `rp` (None: the placed points), with the features' `channels`, `norm`, `reference`,
-        `refined_only` and the ROI set's dict `roiset` (None: none kept: {})."""
+        `refined_only` and the ROI set's dict `roiset` (None: none kept: {}). `sites`: the sites whose image files tell
+        the bit depth (default: every site of the care area)."""
         if roiset is None:
             return {}
+        depth = self._image_depth(dataset_id, ca, list(channels) + ([rp.channel] if rp is not None and rp.channel else []),
+                                  sites)
         lines = rp is not None and rp.structure == "lines"
         rois = self.rois(dataset_id, ca) if lines else None
         st = self._proof_status(int(dataset_id), ca)
@@ -106,7 +141,7 @@ class RecipeMixin(object):
                     "refined_only": bool(refined_only), "patch_nm": roiset.get("patch_nm"), "rois": boxes,
                     "pairs": sorted([str(a), str(b)] for a, b in (roiset.get("pairs") or []))}
         return build_fingerprint(ca, "placed" if rp is None else rp.structure, "" if rp is None else rp.channel,
-                                 placing, refine, features)
+                                 placing, refine, features, depth)
 
     def _pf_row(self, dataset_id: int, ca: str, channels=None, norm=None) -> Optional[StoredPositionFeatures]:
         """The kept table's metadata with its staleness (no arrays), or None."""
@@ -137,28 +172,33 @@ class RecipeMixin(object):
         if rp is None and not (t is not None and not t.refined):
             rp = next((r for r in sets if r.used), None)
         now = self._fingerprint_for(int(dataset_id), ca, self.placement(dataset_id, ca), rp, chans, nrm,
-                                    str(sig.get("reference", "") or ""), bool(sig.get("refined_only", False)), roiset)
+                                    str(sig.get("reference", "") or ""), bool(sig.get("refined_only", False)), roiset,
+                                    sites=None if t is None else list(t.sites))
         dg = fingerprint_digest(now)
         area = ca or "(none)"
         if t is None:
             return FingerprintNow(int(dataset_id), ca, now, dg, False, "", {}, "", False, [],
                                   "No image features are kept for csv %s in care area %s; the settings now are %s." % (
-                                      self._csv_name(dataset_id), area, dg or "not complete (no ROI set)"))
+                                      self._csv_name(dataset_id), area, dg or "not complete (no ROI set)"),
+                                  fingerprint_depth(now))
         under = t.fingerprint_digest
         diffs = differences(t.fingerprint, now, "when they were made", "now") if under else []
+        same = bool(under) and fingerprints_agree(t.fingerprint, now)
         if not under:
             words = ("The image features of csv %s in care area %s have no fingerprint: they were kept before "
                      "fingerprints existed; compute them again." % (self._csv_name(dataset_id), area))
         elif t.stale:
             words = t.words
-        elif under != dg:
+        elif not same:
             words = ("The image features of csv %s in care area %s were made under other settings than the ones kept "
                      "now: %s." % (self._csv_name(dataset_id), area, "; ".join(diffs) or "they differ"))
         else:
             words = "The image features of csv %s in care area %s were made under the settings kept now (%s)." % (
-                self._csv_name(dataset_id), area, dg)
+                self._csv_name(dataset_id), area, dg if under == dg else under)
+            if depth_unknown_on(t.fingerprint, now):
+                words += " Bit depth unknown: the table was kept before the images' depth was."
         return FingerprintNow(int(dataset_id), ca, now, dg, True, under, dict(t.fingerprint), t.stale,
-                              bool(under) and not t.stale and under == dg, diffs, words)
+                              same and not t.stale, diffs, words, fingerprint_depth(now))
 
     # ------------------------------------------------------------------------------------------ the recipes
 
@@ -337,6 +377,25 @@ class RecipeMixin(object):
             raise DataError("There is no recipe named %r." % (recipe,))
         return r
 
+    def _depth_misfit(self, r: ImageRecipe, dataset_id: int) -> Optional[RecipeFit]:
+        """A refusing `RecipeFit` (kind 'bit depth') when the images of csv `dataset_id` are not of the depth the recipe
+        was made on (or are not of one depth), else None. A recipe made before W12 knows no depth: it fits either."""
+        want = fingerprint_depth(r.fingerprint)
+        if not want:
+            return None
+        name = self._csv_name(dataset_id)
+        f = r.fingerprint.get("features") or {}
+        try:
+            have = self._image_depth(dataset_id, r.carearea, list(f.get("channels") or []) + [r.fingerprint.get("channel")])
+        except DataError as e:
+            return RecipeFit(False, "bit depth", "The images of csv %s are not of one pixel mode (%s): the recipe %r "
+                             "cannot be put on it." % (name, e, r.name))
+        if have and have != want:
+            return RecipeFit(False, "bit depth", "The images of csv %s are %s, the recipe %r was made on %s images: the "
+                             "image features would be on another scale; keep another recipe made on %s images." % (
+                                 name, have, r.name, want, have))
+        return None
+
     def recipe_fits(self, recipe: Union[str, ImageRecipe], dataset_id: int) -> RecipeFit:
         """Whether `recipe` (its name or the record) can be put on csv `dataset_id`: the csv has the recipe's care area
         and, when the recipe holds ROIs drawn on an image, the csv's images are of that size (the first readable image
@@ -348,6 +407,9 @@ class RecipeMixin(object):
         except (WorkspaceError, DataError) as e:
             return RecipeFit(False, "carearea", "The recipe %r is of care area %s and csv %s does not have it: %s" % (
                 r.name, r.carearea or "(none)", self._csv_name(dataset_id), e))
+        bad = self._depth_misfit(r, dataset_id)
+        if bad is not None:
+            return bad
         rois = r.payload.get("rois")
         want = None if rois is None else tuple(int(v) for v in rois["image_size"])
         if want is None:
@@ -425,7 +487,7 @@ class RecipeMixin(object):
         if not t.fingerprint_digest:
             return RecipeHolds(False, "before", "The image features of csv %s were kept before fingerprints existed: their "
                                "settings are not known." % name)
-        if t.fingerprint_digest != r.digest:
+        if t.fingerprint_digest != r.digest and not fingerprints_agree(r.fingerprint, t.fingerprint):
             d = differences(r.fingerprint, t.fingerprint, "in the recipe", "on the csv")
             return RecipeHolds(False, "other", "The image features of csv %s were made under other settings than the "
                                "recipe %r: %s." % (name, r.name, "; ".join(d) or "they differ"), d)
@@ -616,6 +678,14 @@ class RecipeMixin(object):
 
     def features_ready(self, dataset_id: int, carearea: Optional[str], features: Sequence[str], digest: str = "",
                        fingerprint: Optional[Mapping] = None) -> FeatureCheck:
+        """`_features_ready` (below) with `pixel_mode`: the pixel mode of the csv's kept image features ('' when unknown). [thread]"""
+        out = self._features_ready(dataset_id, carearea, features, digest, fingerprint)
+        t = self._pf_row(dataset_id, self._csv_carearea(dataset_id, carearea))
+        out.pixel_mode = "" if t is None else fingerprint_depth(t.fingerprint)
+        return out
+
+    def _features_ready(self, dataset_id: int, carearea: Optional[str], features: Sequence[str], digest: str = "",
+                        fingerprint: Optional[Mapping] = None) -> FeatureCheck:
         """What a model needs at prediction: whether csv `dataset_id` holds the IMG_ features `features` in care area
         `carearea` (None: its only one) made under the fingerprint `digest` the model was trained under (`fingerprint`:
         the model's own copy of it, for the words; else found through a recipe or a table with that digest). `ok` or
@@ -642,8 +712,16 @@ class RecipeMixin(object):
             return FeatureCheck(False, "before", "The image features of csv %s were kept before fingerprints existed: "
                                 "they cannot be shown to be made like the model's; compute them again." % name,
                                 int(dataset_id), ca, left_out=left)
+        there = None
         if dg and dg != t.fingerprint_digest:
             there = dict(fingerprint) if fingerprint else self._fingerprint_of_digest(dg)
+            if there:
+                agree = fingerprints_agree(there, t.fingerprint)
+            else:       # the model's settings are not kept: a digest made before W12 is the table's without its depth
+                agree = dg == fingerprint_digest(strip_depth(t.fingerprint)) and bool(fingerprint_depth(t.fingerprint))
+        else:
+            agree = True
+        if not agree:
             d = differences(there, t.fingerprint, "in the model", "on csv %s" % name) if there else []
             extra = (" They are also stale: %s." % t.stale) if t.stale else ""
             return FeatureCheck(False, "other fingerprint", "The image features of csv %s were made under other settings "
@@ -659,6 +737,10 @@ class RecipeMixin(object):
                                 left_out=left)
         gone = (" %d sites are left out by the per-site gate (%s)." % (len(left), "; ".join(
             "site %d: %s" % (s, w) for s, w in sorted(left.items())[:4]))) if left else ""
+        if dg != t.fingerprint_digest:      # they agree only because one side keeps no bit depth
+            gone += " Bit depth unknown: %s." % ("the model was made before the images' depth was kept"
+                                                 if fingerprint_depth(t.fingerprint) else
+                                                 "the image features were kept before the images' depth was")
         return FeatureCheck(True, "ok", "The image features of csv %s were made under the model's settings (%s).%s" % (
             name, dg, gone), int(dataset_id), ca, left_out=left)
 
@@ -693,13 +775,22 @@ class RecipeMixin(object):
                     parts.append("csv %s %s" % (", ".join(who[:5]) + (" ..." if len(who) > 5 else ""), what[k]))
         ok_ids = [d for d in kinds if kinds[d] == "ok"]
         first = ok_ids[0] if ok_ids else None
+        for d in ok_ids:                    # the first that knows its bit depth is the one the others are compared to
+            if fingerprint_depth(fps[d]):
+                first = d
+                break
+        unknown = [names[d] for d in ok_ids if not fingerprint_depth(fps[d])] if any(
+            fingerprint_depth(fps[d]) for d in ok_ids) else []
         if first is not None:
-            other = [d for d in ok_ids if digs[d] != digs[first]]
+            other = [d for d in ok_ids if d != first and not fingerprints_agree(fps[first], fps[d])]
             for d in other:
                 parts.append("csv %s was made under other settings than csv %s: %s" % (
                     names[d], names[first], "; ".join(differences(fps[first], fps[d], "on " + names[first],
                                                                   "on " + names[d])) or "they differ"))
         if not parts and first is not None:
             return FingerprintAgreement(True, digs[first], kinds, "All %d csv hold their image features under one "
-                                        "digest (%s)." % (len(kinds), digs[first]))
+                                        "digest (%s).%s" % (len(kinds), digs[first], (
+                                            " Bit depth unknown for csv %s (kept before the images' depth was)." % (
+                                                ", ".join(unknown[:5]) + (" ..." if len(unknown) > 5 else ""))
+                                            if unknown else "")), fingerprint_depth(fps[first]))
         return FingerprintAgreement(False, "", kinds, "; ".join(parts) + "." if parts else "No csv given.")

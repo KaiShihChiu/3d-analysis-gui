@@ -14,7 +14,8 @@
           "lessons": [
             "L-136",
             "L-137",
-            "L-243"
+            "L-243",
+            "L-338"
           ]
         },
         {
@@ -141,11 +142,30 @@
           ]
         },
         {
-          "rule": "Edit with Write/Edit, run multi-step shell work as a script at a literal scratch path, and copy the old tree with a Python script there, never cp",
+          "rule": "Edit with Write/Edit, run multi-step shell work as a script at a literal scratch path, and copy the old tree with a Python script there, never cp; search code names holding \"key\" with output_mode count or files",
           "lessons": [
             "L-27",
             "L-278",
-            "L-331"
+            "L-331",
+            "L-337"
+          ]
+        },
+        {
+          "rule": "For a task about what a tool writes, confirm with the main who writes the file before touching the name rules",
+          "lessons": [
+            "L-396"
+          ]
+        },
+        {
+          "rule": "Build bench paths with os.path.abspath before add_source or folder=",
+          "lessons": [
+            "L-401"
+          ]
+        },
+        {
+          "rule": "Write an expected difference word from the fingerprint a first run prints, not from the settings put in",
+          "lessons": [
+            "L-402"
           ]
         }
       ],
@@ -165,7 +185,8 @@
             "L-28",
             "L-33",
             "L-146",
-            "L-212"
+            "L-212",
+            "L-379"
           ]
         },
         {
@@ -200,6 +221,13 @@
           "rule": "A message that adds coordinates keeps the grid numbers the user saw beside them",
           "lessons": [
             "L-107"
+          ]
+        },
+        {
+          "rule": "Put a stack-wide change at the join of members so per-member caches stay in the member's own terms, and add a new input to a cache name only when it differs from the default",
+          "lessons": [
+            "L-423",
+            "L-424"
           ]
         },
         {
@@ -411,7 +439,8 @@
           "rule": "Before fixing a tolerance reported on one frame, measure every frame of that layout, and each candidate fix's hit and false-split rates over seeds",
           "lessons": [
             "L-272",
-            "L-273"
+            "L-273",
+            "L-422"
           ]
         }
       ],
@@ -449,6 +478,12 @@
           "rule": "Share read-only generated fixtures once a process and time the suite before adding a heavy test",
           "lessons": [
             "L-241"
+          ]
+        },
+        {
+          "rule": "For a setting the job validates against the data, give the real result the other value with dataclasses.replace, and say so in the test",
+          "lessons": [
+            "L-407"
           ]
         }
       ],

@@ -63,7 +63,9 @@ Why: a reference that waits for a manual `--record` goes stale at the first bump
 
 Example: builder-data's `cache_fields.json` still said LOADER_VERSION "4" while `semcsv.py` was at "6" (run 20261215-125628-4faab7). The rewritten `cache_fields.py` prints "OK COLLECTION_FACTS_VERSION '2' -> '3', fields changed; recorded as the new reference" on a bump, exit 0, and FAIL for a second field under "3", exit 1.
 
-Lessons: L-196
+When a fields check gains a group, run it on the tree first and compare every field it reads with the class's `__init__` before writing the reference.
+
+Lessons: L-196, L-279
 
 ## Before hand-back
 

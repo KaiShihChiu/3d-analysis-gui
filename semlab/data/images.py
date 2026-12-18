@@ -581,6 +581,34 @@ def derived_key(channel: str, paths: Sequence[str]) -> str:
     return hashlib.sha1("\n".join(parts).encode("utf-8")).hexdigest()
 
 
+_MODE_CACHE = {}          # type: dict
+_MODE_LOCK = threading.Lock()
+
+
+def image_mode(path: str) -> Optional[str]:
+    """The pixel mode of an image file as Pillow names it ('L', 'I;16', ...; the header only), None when the file
+    cannot be read. Kept in memory per (path, size, mtime), so a recipe's depth check over a wafer reads each header once."""
+    try:
+        ap = os.path.abspath(path)
+        st = os.stat(ap)
+    except OSError:
+        return None
+    key = (ap, st.st_size, st.st_mtime_ns)
+    with _MODE_LOCK:
+        if key in _MODE_CACHE:
+            return _MODE_CACHE[key]
+    try:
+        with Image.open(ap) as img:
+            mode = str(img.mode)
+    except Exception:  # noqa: BLE001 - Pillow raises many types for a file it cannot read
+        return None
+    with _MODE_LOCK:
+        if len(_MODE_CACHE) > 20000:
+            _MODE_CACHE.clear()
+        _MODE_CACHE[key] = mode
+    return mode
+
+
 def mean_of_images(paths: Sequence[str]) -> np.ndarray:
     """The pixel-wise mean of images of one size and one pixel mode (sumExternal: the four Topography images of a
     site), float32 in the files' own gray units (0..255 for 8-bit, 0..65535 for 16-bit), as load_image_array gives a

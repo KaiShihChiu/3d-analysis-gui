@@ -46,6 +46,7 @@ import pandas as pd
 
 from .errors import Cancelled, MlError
 from .imgfeat import STAT_NAMES as _WHOLE_IMAGE_STATS
+from .lazyimg import image_of
 
 POSFEAT_VERSION = "1"
 STATS = ("mean", "std", "median", "p10", "p90")
@@ -588,7 +589,7 @@ def position_features(job: FeatureJob, cancel=None, progress=None) -> PositionFe
         for ci, ch in enumerate(chans):                # a loop over channels: one image each
             if cancel is not None and cancel():
                 raise Cancelled("The image features were cancelled.")
-            img = s.images.get(ch) if s.images else None
+            img = image_of(s.images.get(ch) if s.images else None)       # a function reads the file here
             tr = time.perf_counter()
             st, cd = {}, {}
             if img is None:

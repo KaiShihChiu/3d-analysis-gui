@@ -30,7 +30,7 @@ from .posfeat import POSFEAT_STORE_VERSION, RoiSetRecord, StoredPositionFeatures
 from .placement import NM_PER_UNIT, unit_nm_of
 from .recipe import (FINGERPRINT_VERSION, GATE_COLUMNS, RECIPE_COLUMNS, FeatureCheck, FingerprintAgreement,
                      FingerprintNow, ImageRecipe, RecipeApplied, RecipeFit, RecipeHolds, canonical as fingerprint_text,
-                     differences as fingerprint_differences, fingerprint_digest)
+                     differences as fingerprint_differences, fingerprint_digest, fingerprint_depth, fingerprints_agree)
 from .cache import clear_table_cache, load_sem_cached
 from .store import ALL_SEM, ScanSummary, SeriesChoice, Workspace
 from .collfacts import CollectionFacts, CollectionPlan
@@ -66,5 +66,5 @@ __all__ = [
     "POINTS", "STRUCTURES", "LINES_ARGS", "HOWS", "DirectionRecord", "direction_request", "TemRows",
     "FINGERPRINT_VERSION", "GATE_COLUMNS", "RECIPE_COLUMNS", "FeatureCheck", "FingerprintAgreement", "FingerprintNow",
     "ImageRecipe", "RecipeApplied", "RecipeFit", "RecipeHolds", "fingerprint_text", "fingerprint_differences",
-    "fingerprint_digest",
+    "fingerprint_digest", "fingerprint_depth", "fingerprints_agree",
 ]

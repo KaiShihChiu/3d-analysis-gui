@@ -83,7 +83,9 @@ Why: the brief gives all always lists together about 1,600 characters (crewlib/b
 
 Example: builder-ml (run 20261215-052418-ec5ce3): the listing called scores-that-can-leak and numeric-cost-at-scale "used in every run", so ml-code-map lost `always` and triggers on registry.py, formula.py, experiments.py and frames.py. builder-data (run 20261215-112353-a2971f) has three always topics of 3 lines, about 920 characters, chosen by cost.
 
-Lessons: L-94, L-138
+After writing any always do-first list, run `crew skills <role>` and keep the lists near their old total: a list that grew by a line or two pushes another list out of the brief unseen.
+
+Lessons: L-94, L-138, L-268
 
 ### When an always list is cut from the brief, measure each piece with the brief's own build before cutting anything
 
@@ -105,11 +107,31 @@ Example: "walk the real app on sample_data and look at the pixels" got its own r
 
 Lessons: L-55
 
+### When a rule is rewritten or a lesson moves to another topic, change its graders and case.yaml to match
+
+After rewriting a rule, Read its topic's `evals/*/case.yaml` and `graders/` and change every statement the new text contradicts. When a lesson moves to another topic, move or rename the graders that name its rule with it.
+
+Why: `--check` does not compare a grader with the rule text, so a grader still forbidding what the rule now allows passes silently and would fail a good run.
+
+Example: running-the-suite-unseen's grader 01 still forbade a size-only `geometry("WxH")` after its rule was rewritten to allow it (L-271); a grader named `03-mend-before-other-roles-skills` stayed in a topic its rule had left (L-236).
+
+Lessons: L-236, L-271
+
+### At the 30-line cap of rules.md, add a proposed rule into its skill's existing line and order lines by count
+
+A role's `rules.md` is at most 30 lines, ordered by instance count. When it is full, put a new proposed rule into the existing line of its skill, and move a line whose count rose to its place by count, instead of adding a line.
+
+Why: a 31st line fails the cap, and an unsorted line hides which rule recurs most.
+
+Example: builder-ui's rules.md stood at 30 lines when its digest added seven rules (run 20261217-051527-17a2ab); they went into the existing lines of their skills.
+
+Lessons: L-344
+
 ## Before hand-back
 
 - `crew skills <role> --plan` says OK, then `--plan --apply`, then every rebuilt SKILL.md and its eval case are filled, with no skeleton placeholder left, and every kept topic with lessons added has the plan's rule headings.
 - `crew skills <role> --check` clean; `crew skills <role>` shows 0 loose and each always list "in the brief of every run".
-- The CLI here is `python ~/.claude/skills/agent-crew/scripts/crew.py` (no `crew` on PATH in Git Bash or PowerShell).
+- The CLI here is `.claude/crew/bin/crew` or `python ~/.claude/skills/agent-crew/scripts/crew.py` (no `crew` on PATH in Git Bash or PowerShell).
 
 ## References
 

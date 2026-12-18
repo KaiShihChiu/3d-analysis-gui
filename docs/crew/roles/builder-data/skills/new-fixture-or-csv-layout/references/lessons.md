@@ -20,3 +20,10 @@
 - How to apply: read a generated tree through `synth.fixture_tree(preset, seed)` (read only; a test that changes a file writes its own), time the suite per test with a scratch timing script before adding a test that writes a fixture of seconds, and quote the suite's time against `test_seconds` in checks/builder-data.py.
 - Rule: Share read-only generated fixtures once a process and time the suite before adding a heavy test
 - Source: handoff-rule of run 20261215-162307-34b8cc#c5f41c012d
+
+## L-407 — 2026-12-18 — [crew-builder-data] A real job given the wrong polarity refused the csv ("Cannot
+- What: [crew-builder-data] A real job given the wrong polarity refused the csv ("Cannot tell which way the csv's rows run") so a polarity change could not be a real-job variant => rule: for a setting the job validates against the data, give the real result the other value with `dataclasses.replace`, and say so in the test.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-074036-e932a8#7a7bae5b75

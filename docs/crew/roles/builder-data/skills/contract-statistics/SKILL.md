@@ -57,7 +57,11 @@ Why: E-392 reported LOT04_W02 of the 600-line as 1 x 1 on both care areas togeth
 
 Example: `features.GAP_RULE = 2` and `_clusters_are_positions` (in `_gap_tol`): below ratio 2 a split is taken when the medians are `MEDIAN_RATIO` (16) apart and its clusters are positions. `store._whole_facts` and `_collection_facts_name` hold `["gap rule", GAP_RULE]` in their names, so every facts file is rebuilt once. tests/data/test_scale.py `OneWaferLineTest` holds each line wafer per care area; the 990-record grid comparison against the old code named the 14 records that changed, all of one line wafer.
 
-Lessons: L-272, L-273
+When a layout breaks, do not assume the tolerance: print the frame's pitch and group on the failing set and on each part of it alone before changing a number.
+
+Why: a mixed-unit collection was blamed on the grid's tolerance, but the stack held two units side by side, so pitch, groups and grids were all wrong; a tolerance change would have fixed nothing. The archive holds only the What of L-422 so far.
+
+Lessons: L-272, L-273, L-422
 
 ## Before hand-back
 

@@ -30,6 +30,7 @@ from typing import Any, List, Optional, Sequence, Tuple
 import numpy as np
 
 from .errors import Cancelled, MlError
+from .lazyimg import image_of
 from .placescore import _framed, _read, _sat
 
 ROI_HALF = (1, 4)           # the box read at each refined point: (half along y, half along x) = 3 rows x 9 columns (the
@@ -217,7 +218,7 @@ def site_gates(sites: Sequence[GateSite], roi_half: Tuple[int, int] = ROI_HALF, 
         n_pos = int(len(pts))
         fnd = np.isfinite(pts).all(axis=1) if g.found is None else (np.asarray(g.found, dtype=bool).ravel()
                                                                     & np.isfinite(pts).all(axis=1))
-        r, chance, n, _ = site_score(g.image, pts, g.values, fnd, roi_half, shuffles, int(seed) + int(g.site))
+        r, chance, n, _ = site_score(image_of(g.image), pts, g.values, fnd, roi_half, shuffles, int(seed) + int(g.site))
         out.append(_verdict(g, r, chance, n, n_pos, int(fnd.sum()), int(shuffles)))
         if progress is not None:
             progress((k + 1) / float(len(sites)), "gate of site %d: %s" % (int(g.site), out[-1].verdict))

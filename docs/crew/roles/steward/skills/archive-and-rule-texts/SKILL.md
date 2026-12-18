@@ -35,6 +35,16 @@ Example: in the first steward digest (run 20261215-025701-b7704f) the inline `--
 
 Lessons: L-31, L-60, L-118
 
+### Call crew by its path, since it is not on PATH in the Bash or PowerShell tools
+
+Run the CLI as `.claude/crew/bin/crew <args>` from Bash (from the repository root), or as `python ~/.claude/skills/agent-crew/scripts/crew.py <args>`. Do not type a bare `crew`.
+
+Why: the shells of this repository have no `crew` on PATH, so a bare call fails with "command not found" and costs a round before the first plan or check.
+
+Example: this digest ran `.claude/crew/bin/crew skills steward --plan` from Bash; the run before (20261218-192634-9e922b) lost a call to a bare `crew skills qa --plan`.
+
+Lessons: L-403, L-428
+
 ## Before hand-back
 
 - `python docs/crew/roles/steward/skills/archive-and-rule-texts/scripts/rule_text_check.py --repo .` prints OK (exit 0): every claimed lesson's archive Rule equals its rule's heading. Add `--add-file <draft>` for each file you gave to `--add`.

@@ -97,3 +97,31 @@
 - How to apply: after `--plan --apply`, for each topic the apply names with "lesson(s) added to its references", Read the SKILL.md again whole, set one `### ` heading per plan rule (its text), move or merge the old rule bodies under them, and put each added lesson in a `Lessons:` line
 - Rule: After an apply that adds lessons to a kept topic, rewrite its rule headings to the plan's rule texts and cite each new lesson under one
 - Source: handoff-rule of run 20261215-132141-800d8d#394061b66e
+
+## L-236 — 2026-12-15 — [crew-steward] a grader's file name kept naming the rule that moved out of the t
+- What: [crew-steward] a grader's file name kept naming the rule that moved out of the topic (03-mend-before-other-roles-skills) => rule: when a lesson moves to another topic, move or rename its graders too.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261215-171827-3b413a#ed50c2aede
+
+## L-268 — 2026-12-16 — [crew-steward] Adding one do-first line to each of two always skills pushed the
+- What: [crew-steward] Adding one do-first line to each of two always skills pushed the third (tk-stays) out of the brief, 2 of 5 lines reached it, and only `crew skills <role>` after the writing showed it => rule: after writing any always skill's do-first list, run `crew skills <role>` and keep the three lists at about their old total length.
+- Why: - pending
+- How to apply: - pending
+- Rule: Choose up to three always topics by what a missed rule costs the owner, each do-first about three short lines, let the code map give way first, and after the apply read crew skills ROLE until each says it is in the brief of every run
+- Source: handoff-rule of run 20261216-083926-b09c66#0711836cf8
+
+## L-271 — 2026-12-16 — [crew-steward] running-the-suite-unseen's grader 01 still forbade a size-only `g
+- What: [crew-steward] running-the-suite-unseen's grader 01 still forbade a size-only `geometry("WxH")` after the rule was rewritten to allow it, and `--check` passed => rule: after rewriting a rule, read its topic's case.yaml and graders and change every statement the new text contradicts.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261216-090152-004eaf#8d9d8d71c4
+
+## L-344 — 2026-12-17 — [crew-steward] builder-ui's rules.md stood at 30 lines and a digest added seven
+- What: [crew-steward] builder-ui's rules.md stood at 30 lines and a digest added seven rules => rule: at the 30-line cap, put new proposed rules into the existing line of their skill, and move a rule whose count rose to its place by count, instead of adding a line.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-051527-17a2ab#8c9e969386

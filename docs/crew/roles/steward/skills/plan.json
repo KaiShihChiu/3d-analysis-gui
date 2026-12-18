@@ -10,7 +10,8 @@
       "keywords": [],
       "rules": [
         {"rule": "Keep a lesson's What under 400 characters and put the numbers in its Why", "lessons": ["L-30"]},
-        {"rule": "Set every lesson of one rule from a variable in a scratch script file, never inline, also right after --claim", "lessons": ["L-31", "L-60", "L-118"]}
+        {"rule": "Set every lesson of one rule from a variable in a scratch script file, never inline, also right after --claim", "lessons": ["L-31", "L-60", "L-118"]},
+        {"rule": "Call crew by its path, since it is not on PATH in the Bash or PowerShell tools", "lessons": ["L-403", "L-428"]}
       ],
       "lessons": []
     },
@@ -28,9 +29,11 @@
         {"rule": "Write every when as one Use when sentence and keep a description under 240 characters with the when first", "lessons": ["L-48", "L-49"]},
         {"rule": "Change a description only through the plan's when, and Read every SKILL.md again whole after the apply before writing it", "lessons": ["L-119", "L-125", "L-185"]},
         {"rule": "After an apply that adds lessons to a kept topic, rewrite its rule headings to the plan's rules and cite each new lesson", "lessons": ["L-205"]},
-        {"rule": "Choose up to three always topics by what a missed rule costs, the code map giving way first, and read crew skills ROLE after the apply", "lessons": ["L-94", "L-138"]},
+        {"rule": "Choose up to three always topics by what a missed rule costs, the code map giving way first, and read crew skills ROLE after the apply", "lessons": ["L-94", "L-138", "L-268"]},
         {"rule": "When an always list is cut from the brief, measure each piece with the brief's own build before cutting anything", "lessons": ["L-201", "L-202"]},
-        {"rule": "Give a practice the main wants stressed its own rule with no lessons", "lessons": ["L-55"]}
+        {"rule": "Give a practice the main wants stressed its own rule with no lessons", "lessons": ["L-55"]},
+        {"rule": "When a rule is rewritten or a lesson moves to another topic, change its graders and case.yaml to match", "lessons": ["L-236", "L-271"]},
+        {"rule": "At the 30-line cap of rules.md, add a proposed rule into its skill's existing line and order lines by count", "lessons": ["L-344"]}
       ],
       "lessons": []
     },
@@ -43,8 +46,9 @@
       "keywords": ["code map", "code-map", "Discovered", "fold", "skill_names", "not yet", "inbox note"],
       "rules": [
         {"rule": "Check every code name a skill states against the code, names said to exist and names said to be absent, and name no removed or invented name", "lessons": ["L-151", "L-180", "L-223"]},
-        {"rule": "Compare every number a skill takes from checks/ or a contract with the current file", "lessons": ["L-204"]},
-        {"rule": "Read the function's current code and the decisions that name it before folding a behaviour from a note", "lessons": ["L-184"]},
+        {"rule": "Compare every number a skill takes from checks/ or a contract with the current file", "lessons": ["L-204", "L-270"]},
+        {"rule": "Read the function's current code and the decisions that name it before folding a behaviour from a note", "lessons": ["L-184", "L-245", "L-269"]},
+        {"rule": "When a note says a role stopped using a helper, grep its skills and lessons' How for the helper and point to the replacement", "lessons": ["L-274"]},
         {"rule": "Fold a note naming a scratch file only as write it again, never as a path to open", "lessons": ["L-164"]},
         {"rule": "Write another role's skills only as its digest target or under a mend; otherwise hand back the exact lines per file", "lessons": ["L-197"]}
       ],
@@ -61,7 +65,7 @@
         {"rule": "Run a new scan over every role's real files and from a scratch plant on another drive, not only your own case", "lessons": ["L-200", "L-206"]},
         {"rule": "Run test steps that log to scratch from a script file in scratch, with every path spelled out", "lessons": ["L-214"]},
         {"rule": "Make a scan take the folders it scans as arguments, so one role's check never reads another role's files", "lessons": []},
-        {"rule": "Let a check that holds a recorded reference record it again itself when its version moved", "lessons": ["L-196"]}
+        {"rule": "Let a check that holds a recorded reference record it again itself when its version moved", "lessons": ["L-196", "L-279"]}
       ],
       "lessons": []
     }

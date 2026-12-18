@@ -474,7 +474,8 @@ class PredictionTest(unittest.TestCase):
         self.assertIn("nothing is predicted from a mix", " ".join(c.words))
         self.assertIn('recipe "my recipe" (digest d1d2d3d4d5d6d7d8)', c.named)
         self.assertEqual((c.recipe, c.digest), ("my recipe", "d1d2d3d4d5d6d7d8"))
-        self.assertEqual(c.warnings, [])
+        self.assertEqual(len(c.warnings), 1)                                              # the bit depth is not recorded yet
+        self.assertIn("Bit depth unknown", c.warnings[0])
         # a csv nobody asked the store about is refused (nothing was checked)
         none_ = check_prediction(self.model, {"LOT11_W01": FeatureCheck(False, "", "", 1, "LE500")})
         self.assertEqual(none_.predict, [])
@@ -502,6 +503,42 @@ class PredictionTest(unittest.TestCase):
         weak = check_prediction(self.model, {"LOT11_W01": unchecked})
         self.assertEqual(weak.predict, [])
         self.assertIn("digest", weak.refused["LOT11_W01"])
+
+    def test_e607_a_csv_of_another_bit_depth_is_refused(self):
+        # the field builder-data writes: image_recipes[carearea]["pixel_mode"] on the record, "pixel_mode" on the csv's answer
+        rec16 = image_recipe_record(self.feats, [TrainedUnder("LE500", agreement(), "fp", "my recipe", "I;16")])
+        self.assertEqual(rec16["LE500"]["pixel_mode"], "i;16")
+        self.assertNotIn("pixel_mode", self.rec["LE500"])                                  # unknown is not written
+        cfg = ValidationConfig(scheme="LOWO", selection=SelectionConfig(method="none"))
+        m16 = run_validation(self.df, self.feats, cfg, image_recipes=rec16).final_model
+        self.assertEqual(m16.image_recipes, rec16)
+        self.assertEqual(FinalModel.from_dict(m16.to_dict()).image_recipes, rec16)
+
+        def answer(mode):
+            a = {"ok": True, "kind": "ok", "words": "ok", "left_out": {}}
+            if mode is not None:
+                a["pixel_mode"] = mode
+            return a
+        c = check_prediction(m16, {"A": answer("I;16"), "B": answer("L"), "C": answer(None), "D": answer(" i;16 ")})
+        self.assertEqual(sorted(c.predict), ["A", "C", "D"])
+        self.assertEqual(sorted(c.refused), ["B"])
+        self.assertIn("another bit depth", c.refused["B"])
+        self.assertIn("pixel mode l", c.refused["B"])
+        self.assertIn("i;16", c.refused["B"])
+        self.assertIn("Csv B is not predicted", c.refused["B"])
+        self.assertEqual(len(c.warnings), 1)                                               # C: the csv's mode is unknown
+        self.assertIn("Bit depth unknown", c.warnings[0])
+        self.assertIn("C", c.warnings[0].split("csv ")[1])
+        self.assertIn("nothing is predicted from a mix", " ".join(c.words))
+        # the matching csv alone: no warning at all
+        same = check_prediction(m16, {"A": answer("I;16")})
+        self.assertTrue(same.ok)
+        self.assertEqual(same.warnings, [])
+        # an old record (no mode) against a csv that says its mode: predicted, said unknown
+        old = check_prediction(self.model, {"A": answer("L")})
+        self.assertEqual(old.predict, ["A"])
+        self.assertIn("Bit depth unknown", old.warnings[0])
+        print("\n[E-607] %s" % c.refused["B"])
 
     def test_a_model_without_image_features_needs_no_check(self):
         c = check_prediction(self.plain, {"A": FeatureCheck(False, "no features", "x", 1, "LE500"), "B": self.ok()})

@@ -30,7 +30,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   (`[E17]`), `test_scale.SelectionRecordScaleTest` (`[scale k]`, `[scale record]` overhead < 5 %).
 - Combination numbers must equal `run_validation` with selection none to 1e-8: `_check_rows` in
   test_combos reruns rows; keep missing values and fold-constant columns in those tests.
-- The tests in the check: 331 tests in 359 s on a shared machine (2026-12-18; 262 s before test_recipe's 40 s) of the 420 s that `checks/builder-ml.py` still says (`test_seconds=420`; the main said 900): say it when a run nears it.
+- The tests in the check: 344 tests in 483 s on a shared machine (2026-12-18, with another suite beside; 349 s the run before) of the 780 s limit in `checks/builder-ml.py` (`test_seconds=780`): say it when a run nears it.
   A new slow test goes behind SEMLAB_SLOW. Time the modules before hand-back.
 - Every time budget goes through `tests/_timing.py` (E-132): `timed(...)` or one `quiet_baseline()`
   pair per test (each costs 1 s), `check_budget` / `tests/ml/_budgets.check_budgets` (several budgets) as
@@ -56,6 +56,9 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - The pin's scale (E-521): `tests/ml/test_pinscale.py` (about 7 s) prints `[pin scale approx]`, `[pin scale disturbed]`,
   `[pin scale far row]`, `[pin scale off candidate]`, `[pin scale words]`, `[pin scale timing]`.
 - D-58 image recipe: `tests/ml/test_recipe.py` (about 40 s; qa's `fsw_recipe` made once a process, seed `SEMLAB_RECIPE_SEED` default 11): the per-csv job `csvjob.apply_to_csv`, the gate (`gate.py`), the model record and the check at prediction (`recipe.py`), A/B/C (`compare.py`). `SEMLAB_SLOW=1` adds the false-skip rate over five more seeds (about 170 s). Prints `[recipe csv]`, `[recipe gate truth]`, `[recipe cases]`, `[recipe compare fsw]`, `[recipe scale]`, `[recipe false skip]`.
+- Owner's scale (D-60: 2000 x 2000, 30 gaps x 76 lines, 90 sites): `tests/ml/test_owner_scale.py` (about 60 s; sites drawn in memory from qa's generator, helpers `draw`, `run_shifts`): the shift sweep (`[owner scale sweep]`, kept to 28 px in y and 45 px in x), a wrong field of view refused, and the freed images (`[owner scale freed]`, `[owner scale peak]`). A scale feature needs a test at 76 teeth, not at 20.
+- An image of a site may be a function without argument (`lazyimg.image_of`): every step reads it as a local inside its loop over sites. A new step over sites calls `image_of(s.image)` in the loop and never keeps the array in a list.
+- A model's record per care area may carry `pixel_mode` (builder-data's field; `recipe.PIXEL_MODE`); `validate._recipe_fields` keeps it through to_dict/from_dict; absent = unknown.
 - Groups of runs (E-589): `semlab/ml/expgroups.py` (tables `experiment_group`, `experiment_group_member`, made beside the old ones on open); `ExperimentStore.save_group/groups/group/group_of/delete_group/delete_effect`, `delete` returns a `GroupEffect` (a group left with one run is dissolved); the UI's old tags "comparison <group>" and `data["pair"]` are read as legacy groups (id None). Tests `tests/ml/test_groups.py` (1 s).
 - The image feature that works is a difference: the strip across a line minus a ground ROI beside it (`IMG_x_strip3_minus_dn` r 0.76 with TEM); the plain strip mean follows the file's gain and trend (r 0.40) and loses to the csv's own feature.
 
@@ -140,6 +143,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   sums along, then adds row to row (`placescore._sat`).
 - A search's best |r| (the offset map: 8 ways x 1089 offsets) is judged against the same search on shuffled values
   (`OffsetMap.map_chance`, about 0.45 on 96 positions), never one placement's chance (about 0.2).
+- `fswlines._comb_search`: candidate offsets come in 2 px steps and one 1 px off costs teeth * (1/tau)^2 (76 teeth: 3.3), more than a comb a pair period off that lost two end teeth (2): the best `COMB_STARTS` candidates are all moved onto their lines and the best moved one wins (E-608). Qa's `_csv_site` knows only sites 1..4 (the probe at `--sites 5` or more fails there).
 - Fold notes are counted into warnings by exact text: a note carrying numbers (the alpha-end note,
   prefix `validate._EDGE_NOTE`) is skipped there and summarised per end by `_edge_warnings`.
 

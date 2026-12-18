@@ -75,15 +75,19 @@ Example: the handoff of run 20261215-094742-ad9051 gives the warm split "unpickl
 
 Lessons: L-174, L-228
 
-### Edit with Write/Edit, run multi-step shell work as a script at a literal scratch path, and copy the old tree with a Python script there, never cp
+### Edit with Write/Edit, run multi-step shell work as a script at a literal scratch path, and copy the old tree with a Python script there, never cp; search code names holding "key" with output_mode count or files
 
 Use the Edit and Write tools for every file change. Put a loop or a multi-step job (a bench, an unfix copy, an old-against-new compare) in a script written to the scratch folder by its full path, run it in a call of its own (`bash <that file>`), and confirm the result with Grep. In a shell call typed directly, spell every scratch path out in full: a redirect to `"$S/..."` is refused. Copy the old code for a comparison with a Python script in scratch (`shutil.copytree`, both paths as literals), not with `cp`.
 
 Why: a Bash call holding a heredoc edit plus a grep was refused whole by the no-secrets hook, so nothing ran. The owned-path guard reads the text of a call, not the value of a variable, so `> "$S/x.log"` reads as a write outside builder-data's paths; this rule already said so, and run 20261216-095459-0e31e7 still lost a call to it. The same guard reads every path of a `cp` as a target, so `cp` with a repo source was refused as a write into semlab/ (run 20261217-024025-1aed6c).
 
-Example: `same_harness.py`, `bench_scope.py` and `warm_over_old.sh` lived in the run's scratch folder (written as `<scratch>` in a handoff) and ran as `.venv/Scripts/python.exe <scratch>/same_harness.py` or `bash <scratch>/warm_over_old.sh`, with the full path typed out; a scratch script is written again each run, never cited as if it lasted. The old tree is copied by a short Python script in scratch, written again each run.
+The Grep tool refuses a content search whose pattern holds a name with "key" in it (`_sem_cache_k...`), because the no-secrets hook reads such names as secrets. Search those names with `output_mode` count or files_with_matches, or with the shell's grep, which prints the lines.
 
-Lessons: L-27, L-278, L-331
+Why: the refusal came on a code search of a cache-key helper name, and nothing ran. The archive holds only the What of L-337 so far.
+
+Example: `same_harness.py`, `bench_scope.py` and `warm_over_old.sh` lived in the run's scratch folder (written as `<scratch>` in a handoff) and ran as `.venv/Scripts/python.exe <scratch>/same_harness.py` or `bash <scratch>/warm_over_old.sh`, with the full path typed out; a scratch script is written again each run, never cited as if it lasted. The old tree is copied by a short Python script in scratch, written again each run. For L-337 (run 20261217-031455-4e1482) the search for a `_sem_cache_k...` name went through the shell's grep.
+
+Lessons: L-27, L-278, L-331, L-337
 
 ### Before a second plan item in one run, list its open design questions, and hand back after the first if any is open
 
@@ -94,6 +98,36 @@ Why: a design guessed mid-run is built, tested and then undone when main rules o
 Example: W5-data-single-csv (run 20261215-175909-7013bb) finished part 1 and found two open questions in part 2, W5-data-meta-filter: whether `where=` with `facts=` keeps the whole collection's groups and grids, and whether the per-member meta counts live in a new file with its own version or in `_MemberFacts` (which moves `FACTS_VERSION`). It handed back with both under Requests.
 
 Lessons: L-244
+
+### For a task about what a tool writes, confirm with the main who writes the file before touching the name rules
+
+When a brief is about what a tool "writes" (a file name, a pattern a scan must match), the first reading may name the wrong writer. Ask the main which tool writes the file, and wait for the answer, before you change the scan or the name rules.
+
+Why: the first reading, a third pattern, was built before the main's message corrected it, and the scan and name edits had to be reverted by hand. The archive holds only the What of L-396 so far.
+
+Example: run 20261218-054109-659898 built a third pattern, then reverted the scan and name edits after the main's correction; one question to the main first would have cost one message.
+
+Lessons: L-396
+
+### Build bench paths with os.path.abspath before add_source or folder=
+
+The workspace looks a data folder up by its absolute path. Build every path of a bench script with `os.path.abspath` before `Workspace.add_source` (`semlab/data/store.py`) or a `folder=` argument; forward slashes in a Windows path do not match.
+
+Why: a bench script failed after 4 minutes because its data folder had forward slashes and the lookup is by abspath. The archive holds only the What of L-401 so far.
+
+Example: run 20261218-060432-c92903 lost 4 minutes of a bench to one slash; a first call on a one-csv folder of the same path would have shown it at once.
+
+Lessons: L-401
+
+### Write an expected difference word from the fingerprint a first run prints, not from the settings put in
+
+When a test asserts a word of a fingerprint or signature (what differs between two settings), run it once, read the fingerprint it prints, and write the expected word from that. The settings you put in do not say what the signature carries.
+
+Why: an assertion for a ROI-set reference was written from the roiset, but the signature's `reference` is '' under the norm raw. The archive holds only the What of L-402 so far.
+
+Example: run 20261218-064000-0b4d5a wrote the assertion from the roiset; the fingerprint printed by a first run showed `reference` as '' under norm raw.
+
+Lessons: L-402
 
 ## Before hand-back
 

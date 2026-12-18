@@ -35,6 +35,7 @@ from typing import Any, List, Optional, Sequence, Tuple
 import numpy as np
 
 from .errors import Cancelled, MlError
+from .lazyimg import image_of
 
 ROI_FRAC = 0.1              # the ROI box's half width as a share of the smaller pitch: (2 h + 1)^2 pixels
 SHUFFLES = 1000             # shuffles of the values among the positions for the chance level
@@ -298,7 +299,7 @@ def _groups(job: ScoreJob, half: int):
         use &= np.isfinite(pts).all(axis=1)
         m = np.full(len(pts), np.nan)
         if use.any():
-            m[use] = roi_means(s.image, pts[use], half)
+            m[use] = roi_means(image_of(s.image), pts[use], half)
         use &= np.isfinite(m)
         left += len(pts) - int(use.sum())
         reads.append((m, vals, use))
@@ -700,7 +701,7 @@ def offset_map(job: OffsetMapJob, cancel=None, progress=None) -> OffsetMap:
         u = np.isfinite(xy).all(axis=1) & np.isfinite(v)
         if s.found is not None:
             u &= np.asarray(s.found, dtype=bool)
-        boxeds.append(_framed(box_means(s.image, half)))
+        boxeds.append(_framed(box_means(image_of(s.image), half)))
         vals.append(v)
         uses.append(u)
         xys.append(xy)

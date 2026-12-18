@@ -326,6 +326,16 @@ def _num_or_none(v) -> Optional[float]:
     return v if np.isfinite(v) else None
 
 
+def _recipe_fields(v) -> Dict[str, str]:
+    """One care area's image record as plain text: digest, fingerprint, recipe, and `pixel_mode` when the record has one
+    (records kept before the bit depth was recorded have none: unknown, `recipe.check_prediction`)."""
+    out = {"digest": str(v.get("digest") or ""), "fingerprint": str(v.get("fingerprint") or ""),
+           "recipe": str(v.get("recipe") or "")}
+    if v.get("pixel_mode"):
+        out["pixel_mode"] = str(v["pixel_mode"])
+    return out
+
+
 @dataclass
 class FinalModel:
     features: List[str]         # the selected features, in order
@@ -363,9 +373,7 @@ class FinalModel:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
-            "image_recipes": {str(ca): {"digest": str(v.get("digest", "")), "fingerprint": str(v.get("fingerprint", "")),
-                                        "recipe": str(v.get("recipe", ""))}
-                              for ca, v in dict(self.image_recipes or {}).items()},
+            "image_recipes": {str(ca): _recipe_fields(v) for ca, v in dict(self.image_recipes or {}).items()},
             "k_ranked": int(self.k_ranked),
             "pruned": [str(f) for f in self.pruned],
             "inner_before": _num_or_none(self.inner_before),
@@ -409,9 +417,7 @@ class FinalModel:
             inner_before=float(d["inner_before"]) if d.get("inner_before") is not None else float("nan"),
             inner_after=float(d["inner_after"]) if d.get("inner_after") is not None else float("nan"),
             prune_note=str(d.get("prune_note") or ""),
-            image_recipes={str(ca): {"digest": str(v.get("digest") or ""), "fingerprint": str(v.get("fingerprint") or ""),
-                                     "recipe": str(v.get("recipe") or "")}
-                           for ca, v in dict(d.get("image_recipes") or {}).items()},
+            image_recipes={str(ca): _recipe_fields(v) for ca, v in dict(d.get("image_recipes") or {}).items()},
         )
 
 

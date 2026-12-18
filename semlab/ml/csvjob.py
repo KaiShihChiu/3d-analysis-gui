@@ -43,13 +43,15 @@ class CsvSite:
     csv units), `keys` (n, the positions' SRCROW: the feature table's key), `values` (n: the check feature at each
     position), `image` (2-D, the channel the lines are placed and refined on, data bar cut off; None: the site has no image
     of it), `images` (channel name -> 2-D image for the features; the refinement channel may be among them), `roi_x`,
-    `roi_y` (this site's own ROIs; None: the job's)."""
+    `roi_y` (this site's own ROIs; None: the job's). An image may be given as a function with no argument that returns
+    the array (`lazyimg.image_of`): each step reads it where it needs it and lets it go with its loop over the sites, so
+    the job holds one site's image at a time, not 90 (E-609; 16 MB each at 2000 x 2000)."""
     site: int
     positions: Any
     keys: np.ndarray
     values: np.ndarray
-    image: Optional[np.ndarray] = None
-    images: Dict[str, np.ndarray] = field(default_factory=dict)
+    image: Any = None
+    images: Dict[str, Any] = field(default_factory=dict)
     roi_x: Optional[Tuple[int, int, int, int]] = None
     roi_y: Optional[Tuple[int, int, int, int]] = None
 

@@ -41,3 +41,10 @@
 - How to apply: when a threshold misses a case by a thin margin, write a seeded study (scratch, written again each time) of the case and of the case it must not split, report each candidate's hit rate and false-split rate over a few hundred seeds, and prefer a confirmation the data's structure gives (`features._clusters_are_positions`) over moving the number; a change of the rule's meaning goes into the facts' file names (`GAP_RULE`).
 - Rule: Before fixing a tolerance reported on one frame, measure every csv and care-area frame of that layout, and each candidate fix's hit and false-split rates over seeds, preferring a confirmation from the data's structure
 - Source: handoff-rule of run 20261216-084558-1a36cf#276935d85e
+
+## L-422 — 2026-12-18 — [crew-builder-data] A mixed-unit collection was blamed on the grid's tolerance b
+- What: [crew-builder-data] A mixed-unit collection was blamed on the grid's tolerance but the stack held two units side by side, so pitch, groups and grids were all wrong => rule: before changing a tolerance for a layout that breaks, print the frame's pitch and group on the failing set and on each part alone.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-120631-7b9e2e#32cc4fd0cf

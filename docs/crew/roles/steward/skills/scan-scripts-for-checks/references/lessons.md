@@ -41,3 +41,10 @@
 - How to apply: write the test steps (a scan on the tree, on a planted copy, with `> <log>`) into a .sh file in the run's scratch folder with every path spelled out, and run it with `bash <that file>`; read the logs with Read
 - Rule: Run test runs that log to scratch from a script file in scratch, with the paths spelled out inside it
 - Source: handoff-rule of run 20261215-143609-26a5cb#41d75b6b49
+
+## L-279 — 2026-12-16 — [crew-steward] builder-data's request gave `_MemberMeta`'s six fields, yet cache
+- What: [crew-steward] builder-data's request gave `_MemberMeta`'s six fields, yet cache_fields.py read four: `self.groups, self.counts = ...` is a tuple target, and only the tree run with the new group showed it => rule: when a fields check gains a group, run it on the tree first and compare every field it reads with the class's __init__ before writing the reference.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261216-104255-7138d4#4e60df204b

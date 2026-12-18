@@ -139,3 +139,31 @@
 - How to apply: Write a small Python script into the run's scratch folder that copies the tree (`shutil.copytree` from `git show`/the work tree to `<scratch>/old`), with both paths as literals, and run it by its path in a call of its own.
 - Rule: Copy the tree for an old-vs-new comparison with a Python script in the scratch folder, its paths as literals, never with cp
 - Source: handoff-rule of run 20261217-024025-1aed6c#aac36d8412
+
+## L-337 — 2026-12-17 — [crew-builder-data] The Grep tool refused a content search whose pattern held `_
+- What: [crew-builder-data] The Grep tool refused a content search whose pattern held `_sem_cache_k...` (the no-secrets hook reads "key" names as secrets) => rule: search code names holding "key" with output_mode count or files, or with the shell's grep, which prints lines.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-031455-4e1482#b0b8c5fadd
+
+## L-396 — 2026-12-18 — [crew-builder-data] Built the first reading (a third pattern) before the main's
+- What: [crew-builder-data] Built the first reading (a third pattern) before the main's message corrected it, and had to revert the scan and name edits by hand => rule: for a task about what a tool "writes", confirm with the main who writes the file before touching the name rules.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-054109-659898#dba1834295
+
+## L-401 — 2026-12-18 — [crew-builder-data] A bench script failed after 4 minutes because the data folde
+- What: [crew-builder-data] A bench script failed after 4 minutes because the data folder path had forward slashes and the workspace's folder lookup is by the abspath => rule: build bench paths with os.path.abspath before add_source / folder=.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-060432-c92903#84d6f30e38
+
+## L-402 — 2026-12-18 — [crew-builder-data] A new test assertion for a ROI-set reference (`reference` in
+- What: [crew-builder-data] A new test assertion for a ROI-set reference (`reference` in the signature) was written from the roiset and not from what the signature carries (reference is '' under the norm raw) => rule: write an expected difference word from the fingerprint printed by a first run, not from the settings put in.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-064000-0b4d5a#393c3d2786

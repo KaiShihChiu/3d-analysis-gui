@@ -48,6 +48,16 @@ Example: tests/data/test_single_csv.py `ByDatasetPresetTest`, test_meta_filter.p
 
 Lessons: L-241
 
+### For a setting the job validates against the data, give the real result the other value with dataclasses.replace, and say so in the test
+
+A real job refuses a setting the data contradicts, so such a setting cannot be a real-job variant. Take the real result and give it the other value with `dataclasses.replace`, and say in the test that this is what it does.
+
+Why: a real job given the wrong polarity refused the csv ("Cannot tell which way the csv's rows run"), so a polarity change could not be a real-job variant. The archive holds only the What of L-407 so far.
+
+Example: run 20261218-074036-e932a8: the polarity variant is the real result with `dataclasses.replace(result, ...)`, not a second job run.
+
+Lessons: L-407
+
 ## Before hand-back
 
 - Each new position fixture asserts its grid shape before its values.
