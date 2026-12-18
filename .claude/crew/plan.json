@@ -7067,7 +7067,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T20:44:38",
       "answers": [
         "E-614"
@@ -7076,10 +7076,19 @@
         {
           "n": "1",
           "text": "E-614: the probe takes sites past 4 (die modulo 4, as `make` already does for the centre) and passes `image` as functions (`CsvSite.image = lambda: load_image_array(...)`) so `--sites 6` shows a fl...",
-          "state": "open",
+          "state": "done",
           "from": "E-614"
         }
-      ]
+      ],
+      "started": "2026-12-18T23:57:36",
+      "runsBefore": 209,
+      "runs": [
+        "20261218-235749-134ffe"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-19T00:46:16",
+      "note": "90 sites: peak 490 MB by references against 1.9 GB by arrays; shifted run keeps 90 of 90; 266 tests OK"
     },
     {
       "id": "W12-ml-midline-seed61",
@@ -7187,6 +7196,27 @@
       "needs": "",
       "status": "planned",
       "added": "2026-12-18T23:37:56"
+    },
+    {
+      "id": "W12-ml-per-site-growth",
+      "role": "builder-ml",
+      "title": "The csv job still holds about 1.9 MB a site beyond the result table (139 MB from 30 to 90 sites at 2000x2000): find and free it",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-19T00:36:41",
+      "answers": [
+        "E-626"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-626: the peak at 90 is within 50 MB of the peak at 30, or the held per-site data is named and judged fine (friction only: 490 MB is not a problem at the owner's scale).",
+          "state": "open",
+          "from": "E-626"
+        }
+      ]
     }
   ]
 }

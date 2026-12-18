@@ -3090,3 +3090,17 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-223250-7404bb#151550b5f7
+
+## L-442 — 2026-12-19 — [crew-qa] `make` kept a parameter name (`cols`) that an inner variable of the sa
+- What: [crew-qa] `make` kept a parameter name (`cols`) that an inner variable of the same name overwrote, and the meta json failed only on the second fixture, after 3.5 min of writing => rule: run a probe's fixture writer with one site and each switch set to a non-default value (tiny size) before starting a long run.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-235749-134ffe#97691c39cb
+
+## L-443 — 2026-12-19 — [crew-qa] `Workspace.image_file(folder=...)` with the plain path answered "has n
+- What: [crew-qa] `Workspace.image_file(folder=...)` with the plain path answered "has no sumExternal" because the workspace stores the folder in its own spelling => rule: take a folder argument from `ws.image_folders()`, never from the path I wrote.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-235749-134ffe#85895beb80
