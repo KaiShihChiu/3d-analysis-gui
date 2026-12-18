@@ -170,10 +170,18 @@ def _pairs(a, n: int, what: str, site: int) -> np.ndarray:
     return np.ascontiguousarray(out)
 
 
-def refine_request(result, channel: Optional[str] = None) -> RefineRequest:
+TYPED_SETTINGS = tuple(k for k in LINES_ARGS if not k.startswith("n_under")) + LINES_SETTINGS
+
+
+def refine_request(result, channel: Optional[str] = None, typed: Optional[Mapping] = None) -> RefineRequest:
     """The request read from `result` (builder-ml's RefineResult or a mapping; the module says the shape).
-    `channel` overrides the result's own (MeanStructure.channel). DataError, naming the site: no keys, keys that
-    are not whole numbers or repeat, arrays of another length, a site twice, no site."""
+    `channel` overrides the result's own (MeanStructure.channel). `typed` (W11-data-recipe-keep, E-590; the kind
+    `lines` only): the settings as the caller TYPED them, which the set keeps in place of what the result says it used
+    (a result reports the smoothing it used, 0 for none and for automatic alike; the typed one tells them apart: None is
+    automatic). Keys among `TYPED_SETTINGS` (min_match, min_amp, centre_level, smooth_px, x_pitch, polarity_x,
+    polarity_y); a key given with None is kept as "not typed, found by the program", a key not given stays what the
+    result says. DataError, naming the site: no keys, keys that are not whole numbers or repeat, arrays of another
+    length, a site twice, no site; a key that is not a setting; `typed` with a result that is not of the kind lines."""
     mean = _get(result, "mean")
     ch = channel if channel is not None else _get(result, "channel", None)
     if ch is None and mean is not None:
@@ -229,9 +237,28 @@ def refine_request(result, channel: Optional[str] = None) -> RefineRequest:
     if not sites:
         raise DataError("A refinement holds at least one site.")
     lines = _get(result, "lines", None)
+    typed = dict(typed or {})
+    bad = [k for k in typed if k not in TYPED_SETTINGS]
+    if bad:
+        raise DataError("A typed setting is one of %s, not %s." % (", ".join(TYPED_SETTINGS), ", ".join(map(repr, bad))))
     if lines is None:
+        if typed:
+            raise DataError("Typed settings belong to a refinement of the kind lines; this one is of the kind grid.")
         return RefineRequest(ch, best, sites, info)
-    return _with_lines(RefineRequest(ch, best, sites, info), lines)
+    req = _with_lines(RefineRequest(ch, best, sites, info), lines)
+    for k, v in typed.items():
+        if v is None:
+            req.lines[k] = None
+        elif k in LINES_SETTINGS:
+            if str(v) not in ("dark", "bright"):
+                raise DataError("The typed %s is 'dark' or 'bright', not %r." % (k, v))
+            req.lines[k] = str(v)
+        else:
+            f = float(v)
+            if not math.isfinite(f):
+                raise DataError("The typed %s is a number, not %r." % (k, v))
+            req.lines[k] = _plain(f)
+    return req
 
 
 def _floats(v) -> List[Optional[float]]:

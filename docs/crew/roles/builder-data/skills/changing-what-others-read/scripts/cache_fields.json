@@ -52,7 +52,7 @@
     }
   },
   "COLLECTION_FACTS_VERSION": {
-    "version": "7",
+    "version": "8",
     "fields": {
       "CollectionFacts": [
         "_feature_grids",
@@ -79,6 +79,7 @@
         "source_names",
         "sources",
         "union",
+        "unit_scale",
         "version",
         "wafer_by",
         "warnings",

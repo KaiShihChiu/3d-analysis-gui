@@ -28,7 +28,7 @@ from PIL import Image
 
 from .errors import Cancelled, DataError, ProgressThrottle, WorkspaceError, check_cancel
 from .features import (FLAT_SHARE, GAP_RULE, GROUP_SHARE, LOCAL_FRAME, MEDIAN_RATIO, SPLIT_RATIO, WEAK_SPLIT_RATIO,
-                       _combine_members, _member_labels, add_local_coords, features_in_carearea, is_layout_note,
+                       _combine_members, _member_labels, _slope_safe, add_local_coords, features_in_carearea, is_layout_note,
                        is_rider, location_groups, own_features, position_grid, rider_flags)
 from .images import (DERIVED_CHANNELS, IMAGE_EXTENSIONS, SUM_EXTERNAL, SUM_EXTERNAL_OF, ImagePattern,
                      _builtin_channel, _ChannelSpelling, both_detector_words, channel_order, check_image_pattern,
@@ -788,6 +788,34 @@ def _local_shift(w: np.ndarray, i: np.ndarray, p: float) -> Optional[float]:
     """The minimum add_local_coords takes off one axis (the same operations, so the same number)."""
     v = w - p * i
     return float(np.nanmin(v)) if np.isfinite(v).any() else None
+
+
+# W11-data-mixed-units (E-594): csv written in different units (um and mm) in one collection are compared in one.
+UNIT_STEP = 1000.0          # the ratio of two csv units the owner names (um, mm: NM_PER_UNIT)
+UNIT_LOG_TOL = 0.25         # a die-pitch ratio within this of a power of 1000 (in log10) reads as that power
+
+
+def _pitch_hint(keys: pd.DataFrame) -> float:
+    """A csv's die pitch in its own unit, roughly (0.0 when it cannot be measured): the slope of the position on the
+    die index over the first row of each die in the care area with most dies, both axes together. Only the order of
+    magnitude is read from it (units differ by 1000), so the first rows' own offsets in the die do not matter."""
+    if keys is None or not len(keys) or CAREAREA not in keys.columns:
+        return 0.0
+    area = keys[CAREAREA].astype(str)
+    top = area.value_counts().index[0]
+    d = keys.loc[(area == top).to_numpy()]
+    px = abs(_slope_safe(d[XINDEX].to_numpy(dtype=np.float64), d[WAFERXREL].to_numpy(dtype=np.float64)))
+    py = abs(_slope_safe(d[YINDEX].to_numpy(dtype=np.float64), d[WAFERYREL].to_numpy(dtype=np.float64)))
+    return float(math.hypot(px, py))
+
+
+def _scale_positions(part: pd.DataFrame, factor: float, lean: bool) -> pd.DataFrame:
+    """`part` with the positions of one csv multiplied by `factor` (a copy; `part` itself when the factor is 1). The
+    moves IMG_DX / IMG_DY are lengths in csv units too; a lean frame holds indicators in their place."""
+    if factor == 1.0:
+        return part
+    cols = [c for c in (WAFERXREL, WAFERYREL, WAFERRADIUS) + (() if lean else MOVE_FEATURES) if c in part.columns]
+    return part.assign(**{c: part[c].to_numpy(dtype=np.float64) * factor for c in cols})
 
 
 def _kept_local(part: pd.DataFrame, rows: np.ndarray, facts: _WholeFacts) -> pd.DataFrame:
@@ -2016,6 +2044,90 @@ class Workspace(RecipeMixin):
         self._write_facts(target, got)
         return got
 
+    # W11-data-mixed-units (E-594): the unit of each csv of a collection, so that positions are compared in one unit
+
+    def _unit_factors(self, collection_id: int, dids: Optional[Sequence[int]] = None
+                      ) -> Tuple[Dict[int, float], List[str]]:
+        """({dataset id: factor}, words) for the members `dids` (default: every member that reads) of a collection:
+        the factor that multiplies a csv's WAFERXREL, WAFERYREL and WAFERRADIUS (and IMG_DX, IMG_DY) so that every csv
+        is in the finest unit of the collection (mm among um: 1000); a csv at factor 1 is not listed, {} when the
+        units agree. Where each unit comes from: the csv unit kept with each member's placement (`placement.unit_nm`,
+        the owner's) when every member has one; else the die pitch of each csv (a mm csv's is a thousandth of a um
+        csv's: a ratio within UNIT_LOG_TOL of a power of 1000 in log10 reads as that power, anything else as the same
+        unit). A member whose die pitch cannot be measured (fewer than two die indexes on both axes) and has no kept
+        unit is read as written, and `words` says so when the others were converted. Never changes a member's own
+        table, only the stack's positions; `words` is what the load says of it. [thread]"""
+        names = dict((int(d), str(n)) for d, n in self._members(collection_id))
+        ids = [int(d) for d in (dids if dids is not None else names)]
+        if len(ids) < 2:
+            return {}, []
+        stamps = []
+        for d in ids:
+            try:
+                stamps.append((d, names.get(d, ""), self._sem_cache_key(d)[3]))
+            except (DataError, OSError, ValueError, KeyError):
+                continue            # a member that does not read gives no row to compare
+        stored = {}
+        for d, u in self._query("SELECT dataset_id, unit_nm FROM placement WHERE unit_nm IS NOT NULL"):
+            stored.setdefault(int(d), set()).add(float(u))
+        stored = dict((d, next(iter(s))) for d, s in stored.items() if len(s) == 1)
+        got = [s[0] for s in stamps]
+        memo = self.__dict__.setdefault("_unit_memo", {})
+        memo_key = (tuple(stamps), tuple(sorted((d, stored[d]) for d in got if d in stored)))
+        hit = memo.get(memo_key)
+        if hit is not None:
+            return dict(hit[0]), list(hit[1])
+        factors, words = {}, []
+        if len(got) >= 2:
+            hints = {}
+            for d in got:
+                try:
+                    hints[d] = _pitch_hint(self._member_keys(d)[0].df)
+                except (DataError, OSError, ValueError, KeyError, pd.errors.ParserError):
+                    hints[d] = 0.0
+            known = dict((d, h) for d, h in hints.items() if h > 0.0)
+            top = max(known.values()) if known else 0.0
+            by_pitch = {}
+            for d, h in known.items():
+                lg = math.log10(top / h)
+                k = int(round(lg / 3.0))
+                if k > 0 and abs(lg - 3.0 * k) <= UNIT_LOG_TOL:
+                    by_pitch[d] = UNIT_STEP ** k
+            if all(d in stored for d in got):
+                lo = min(stored[d] for d in got)
+                factors = dict((d, stored[d] / lo) for d in got if stored[d] != lo)
+                how = "the csv unit kept with its placement: %s nm per unit against %s"
+                said = dict((d, (stored[d], lo)) for d in got)
+                other = dict((d, by_pitch.get(d, 1.0)) for d in known)
+                if any(abs(other[d] - factors.get(d, 1.0)) > 1e-9 * other[d] for d in known):
+                    words.append("The units kept with the placements and the die pitches of the csv disagree (%s): the "
+                                 "kept units are used." % "; ".join(
+                                     "%s %.4g nm per unit, die pitch %.4g" % (names.get(d, str(d)), stored[d], hints[d])
+                                     for d in got))
+            else:
+                factors = by_pitch
+                how = "the die pitch read from the csv, no unit is kept with every placement: %.4g against %.4g"
+                said = dict((d, (hints[d], top)) for d in got)
+            by = {}
+            for d in got:
+                if d in factors:
+                    by.setdefault(factors[d], []).append(d)
+            for f, ds in sorted(by.items()):
+                words.insert(0, "%s: written in a unit %g times larger than the finest of the collection (%s): their "
+                                "positions (WAFERXREL, WAFERYREL, WAFERRADIUS, IMG_DX, IMG_DY) are multiplied by %g, so "
+                                "that every csv is compared in one unit." % (
+                                    ", ".join(names.get(d, str(d)) for d in ds), f, how % said[ds[0]], f))
+            lost = [d for d in got if hints[d] <= 0.0 and d not in stored]
+            if factors and lost and not all(d in stored for d in got):
+                words.append("%s: the die pitch cannot be measured and no unit is kept with %s placement, so %s read "
+                             "as written." % (", ".join(names.get(d, str(d)) for d in lost),
+                                              "its" if len(lost) == 1 else "their",
+                                              "its positions are" if len(lost) == 1 else "their positions are"))
+        if len(memo) > 64:
+            memo.clear()
+        memo[memo_key] = (dict(factors), list(words))
+        return factors, words
+
     # W3-data-align-facts: the whole collection's facts for the alignment, one small file per (members, care area,
     # feature rule), beside the members' facts
 
@@ -2038,9 +2150,11 @@ class Workspace(RecipeMixin):
                 key = "error: %s" % e
             members.append([int(did), str(name), key])
         from .align import ONE_CELL
+        scale = self._unit_factors(collection_id)[0]       # E-594: csv of other units are read in one (not in the name when none)
         text = json.dumps([COLLECTION_FACTS_VERSION, members, features, carearea, GROUP_SHARE, SPLIT_RATIO,
                            WEAK_SPLIT_RATIO, MEDIAN_RATIO, FLAT_SHARE, ONE_CELL, self._wafer_by(collection_id)]
-                          + [["gap rule", GAP_RULE]] + ([["where", wk]] if wk else []))
+                          + [["gap rule", GAP_RULE]] + ([["where", wk]] if wk else [])
+                          + ([["units", sorted(scale.items())]] if scale else []))
         return "collection." + hashlib.sha1(text.encode("utf-8")).hexdigest()[:20]
 
     def collection_facts(self, collection_id: int, carearea: Optional[str] = None, features: str = "union",
@@ -2087,6 +2201,7 @@ class Workspace(RecipeMixin):
         got.n_dropped = dict(plan.get("n_dropped", {}))
         got.source_names = dict(plan.get("source_names", lean.source_names))
         got.drop_wafers = dict(plan.get("drop_wafers", {}))
+        got.unit_scale = dict(plan.get("unit_scale", {}))
         got.key = name
         got.where = where_key(sets)
         got.wafer_by = self._wafer_by(collection_id)
@@ -2127,6 +2242,7 @@ class Workspace(RecipeMixin):
         names = dict(self._members(collection_id))
         by_dataset = getattr(facts, "wafer_by", "dataset") == "dataset"
         rename_empty = len(names) > 1 and not by_dataset
+        unit_scale = getattr(facts, "unit_scale", {}) or {}      # E-594: the factors the facts were built with
         parts = []
         for sid in pd.unique(hit[SOURCEID]):
             mine = hit.loc[hit[SOURCEID] == sid, need]
@@ -2151,7 +2267,7 @@ class Workspace(RecipeMixin):
             not_feat = [f for f in facts.features if f not in mset and f in part.columns]
             if not_feat:
                 part = part.drop(columns=not_feat)
-            part = part.reindex(columns=cols)
+            part = _scale_positions(part.reindex(columns=cols), unit_scale.get(int(sid), 1.0), False)    # E-594
             part[WAFERID] = waf[on]
             if by_dataset:
                 part[WAFERID_CSV] = waf_csv[on].astype(object)
@@ -2256,6 +2372,7 @@ class Workspace(RecipeMixin):
             return None
         gone = [c for c in part.columns if c not in plan.columns]
         part = part.drop(columns=gone).reset_index(drop=True)
+        part = _scale_positions(part, getattr(plan, "unit_scale", {}).get(int(dataset_id), 1.0), False)   # E-594
         part[SOURCE] = name
         part[SOURCEID] = np.int64(dataset_id)
         if sets:
@@ -3070,6 +3187,10 @@ class Workspace(RecipeMixin):
         if not tables:
             raise WorkspaceError("No member of the SEM collection loads: %s" % "; ".join(failed))
         warnings = list(failed)
+        # W11-data-mixed-units (E-594): csv written in different units are compared in one: each member's positions
+        # are multiplied by its factor where it joins the stack (its own table, facts and caches stay in its unit)
+        unit_scale, unit_words = ({}, []) if _keys_only else self._unit_factors(collection_id, [d for d, _, _ in tables])
+        warnings.extend(unit_words)
         # the features
         first = list(tables[0][2].features)
         if features == "common":
@@ -3294,6 +3415,7 @@ class Workspace(RecipeMixin):
                 if not wkeep.all():
                     part = part.loc[wkeep] if wkeep.any() else None
             if part is not None:
+                part = _scale_positions(part, unit_scale.get(int(did), 1.0), _lean)
                 part[SOURCE] = name
                 part[SOURCEID] = np.int64(did)
                 parts.append(part)
@@ -3384,7 +3506,8 @@ class Workspace(RecipeMixin):
             out.attrs["meta"] = list(meta)
             out.attrs["int_columns"] = [c for c in (SITE, XINDEX, YINDEX, SOURCEID, SRCROW)
                                         if c in out.columns and out[c].dtype == np.int64]
-            out.attrs["plan"] = {"union": union, "roles": tables[0][2].roles, "n_members": len(members),
+            out.attrs["plan"] = {"unit_scale": dict(unit_scale),
+                                 "union": union, "roles": tables[0][2].roles, "n_members": len(members),
                                  "files": plan_files, "n_dropped": plan_ndrop, "source_names": plan_names,
                                  "drop_wafers": {d: {(str(a), str(b)) for a, b in w} for d, w in plan_drop.items()}}
         for c in ([] if (_keys_only or _lean) else feats):
@@ -5293,10 +5416,13 @@ class Workspace(RecipeMixin):
 
     def set_refined(self, dataset_id: int, carearea: Optional[str], result, channel: Optional[str] = None,
                     placement: Optional[Placement] = None, site_offsets: Optional[Mapping[int, Sequence[float]]] = None,
-                    made_by: str = "") -> RefinedPoints:
+                    made_by: str = "", typed: Optional[Mapping[str, Any]] = None) -> RefinedPoints:
         """Keep the refined points of SEM csv `dataset_id`, care area `carearea` (None: the csv's only one) and the
         channel they were found on, replacing the ones stored for that csv, care area and channel (another care area
-        or channel is not touched). `result`: builder-ml's RefineResult or a mapping of the same names
+        or channel is not touched). `typed` (E-590; the kind lines): the settings as typed (smooth_px with None for
+        automatic, polarity_x, polarity_y, x_pitch, min_match, min_amp, centre_level; `refined.refine_request` says
+        which), kept in place of what the result says it used: the fingerprint and so a recipe carry them, and a batch
+        that passes the same ones makes the same digest. `result`: builder-ml's RefineResult or a mapping of the same names
         (semlab.data.refined says the exact shape); every site's `keys` are its positions' SRCROW, rows of that site
         in that care area as site_positions gives them (DataError otherwise, naming the site). `channel`: the
         result's own by default. `placement`: the one the points were found on, by default the one stored (a
@@ -5305,7 +5431,7 @@ class Workspace(RecipeMixin):
         Kept with them: the best point, the placement and offsets, each site's image files of that channel (path,
         size, mtime_ns), the time, `made_by` (the caller's words, e.g. 'semlab.ml.refine 1') and REFINED_VERSION.
         Returns the set as `refined_points(..., align=False)` reads it. [thread]"""
-        req = refine_request(result, channel=channel)
+        req = refine_request(result, channel=channel, typed=typed)
         ca = self._csv_carearea(dataset_id, carearea)
         if placement is None:
             placement = self.placement(dataset_id, ca)

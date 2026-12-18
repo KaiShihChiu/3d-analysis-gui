@@ -6760,7 +6760,7 @@
       "wave": "W11",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-18T10:44:02",
       "answers": [
         "E-590"
@@ -6769,10 +6769,16 @@
         {
           "n": "1",
           "text": "E-590: `keep_recipe` stores them and `recipe_holds` is true after a batch without the workaround in `recipe_jobs.prepare_job`.",
-          "state": "open",
+          "state": "done",
           "from": "E-590"
         }
-      ]
+      ],
+      "started": "2026-12-18T12:39:44",
+      "runsBefore": 196,
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T12:39:45",
+      "note": "set_refined(typed=) keeps smoothing None and polarities; done in the same run as mixed units"
     },
     {
       "id": "W11-data-mixed-units",
@@ -6781,7 +6787,7 @@
       "wave": "W11",
       "after": [],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-18T11:53:27",
       "answers": [
         "E-594"
@@ -6790,12 +6796,19 @@
         {
           "n": "1",
           "text": "E-594: a mixed-unit collection keeps ('series','grid') per csv, or the handoff names that this is meant.",
-          "state": "open",
+          "state": "done",
           "from": "E-594"
         }
       ],
       "started": "2026-12-18T12:06:18",
-      "runsBefore": 194
+      "runsBefore": 194,
+      "runs": [
+        "20261218-120631-7b9e2e"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T12:39:44",
+      "note": "mixed um/mm members scaled to the finest unit; 600 positions per die, 510 clean rows; 498 tests"
     },
     {
       "id": "W11-ui-group",
@@ -6807,7 +6820,9 @@
       "status": "planned",
       "added": "2026-12-18T12:17:25",
       "answers": [
-        "E-599"
+        "E-599",
+        "E-601",
+        "E-602"
       ],
       "parts": [
         {
@@ -6815,6 +6830,18 @@
           "text": "E-599: the three runs of a comparison are one stored group read back with roles A, B, C and the shared facts, and deleting one asks first and says what happens to the group.",
           "state": "open",
           "from": "E-599"
+        },
+        {
+          "n": "2",
+          "text": "E-601: a recipe kept from a UI-made lines refine has smooth_px None and recipe_holds is true after the batch with no `> 0` test in prepare_job.",
+          "state": "open",
+          "from": "E-601"
+        },
+        {
+          "n": "3",
+          "text": "E-602: the comparison test runs on the five wafers and asserts features enter at the TEM position.",
+          "state": "open",
+          "from": "E-602"
         }
       ]
     }

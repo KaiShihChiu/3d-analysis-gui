@@ -111,7 +111,7 @@ class _Recipe(unittest.TestCase):
 
     def prepare(self, name, roiset=None, rois=(RX, RY), image_size=None, kind="lines", channel="internal", args=None,
                 chans=("internal",), norm="raw", check="GLR_FSW_L0", offset=None, flip=None, site_offsets=None,
-                direction=False, r=0.812, gates=None, unit_mult=1.0, features=True, result=None, **refine):
+                direction=False, r=0.812, gates=None, unit_mult=1.0, features=True, result=None, typed=None, **refine):
         """Placement, proof, ROI set, placing ROIs, refinement and (features=True) the kept feature table of csv `name`."""
         ws, did, e = self.ws, self.ids[name], self.p["csv"][name]
         self.wipe(name)
@@ -132,7 +132,7 @@ class _Recipe(unittest.TestCase):
         if kind == "lines" and rois is not None:
             ws.set_rois(did, CA, rois[0], rois[1], image_size=image_size or tuple(e["image_size"]))
         ws.set_refined(did, CA, result if result is not None else _refine_result(e, kind, channel, args, **refine),
-                       made_by="test")
+                       made_by="test", typed=typed)
         if gates is not None:
             ws.set_site_gates(did, CA, gates, made_by="test")
         if features:

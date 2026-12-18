@@ -140,6 +140,12 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   runs near the check's 300 s (202 s at W5): qa presets come from `synth.fixture_tree(preset)` (one tree a process).
   One csv alone (W5-data-single-csv) is the collection id `-dataset_id` (`one_csv_collection`, ALL_SEM's rule):
   `load_sem_dataset`, `tem_for/tem_coverage(dataset_id=)` and `alignments()` spell wafers so; `load_sem` keeps cells.
+- Units (W11-data-mixed-units, E-594): a collection compares positions in one unit. `Workspace._unit_factors` gives
+  {dataset id: factor} (1000 for mm among um): the units kept with every member's placement, else each csv's die pitch (keys
+  file; a ratio within 0.25 of a power of 1000 in log10); a member with no measurable pitch is read as written and the words
+  say so. Applied where a member joins the stack (`_scale_positions`: WAFERXREL/YREL/RADIUS, IMG_DX/DY; not in keys reads), in
+  `collection_die_rows` and `load_sem_member` (from `facts.unit_scale` / `plan.unit_scale`); the member's own table, its
+  facts and caches stay in its unit. In the facts name only when a factor is not 1. Test: tests/data/test_mixed_units.py.
 - D-31: every feature of the care area enters the tables (`report["enters"]`: structure, site,
   site_mean); the STR builders raise DataError without an aligned group. Model rows ==
   predict rows with TEM is held for the site joins too (test_enters).

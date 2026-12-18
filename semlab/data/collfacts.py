@@ -22,7 +22,9 @@ from .schema import (CAREAREA, COL, DIE_KEYS, LOTID, ROW, SITE, SOURCE, SOURCEID
                      XINDEX, XLOCAL, YINDEX, YLOCAL)
 
 # A new field or another meaning moves it: an older file is never used, it is built again.
-COLLECTION_FACTS_VERSION = "7"   # 7 (W8-data-pos-features, D-50 part C): the image features at the positions ride
+COLLECTION_FACTS_VERSION = "8"   # 8 (W11-data-mixed-units, E-594): `unit_scale`, the factor each member's positions were
+#                                  multiplied by to compare csv written in different units (um and mm) in one unit
+#                                  7 (W8-data-pos-features, D-50 part C): the image features at the positions ride
 #                                  as the moves do (schema.is_position_feature), a csv's own column so spelled too
 #                                  6 (W8-data-refined-store, D-53): IMG_DX / IMG_DY ride on the group of their
 #                                  positions (features.is_rider): a csv holding such columns groups them otherwise
@@ -68,6 +70,10 @@ class CollectionFacts(object):
       before the care area's D-31 cut), `roles` (the first member's), `n_members` (the collection's members),
       and per member that loads (dataset id ->): `files` (its file stamp), `n_dropped` (its dropped rows),
       `drop_wafers` (the (LOTID, WAFERID) the wafer rules leave out of it); `source_names` merged over them;
+    - `unit_scale` (W11-data-mixed-units, E-594): {dataset id: factor} of the members whose csv is written in a larger
+      unit than the finest of the collection (mm among um: 1000); the stack holds their WAFERXREL, WAFERYREL
+      and WAFERRADIUS (and IMG_DX, IMG_DY) multiplied by it, so every position of the collection is in one unit; {} when
+      the units agree or cannot be told;
     - `where` (D-48): the condition the facts were built under (`rows.where_key`; [] for every row). Built under one,
       every number above is that of the rows it keeps (`load_sem_collection(..., where=)`), the condition applied
       before anything is computed, as the care area is; `feature_grid` and `group_points` refuse rows read under
@@ -102,6 +108,7 @@ class CollectionFacts(object):
         self.drop_wafers = {}           # type: Dict[int, Set[Tuple[str, str]]]
         self.wafer_by = "dataset"       # what a wafer of the collection is (D-41, D-45): 'dataset' or 'ids'
         self.where = []                 # type: list   the condition the facts were built under (D-48)
+        self.unit_scale = {}            # type: Dict[int, float]   dataset id -> factor on its WAFERXREL/YREL/RADIUS (E-594)
 
     # ------------------------------------------------------------------------------------------ reading
     def local(self, df: pd.DataFrame) -> pd.DataFrame:
@@ -307,6 +314,7 @@ class CollectionPlan(object):
         self.drop_wafers = {int(d): set(w) for d, w in facts.drop_wafers.items()}
         self.files = dict(facts.files)
         self.n_dropped = dict(facts.n_dropped)
+        self.unit_scale = {int(d): float(f) for d, f in getattr(facts, "unit_scale", {}).items()}
         self.source_names = dict(facts.source_names)
         self.warnings = list(facts.warnings)
         self.wafer_by = str(getattr(facts, "wafer_by", "dataset"))
