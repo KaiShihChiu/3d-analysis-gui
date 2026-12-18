@@ -53,6 +53,7 @@ def _user32():
     u.GetDC.argtypes = [wintypes.HWND]
     u.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
     u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    u.RedrawWindow.argtypes = [wintypes.HWND, ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT]
     return u
 
 
@@ -128,13 +129,120 @@ def _make_root(tk, size):
     return root, hwnd
 
 
-def capture(widget, hwnd):
-    """The widget's own pixels, read from its frame with PrintWindow while it stays cloaked."""
+class CaptureFault(AssertionError):
+    """No capture of this window's drawn frame within the tries; `case` says why: "not drawn",
+    "wrong size" or "other window". A test that meets it fails, but not as a fault of the painter."""
+
+    def __init__(self, case, detail, tries, saved):
+        self.case, self.detail, self.tries, self.saved = case, detail, tries, saved
+        AssertionError.__init__(self, "capture: %s after %d tries (%s); the last capture: %s"
+                                % (case, tries, detail, saved or "not saved"))
+
+
+CAPTURE_TRIES = 8
+
+
+def _hex(rgb):
+    return "#%02x%02x%02x" % tuple(int(v) for v in rgb[:3])
+
+
+def _rgb_of(widget, colour):
+    return tuple(v // 257 for v in widget.winfo_rgb(colour))
+
+
+def capture(widget, hwnd, tries=CAPTURE_TRIES):
+    """The widget's own pixels, read from its frame with PrintWindow while it stays cloaked.
+
+    A capture is read from the compositor, which can lag behind Tk on a busy desktop (E-494): the
+    first read after a draw then holds the frame before the draw (the toplevel's own background where
+    the widget should be). So each try lets Tk draw, waits for a composed frame (DwmFlush), reads
+    twice and keeps a read only when it is this window's drawn frame:
+      - its size: the frame is the toplevel's size and the widget lies inside it;
+      - drawn and settled: two reads in a row are the same, and not one flat colour of black or the
+        toplevel's background;
+      - this window: the widget's four corner pixels are its own background colour (a canvas
+        here: every caller leaves its corners empty).
+    Nothing here compares the widget's content, so a wrong pixel of a painter is never retried away.
+    After `tries` reads that fail, raises `CaptureFault` naming the case of the last one and the
+    file the last read was saved to. The image's `info["tries"]` says how many tries it took."""
+    import tempfile
+    import numpy as np
+    top = widget.winfo_toplevel()
+    want_bg = _rgb_of(widget, widget.cget("background"))
+    top_bg = _rgb_of(top, top.cget("background"))
+    case = detail = ""
+    img = None
+    for i in range(tries):
+        widget.update_idletasks()
+        widget.update()
+        if i:
+            # a repaint of the whole window, then a pause that grows: the compositor catches up
+            _user32().RedrawWindow(hwnd, None, None, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW)
+            widget.update()
+            time.sleep(0.02 * i)
+        _dwm_flush()
+        ok1, first, size1 = _print_window(hwnd)
+        _dwm_flush()
+        ok2, img, size2 = _print_window(hwnd)
+        if not (ok1 and ok2):
+            case, detail = "not drawn", "PrintWindow failed"
+            continue
+        want = (top.winfo_width(), top.winfo_height())
+        x, y = widget.winfo_rootx() - top.winfo_rootx(), widget.winfo_rooty() - top.winfo_rooty()
+        ww, wh = widget.winfo_width(), widget.winfo_height()
+        if size1 != want or size2 != want or x < 0 or y < 0 or x + ww > want[0] or y + wh > want[1]:
+            case, detail = "wrong size", "frame %s then %s, toplevel %s, widget %dx%d at %d,%d" % (
+                size1, size2, want, ww, wh, x, y)
+            continue
+        a = np.asarray(img)[y:y + wh, x:x + ww]
+        b = np.asarray(first)[y:y + wh, x:x + ww]
+        flat = (a == a[0, 0]).all()
+        if flat and (not a[0, 0].any() or tuple(a[0, 0]) == top_bg):
+            case, detail = "not drawn", "one flat colour %s (black: an empty surface; %s: the toplevel's " \
+                                        "background)" % (_hex(a[0, 0]), _hex(top_bg))
+            continue
+        if not (a == b).all():
+            case, detail = "not drawn", "the frame still changed between two reads (%d pixels)" % int(
+                (a != b).any(axis=2).sum())
+            continue
+        corners = [a[0, 0], a[0, -1], a[-1, 0], a[-1, -1]]
+        bad = [_hex(c) for c in corners if tuple(c) != want_bg]
+        if bad and all(tuple(c) == top_bg or not c.any() for c in corners if tuple(c) != want_bg):
+            case, detail = "not drawn", "corner pixels %s: the toplevel's background or black where the " \
+                                        "widget's %s should be" % ("/".join(bad), _hex(want_bg))
+            continue
+        if bad:
+            case, detail = "other window", "corner pixels %s, not the widget's background %s" % (
+                "/".join(bad), _hex(want_bg))
+            continue
+        out = img.crop((x, y, x + ww, y + wh))
+        out.info["tries"] = i + 1
+        return out
+    saved = ""
+    if img is not None:
+        fd, saved = tempfile.mkstemp(prefix="capture_fault_", suffix=".png")
+        os.close(fd)
+        img.save(saved)
+    raise CaptureFault(case, detail, tries, saved)
+
+
+RDW_INVALIDATE, RDW_ERASE, RDW_ALLCHILDREN, RDW_UPDATENOW = 0x0001, 0x0004, 0x0080, 0x0100
+
+
+def _dwm_flush():
+    """Wait for the compositor's next frame (returns at once where composition is off)."""
+    import ctypes
+    try:
+        ctypes.WinDLL("dwmapi").DwmFlush()
+    except OSError:
+        pass
+
+
+def _print_window(hwnd):
+    """(PrintWindow succeeded, the whole frame as an RGB image, its (w, h) from GetWindowRect)."""
     import ctypes
     from ctypes import wintypes
     from PIL import Image
-    widget.update_idletasks()
-    widget.update()
     u = _user32()
     g = ctypes.WinDLL("gdi32")
     g.CreateCompatibleDC.restype = wintypes.HDC
@@ -155,30 +263,32 @@ def capture(widget, hwnd):
                     ("biXPelsPerMeter", ctypes.c_int32), ("biYPelsPerMeter", ctypes.c_int32),
                     ("biClrUsed", ctypes.c_uint32), ("biClrImportant", ctypes.c_uint32)]
     r = wintypes.RECT()
-    u.GetWindowRect(hwnd, ctypes.byref(r))
-    w, h = r.right - r.left, r.bottom - r.top
+    if not u.GetWindowRect(hwnd, ctypes.byref(r)):
+        return False, None, None
+    w, h = max(1, r.right - r.left), max(1, r.bottom - r.top)
     screen = u.GetDC(None)
     mem = g.CreateCompatibleDC(screen)
     bmp = g.CreateCompatibleBitmap(screen, w, h)
+    if not (screen and mem and bmp):
+        for obj, free in ((bmp, g.DeleteObject), (mem, g.DeleteDC)):
+            if obj:
+                free(obj)
+        if screen:
+            u.ReleaseDC(None, screen)
+        return False, None, (w, h)
     old = g.SelectObject(mem, bmp)
     try:
-        img = None
-        for _ in range(3):
-            u.PrintWindow(hwnd, mem, PW_RENDERFULLCONTENT)
-            hdr = BMI(ctypes.sizeof(BMI), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
-            buf = ctypes.create_string_buffer(w * h * 4)
-            g.GetDIBits(mem, bmp, 0, h, buf, ctypes.byref(hdr), 0)
-            img = Image.frombuffer("RGB", (w, h), buf.raw, "raw", "BGRX", 0, 1)
-            if img.getbbox() is not None:
-                break
-            time.sleep(0.05)
+        ok = bool(u.PrintWindow(hwnd, mem, PW_RENDERFULLCONTENT))
+        hdr = BMI(ctypes.sizeof(BMI), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = ctypes.create_string_buffer(w * h * 4)
+        ok = ok and g.GetDIBits(mem, bmp, 0, h, buf, ctypes.byref(hdr), 0) == h
+        img = Image.frombuffer("RGB", (w, h), buf.raw, "raw", "BGRX", 0, 1)
     finally:
         g.SelectObject(mem, old)
         g.DeleteObject(bmp)
         g.DeleteDC(mem)
         u.ReleaseDC(None, screen)
-    x, y = widget.winfo_rootx() - r.left, widget.winfo_rooty() - r.top
-    return img.crop((x, y, x + widget.winfo_width(), y + widget.winfo_height()))
+    return ok, img, (w, h)
 
 
 def pct(v, q):

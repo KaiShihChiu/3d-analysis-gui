@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "run_id": "20261218-051653-fcb2a7",
+  "agent_id": "a5aa15470aacbcecf",
+  "role": "builder-ml",
+  "since": null,
+  "started": "2026-12-17T21:16:53.285000+00:00",
+  "ended": "2026-12-17T21:38:35.738000+00:00",
+  "duration_s": 1302,
+  "messages": 19,
+  "tools": {
+    "Read": 5,
+    "Grep": 3,
+    "Edit": 12,
+    "Bash": 10,
+    "PowerShell": 1,
+    "Write": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 38,
+    "output": 10209,
+    "cache_read": 754857,
+    "cache_create": 100585,
+    "total": 865689
+  },
+  "peak_context": 55519,
+  "start_context": 17722,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 37797,
+  "model_s": 75.1,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 437.8,
+    "test": 111.7,
+    "build": 0.0,
+    "read": 1.8,
+    "edit": 1.6,
+    "wait": 671.8,
+    "shell": 2.7,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 4,
+    "build": 0,
+    "read": 8,
+    "edit": 13,
+    "wait": 3,
+    "shell": 3,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 437.8,
+    "label": "python.exe -B builder-ml.py 2>&1"
+  },
+  "growth_by_kind": {
+    "read": 16614,
+    "check": 1340,
+    "tool": 4924,
+    "model": 9254,
+    "prompt": 5665,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.2,
+  "rereads": {
+    "count": 3,
+    "tokens": 8579
+  },
+  "largest_result": {
+    "tokens": 6176,
+    "chars": 13580,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 63,
+  "tool_calls": {
+    "Read": 5,
+    "Grep": 3,
+    "Edit": 12,
+    "Bash": 10,
+    "PowerShell": 1,
+    "Write": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-ml/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 14,
+    "model_s": 13.2,
+    "requests": 4,
+    "searches": 2,
+    "reads": 5,
+    "read_files": 2,
+    "tokens_in": {
+      "total": 22088,
+      "read_search": 16160,
+      "reads": 14885,
+      "searches": 1275
+    },
+    "path": "tests/ml/test_fswlines.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-ml/playbook.md",
+        "first": 1,
+        "last": 147,
+        "delivered": 147,
+        "repeated": 0
+      },
+      {
+        "path": "tests/ml/test_fswlines.py",
+        "first": 36,
+        "last": 859,
+        "delivered": 380,
+        "repeated": 9,
+        "repeat_ranges": [
+          {
+            "first": 67,
+            "last": 75
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 9
+        }
+      }
+    ],
+    "searches": 6,
+    "search_batches": 6,
+    "search_requests": 10,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 13,
+      "succeeded": 13,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797542227.721
+    },
+    "unknown": 12,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 3,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 9,
+    "output_lines": {
+      "examined": 697,
+      "attributed": 527
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

@@ -20,3 +20,17 @@
 - How to apply: before giving a temp folder a prefix that the product's cleanup removes, grep tests/ and semlab/ for the prefix; `predict_jobs.KEEP_PREFIX = "semlab-kept-predictions-"` is unique, and the cleanup matches only `KEEP_PREFIX`
 - Rule: A temp prefix the product cleans up is unique to the product; grep the tests for it first
 - Source: handoff-rule of run 20261215-093510-23bb8b#9494a21b7a
+
+## L-382 — 2026-12-17 — [crew-builder-ui] A probe script that starts an App without `if __name__ == "__m
+- What: [crew-builder-ui] A probe script that starts an App without `if __name__ == "__main__":` re-ran itself in the process pool's children => rule: every probe that makes an App has the main guard, and I check `Win32_Process` for strays before hand-back.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-222917-06416c#b1184e1469
+
+## L-387 — 2026-12-18 — [crew-builder-ui] Patching a dataclass the process pool pickles broke pickling =
+- What: [crew-builder-ui] Patching a dataclass the process pool pickles broke pickling => rule: record the arguments by wrapping the builder function, not the dataclass.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-012210-c26e59#94a08446d9

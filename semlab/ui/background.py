@@ -386,28 +386,89 @@ def can_capture(win: Any) -> bool:
     return bool(hwnd) and is_cloaked_hwnd(hwnd) and win.winfo_rootx() > -10000
 
 
-def capture(win: Any, tries: int = 4) -> Any:
+class CaptureFault(AssertionError):
+    """No read of this window's drawn frame within the tries. `case` says why: "not drawn" (black, the
+    toplevel's own background, or a frame still changing) or "wrong size" (the read is not the frame's
+    size); `saved` is the file the last read went to. A test that meets it fails, not as a fault of
+    what it compares."""
+
+    def __init__(self, case: str, detail: str, tries: int, saved: str) -> None:
+        self.case, self.detail, self.tries, self.saved = case, detail, tries, saved
+        AssertionError.__init__(self, "capture: %s after %d tries (%s); the last read: %s"
+                                % (case, tries, detail, saved or "not saved"))
+
+
+def _dwm_flush() -> None:
+    """Wait for the compositor's next frame (returns at once where composition is off)."""
+    import ctypes
+    try:
+        ctypes.WinDLL("dwmapi").DwmFlush()
+    except (OSError, AttributeError):
+        pass
+
+
+def capture(win: Any, tries: int = 8) -> Any:
     """A PIL image of the window's own pixels, its whole frame (menu bar included), read with
     PrintWindow while it stays cloaked. Raises CaptureUnavailable for a window outside the screen
-    (the fallback without a cloak): Windows paints nothing there, the image would be black."""
+    (the fallback without a cloak): Windows paints nothing there, the image would be black.
+
+    The compositor can lag behind Tk on a busy desktop (E-502): a read taken too early holds black, the
+    toplevel's own background or an earlier frame. So each try lets Tk draw, waits for a composed frame
+    (DwmFlush) and reads twice; a read is kept only when both are the frame's size (GetWindowRect), are
+    the same, and are not one flat colour of black or of the toplevel's background. Nothing compares
+    the content, so a real difference in pixels is never retried away. After `tries` failed reads it
+    raises `CaptureFault` naming the case ("not drawn" / "wrong size") and the file of the last read.
+    The image's `info["tries"]` says how many tries it took."""
+    import os
+    import tempfile
     import time
     if not can_capture(win):
         raise CaptureUnavailable("the window is not cloaked inside the screen (at %d,%d): no pixels to read"
                                  % (win.winfo_rootx(), win.winfo_rooty()))
     hwnd = frame_hwnd(win)
+    top = win.winfo_toplevel()
+    top_bg = tuple(v // 257 for v in top.winfo_rgb(top.cget("background")))
+    case = detail = ""
     img = None
     for i in range(tries):
         win.update_idletasks()
         win.update()
         if i:
-            # a first read after a change can come back black: ask for a full repaint and read again
+            # a full repaint, then a pause that grows: the compositor catches up
             _user32().RedrawWindow(hwnd, None, None, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW)
             win.update()
-            time.sleep(0.05)
-        img = _print_window(win)
-        if img.getbbox() is not None:      # not all black
-            return img
-    return img
+            time.sleep(0.02 * i)
+        left, top_y, right, bottom = frame_rect(win)
+        want = (max(1, right - left), max(1, bottom - top_y))
+        try:
+            _dwm_flush()
+            first = _print_window(win)
+            _dwm_flush()
+            img = _print_window(win)
+        except OSError as e:
+            case, detail = "not drawn", str(e)
+            continue
+        if first.size != want or img.size != want or frame_rect(win) != (left, top_y, right, bottom):
+            case, detail = "wrong size", "reads %s then %s, the frame %dx%d" % (first.size, img.size, want[0], want[1])
+            continue
+        colours = img.getcolors(2)
+        if colours is not None and len(colours) == 1:
+            c = tuple(colours[0][1][:3])
+            if c == (0, 0, 0) or c == top_bg:
+                case, detail = "not drawn", "one flat colour #%02x%02x%02x (black: an empty surface; the " \
+                                            "toplevel's background #%02x%02x%02x)" % (c + top_bg)
+                continue
+        if first.tobytes() != img.tobytes():
+            case, detail = "not drawn", "the frame still changed between two reads"
+            continue
+        img.info["tries"] = i + 1
+        return img
+    saved = ""
+    if img is not None:
+        fd, saved = tempfile.mkstemp(prefix="semlab_capture_fault_", suffix=".png")
+        os.close(fd)
+        img.save(saved)
+    raise CaptureFault(case, detail, tries, saved)
 
 
 def _print_window(win: Any) -> Any:

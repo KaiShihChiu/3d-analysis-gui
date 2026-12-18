@@ -132,3 +132,87 @@
 - How to apply: every walk writes `root.winfo_width()` and `root.winfo_height()` (the client) into its state.json, and shots.txt and the handoff say "client" or "frame" with each size; in tests/ui, 1280x775 is the client (`app.root.geometry("1280x775")`, `tests/ui/test_scope_rows.py` `SmallWindow`).
 - Rule: Write the root's winfo size into every walk's state.json and say client or frame with each size
 - Source: handoff-rule of run 20261216-180211-3e81fb#7d0d289f66
+
+## L-304 — 2026-12-16 — [crew-builder-ui] My first 96 dpi walk showed the Predict Radius chart without l
+- What: [crew-builder-ui] My first 96 dpi walk showed the Predict Radius chart without legend or caption under the Experiments run list; every test ran at the default size => rule: a new chart is walked at 1280x775/96 too, and its `shown.left_out` is read in the walk log, not only its `what`.
+- Why: every test of the new Predict Radius chart ran at the default window size, so they passed while the first walk at 1280x775/96 showed the Experiments run list and notes open over Predict and the chart kept a 60 px plot with its legend and caption left out; `experiments.PREDICT_FOLD_HEIGHT` = 760 fixed it, found only by the walk (run 20261216-210834-3eeb71).
+- How to apply: walk every new chart at 1280x775 at 96 dpi as well as 120, and read the chart's `shown.left_out` (in test_state, e.g. the Model parity `left_out`) in the walk log, not only its `what`; a non-empty `left_out` at the reference size is a failed walk.
+- Rule: Walk a new chart at 1280x775 at 96 dpi too, and read its shown.left_out in the walk log, not only its what
+- Source: handoff-rule of run 20261216-210834-3eeb71#ce5195cd54
+
+## L-330 — 2026-12-17 — [crew-builder-ui] Reserving room for every line that might come (cross note, ref
+- What: [crew-builder-ui] Reserving room for every line that might come (cross note, reference row, busy words) gave the Model chart a 60 px empty band and a 3-row page bar at 1280 => rule: when a reserved room would be empty in most states, share one slot between texts that cannot show together, or put them in a title line, before reserving a new row.
+- Why: in W7-ui-layout-stable (D-55, run 20261217-005115-5e7748) fixed slots for every line that might come made the Model results card hold a 60 px empty band and a 3-row page bar at 1280/120; sharing one row between the cross note and the reference row, and making the page bar the card's title line, brought it to 2 rows with nothing moving between states.
+- How to apply: when a fixed slot would be empty in most states, first share one slot between texts that cannot show together (the cross and reference rows in `semlab/ui/tabs/model.py`), or put the text in a title line as a CutLabel; reserve a new row only for text that shows in most states, and read the 1280x775 capture of every state after.
+- Rule: When a reserved room would be empty in most states, share one slot between texts that cannot show together, or put them in a title line, before reserving a new row
+- Source: handoff-rule of run 20261217-005115-5e7748#5d1bd37089
+
+## L-356 — 2026-12-17 — [crew-builder-ui] The first layout run of the new page found 5 D-55 faults on th
+- What: [crew-builder-ui] The first layout run of the new page found 5 D-55 faults on the placed fixture: the Extract channels, the empty text, the channel line, the info line and a crowded bar. The by_dataset walk never showed them, because it has no ima [cut here: 3 of 403 characters] => rule: a new screen gets a layout class on a fixture that fills it, with empty, loading, loaded, error and long-name states, before it is called done.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-080324-1874eb#9aba6bd767
+
+## L-369 — 2026-12-17 — [crew-builder-ui] The status message counted as whole (is_cut False, qa's test p
+- What: [crew-builder-ui] The status message counted as whole (is_cut False, qa's test passed on that) while its last letters were clipped in the pixels: CutLabel cut to `width - 4` and Status.TLabel pads 12 px each side => rule: a text-fit test compares the label's drawn text against its style's padding too (CutLabel now subtracts it); read the capture's last character, not only is_cut().
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-113040-2c125b#a357f079d1
+
+## L-370 — 2026-12-17 — [crew-builder-ui] A beside-the-table layout had no column set that fitted (the f
+- What: [crew-builder-ui] A beside-the-table layout had no column set that fitted (the first column needed 225 px of 472 and the other five 352): column trimming alone cannot fix a table that lacks 100 px => rule: when the sum of the least widths exceeds the pane, move the table to the page's width instead of squeezing columns.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-113040-2c125b#ac6732e2f3
+
+## L-371 — 2026-12-17 — [crew-builder-ui] Placing a new control in an always-there toolbar made the layo
+- What: [crew-builder-ui] Placing a new control in an always-there toolbar made the layout test report "96 px of 102" at once => rule: size a new toolbar control from the layout test's measured need (the cut report) and take the gap from paddings, not from a combobox width.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-113040-2c125b#36bff086d0
+
+## L-383 — 2026-12-17 — [crew-builder-ui] The layout test counts a label cut when its request exceeds it
+- What: [crew-builder-ui] The layout test counts a label cut when its request exceeds its width, so shrinking neighbours made the cut worse before it got better (it measures the granted width) => rule: for a crowded bar line give the flexible label a small request (`chars`) instead of squeezing every other box.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-222917-06416c#d9f6115eb7
+
+## L-388 — 2026-12-18 — [crew-builder-ui] A pane gridded nsew in a host that is too small gets squeezed
+- What: [crew-builder-ui] A pane gridded nsew in a host that is too small gets squeezed and a row is cut => rule: compare the pane's winfo_reqheight with its host's height at both sizes.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-012210-c26e59#039034655f
+
+## L-389 — 2026-12-18 — [crew-builder-ui] A branch of _show_side reset the row's minsize that the build
+- What: [crew-builder-ui] A branch of _show_side reset the row's minsize that the build had set, so a chart said "Too small" => rule: when a layout setting is set at build, grep for every rowconfigure of that row and assert the chart is not "Too small" in a test.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-012210-c26e59#448ea7f44f
+
+## L-391 — 2026-12-18 — [crew-builder-ui] Widening a fixed-width label pushed the 1280x775 bar out of it
+- What: [crew-builder-ui] Widening a fixed-width label pushed the 1280x775 bar out of its segment => rule: after changing a bar label's chars, run test_layout_stable at once.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-012210-c26e59#843d0e202c
+
+## L-393 — 2026-12-18 — [crew-builder-ui] The chart's cell was only 156 px with the Advanced room gone f
+- What: [crew-builder-ui] The chart's cell was only 156 px with the Advanced room gone from the pane because the pane host shared the spare height 1:1 with the chart => rule: when a chart is "squashed", read the row weights and the spare height first (the blank under the pane), then the requests.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-051701-b85f0c#5f147f31fa
+
+## L-395 — 2026-12-18 — [crew-builder-ui] A shot helper that cycles both sizes left the window at the la
+- What: [crew-builder-ui] A shot helper that cycles both sizes left the window at the last size and a later layout comparison read 2048 against 1920 => rule: after a helper that resizes, set the size again before measuring.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-051701-b85f0c#1622e66593

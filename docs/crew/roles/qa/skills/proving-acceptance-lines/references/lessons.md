@@ -83,3 +83,80 @@
 - How to apply: for a request to change another role's test, copy the tree to the run's scratch folder, put the new data in it, make the change there and run that role's tests; write the request from the diff and the numbers the run printed, and say it was shown on the copy
 - Rule: Base a verdict or a request to another role on a run of your own: reproduce its number with the setup written down, and run a change to its test on a copy of the tree
 - Source: handoff-rule of run 20261216-072931-743d9a#b9037df0b0
+
+## L-276 — 2026-12-16 — [crew-qa] A function stored as a class attribute in setUpClass became a bound me
+- What: [crew-qa] A function stored as a class attribute in setUpClass became a bound method and the tests erred on their first call => rule: store a module (or wrap with staticmethod) when a test class keeps a product function.
+- Why: a plain function assigned to `cls.<name>` in setUpClass is a descriptor, so `self.<name>(x)` passes `self` as its first argument; the new `TwoLayoutsTest` erred on its first call (Ran 4 in 12.8 s with errors, all qa's own) until the attribute was wrapped.
+- How to apply: when a test class keeps a product function, store its module (`cls.feats = feats`, then `self.feats.is_layout_note(...)`) or wrap it: `cls.is_note = staticmethod(feats.is_layout_note)` as in `tests/e2e/test_d_layouts.py`; plain values (strings, numbers) need nothing.
+- Rule: Keep a product function on a test class as a module or a staticmethod, never as a bare function attribute
+- Source: handoff-rule of run 20261216-092359-54d6fb#f798a395c2
+
+## L-288 — 2026-12-16 — [crew-qa] E29 failed on my own assertion: I compared the alignment in use by its
+- What: [crew-qa] E29 failed on my own assertion: I compared the alignment in use by its label with a candidate's label, but a stored alignment carries its anchor ("Row at y 2.95, ..." against "Row 7, forward, offset +2") => rule: compare an alignment in use by its spec (axis, index, reverse, offset) or by `in_use["here"]`, never its label against a candidate's.
+- Why: the alignment in use is labelled by its anchor ("Row at y 2.95, forward, first TEM structure at x 1.4"), a candidate by its series ("Row 7, forward, offset +2"); E29 failed on qa's own assertion in run 1 of `E_ModelTest` while the product was right.
+- How to apply: in `tests/e2e/test_w_by_dataset.py` build the series label from the stored spec (`spec.axis`, `spec.index`, `spec.reverse`, `spec.offset`) or compare `st["in_use"]["here"]` with the candidate's label; never compare the in-use label text with a candidate's.
+- Rule: Assert a product state by its structured fields (the spec, fix, in_use), never by its display text, and turn every key into text before a test searches a state's words
+- Source: handoff-rule of run 20261216-170055-a662f7#5f805ffaed
+
+## L-289 — 2026-12-16 — [crew-qa] E30 failed on my own assertion: I wanted an empty Predict message, but
+- What: [crew-qa] E30 failed on my own assertion: I wanted an empty Predict message, but the message line holds the notes ("6 notes. ...") => rule: assert a Predict refusal by `fix`, and its absence by `fix == ""`, not by the message text.
+- Why: the Predict page's `message` holds the notes ("6 notes. ...") even when nothing is refused; E30 asserted an empty message and failed on qa's own assertion in run 1 of `E_ModelTest`.
+- How to apply: read the Predict state's `fix`: a refusal is `p["fix"] == "rows"` (or the reason named), no refusal is `p["fix"] == ""`; the message text is printed for the handoff, not asserted empty.
+- Rule: Assert a product state by its structured fields (the spec, fix, in_use), never by its display text, and turn every key into text before a test searches a state's words
+- Source: handoff-rule of run 20261216-170055-a662f7#fa6a0fc3e3
+
+## L-302 — 2026-12-16 — [crew-qa] My E27/E28 searched the hook's state with json.dumps(default=str), whi
+- What: [crew-qa] My E27/E28 searched the hook's state with json.dumps(default=str), which fails on a tuple key when another role's edit added one => rule: a test that only searches a state's words turns every key into text first (`as_text`).
+- Why: `json.dumps(obj, default=str)` handles odd values but not tuple keys; builder-ui's edits of semlab/ui (predict.py, predict_jobs.py, model.py, model_jobs.py, 21:39-21:41) added one, E27 and E28 errored on the integrated tree and passed on a `git archive` copy of HEAD.
+- How to apply: a test that only searches a hook state's words calls `as_text(obj)` (`tests/e2e/test_w_by_dataset.py`), which turns every key and value into text, then searches the text; assert structured fields directly where a field exists.
+- Rule: Assert a product state by its structured fields (the spec, fix, in_use), never by its display text, and turn every key into text before a test searches a state's words
+- Source: handoff-rule of run 20261216-213833-e4fc9f#a3e723e4c0
+
+## L-345 — 2026-12-17 — [crew-qa] My first B15 checks looked for a wafer's name in the Model result page
+- What: [crew-qa] My first B15 checks looked for a wafer's name in the Model result page and in the Registry's drawn text. The parity legend folds at 1280x775, and the Registry draws a csv as "W06_LE.csv", not as its wafe [cut here: 1 of 401 characters] => rule: before asserting a name is "shown" in a place, print that place's collected words once and pick, per place, the form it draws (wafer label, csv file name or a structured field).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-070309-c32a82#75dec36a54
+
+## L-346 — 2026-12-17 — [crew-qa] A byte-identical copy of a csv was my first Add folder case. That woul
+- What: [crew-qa] A byte-identical copy of a csv was my first Add folder case. That would have left open whether a stale view came from content deduplication => rule: a csv a test adds as "new" differs in its bytes and in its identity cells from every csv already registered, unless the test is about duplicates.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-070309-c32a82#c77543c7d6
+
+## L-347 — 2026-12-17 — [crew-qa] Clearing `app.tables` did not make the stale Features maps current, so
+- What: [crew-qa] Clearing `app.tables` did not make the stale Features maps current, so my first guess at the cause (the prepared-table cache) was wrong => rule: in a request, state the steps tried and what each showed, not a guessed cause, unless a switch in the run proved it.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-070309-c32a82#3d35258ea7
+
+## L-354 — 2026-12-17 — [crew-qa] My last request said `app.tables.clear()` did not help. On the current
+- What: [crew-qa] My last request said `app.tables.clear()` did not help. On the current tree, with the drop switched off, a clear followed by picking the data again shows the added csv, so my earlier observation does not reproduce => rule: a diagnosis step that goes into a request is rerun once alone, with the switch, before it is written as a fact.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-080334-46ff76#c13038e024
+
+## L-355 — 2026-12-17 — [crew-qa] `unittest.TextTestRunner(...).run(TestSuite([...]))` in a probe ran se
+- What: [crew-qa] `unittest.TextTestRunner(...).run(TestSuite([...]))` in a probe ran setUpModule and tearDownModule again, which dropped the App the probe meant to use => rule: a probe that drives tests on one App calls `TestCase(name).run(result)` per test, with the module setup called once by hand.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-080334-46ff76#8fb6418f77
+
+## L-358 — 2026-12-17 — [crew-qa] In a window test, the second ROI drag after opening another csv did no
+- What: [crew-qa] In a window test, the second ROI drag after opening another csv did nothing. Tk had taken the press, generated within its double-click time of the last one, as a <Double-Button-1>, which resets the view => rule: generated presses carry their own time stamps a second apart (`ev()` in test_w_place).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-090139-91e9fa#d21f2f5b58
+
+## L-360 — 2026-12-17 — [crew-qa] C2 asserted a sentence of the page words, and builder-ui's new proposa
+- What: [crew-qa] C2 asserted a sentence of the page words, and builder-ui's new proposal line replaced it mid-run => rule: assert the structured field (`pin.flip_decided`, `flip_words`, the flip kept), and for page words assert only what must never be said.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-090139-91e9fa#1f3b0f4daa

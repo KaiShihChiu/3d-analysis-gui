@@ -369,7 +369,7 @@ class CareAreaTest(_Base):
         con.close()
         ws = self.ws = Workspace(os.path.join(self.dir, "ws"))
         con = ws._conn()
-        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "10")   # W6 (D-48), W7 (D-49), W8 (D-50), W8 placement
+        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "16")   # W8 pos features (D-50 C), W8 placement proof (D-51), W8 refined points (D-53), W6 (D-48), W7 (D-49), W8 (D-50), W8 placement
         self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(ws.sem_datasets()[["id", "name"]].values.tolist(), ids_before)
         self.assertEqual(ws.alignments(tid, self.ids["ONE"])[0], {"Gk": A_ROW0})          # its one care area

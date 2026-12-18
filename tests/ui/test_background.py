@@ -99,6 +99,57 @@ class CloakedRootTest(unittest.TestCase):
             self.assertEqual(bg.mode_of(w), bg.CLOAKED)
         self.assertEqual(str(top.transient()), str(self.root))
 
+    def test_capture_keeps_only_a_drawn_frame_of_the_window_size(self):
+        """E-502: a read before the window drew (its own background, black), a read of another size or a
+        frame still changing is read again; the tries running out name the case and save the last read."""
+        from PIL import Image
+        from semlab.ui import background as bg
+        root = self.root
+        tk_label = __import__("tkinter").Label(root, text="drawn", bg="#3060c0", fg="white")
+        tk_label.pack(fill="both", expand=True)
+        root.update()
+        left, top, right, bottom = bg.frame_rect(root)
+        size = (right - left, bottom - top)
+        bg_rgb = tuple(v // 257 for v in root.winfo_rgb(root.cget("background")))
+        drawn = Image.new("RGB", size, (48, 96, 192))
+        drawn.paste((255, 255, 255), (0, 0, 20, 20))
+        other = drawn.copy()
+        other.paste((0, 255, 0), (30, 30, 40, 40))
+        real = bg._print_window
+        reads = []
+
+        def feed(*images):
+            seq = list(images)
+
+            def fake(win):
+                reads.append(1)
+                return seq.pop(0) if len(seq) > 1 else seq[0]
+            bg._print_window = fake
+        try:
+            # the window's own background, then black, then a changing frame, then the drawn one twice
+            feed(Image.new("RGB", size, bg_rgb), Image.new("RGB", size, bg_rgb), Image.new("RGB", size),
+                 Image.new("RGB", size), drawn, other, drawn, drawn)
+            img = bg.capture(root)
+            self.assertEqual(img.info["tries"], 4)
+            self.assertEqual(img.tobytes(), drawn.tobytes())
+            for flat, why in ((Image.new("RGB", size, bg_rgb), "not drawn"), (Image.new("RGB", size), "not drawn"),
+                              (Image.new("RGB", (size[0] - 8, size[1]), (48, 96, 192)), "wrong size")):
+                feed(flat)
+                with self.assertRaises(bg.CaptureFault) as caught:
+                    bg.capture(root, tries=3)
+                self.assertEqual(caught.exception.case, why)
+                self.assertEqual(caught.exception.tries, 3)
+                self.assertTrue(os.path.isfile(caught.exception.saved), caught.exception.saved)
+                os.remove(caught.exception.saved)
+            # a real difference in pixels is not a capture fault: the read is returned as it is
+            feed(other)
+            self.assertEqual(bg.capture(root).tobytes(), other.tobytes())
+        finally:
+            bg._print_window = real
+        img = bg.capture(root)
+        self.assertEqual(img.size, size)
+        self.assertGreaterEqual(img.info["tries"], 1)
+
 
 @unittest.skipUnless(sys.platform == "win32", "cloaking is a Windows feature")
 class FallbackTest(unittest.TestCase):

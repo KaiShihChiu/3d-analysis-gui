@@ -1,10 +1,11 @@
 """The words of a fitted line on a chart of predicted against TEM (W7-ui-fit-and-radius, D-47).
 
 Each such chart draws y = x dashed grey and the least-squares fit of its points solid
-(`ScatterChart.set_data(..., fit=True, identity=True)`). The chart's legend names groups only, so which
-line is which, and the fit's slope and intercept, stand in its caption under the plot:
+(`ScatterChart.set_data(..., fit=True, identity=True, fit_label=FIT_LABEL, identity_label=IDENTITY_LABEL)`).
+Since E-493 the chart's legend names the two lines with a line sample, so the caption under the plot only
+gives the fit's slope and intercept:
 
-    "fit: slope 0.97, intercept +0.61 (solid)   y = x (dashed)"
+    "fit: slope 0.97, intercept +0.61"
 
 The numbers come from `semlab.plot.scatter.least_squares` over the finite points, the same call and the
 same points the chart fits, so the caption says the line drawn. With groups (folds, wafers, the runs of a
@@ -12,7 +13,8 @@ compare) it is one fit over every point shown. No numpy or semlab.plot at module
 """
 from typing import Any, Optional, Tuple
 
-IDENTITY_WORDS = "y = x (dashed)"
+FIT_LABEL = "fit"
+IDENTITY_LABEL = "y = x"
 
 
 def line_fit(x: Any, y: Any) -> Optional[Tuple[float, float, int]]:
@@ -42,10 +44,14 @@ def number(v: float, signed: bool = False) -> str:
 
 
 def fit_words(x: Any, y: Any) -> str:
-    """The caption's words of the two lines: "fit: slope 0.97, intercept +0.61 (solid)   y = x (dashed)";
-    "y = x (dashed)" alone when no line fits. Fields are three spaces apart (the chart drops whole fields
-    from the end when the caption is too wide, so the fit's field comes first)."""
+    """The caption's words of the fitted line: "fit: slope 0.97, intercept +0.61"; "" when no line fits
+    (the legend then has no "fit" entry either: the chart gives none to a line it does not draw)."""
     f = line_fit(x, y)
     if f is None:
-        return IDENTITY_WORDS
-    return "fit: slope %s, intercept %s (solid)   %s" % (number(f[0]), number(f[1], signed=True), IDENTITY_WORDS)
+        return ""
+    return "fit: slope %s, intercept %s" % (number(f[0]), number(f[1], signed=True))
+
+
+def join_words(*parts: str) -> str:
+    """Caption fields three spaces apart, the empty ones left out (the chart drops whole fields from the end)."""
+    return "   ".join(p for p in parts if p)

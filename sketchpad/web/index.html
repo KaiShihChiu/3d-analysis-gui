@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Sketchpad</title>
+<style>
+  :root { --line:#c9ced8; --ink:#1c2230; --quiet:#5d6675; --face:#f3f4f7; --mark:#e11d48; --go:#1d4ed8; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font:14px/1.45 "Segoe UI","Microsoft JhengHei",sans-serif; color:var(--ink); background:var(--face);
+         display:grid; grid-template-columns:220px minmax(0,1fr) 360px; overflow:hidden; }
+  aside, main { height:100vh; padding:10px; display:flex; flex-direction:column; min-height:0; }
+  aside { background:#fff; }
+  #left { border-right:1px solid var(--line); }
+  #right { border-left:1px solid var(--line); }
+  h2 { font-size:15px; margin:0 0 6px; }
+  button, input, textarea, select { font:inherit; color:inherit; }
+  button { border:1px solid var(--line); background:#fff; border-radius:5px; padding:4px 9px; cursor:pointer; white-space:nowrap; }
+  button:hover:not(:disabled) { border-color:#8a93a3; }
+  button:disabled { color:#a4abb8; cursor:default; }
+  button.on { background:#dbe6ff; border-color:var(--go); }
+  button.go { background:var(--go); border-color:var(--go); color:#fff; font-weight:600; padding:7px; }
+  button.go:disabled { background:#a9b9e6; border-color:#a9b9e6; color:#fff; }
+  input[type=text], input[type=number], textarea { border:1px solid var(--line); border-radius:5px; padding:4px 6px; background:#fff; width:100%; }
+  input[type=number] { width:68px; }
+  label { color:var(--quiet); }
+  #cases { list-style:none; margin:0 0 8px; padding:0; flex:1; overflow:auto; border:1px solid var(--line); border-radius:5px; }
+  #cases li { padding:6px 8px; cursor:pointer; border-bottom:1px solid #eceef2; display:flex; justify-content:space-between; gap:6px; }
+  #cases li.on { background:#dbe6ff; }
+  #cases li span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #cases li span:last-child { color:var(--quiet); font-size:12px; flex:none; }
+  .row { display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:7px; min-height:30px; }
+  .row b { margin-right:4px; }
+  .sep { width:1px; align-self:stretch; background:var(--line); margin:0 4px; }
+  .sw { width:26px; height:24px; padding:0; border-radius:4px; }
+  .sw.on { outline:3px solid var(--mark); outline-offset:1px; background-clip:padding-box; }
+  #ink { width:34px; height:24px; border:1px solid var(--line); border-radius:4px; }
+  input[type=range] { width:110px; }
+  .num { display:inline-block; width:30px; text-align:right; font-variant-numeric:tabular-nums; }
+  #stage { flex:1; min-height:0; background:#d9dce1; border-radius:5px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  #sheet { position:relative; width:600px; height:400px; box-shadow:0 1px 5px rgba(0,0,0,.25); }
+  #sheet canvas, #sheet img { position:absolute; left:0; top:0; width:100%; height:100%; display:block; }
+  #sheet img { display:none; }
+  #over { cursor:crosshair; touch-action:none; }
+  #hint { height:24px; margin-top:5px; color:var(--quiet); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #hint.bad { color:#b91c1c; }
+  #right > * { flex:none; }
+  #right label { display:block; margin-top:7px; }
+  #note { height:84px; resize:none; }
+  #drawn { color:var(--quiet); margin:7px 0 5px; height:20px; overflow:hidden; }
+  #msg { height:44px; margin:6px 0; overflow:hidden; }
+  #reply { flex:1 1 0 !important; min-height:60px; overflow:auto; white-space:pre-wrap; border:1px solid var(--line); border-radius:5px; padding:6px 8px; background:#fbfbfd; }
+  #picture { height:130px; margin-top:6px; border:1px solid var(--line); border-radius:5px; display:flex; align-items:center; justify-content:center; color:#a4abb8; overflow:hidden; background:#fbfbfd; }
+  #picture img { max-width:100%; max-height:100%; cursor:zoom-in; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:5px; }
+  #saved { color:var(--quiet); font-size:12px; margin-left:auto; }
+</style>
+</head>
+<body>
+<aside id="left">
+  <h2>案例</h2>
+  <ul id="cases"></ul>
+  <button id="new">新增案例</button>
+  <button id="copy" style="margin-top:5px">複製目前案例</button>
+</aside>
+
+<main>
+  <div class="row" id="planes"><b>這張圖是</b></div>
+  <div class="row" id="tools"></div>
+  <div class="row">
+    <label>粗細</label><input type="range" id="size" min="1" max="200" value="24"><span class="num" id="sizeN">24</span>
+    <label>柔邊</label><input type="range" id="soft" min="0" max="40" value="0"><span class="num" id="softN">0</span>
+    <span class="sep"></span>
+    <label>灰階</label><span id="swatches"></span>
+    <input type="range" id="gray" min="0" max="255" value="192"><span class="num" id="grayN">192</span><span id="ink"></span>
+    <label><input type="checkbox" id="fill" checked> 填滿</label>
+    <label><input type="checkbox" id="snap"> 貼齊半格</label>
+  </div>
+  <div class="row">
+    <button id="bg">底色</button><button id="undo">復原</button><button id="redo">重做</button><button id="clear">清空這張</button>
+    <span class="sep"></span>
+    <label>檢視</label><button id="vDraw" class="on">繪圖</button><button id="vSem">模擬 SEM</button>
+    <label>束斑模糊</label><input type="number" id="k_blur_nm" min="0" max="200" step="0.5"><label>nm</label>
+    <label>邊緣亮邊</label><input type="number" id="k_edge" min="0" max="3" step="0.1">
+    <label>雜訊</label><input type="number" id="k_noise" min="0" max="1" step="0.01">
+    <label><input type="checkbox" id="grid" checked> 格線</label>
+    <span id="saved"></span>
+  </div>
+  <div id="stage"><div id="sheet"></div></div>
+  <div id="hint"></div>
+</main>
+
+<aside id="right">
+  <label style="margin-top:0">標題</label><input type="text" id="title">
+  <label>一格 = <input type="number" id="scale" min="0" step="any" style="margin:0 4px"> nm</label>
+  <label>這張圖在說什麼（用您自己的話）</label><textarea id="note"></textarea>
+  <div id="drawn"></div>
+  <button class="go" id="send">送給 Claude</button>
+  <div id="msg"></div>
+  <h2 id="replyHead">Claude 的解讀</h2>
+  <div id="reply"></div>
+  <div id="picture">沒有附圖</div>
+  <label>不對的話，寫哪裡不對</label><input type="text" id="comment">
+  <div class="two"><button id="right_">對：確認</button><button id="wrong">不對：送出</button></div>
+</aside>
+
+<script>
+"use strict";
+const W = 1200, H = 800, GRID = 50, MARK = "#e11d48";
+const GRAYS = [0, 64, 128, 192, 255], GRAY_NAMES = ["黑", "暗", "中", "亮", "白"];
+const PLANES = [["XY", "XY 俯視（SEM 影像）"], ["XZ", "XZ 剖面"], ["YZ", "YZ 剖面"],
+                ["PX", "x 方向灰階剖線"], ["PY", "y 方向灰階剖線"]];
+const AXES = {XY: ["x", "y"], XZ: ["x", "z"], YZ: ["y", "z"], PX: ["沿 x 的位置", "灰階"], PY: ["沿 y 的位置", "灰階"]};
+const TOOLS = [
+  ["brush", "筆刷", "拖曳自由畫；粗細與柔邊在下一列，繪圖板有壓感。"],
+  ["spray", "噴點", "拖曳噴出隨機的點（顆粒、粗糙表面）。"],
+  ["eraser", "橡皮擦", "拖曳擦回底色。"],
+  ["line", "直線", "拖曳一條直線；按住 Shift 保持水平或垂直。"],
+  ["rect", "方框", "拖曳一個方框；按住 Shift 為正方形。"],
+  ["ellipse", "橢圓", "拖曳一個橢圓；按住 Shift 為正圓。"],
+  ["lasso", "自由形狀", "拖曳圈出任意形狀，放開後填滿。"],
+  ["fill", "填色", "點一下，把相連的同色區域換成目前灰階。"],
+  ["tile", "重複排列", "框住一個單元，放開後以它為週期排滿整張。"],
+  null,
+  ["text", "文字", "點一下要寫字的位置。"],
+  ["dim", "尺寸", "在兩點之間拖曳，再填長度。"],
+  ["roi", "區域 ROI", "框一個區域並命名；命名為 profile 的區域是投影取平均的範圍。"],
+  ["point", "最佳點", "點出這個結構算數的那一點（定位目標）。"],
+  ["unmark", "移除標記", "點一個文字、尺寸、區域或最佳點把它拿掉。"]];
+const STATUS = {draft: "草稿", sent: "已送出", answered: "已回覆", confirmed: "已確認", "not right": "待修正"};
+const SELFTEST = new URLSearchParams(location.search).has("selftest");
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+let cur = null, state = null, plane = "XY", tool = "brush", view = "draw";
+let size = 24, soft = 0, gray = 192, drag = null, hover = null, hist = {}, shownKey = "";
+let dirtyCase = false, dirtyLayers = new Set(), saveTimer = null, saving = Promise.resolve(), semTimer = null;
+const L = {}, LX = {};
+
+// ---------------------------------------------------------------- the server
+async function api(method, path, body, raw) {
+  const opt = {method, headers: {}};
+  if (method !== "GET") opt.headers["X-Sketchpad"] = "1";
+  if (body instanceof Blob) { opt.body = body; opt.headers["Content-Type"] = "image/png"; }
+  else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
+  const r = await fetch(path, opt);
+  if (!r.ok) {
+    let words = "";
+    try { words = (await r.json()).error; } catch (e) {}
+    throw new Error(words || "HTTP " + r.status);
+  }
+  return raw ? r : r.json();
+}
+function showError(e) { $("hint").className = "bad"; $("hint").textContent = "出錯：" + (e && e.message || e); }
+function ask(words, preset) { return SELFTEST ? (preset || "profile") : window.prompt(words, preset || ""); }
+
+// ---------------------------------------------------------------- building the page
+const sheet = $("sheet");
+for (const [key] of PLANES) {
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H; c.style.display = "none";
+  sheet.appendChild(c);
+  L[key] = c; LX[key] = c.getContext("2d", {willReadFrequently: true});
+}
+const semImg = sheet.appendChild(document.createElement("img"));
+const sc = sheet.appendChild(document.createElement("canvas"));
+const ov = sheet.appendChild(document.createElement("canvas"));
+ov.id = "over";
+for (const c of [sc, ov]) { c.width = W; c.height = H; }
+const sx = sc.getContext("2d"), ox = ov.getContext("2d");
+
+const planeButtons = {}, toolButtons = {}, swatches = [];
+for (const [key, words] of PLANES) {
+  const b = $("planes").appendChild(document.createElement("button"));
+  b.onclick = () => setPlane(key);
+  planeButtons[key] = b;
+}
+for (const t of TOOLS) {
+  if (!t) { $("tools").appendChild(document.createElement("span")).className = "sep"; continue; }
+  const b = $("tools").appendChild(document.createElement("button"));
+  b.textContent = t[1];
+  b.onclick = () => setTool(t[0]);
+  toolButtons[t[0]] = b;
+}
+GRAYS.forEach((g, i) => {
+  const b = $("swatches").appendChild(document.createElement("button"));
+  b.className = "sw"; b.title = GRAY_NAMES[i] + "（" + g + "）";
+  b.style.background = "rgb(" + g + "," + g + "," + g + ")";
+  b.onclick = () => setGray(g);
+  swatches.push(b);
+});
+
+function fitSheet() {
+  const r = $("stage").getBoundingClientRect();
+  const f = Math.max(0.1, Math.min((r.width - 12) / W, (r.height - 12) / H));
+  sheet.style.width = Math.floor(W * f) + "px";
+  sheet.style.height = Math.floor(H * f) + "px";
+}
+window.addEventListener("resize", fitSheet);
+
+// ---------------------------------------------------------------- choices
+const rgb = g => "rgb(" + g + "," + g + "," + g + ")";
+const marks = () => cur.sheets[plane];
+const bgGray = () => GRAYS[cur.background[plane]];
+const ink = () => rgb(tool === "eraser" ? bgGray() : gray);
+const semOn = () => view === "sem" && plane === "XY";
+
+function setTool(key) {
+  tool = key;
+  for (const k in toolButtons) toolButtons[k].classList.toggle("on", k === key);
+  sayHint();
+}
+function setGray(g) {
+  gray = clamp(Math.round(g), 0, 255);
+  $("gray").value = gray; $("grayN").textContent = gray; $("ink").style.background = rgb(gray);
+  swatches.forEach((b, i) => b.classList.toggle("on", GRAYS[i] === gray));
+}
+function setSize(n) { size = clamp(Math.round(n), 1, 200); $("size").value = size; $("sizeN").textContent = size; }
+function setSoft(n) { soft = clamp(Math.round(n), 0, 40); $("soft").value = soft; $("softN").textContent = soft; }
+function setPlane(key) {
+  plane = key;
+  for (const [k, words] of PLANES) {
+    L[k].style.display = k === key ? "block" : "none";
+    planeButtons[k].classList.toggle("on", k === key);
+  }
+  setGray(bgGray() >= 192 ? 0 : 192);                       // an ink that shows on this sheet
+  $("bg").textContent = "底色：" + GRAY_NAMES[cur.background[plane]];
+  for (const id of ["vDraw", "vSem", "k_blur_nm", "k_edge", "k_noise"]) $(id).disabled = key !== "XY";
+  redrawOver(); refreshSem().catch(showError); sayHint();
+}
+function setView(key) {
+  view = key;
+  $("vDraw").classList.toggle("on", key === "draw"); $("vSem").classList.toggle("on", key === "sem");
+  redrawOver(); return refreshSem().catch(showError);
+}
+function sayHint(extra) {
+  const t = TOOLS.find(t => t && t[0] === tool);
+  let words = semOn() ? "模擬 SEM：調三個數字直到像您看到的樣子；仍然可以繼續畫。　" + t[2] : t[2];
+  if (hover) {
+    const nm = parseFloat($("scale").value);
+    words += nm > 0 ? "　x " + (hover.x / GRID * nm).toFixed(1) + " nm，y " + ((H - hover.y) / GRID * nm).toFixed(1) + " nm"
+                    : "　x " + (hover.x / GRID).toFixed(2) + " 格，y " + ((H - hover.y) / GRID).toFixed(2) + " 格";
+  }
+  $("hint").className = ""; $("hint").textContent = words + (extra || "");
+}
+
+// ---------------------------------------------------------------- keeping
+function pagePart() {
+  cur.title = $("title").value.trim() || cur.title;
+  cur.nm_per_grid = $("scale").value.trim();
+  cur.note = $("note").value;
+  cur.sem = {blur_nm: $("k_blur_nm").value, edge: $("k_edge").value, noise: $("k_noise").value};
+  return {title: cur.title, nm_per_grid: cur.nm_per_grid, note: cur.note, sem: cur.sem,
+          background: cur.background, sheets: cur.sheets, painted: cur.painted};
+}
+function touch(paintedPlane, keepFlag) {
+  dirtyCase = true;
+  if (paintedPlane) { dirtyLayers.add(paintedPlane); if (!keepFlag) cur.painted[paintedPlane] = true; }
+  clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700);
+  $("saved").textContent = "儲存中…";
+}
+function flush() {
+  clearTimeout(saveTimer);
+  saving = saving.then(doFlush).catch(showError);
+  return saving;
+}
+async function doFlush() {
+  if (!cur || !(dirtyCase || dirtyLayers.size)) return;
+  const id = cur.id, planes = [...dirtyLayers], page = pagePart();
+  dirtyLayers.clear(); dirtyCase = false;
+  for (const p of planes) {
+    const blob = await new Promise(done => L[p].toBlob(done, "image/png"));
+    await api("PUT", "/api/case/" + id + "/layer/" + p, blob);
+  }
+  const s = await api("PUT", "/api/case/" + id, page);
+  if (cur && cur.id === id) { state = s; renderState(); }
+  if (!dirtyCase && !dirtyLayers.size) $("saved").textContent = "已儲存";
+}
+
+// ---------------------------------------------------------------- history of one sheet
+const H_ = () => hist[plane] || (hist[plane] = {undo: [], redo: []});
+const snapshot = () => ({img: LX[plane].getImageData(0, 0, W, H), marks: JSON.stringify(marks()), painted: cur.painted[plane]});
+function pushHist() { const h = H_(); h.undo.push(snapshot()); if (h.undo.length > 15) h.undo.shift(); h.redo.length = 0; }
+function restore(s) {
+  LX[plane].putImageData(s.img, 0, 0); cur.sheets[plane] = JSON.parse(s.marks); cur.painted[plane] = s.painted;
+  touch(plane, true); afterPaint();
+}
+function undo() { const h = H_(); if (h.undo.length) { h.redo.push(snapshot()); restore(h.undo.pop()); } }
+function redo() { const h = H_(); if (h.redo.length) { h.undo.push(snapshot()); restore(h.redo.pop()); } }
+function fillBg(p) { LX[p].fillStyle = rgb(GRAYS[cur.background[p]]); LX[p].fillRect(0, 0, W, H); }
+function clearSheet() {
+  pushHist(); fillBg(plane); cur.sheets[plane] = []; cur.painted[plane] = false; touch(plane, true); afterPaint();
+}
+function nextBackground() {
+  if (cur.painted[plane] && !SELFTEST && !window.confirm("換底色會清掉這張圖上畫的結構（標記保留）。要換嗎？")) return;
+  pushHist();
+  cur.background[plane] = (cur.background[plane] + 1) % GRAYS.length;
+  fillBg(plane); cur.painted[plane] = false; touch(plane, true);
+  $("bg").textContent = "底色：" + GRAY_NAMES[cur.background[plane]];
+  afterPaint();
+}
+
+// ---------------------------------------------------------------- painting
+function dot(p, w) { sx.fillStyle = ink(); sx.beginPath(); sx.arc(p.x, p.y, w / 2, 0, 6.2832); sx.fill(); }
+function seg(a, b, w) {
+  sx.strokeStyle = ink(); sx.lineWidth = w; sx.lineCap = "round"; sx.lineJoin = "round";
+  sx.beginPath(); sx.moveTo(a.x, a.y); sx.lineTo(b.x, b.y); sx.stroke();
+}
+function spray(p) {
+  sx.fillStyle = ink();
+  for (let i = Math.max(4, Math.round(size * 0.5)); i > 0; i--) {
+    const a = Math.random() * 6.2832, r = Math.sqrt(Math.random()) * size / 2, d = 1 + Math.random() * 1.6;
+    sx.fillRect(Math.round(p.x + Math.cos(a) * r), Math.round(p.y + Math.sin(a) * r), d, d);
+  }
+}
+function shape(c, kind, a, b) {
+  const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+  c.beginPath();
+  if (kind === "rect") c.rect(x0, y0, w, h);
+  else if (kind === "ellipse") c.ellipse(x0 + w / 2, y0 + h / 2, w / 2, h / 2, 0, 0, 6.2832);
+  else { c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); }
+  if (kind !== "line" && $("fill").checked) { c.fillStyle = ink(); c.fill(); }
+  else { c.strokeStyle = ink(); c.lineWidth = size; c.lineCap = "butt"; c.stroke(); }
+}
+function lasso(c, pts) {
+  c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+  for (const p of pts.slice(1)) c.lineTo(p.x, p.y);
+  c.closePath();
+  if ($("fill").checked) { c.fillStyle = ink(); c.fill(); }
+  else { c.strokeStyle = ink(); c.lineWidth = size; c.lineJoin = "round"; c.stroke(); }
+}
+function softPreview() {
+  const f = sheet.getBoundingClientRect().width / W;
+  sc.style.filter = soft > 0 && tool !== "spray" ? "blur(" + (soft * f).toFixed(2) + "px)" : "";
+}
+function commitStroke() {
+  pushHist();
+  const c = LX[plane];
+  c.save();
+  if (soft > 0 && tool !== "spray") c.filter = "blur(" + soft + "px)";
+  c.drawImage(sc, 0, 0);
+  c.restore();
+  sx.clearRect(0, 0, W, H); sc.style.filter = "";
+  touch(plane); afterPaint();
+}
+function flood(p) {
+  const c = LX[plane], im = c.getImageData(0, 0, W, H), d = im.data;
+  const start = Math.floor(clamp(p.y, 0, H - 1)) * W + Math.floor(clamp(p.x, 0, W - 1));
+  const from = d[start * 4], to = gray, seen = new Uint8Array(W * H), stack = [start];
+  if (from === to) return;
+  pushHist();
+  while (stack.length) {
+    const i = stack.pop();
+    if (seen[i] || Math.abs(d[i * 4] - from) > 10) continue;
+    seen[i] = 1;
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = to; d[i * 4 + 3] = 255;
+    const x = i % W;
+    if (x > 0) stack.push(i - 1);
+    if (x < W - 1) stack.push(i + 1);
+    if (i >= W) stack.push(i - W);
+    if (i < W * (H - 1)) stack.push(i + W);
+  }
+  c.putImageData(im, 0, 0);
+  touch(plane); afterPaint();
+}
+function tile(a, b) {
+  const x0 = Math.round(Math.min(a.x, b.x)), y0 = Math.round(Math.min(a.y, b.y));
+  const w = Math.round(Math.abs(b.x - a.x)), h = Math.round(Math.abs(b.y - a.y));
+  if (w < 4 || h < 4) return;
+  pushHist();
+  const c = LX[plane], cell = document.createElement("canvas");
+  cell.width = w; cell.height = h;
+  cell.getContext("2d").putImageData(c.getImageData(x0, y0, w, h), 0, 0);
+  c.save(); c.translate(x0, y0); c.fillStyle = c.createPattern(cell, "repeat"); c.fillRect(-x0, -y0, W, H); c.restore();
+  touch(plane); afterPaint();
+}
+function afterPaint() { redrawOver(); renderDrawn(); if (semOn()) semSoon(); }
+
+// ---------------------------------------------------------------- the overlay: grid, marks, previews
+function drawMark(s) {
+  const p = s.pts;
+  ox.strokeStyle = ox.fillStyle = MARK; ox.lineWidth = 2; ox.setLineDash([]);
+  ox.font = '24px "Segoe UI","Microsoft JhengHei",sans-serif'; ox.textBaseline = "top";
+  if (s.kind === "text") ox.fillText(s.text, p[0], p[1]);
+  else if (s.kind === "dim") {
+    ox.beginPath(); ox.moveTo(p[0], p[1]); ox.lineTo(p[2], p[3]); ox.stroke();
+    for (const [x, y] of [[p[0], p[1]], [p[2], p[3]]]) { ox.beginPath(); ox.arc(x, y, 5, 0, 6.2832); ox.fill(); }
+    ox.fillText(s.text, (p[0] + p[2]) / 2 + 8, (p[1] + p[3]) / 2 - 32);
+  } else if (s.kind === "roi") {
+    ox.setLineDash([8, 5]);
+    ox.strokeRect(Math.min(p[0], p[2]), Math.min(p[1], p[3]), Math.abs(p[2] - p[0]), Math.abs(p[3] - p[1]));
+    ox.setLineDash([]); ox.font = '22px "Segoe UI","Microsoft JhengHei",sans-serif';
+    ox.fillText(s.text, Math.min(p[0], p[2]) + 6, Math.min(p[1], p[3]) + 4);
+  } else {
+    ox.lineWidth = 3;
+    ox.beginPath(); ox.moveTo(p[0] - 16, p[1]); ox.lineTo(p[0] + 16, p[1]);
+    ox.moveTo(p[0], p[1] - 16); ox.lineTo(p[0], p[1] + 16); ox.stroke();
+    ox.beginPath(); ox.arc(p[0], p[1], 9, 0, 6.2832); ox.stroke();
+    ox.font = '22px "Segoe UI","Microsoft JhengHei",sans-serif'; ox.fillText("最佳點", p[0] + 14, p[1] + 8);
+  }
+}
+function redrawOver() {
+  ox.clearRect(0, 0, W, H);
+  if (!cur) return;
+  const dark = bgGray() < 128 || semOn();
+  if ($("grid").checked && !semOn()) {
+    ox.strokeStyle = dark ? "rgba(255,255,255,.11)" : "rgba(0,0,0,.10)"; ox.lineWidth = 1; ox.setLineDash([]);
+    ox.beginPath();
+    for (let x = 0; x <= W; x += GRID) { ox.moveTo(x + .5, 0); ox.lineTo(x + .5, H); }
+    for (let y = 0; y <= H; y += GRID) { ox.moveTo(0, y + .5); ox.lineTo(W, y + .5); }
+    ox.stroke();
+  }
+  ox.fillStyle = dark ? "rgba(255,255,255,.6)" : "rgba(0,0,0,.5)";
+  ox.font = '20px "Segoe UI","Microsoft JhengHei",sans-serif';
+  ox.textBaseline = "top"; ox.textAlign = "left"; ox.fillText("↑ " + AXES[plane][1], 12, 8);
+  ox.textBaseline = "bottom"; ox.textAlign = "right"; ox.fillText(AXES[plane][0] + " →", W - 12, H - 8);
+  ox.textAlign = "left";
+  for (const s of marks()) drawMark(s);
+  if (drag && drag.start && ["tile", "roi", "dim"].includes(drag.tool)) {
+    const a = drag.start, b = drag.end;
+    ox.strokeStyle = MARK; ox.lineWidth = 2; ox.setLineDash(drag.tool === "dim" ? [] : [8, 5]);
+    ox.beginPath();
+    if (drag.tool === "dim") { ox.moveTo(a.x, a.y); ox.lineTo(b.x, b.y); }
+    else ox.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    ox.stroke(); ox.setLineDash([]);
+  }
+  if (hover && !drag && ["brush", "eraser", "spray"].includes(tool)) {
+    ox.strokeStyle = dark ? "rgba(255,255,255,.8)" : "rgba(0,0,0,.7)"; ox.lineWidth = 1.5;
+    ox.beginPath(); ox.arc(hover.x, hover.y, Math.max(2, size / 2), 0, 6.2832); ox.stroke();
+  }
+}
+function markAt(p) {
+  let best = -1, least = 28;
+  const toSeg = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], n = dx * dx + dy * dy || 1;
+    const t = clamp(((p.x - a[0]) * dx + (p.y - a[1]) * dy) / n, 0, 1);
+    return Math.hypot(p.x - a[0] - t * dx, p.y - a[1] - t * dy);
+  };
+  marks().forEach((s, i) => {
+    const q = s.pts;
+    let d;
+    if (s.kind === "dim") d = toSeg(q.slice(0, 2), q.slice(2, 4));
+    else if (s.kind === "roi") d = Math.min(toSeg([q[0], q[1]], [q[2], q[1]]), toSeg([q[2], q[1]], [q[2], q[3]]),
+                                           toSeg([q[2], q[3]], [q[0], q[3]]), toSeg([q[0], q[3]], [q[0], q[1]]));
+    else d = Math.hypot(p.x - q[0], p.y - q[1]) - (s.kind === "text" ? 10 : 0);
+    if (d < least) { least = d; best = i; }
+  });
+  return best;
+}
+
+// ---------------------------------------------------------------- the tools under the pointer
+const snapped = p => $("snap").checked ? {x: Math.round(p.x / (GRID / 2)) * GRID / 2, y: Math.round(p.y / (GRID / 2)) * GRID / 2} : p;
+function width(e) { return size * (e && e.pointerType === "pen" && e.pressure > 0 ? 0.25 + 1.5 * e.pressure : 1); }
+function straight(a, b, e, kind) {
+  if (!(e && e.shiftKey)) return b;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if (kind === "line" || kind === "dim") return Math.abs(dx) >= Math.abs(dy) ? {x: b.x, y: a.y} : {x: a.x, y: b.y};
+  const m = Math.max(Math.abs(dx), Math.abs(dy));
+  return {x: a.x + Math.sign(dx || 1) * m, y: a.y + Math.sign(dy || 1) * m};
+}
+function toolDown(p, e) {
+  if (["brush", "eraser", "spray"].includes(tool)) {
+    drag = {tool, last: p};
+    sx.clearRect(0, 0, W, H); softPreview();
+    if (tool === "spray") spray(p); else dot(p, width(e));
+  } else if (["line", "rect", "ellipse", "tile", "dim", "roi"].includes(tool)) {
+    drag = {tool, start: snapped(p), end: snapped(p)};
+    softPreview();
+  } else if (tool === "lasso") { drag = {tool, pts: [p]}; softPreview(); }
+  else if (tool === "fill") flood(p);
+  else if (tool === "text") {
+    const words = ask("要寫的文字：", SELFTEST ? "note" : "");
+    if (words) { pushHist(); marks().push({kind: "text", pts: [p.x, p.y], text: words}); touch(); afterPaint(); }
+  } else if (tool === "point") { pushHist(); marks().push({kind: "point", pts: [p.x, p.y], text: "best point"}); touch(); afterPaint(); }
+  else if (tool === "unmark") {
+    const i = markAt(p);
+    if (i >= 0) { pushHist(); marks().splice(i, 1); touch(); afterPaint(); }
+  }
+}
+function toolMove(p, e) {
+  if (!drag) return;
+  if (drag.last) {
+    if (drag.tool === "spray") spray(p); else seg(drag.last, p, width(e));
+    drag.last = p;
+  } else if (drag.pts) {
+    const q = drag.pts[drag.pts.length - 1];
+    if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) >= 2) drag.pts.push(p);
+    sx.clearRect(0, 0, W, H);
+    if (drag.pts.length > 2) lasso(sx, drag.pts);
+  } else {
+    drag.end = straight(drag.start, snapped(p), e, drag.tool);
+    if (["line", "rect", "ellipse"].includes(drag.tool)) { sx.clearRect(0, 0, W, H); shape(sx, drag.tool, drag.start, drag.end); }
+    else redrawOver();
+    if (drag.tool === "dim" || drag.tool === "tile" || drag.tool === "roi") {
+      const nm = parseFloat($("scale").value), dx = Math.abs(drag.end.x - drag.start.x), dy = Math.abs(drag.end.y - drag.start.y);
+      const say = v => nm > 0 ? (v / GRID * nm).toFixed(1) + " nm" : (v / GRID).toFixed(2) + " 格";
+      sayHint(drag.tool === "dim" ? "　長度 " + say(Math.hypot(dx, dy)) : "　寬 " + say(dx) + "，高 " + say(dy));
+    }
+  }
+}
+function toolUp(p, e) {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (d.last) return commitStroke();
+  if (d.pts) {
+    if (d.pts.length > 2) { sx.clearRect(0, 0, W, H); lasso(sx, d.pts); commitStroke(); } else sx.clearRect(0, 0, W, H);
+    return;
+  }
+  const a = d.start, b = d.end, far = Math.abs(b.x - a.x) + Math.abs(b.y - a.y) >= 6;
+  if (["line", "rect", "ellipse"].includes(d.tool)) {
+    if (far) commitStroke(); else { sx.clearRect(0, 0, W, H); sc.style.filter = ""; }
+  } else if (d.tool === "tile") { if (far) tile(a, b); else redrawOver(); }
+  else if (far) {
+    const nm = parseFloat($("scale").value), len = Math.hypot(b.x - a.x, b.y - a.y);
+    const words = d.tool === "dim"
+      ? ask("這段的長度（含單位，例如 28 nm）：", nm > 0 ? +(len / GRID * nm).toFixed(1) + " nm" : "")
+      : ask("這個區域的名字（例如 sidewall，或它對應的 csv feature；profile 表示投影取平均的範圍）：", "");
+    if (words !== null) { pushHist(); marks().push({kind: d.tool, pts: [a.x, a.y, b.x, b.y], text: words || ""}); touch(); }
+    afterPaint();
+  } else redrawOver();
+}
+function pos(e) {
+  const r = ov.getBoundingClientRect();
+  return {x: clamp((e.clientX - r.left) * W / r.width, 0, W), y: clamp((e.clientY - r.top) * H / r.height, 0, H)};
+}
+ov.addEventListener("pointerdown", e => { if (e.button !== 0 || !cur) return; ov.setPointerCapture(e.pointerId); toolDown(pos(e), e); e.preventDefault(); });
+ov.addEventListener("pointermove", e => {
+  if (!cur) return;
+  hover = pos(e);
+  if (drag) { for (const c of (e.getCoalescedEvents ? e.getCoalescedEvents() : [e])) toolMove(pos(c), c); }
+  else { redrawOver(); sayHint(); }
+});
+ov.addEventListener("pointerup", e => toolUp(pos(e), e));
+ov.addEventListener("pointercancel", e => toolUp(pos(e), e));
+ov.addEventListener("pointerleave", () => { hover = null; if (!drag) redrawOver(); });
+
+// ---------------------------------------------------------------- as a SEM image
+async function refreshSem() {
+  if (!cur || !semOn()) { semImg.style.display = "none"; return; }
+  await flush();
+  const r = await api("GET", "/api/case/" + cur.id + "/sem.png?t=" + Date.now(), undefined, true);
+  const url = URL.createObjectURL(await r.blob());
+  await new Promise(done => { semImg.onload = semImg.onerror = done; semImg.src = url; });
+  URL.revokeObjectURL(url);
+  semImg.style.display = semOn() ? "block" : "none";
+}
+function semSoon() { clearTimeout(semTimer); semTimer = setTimeout(() => refreshSem().catch(showError), 250); }
+
+// ---------------------------------------------------------------- cases, sending, the answer
+async function loadCases() {
+  const list = await api("GET", "/api/cases");
+  $("cases").textContent = "";
+  for (const c of list) {
+    const li = $("cases").appendChild(document.createElement("li"));
+    li.appendChild(document.createElement("span")).textContent = c.title;
+    li.appendChild(document.createElement("span")).textContent = STATUS[c.status] || c.status;
+    li.classList.toggle("on", !!cur && c.id === cur.id);
+    li.onclick = () => openCase(c.id).catch(showError);
+  }
+  return list;
+}
+async function openCase(id) {
+  await flush();
+  const got = await api("GET", "/api/case/" + id);
+  cur = null;
+  const c = got.case;
+  hist = {}; shownKey = "";
+  for (const [p] of PLANES) {
+    LX[p].fillStyle = rgb(GRAYS[c.background[p]]); LX[p].fillRect(0, 0, W, H);
+    if (c.painted[p]) {
+      try {
+        const r = await api("GET", "/api/case/" + id + "/layer/" + p, undefined, true);
+        LX[p].drawImage(await createImageBitmap(await r.blob()), 0, 0);
+      } catch (e) { c.painted[p] = false; }
+    }
+  }
+  cur = c; state = got.state;
+  $("title").value = c.title; $("scale").value = c.nm_per_grid || ""; $("note").value = c.note || ""; $("comment").value = "";
+  const sem = Object.assign({blur_nm: 2, edge: 0.5, noise: 0.05}, c.sem || {});
+  $("k_blur_nm").value = sem.blur_nm; $("k_edge").value = sem.edge; $("k_noise").value = sem.noise;
+  say(""); $("saved").textContent = "";
+  setPlane(state.drawn[0] || "XY");
+  renderState(); renderDrawn();
+  await loadCases();
+}
+async function newCase(copy) {
+  await flush();
+  const got = await api("POST", "/api/cases", copy ? {copy} : {});
+  await openCase(got.case.id);
+}
+function say(words) { $("msg").textContent = words; }
+const waitWords = s => s.watching ? "Claude 正在等，會馬上看。" : "Claude 現在沒有在等：到對話視窗打「看 sketchpad」。";
+function renderDrawn() {
+  if (!cur) return;
+  const have = PLANES.filter(([p]) => cur.painted[p] || cur.sheets[p].length).map(([p]) => p);
+  $("drawn").textContent = "已畫的圖：" + (have.length ? have.join("、") : "還沒有");
+  for (const [p, words] of PLANES) planeButtons[p].textContent = words + (have.includes(p) ? " •" : "");
+}
+function renderState() {
+  if (!state) return;
+  const key = JSON.stringify(state);
+  if (key === shownKey) return;
+  shownKey = key;
+  let head = "Claude 的解讀";
+  if (state.reply && !state.fresh) head += "（針對上一次送出的內容）";
+  else if (!state.reply && state.status === "sent") head += state.watching ? "（等待中）" : "（還沒看）";
+  $("replyHead").textContent = head;
+  $("reply").textContent = state.reply || "還沒有。畫好、選好這張圖是什麼，再按「送給 Claude」。";
+  const box = $("picture");
+  box.textContent = "";
+  if (state.picture) {
+    const img = box.appendChild(document.createElement("img"));
+    img.src = "/api/case/" + state.id + "/claude.png?t=" + state.picture;
+    img.title = "點一下在新分頁放大";
+    img.onclick = () => window.open(img.src, "_blank");
+  } else box.textContent = "沒有附圖";
+  $("right_").disabled = $("wrong").disabled = !state.reply;
+  for (const li of $("cases").children) if (li.classList.contains("on")) {
+    li.children[0].textContent = state.title; li.children[1].textContent = STATUS[state.status] || state.status;
+  }
+}
+async function send() {
+  await flush();
+  const s = await api("POST", "/api/case/" + cur.id + "/send", {});
+  state = s;
+  say(s.ok ? "已送出 " + s.sent.slice(-5) + "（" + s.drawn.join("、") + "）。" + waitWords(s) : "還沒有畫任何東西：先在一張圖上畫。");
+  renderState();
+}
+async function feedback(right) {
+  const s = await api("POST", "/api/case/" + cur.id + "/feedback", {right, comment: $("comment").value});
+  state = s;
+  if (!s.ok) say(s.why === "no reading" ? "這個案例還沒有 Claude 的解讀。" : "先在上面那格寫哪裡不對，再按一次。");
+  else { $("comment").value = ""; say((right ? "已確認。" : "已送出哪裡不對。") + waitWords(s)); }
+  renderState();
+}
+
+$("new").onclick = () => newCase().catch(showError);
+$("copy").onclick = () => cur && newCase(cur.id).catch(showError);
+$("size").oninput = e => { setSize(+e.target.value); redrawOver(); };
+$("soft").oninput = e => setSoft(+e.target.value);
+$("gray").oninput = e => setGray(+e.target.value);
+$("grid").onchange = redrawOver;
+$("bg").onclick = nextBackground;
+$("undo").onclick = undo; $("redo").onclick = redo; $("clear").onclick = clearSheet;
+$("vDraw").onclick = () => setView("draw"); $("vSem").onclick = () => setView("sem");
+for (const id of ["title", "scale", "note"]) $(id).addEventListener("input", () => { touch(); if (id === "scale" && semOn()) semSoon(); });
+for (const id of ["k_blur_nm", "k_edge", "k_noise"]) $(id).addEventListener("input", () => { touch(); semSoon(); });
+$("send").onclick = () => send().catch(showError);
+$("right_").onclick = () => feedback(true).catch(showError);
+$("wrong").onclick = () => feedback(false).catch(showError);
+window.addEventListener("keydown", e => {
+  if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range" && e.target.type !== "checkbox") return;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey && k === "z" && !e.shiftKey) { undo(); e.preventDefault(); }
+  else if (e.ctrlKey && (k === "y" || (k === "z" && e.shiftKey))) { redo(); e.preventDefault(); }
+  else if (k === "[") { setSize(size - Math.max(1, Math.round(size * 0.15))); redrawOver(); }
+  else if (k === "]") { setSize(size + Math.max(1, Math.round(size * 0.15))); redrawOver(); }
+});
+setInterval(async () => {
+  if (!cur || document.hidden) return;
+  try { const s = await api("GET", "/api/case/" + cur.id + "/state"); if (cur && s.id === cur.id) { state = s; renderState(); } } catch (e) {}
+}, 2000);
+
+// ---------------------------------------------------------------- a walk through every tool (?selftest)
+async function selftest() {
+  const out = {steps: [], errors: []};
+  const ok = (name, good) => { out.steps.push(name + (good ? ": ok" : ": FAIL")); if (!good) out.errors.push(name); };
+  const px = (p, x, y) => LX[p].getImageData(x, y, 1, 1).data[0];
+  const stroke = pts => { const q = pts.map(([x, y]) => ({x, y})); toolDown(q[0]); q.slice(1).forEach(p => toolMove(p)); toolUp(q[q.length - 1]); };
+  try {
+    await newCase();
+    $("title").value = "selftest pads"; $("scale").value = "10"; touch();
+    ok("a new top view is dark", px("XY", 10, 10) === 64);
+    setTool("ellipse"); setGray(192); stroke([[250, 150], [350, 250]]);
+    ok("ellipse", px("XY", 300, 200) === 192 && px("XY", 252, 152) === 64);
+    setGray(128); stroke([[280, 180], [320, 220]]);
+    ok("inner ellipse", px("XY", 300, 200) === 128);
+    setTool("tile"); stroke([[225, 125], [425, 325]]);
+    ok("tile", px("XY", 500, 200) === 128 && px("XY", 700, 400) === 128 && px("XY", 100, 400) === 128 && px("XY", 200, 300) === 64);
+    setTool("brush"); setGray(255); setSize(20); stroke([[50, 700], [300, 700], [600, 720]]);
+    ok("brush", px("XY", 200, 700) === 255);
+    undo(); ok("undo", px("XY", 200, 700) === 64);
+    redo(); ok("redo", px("XY", 200, 700) === 255);
+    setTool("eraser"); setSize(40); stroke([[40, 700], [300, 700], [620, 720]]);
+    ok("eraser", px("XY", 200, 700) === 64);
+    setTool("lasso"); setGray(255); stroke([[900, 600], [1100, 600], [1100, 750], [900, 750]]);
+    ok("free shape", px("XY", 1000, 700) === 255);
+    setTool("fill"); setGray(0); stroke([[1000, 700]]);
+    ok("fill", px("XY", 1000, 700) === 0 && px("XY", 950, 650) === 0 && px("XY", 10, 10) === 64);
+    setTool("spray"); setGray(255); setSize(30); stroke([[1000, 60], [1004, 60], [1008, 62]]);
+    const part = LX.XY.getImageData(980, 40, 50, 45).data;
+    let dots = 0;
+    for (let i = 0; i < part.length; i += 4) if (part[i] > 90) dots++;
+    ok("spray", dots > 10 && dots < 1500);
+    setTool("rect"); setGray(192); setSoft(8); stroke([[400, 60], [600, 140]]); setSoft(0);
+    ok("soft edge", px("XY", 500, 100) >= 190 && px("XY", 400, 100) > 70 && px("XY", 400, 100) < 185);
+    setTool("dim"); stroke([[300, 60], [500, 60]]);
+    ok("dimension", marks().length === 1 && marks()[0].text === "40 nm");
+    setTool("roi"); stroke([[225, 125], [425, 325]]);
+    setTool("point"); stroke([[300, 200]]);
+    setTool("text"); stroke([[600, 50]]);
+    ok("marks", marks().length === 4 && marks()[1].text === "profile" && marks()[3].text === "note");
+    setTool("unmark"); stroke([[605, 55]]);
+    ok("remove mark", marks().length === 3);
+    setPlane("PX");
+    ok("a profile sheet is white", px("PX", 10, 10) === 255 && gray === 0);
+    setTool("brush"); setSize(4); stroke([[0, 700], [200, 700], [250, 200], [350, 200], [400, 700], [1200, 700]]);
+    ok("profile", px("PX", 100, 700) < 40);
+    setPlane("XY");
+    await flush();
+    await setView("sem");
+    ok("as a SEM image", semImg.naturalWidth === W && semImg.style.display === "block");
+    await send();
+    ok("sent", state.status === "sent" && state.drawn.join() === "XY,PX");
+    const id = cur.id;
+    await newCase(id);
+    ok("copy", cur.id !== id && px("XY", 300, 200) === 128 && marks().length === 3 && state.status === "draft");
+    await openCase(id);
+    ok("opened again", px("XY", 300, 200) === 128 && px("PX", 100, 700) < 40 && marks().length === 3 && $("scale").value === "10");
+    await setView("sem");
+  } catch (e) { out.errors.push(String(e && e.stack || e)); }
+  try { await api("POST", "/api/selftest", out); } catch (e) {}
+  document.title = "selftest " + (out.errors.length ? "FAILED" : "ok");
+}
+
+(async () => {
+  fitSheet(); setTool("brush"); setGray(192); setSize(24); setSoft(0);
+  if (SELFTEST) return selftest();
+  let list = await loadCases();
+  if (list.length) await openCase(list[0].id); else await newCase();
+  window.addEventListener("pagehide", () => {
+    if (cur && dirtyCase) fetch("/api/case/" + cur.id, {method: "PUT", keepalive: true,
+      headers: {"X-Sketchpad": "1", "Content-Type": "application/json"}, body: JSON.stringify(pagePart())});
+  });
+})().catch(showError);
+</script>
+</body>
+</html>

@@ -23,7 +23,7 @@ import re
 import sqlite3
 import threading
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -79,6 +79,12 @@ class ModelVersion:
     @property
     def carearea(self) -> str:
         return _carearea_text((self.data or {}).get("carearea"))
+
+    @property
+    def image_recipes(self) -> Dict[str, Dict[str, str]]:
+        """The digest, fingerprint text and recipe name its image features were made under, per care area (D-58); {} for a
+        model without image features and for one trained before this wave."""
+        return dict((self.model or {}).get("image_recipes") or {})
 
 
 def _now() -> str:
@@ -376,6 +382,22 @@ class ModelRegistry:
 
     def final_model(self, name: str, version: Optional[int] = None) -> FinalModel:
         return FinalModel.from_dict(self.get(name, version).model)
+
+    def image_uses(self, name: Optional[str] = None, version: Optional[int] = None) -> List[Tuple[str, str, str]]:
+        """[(used_by, digest, carearea)] of the registered versions (one name, one version, or every one): `used_by` is
+        "<name> v<version>", what the caller hands to `Workspace.register_digest_use(digest, used_by, carearea)` after
+        `register` and to `unregister_digest_use` before `delete` (D-58: a recipe a model's digest belongs to is not
+        deleted)."""
+        out = []
+        names = [name] if name is not None else [str(n) for n in self.models()["name"]]
+        for nm in names:
+            for v in self.versions(nm).itertuples():
+                if version is not None and int(v.version) != int(version):
+                    continue
+                for ca, rec in sorted(self.get(nm, int(v.version)).image_recipes.items()):
+                    if rec.get("digest"):
+                        out.append(("%s v%d" % (nm, int(v.version)), str(rec["digest"]), str(ca)))
+        return out
 
     # --------------------------------------------------------------------------------- changes
     def set_stage(self, name: str, version: int, stage: str) -> None:

@@ -1300,7 +1300,51 @@
         "E-458",
         "E-462",
         "E-464",
-        "E-465"
+        "E-465",
+        "E-469",
+        "E-472",
+        "E-475",
+        "E-479",
+        "E-485",
+        "E-490",
+        "E-492",
+        "E-482",
+        "E-496",
+        "E-500",
+        "E-501",
+        "E-507",
+        "E-511",
+        "E-513",
+        "E-515",
+        "E-517",
+        "E-519",
+        "E-520",
+        "E-524",
+        "E-530",
+        "E-531",
+        "E-534",
+        "E-538",
+        "E-539",
+        "E-540",
+        "E-543",
+        "E-547",
+        "E-550",
+        "E-552",
+        "E-553",
+        "E-555",
+        "E-558",
+        "E-561",
+        "E-564",
+        "E-565",
+        "E-566",
+        "E-567",
+        "E-571",
+        "E-572",
+        "E-573",
+        "E-576",
+        "E-580",
+        "E-586",
+        "E-587"
       ],
       "back": [
         {
@@ -4685,7 +4729,7 @@
         "W7-ui-layout-stable"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T19:20:30",
       "decisions": [
         "D-49"
@@ -4694,27 +4738,35 @@
         {
           "n": "1",
           "text": "Registry column Display name, edited in place",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "one function for every place that names a csv or wafer",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "long names cut with the whole in the tooltip",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "captures at both sizes",
-          "state": "open"
+          "state": "done"
         }
       ],
       "answers": [
         "E-437"
-      ]
+      ],
+      "started": "2026-12-17T02:52:21",
+      "runsBefore": 149,
+      "runs": [
+        "20261217-025230-6f3b81"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-17T05:14:42"
     },
     {
       "id": "W7-qa-csv-label",
@@ -4725,7 +4777,7 @@
         "W7-ui-csv-label"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T19:20:30",
       "decisions": [
         "D-49"
@@ -4734,14 +4786,22 @@
         {
           "n": "1",
           "text": "acceptance line for D-49 proved on by_dataset",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "B15: a csv added to a collection by Edit members (and by Add folder to All SEM csv) is seen in every tab without a restart",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-17T07:02:56",
+      "runsBefore": 155,
+      "runs": [
+        "20261217-070309-c32a82"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-17T07:30:28"
     },
     {
       "id": "W6-qa-after-scope",
@@ -4949,7 +5009,7 @@
         "W8-ml-profiles"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T21:27:11",
       "decisions": [
         "D-50",
@@ -4961,35 +5021,50 @@
         {
           "n": "1",
           "text": "Folders: csv drop-down and coverage",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "Viewer: positions on the image linked with the die map",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "Place positions: candidates, drag, scale, turn, flip, two points, per-site offset",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "sumExternal in the channel buttons",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "5",
           "text": "captures and tests",
-          "state": "open"
+          "state": "done"
         }
       ],
       "answers": [
         "E-447",
         "E-452",
         "E-460",
-        "E-466"
-      ]
+        "E-466",
+        "E-471",
+        "E-474",
+        "E-477",
+        "E-480",
+        "E-487",
+        "E-499",
+        "E-514"
+      ],
+      "started": "2026-12-17T08:02:56",
+      "runsBefore": 158,
+      "runs": [
+        "20261217-080324-1874eb"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-17T09:00:41"
     },
     {
       "id": "W8-ml-position-features",
@@ -5000,7 +5075,7 @@
         "W8-ml-placement-score"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T21:27:11",
       "decisions": [
         "D-50"
@@ -5009,29 +5084,41 @@
         {
           "n": "1",
           "text": "patch features per position as a feature set the tabs read as csv features",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "ROIs kept against the structure centre, drawn once; statistics per ROI and channel; difference and ratio",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "gray levels comparable: raw, against a reference ROI, ratios",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "features on the csv's rows, grid and care area, read by Features, Alignment and Model",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "5",
           "text": "correlation table with n and chance",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "answers": [
+        "E-476",
+        "E-486"
+      ],
+      "started": "2026-12-17T02:45:36",
+      "runsBefore": 148,
+      "runs": [
+        "20261217-024554-e288d8"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-17T03:08:28"
     },
     {
       "id": "W8-qa-image-acceptance",
@@ -5043,7 +5130,7 @@
         "W8-ml-position-features"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T21:27:11",
       "decisions": [
         "D-50"
@@ -5052,9 +5139,20 @@
         {
           "n": "1",
           "text": "acceptance lines proved on the fixture",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "answers": [
+        "E-488"
+      ],
+      "started": "2026-12-17T09:00:59",
+      "runsBefore": 160,
+      "runs": [
+        "20261217-090139-91e9fa"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T09:46:04"
     },
     {
       "id": "W8-ml-placement-score",
@@ -5068,7 +5166,7 @@
         "W8-ml-refine"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T21:32:11",
       "decisions": [
         "D-50",
@@ -5078,28 +5176,36 @@
         {
           "n": "1",
           "text": "ROI means from a summed-area table; score with chance",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "offset map over shifts, turns and flips",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "3",
           "text": "per-site score and shift; mean structure",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "4",
           "text": "budgets as jobs; calls for builder-ui",
-          "state": "open"
+          "state": "done"
         }
       ],
       "answers": [
         "E-451",
         "E-461"
-      ]
+      ],
+      "started": "2026-12-17T01:57:23",
+      "runsBefore": 143,
+      "runs": [
+        "20261217-015741-4a1b4c"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-17T02:37:38"
     },
     {
       "id": "W7-plot-lines-markers",
@@ -5108,23 +5214,32 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-16T22:53:27",
       "answers": [
-        "E-455"
+        "E-455",
+        "E-483"
       ],
       "parts": [
         {
           "n": "1",
           "text": "legend entries for the fit and identity lines, outside the plot",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "a marker shape per point or a second series, so the Radius chart needs no subclass",
-          "state": "open"
+          "state": "done"
         }
-      ]
+      ],
+      "started": "2026-12-17T02:40:07",
+      "runsBefore": 145,
+      "runs": [
+        "20261217-024033-84bce8"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-17T03:11:39"
     },
     {
       "id": "W7-qa-stall-ab",
@@ -5216,7 +5331,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-17T00:05:54",
       "decisions": [
         "D-53"
@@ -5228,10 +5343,18 @@
         {
           "n": "1",
           "text": "E-467: `placed` (or a sibling preset) has a gapped flipped csv and a blank image, and the truth keeps matrix and offset per care area.",
-          "state": "open",
+          "state": "done",
           "from": "E-467"
         }
-      ]
+      ],
+      "started": "2026-12-17T00:50:26",
+      "runsBefore": 139,
+      "runs": [
+        "20261217-005648-b299bf"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T01:26:48"
     },
     {
       "id": "W8-ml-refine",
@@ -5243,12 +5366,31 @@
         "W8-qa-fixture-approx"
       ],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-17T00:05:54",
       "decisions": [
         "D-52",
         "D-53"
-      ]
+      ],
+      "answers": [
+        "E-470"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-470: (a) refined points within 0.5 px of `positions_px` at every whole structure (all but `wiped_srcrows` and blank sites; 4257 of them) on every csv and care area; (b) the 3 wiped (`cases.wiped`...",
+          "state": "done",
+          "from": "E-470"
+        }
+      ],
+      "started": "2026-12-17T01:26:49",
+      "runsBefore": 142,
+      "runs": [
+        "20261217-012709-c4f2b8"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T01:57:14"
     },
     {
       "id": "W7-ui-layout-stable",
@@ -5257,11 +5399,1297 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-17T00:33:38",
       "decisions": [
         "D-55"
+      ],
+      "started": "2026-12-17T00:50:25",
+      "runsBefore": 139,
+      "runs": [
+        "20261217-005115-5e7748"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-17T02:52:15"
+    },
+    {
+      "id": "W8-data-refined-store",
+      "role": "builder-data",
+      "title": "Keep the refined points in the workspace (D-53): refined pixel, dx, dy, match, found, best point per position; IMG_DX and IMG_DY as features",
+      "wave": "",
+      "after": [
+        "W8-ml-refine"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T01:53:41",
+      "decisions": [
+        "D-53"
+      ],
+      "answers": [
+        "E-473"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-473: a workspace call stores and reads back a `RefineResult` by those keys, and a later read returns them for the features and the D-51 score.",
+          "state": "done",
+          "from": "E-473"
+        }
+      ],
+      "started": "2026-12-17T01:57:23",
+      "runsBefore": 143,
+      "runs": [
+        "20261217-015756-3840c3"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T02:39:32"
+    },
+    {
+      "id": "W8-data-placement-proof",
+      "role": "builder-data",
+      "title": "Keep the accepted proof of a placement (check feature, channel, r, chance, flip and margin); features refused without one (D-51)",
+      "wave": "",
+      "after": [
+        "W8-data-refined-store"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T02:33:26",
+      "answers": [
+        "E-481"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-481: a workspace call stores and reads back that record per (dataset, care area), and features can be refused for a placement without one (D-51: features only from an accepted placement).",
+          "state": "done",
+          "from": "E-481"
+        }
+      ],
+      "started": "2026-12-17T02:40:07",
+      "runsBefore": 145,
+      "runs": [
+        "20261217-024025-1aed6c"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T03:06:42"
+    },
+    {
+      "id": "W7-ui-layout-rest",
+      "role": "builder-ui",
+      "title": "Layout leftovers of D-55: Seen column, Alignment at 1280, Model readiness lines, remaining tables, Images empty message, polish 21-23 and 28",
+      "wave": "",
+      "after": [
+        "W7-ui-csv-label"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T02:52:16",
+      "answers": [
+        "E-493",
+        "E-502",
+        "E-503",
+        "E-506"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-493: the Radius chart is a plain `ScatterChart` with `set_data(x_pred + x_tem, y_pred + y_tem, groups=..., labels=..., marker=[\"ring\" if training else \"circle\" ...] + [\"diamond\"] * n_tem, marker_...",
+          "state": "done",
+          "from": "E-493"
+        },
+        {
+          "n": "2",
+          "text": "E-502: before each `_print_window` read it calls `ctypes.WinDLL(\"dwmapi\").DwmFlush()`, reads twice and keeps the read only when the two are equal, are not one flat colour of black or of the window'...",
+          "state": "done",
+          "from": "E-502"
+        },
+        {
+          "n": "3",
+          "text": "E-503: tests/ui takes 748 s on a quiet machine against the check's limit of 900 s (765 s in the role's own run), and timed out twice at integration while other checks ran. Name the ten slowest test...",
+          "state": "done",
+          "from": "E-503"
+        },
+        {
+          "n": "4",
+          "text": "E-506: `crew skills builder-ui` reads \"in the brief of every run\" for all three always skills.",
+          "state": "done",
+          "from": "E-506"
+        }
+      ],
+      "started": "2026-12-17T05:14:55",
+      "runsBefore": 153,
+      "runs": [
+        "20261217-052341-47bf0a"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-17T07:33:55"
+    },
+    {
+      "id": "W8-data-pos-features",
+      "role": "builder-data",
+      "title": "Store the ROI set per care area and the position feature table, stale rules, joined to the location group as csv features (D-50 part C)",
+      "wave": "",
+      "after": [
+        "W8-ml-position-features"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T03:06:42",
+      "answers": [
+        "E-491"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-491: to builder-data: store the ROI set per care area and the position-feat (+12 more)",
+          "state": "done",
+          "from": "E-491"
+        }
+      ],
+      "started": "2026-12-17T03:08:29",
+      "runsBefore": 150,
+      "runs": [
+        "20261217-031455-4e1482"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T04:45:17"
+    },
+    {
+      "id": "W7-plot-capture-retry",
+      "role": "builder-plot",
+      "title": "The Tk-look pixel test waits for a drawn frame and retries its capture, so a busy desktop cannot fail it",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T03:09:15",
+      "answers": [
+        "E-494"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-494: tests.plot.test_point_image.TkLookPainterTest.test_lines_and_ovals_match_tk failed once in the integration check (251778 pixels unlike Tk's, rows 0 to 11) while other unseen windows were bei...",
+          "state": "done",
+          "from": "E-494"
+        }
+      ],
+      "started": "2026-12-17T03:44:57",
+      "runsBefore": 152,
+      "runs": [
+        "20261217-034507-ad3ea7"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T05:01:23"
+    },
+    {
+      "id": "W7-ui-members-fresh",
+      "role": "builder-ui",
+      "title": "After Add folder the Features maps and training dies take the new csv; a built Predict page follows Edit members (B15_3, B15_4)",
+      "wave": "",
+      "after": [
+        "W7-ui-layout-rest"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T07:24:39",
+      "answers": [
+        "E-508",
+        "E-509"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-508: test_B15_3 runs as an unexpected success (the maps and Training dies list LOT01 / W08_LE without a restart).",
+          "state": "done",
+          "from": "E-508"
+        },
+        {
+          "n": "2",
+          "text": "E-509: test_B15_4 runs as an unexpected success (the target list follows the members when the page is shown), and the held result says it is of the members of before, or predicts again.",
+          "state": "done",
+          "from": "E-509"
+        }
+      ],
+      "started": "2026-12-17T07:34:15",
+      "runsBefore": 156,
+      "runs": [
+        "20261217-073432-c47ba9"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-17T08:02:45"
+    },
+    {
+      "id": "W7-plot-hover-names",
+      "role": "builder-plot",
+      "title": "ScatterChart: a y name per marker or per point, used by the hover (Radius chart's predicted points read as TEM)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T07:25:54",
+      "answers": [
+        "E-512"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-512: `ScatterChart.set_data` takes a y name per point or per marker (e.g. `marker_ynames`) and the hover uses it.",
+          "state": "done",
+          "from": "E-512"
+        }
+      ],
+      "started": "2026-12-17T07:34:16",
+      "runsBefore": 156,
+      "runs": [
+        "20261217-073440-3de06d"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T07:42:23"
+    },
+    {
+      "id": "W7-qa-members-marks",
+      "role": "qa",
+      "title": "B15_3 and B15_4 are met: remove the two expected-failure marks, walk Images and Models after an add",
+      "wave": "",
+      "after": [
+        "W7-ui-members-fresh"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T07:55:18",
+      "answers": [
+        "E-516"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-516: their expectedFailure marks are removed and B_MembersTest passes.",
+          "state": "done",
+          "from": "E-516"
+        }
+      ],
+      "started": "2026-12-17T08:02:56",
+      "runsBefore": 158,
+      "runs": [
+        "20261217-080334-46ff76"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T08:20:01"
+    },
+    {
+      "id": "W8-ui-position-features",
+      "role": "builder-ui",
+      "title": "Place screen on the approximate csv; ROIs on the mean structure, feature job, correlation table, image features in Model (D-50 part C)",
+      "wave": "",
+      "after": [
+        "W8-ui-image-positions"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T09:00:45",
+      "answers": [
+        "E-471",
+        "E-499",
+        "E-522",
+        "E-523",
+        "E-527"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-471: the tab shows (a) the csv marker (`csv_px`) and the refined marker (`positions_px`) with a line between, LOT07_W01 LE500 row 5's lines going down to row 5 although its csv markers sit nearer...",
+          "state": "done",
+          "from": "E-471"
+        },
+        {
+          "n": "2",
+          "text": "E-499: to builder-ui: the Features tab's calls as built (contracts 1.7 block (+4 more)",
+          "state": "done",
+          "from": "E-499"
+        },
+        {
+          "n": "3",
+          "text": "E-522: opening another csv (or an image of another size) starts from the whole image, or the words name the kept ROI.",
+          "state": "done",
+          "from": "E-522"
+        },
+        {
+          "n": "4",
+          "text": "E-523: to builder-ui (on your tree of 09:24, in progress): on placed LOT06_W0",
+          "state": "done",
+          "from": "E-523"
+        },
+        {
+          "n": "5",
+          "text": "E-527: `placing_jobs.pin_job`, the way rows of the score and `profile_of` pass `pixel_sizes=(tag_nm_per_px,)` when the tiff's tag or a typed pixel size is known, else nothing; and the tab shows `pi...",
+          "state": "done",
+          "from": "E-527"
+        }
+      ],
+      "started": "2026-12-17T09:00:58",
+      "runsBefore": 160,
+      "runs": [
+        "20261217-090123-faa8e4"
+      ],
+      "expected": 5,
+      "achieved": 5,
+      "closed": "2026-12-17T10:29:41"
+    },
+    {
+      "id": "W8-ml-pin-scale",
+      "role": "builder-ml",
+      "title": "The pin's scale on an approximate csv: fit the csv on the peaks, not the peaks on the csv (D4; scale within 0.5 %)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T09:39:45",
+      "answers": [
+        "E-521"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-521: D4 is an unexpected success (scale within 0.5 % of px_per_unit and csv markers within 1 px of csv_px on every csv and care area; qa removes the mark).",
+          "state": "done",
+          "from": "E-521"
+        }
+      ],
+      "started": "2026-12-17T09:39:48",
+      "runsBefore": 162,
+      "runs": [
+        "20261217-094005-2880c6"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T10:05:32"
+    },
+    {
+      "id": "W8-qa-posfeat-accept",
+      "role": "qa",
+      "title": "Acceptance in the window: features at the positions (F8), D4 mark removed, the site step on a quiet machine",
+      "wave": "",
+      "after": [
+        "W8-ui-position-features",
+        "W8-ml-pin-scale"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T09:46:04",
+      "answers": [
+        "E-528",
+        "E-529"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-528: test_D4_the_pins_scale_on_an_approximate_csv runs as an unexpected success and its `@unittest.expectedFailure` mark is removed (my tests/ml copy: scale 0.000 %, markers up to 0.40 px).",
+          "state": "done",
+          "from": "E-528"
+        },
+        {
+          "n": "2",
+          "text": "E-529: the note says it gives the offset, while the scale from one csv is off by the errors' lean on the row number (here up to 3.3 %).",
+          "state": "done",
+          "from": "E-529"
+        }
+      ],
+      "started": "2026-12-17T10:31:40",
+      "runsBefore": 164,
+      "runs": [
+        "20261217-103206-9cd139"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-17T11:30:24"
+    },
+    {
+      "id": "W8-ui-posfeat-rest",
+      "role": "builder-ui",
+      "title": "Position features, the rest: status words, cut columns at 1280, TEM in the correlations, two missing tests, a turn-0 control",
+      "wave": "",
+      "after": [
+        "W8-qa-posfeat-accept"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T10:30:02",
+      "answers": [
+        "E-532"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-532: each of the five shows as an unexpected success (qa removes the marks).",
+          "state": "done",
+          "from": "E-532"
+        }
+      ],
+      "started": "2026-12-17T11:30:25",
+      "runsBefore": 166,
+      "runs": [
+        "20261217-113040-2c125b"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T12:16:15"
+    },
+    {
+      "id": "M4-digest-qa",
+      "role": "steward",
+      "title": "Digest qa's 11 loose lessons into its lesson skills (plan, apply, write, --check clean)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T10:30:06",
+      "started": "2026-12-17T10:30:06",
+      "runsBefore": 163,
+      "runs": [
+        "20261217-103013-2bc2e9"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-17T10:31:39"
+    },
+    {
+      "id": "W9-qa-tem-image-fixture",
+      "role": "qa",
+      "title": "A fixture with images, a placement and a TEM dataset aligned on the same csv, with a truth for TEM per position",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T12:07:43",
+      "answers": [
+        "E-536"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-536: tools/synth has such a preset with a truth for TEM per position.",
+          "state": "done",
+          "from": "E-536"
+        }
+      ],
+      "started": "2026-12-17T23:58:58",
+      "runsBefore": 174,
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T00:13:23",
+      "note": "TEM file on preset fsw with planted correlations; run deferred at integration: the main reruns checks/qa.py after builder-ui's check"
+    },
+    {
+      "id": "W9-data-tem-by-row",
+      "role": "builder-data",
+      "title": "A call giving the TEM value of each csv row (SRCROW) under the alignment in use, NaN where not aligned",
+      "wave": "",
+      "after": [
+        "W9-qa-tem-image-fixture"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T12:07:43",
+      "answers": [
+        "E-535"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-535: `ws` (or semlab.data) returns a Series by SRCROW with NaN where not aligned, tested on a fixture.",
+          "state": "done",
+          "from": "E-535"
+        }
+      ],
+      "started": "2026-12-18T00:22:30",
+      "runsBefore": 175,
+      "runs": [
+        "20261218-002244-010828"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T00:40:20"
+    },
+    {
+      "id": "W9-ui-tem-correlations",
+      "role": "builder-ui",
+      "title": "TEM in the Correlations table of the Position features page, when a TEM is chosen in the data scope",
+      "wave": "",
+      "after": [
+        "W10-ui-lines-rest"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T12:07:44",
+      "answers": [
+        "E-557"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-557: to builder-ui: the calls as built for W9-ui-tem-correlations (all on ` (+3 more)",
+          "state": "done",
+          "from": "E-557"
+        }
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T02:27:24",
+      "note": "done in the run of W10-ui-lines-rest: Against TEM table, GLR_FSW_L0 0.782, image 0.848, n 60"
+    },
+    {
+      "id": "W8-qa-layout-marks",
+      "role": "qa",
+      "title": "Remove the expectedFailure marks of H1 to H4 and H2b (builder-ui mended them: unexpected successes); goes with qa's next dispatch",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "dropped",
+      "added": "2026-12-17T12:16:25",
+      "closed": "2026-12-17T16:48:26",
+      "note": "taken into W10-qa-fsw-fixture as its point 6"
+    },
+    {
+      "id": "W10-qa-fsw-fixture",
+      "role": "qa",
+      "title": "Preset fsw (lines between bars, truth with peak top and geometric centre), brief W10-fsw-lines part A; and remove the H1-H4, H2b marks",
+      "wave": "W10",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T16:48:25",
+      "decisions": [
+        "D-57"
+      ],
+      "started": "2026-12-17T16:48:34",
+      "runsBefore": 167,
+      "runs": [
+        "20261217-164846-6376a8"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-17T17:13:25",
+      "note": "preset fsw made (2 wafers x 2 sites, 600 lines each, truth peak_y and centre_y); H marks removed; check green 227 tests"
+    },
+    {
+      "id": "W10-ml-fsw-lines",
+      "role": "builder-ml",
+      "title": "The lines kind of the refinement: midline, strip profile, peak top and geometric centre both (brief W10-fsw-lines part B)",
+      "wave": "W10",
+      "after": [
+        "W10-qa-fsw-anchor"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T16:48:25",
+      "decisions": [
+        "D-57"
+      ],
+      "started": "2026-12-17T17:39:05",
+      "runsBefore": 170,
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-17T18:13:10",
+      "note": "kind lines built; every bound met on six sites; main reran its tests on a fixture of another seed (23): 25 OK"
+    },
+    {
+      "id": "W10-data-two-points",
+      "role": "builder-data",
+      "title": "Keep both point sets of the lines kind and which is in use (brief W10-fsw-lines part C)",
+      "wave": "W10",
+      "after": [
+        "W10-ml-fsw-lines"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T16:48:25",
+      "decisions": [
+        "D-57"
+      ],
+      "answers": [
+        "E-541"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-541: a saved session reloaded shows the same points and says which point and which direction decision it used; switching the point does not rerun the job; posfeat reads the point in use and goes ...",
+          "state": "done",
+          "from": "E-541"
+        }
+      ],
+      "started": "2026-12-17T18:13:12",
+      "runsBefore": 171,
+      "runs": [
+        "20261217-181714-2b1e61"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T18:46:53",
+      "note": "both point sets, point in use, direction kept; schema 14; main reran tests.data.test_lines_points: 14 OK"
+    },
+    {
+      "id": "M5-digest-builder-ui",
+      "role": "steward",
+      "title": "Digest builder-ui's loose lessons into its skills (digest due: 12)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T16:48:26",
+      "started": "2026-12-17T16:48:34",
+      "runsBefore": 167,
+      "runs": [
+        "20261217-164851-328cb2"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-17T16:50:18",
+      "note": "12 loose lessons of builder-ui put into three existing topics; check clean; digest target cleared"
+    },
+    {
+      "id": "W10-ui-fsw-compare",
+      "role": "builder-ui",
+      "title": "Place page: kind Lines between bars, strip width, Best point Peak top | Geometric centre, compare (brief W10-fsw-lines part D)",
+      "wave": "W10",
+      "after": [
+        "W10-data-rois"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T16:48:33",
+      "decisions": [
+        "D-57"
+      ],
+      "answers": [
+        "E-542",
+        "E-546",
+        "E-549"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-542: the screen asks for a polarity per axis, a ROI per projection (draw gap columns for y; no ROI also works), shows \"Cannot tell\" with the words and asks the user to pick the flip (the default ...",
+          "state": "done",
+          "from": "E-542"
+        },
+        {
+          "n": "2",
+          "text": "E-546: to builder-ui: the calls as built for the Place page (all on `Workspac (+7 more)",
+          "state": "done",
+          "from": "E-546"
+        },
+        {
+          "n": "3",
+          "text": "E-549: to builder-ui: the calls as built for the Place page (all on `Workspac (+5 more)",
+          "state": "done",
+          "from": "E-549"
+        }
+      ],
+      "started": "2026-12-17T22:28:50",
+      "runsBefore": 173,
+      "runs": [
+        "20261217-222917-06416c"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-18T00:15:57",
+      "note": "Lines page built; check green on the second run (325 OK; the first run was disturbed by the main's own test run); left: nm/px label, 1920 capture, stale proof in the window, count-mismatch test"
+    },
+    {
+      "id": "W10-qa-fsw-anchor",
+      "role": "qa",
+      "title": "Preset fsw: an anchor pattern at one side, a wafer with csv y upward, ROIs per projection in the truth (brief W10-fsw-lines part A2)",
+      "wave": "W10",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T17:18:58",
+      "decisions": [
+        "D-57"
+      ],
+      "started": "2026-12-17T17:18:58",
+      "runsBefore": 169,
+      "runs": [
+        "20261217-171906-abfe63"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-17T17:39:03",
+      "note": "anchor at the right side, LOT10_W03 with flip y, ROIs per projection in the truth; check green 232 tests"
+    },
+    {
+      "id": "W10-data-rois",
+      "role": "builder-data",
+      "title": "Keep the two placing ROIs (x and y projection) per csv and care area",
+      "wave": "W10",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T18:47:02",
+      "answers": [
+        "E-544"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-544: a decision says whether the ROIs are saved with the csv and care area (then an item to builder-data names the shape), or stay in the UI session.",
+          "state": "done",
+          "from": "E-544"
+        }
+      ],
+      "started": "2026-12-17T22:10:49",
+      "runsBefore": 172,
+      "runs": [
+        "20261217-221056-6619a1"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-17T22:28:41",
+      "note": "two placing ROIs kept, copied, proposed; schema 15; main reran test_rois and test_lines_points: 25 OK"
+    },
+    {
+      "id": "W10-main-contracts",
+      "role": "main",
+      "title": "Contracts 1.7 / 1.8: add D-57's store (both point sets, point in use, direction)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T18:47:02",
+      "answers": [
+        "E-545",
+        "E-548",
+        "E-556",
+        "E-563"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-545: contracts.md holds this run's calls above (the refined set's kind and point, `set_refined_point`, `refined_lines_site`, `image_move_points`, direction calls, `StoredPositionFeatures.refined_...",
+          "state": "done",
+          "from": "E-545"
+        },
+        {
+          "n": "2",
+          "text": "E-548: contracts.md says the same.",
+          "state": "done",
+          "from": "E-548"
+        },
+        {
+          "n": "3",
+          "text": "E-556: contracts.md says the same.",
+          "state": "done",
+          "from": "E-556"
+        },
+        {
+          "n": "4",
+          "text": "E-563: contracts.md says the same.",
+          "state": "done",
+          "from": "E-563"
+        }
+      ],
+      "started": "2026-12-18T05:18:43",
+      "runsBefore": 182,
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-18T05:18:44",
+      "note": "contracts 1.7 (lines kept), 1.8 (TEM by row), 2.7 (kind lines); acceptance F8 mended, F10 added; ui.md 7.2"
+    },
+    {
+      "id": "W10-ml-direction-scores",
+      "role": "builder-ml",
+      "title": "Direction.scores as pairs (score, chance) as its docstring and set_direction ask; small, sonnet",
+      "wave": "W10",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-17T23:54:46",
+      "answers": [
+        "E-551"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-551: `Direction.scores` values are pairs, or the data layer accepts the triple (then I drop my trim in `direction_store_job`).",
+          "state": "done",
+          "from": "E-551"
+        }
+      ],
+      "started": "2026-12-18T00:22:29",
+      "runsBefore": 175,
+      "runs": [
+        "20261218-002237-115267"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T00:34:36"
+    },
+    {
+      "id": "W10-ui-lines-rest",
+      "role": "builder-ui",
+      "title": "Lines page leftovers: nm/px label, 1920x1080 capture, x pitch by hand, stale shown, count-mismatch test, drop the scores trim",
+      "wave": "W10",
+      "after": [
+        "W10-ml-columns"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T00:29:25",
+      "answers": [
+        "E-554",
+        "E-560",
+        "E-562"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-554: `set_direction(fit.direction)` stores without a DataError.",
+          "state": "done",
+          "from": "E-554"
+        },
+        {
+          "n": "2",
+          "text": "E-560: to builder-ui: the Advanced row calls as built: `LinesJob(x_pitch=None",
+          "state": "done",
+          "from": "E-560"
+        },
+        {
+          "n": "3",
+          "text": "E-562: a reopened workspace shows the same column words and the Advanced row the values in use.",
+          "state": "done",
+          "from": "E-562"
+        }
+      ],
+      "started": "2026-12-18T01:21:49",
+      "runsBefore": 179,
+      "runs": [
+        "20261218-012210-c26e59"
+      ],
+      "expected": 3,
+      "achieved": 3,
+      "closed": "2026-12-18T02:27:23",
+      "note": "Lines leftovers built; check 335 OK; main reran 17 tests OK and viewed the 1920 captures"
+    },
+    {
+      "id": "W10-ml-columns",
+      "role": "builder-ml",
+      "title": "A y offset per column by matching, used only when needed; least match, least height, centre level and x pitch as arguments (brief part B2)",
+      "wave": "W10",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T00:49:28",
+      "decisions": [
+        "D-57"
+      ],
+      "started": "2026-12-18T00:49:29",
+      "runsBefore": 177,
+      "runs": [
+        "20261218-004940-0784aa"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T01:08:59",
+      "note": "built, check green; on seeds 41 and 23 three bounds missed by a hair (x max, column offset, smoothing bias at 4 px): W10-ml-bounds"
+    },
+    {
+      "id": "W10-data-column-offsets",
+      "role": "builder-data",
+      "title": "Keep the column offsets (offsets, used, words) and the lines arguments in use per csv, care area and site; small, sonnet",
+      "wave": "W10",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T01:02:38",
+      "answers": [
+        "E-559"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-559: a reopened workspace shows the same column words and offsets.",
+          "state": "done",
+          "from": "E-559"
+        }
+      ],
+      "started": "2026-12-18T01:08:55",
+      "runsBefore": 178,
+      "runs": [
+        "20261218-010904-90d857"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T01:21:48"
+    },
+    {
+      "id": "W10-ml-bounds",
+      "role": "builder-ml",
+      "title": "tests/ml fsw bounds that hold on other seeds (41, 23): x max, column offset against the columns' own mean jitter, smoothing bias up to 2 px; small, sonnet",
+      "wave": "W10",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T01:08:54",
+      "started": "2026-12-18T05:16:41",
+      "runsBefore": 180,
+      "runs": [
+        "20261218-051653-fcb2a7"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T05:43:51",
+      "note": "36 tests OK on seeds 7, 23, 41; bounds made seed-independent; SEMLAB_FSW_SEED; semlab/ml unchanged"
+    },
+    {
+      "id": "W10-ui-polish",
+      "role": "builder-ui",
+      "title": "Lines page: csv positions chart not squashed with Advanced, hint not cut, x pitch by hand kept; TEM table: check feature first; small, sonnet",
+      "wave": "W10",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T02:27:25",
+      "started": "2026-12-18T05:16:41",
+      "runsBefore": 180,
+      "runs": [
+        "20261218-051701-b85f0c"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T05:56:50",
+      "note": "339 tests OK; chart and Advanced switch in one cell, sentences whole, typed x pitch kept, check feature first; captures W10-polish viewed"
+    },
+    {
+      "id": "W11-data-sumex-file",
+      "role": "builder-data",
+      "title": "Built-in image pattern: a file named SumEx / SumExternal with Site<N> is the channel sumExternal (the file wins over the derived mean); small, sonnet",
+      "wave": "W11",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T05:40:53",
+      "started": "2026-12-18T05:40:54",
+      "runsBefore": 182,
+      "runs": [
+        "20261218-054109-659898"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T06:03:11",
+      "note": "SumEx_Site_N.tiff in cache/derived/sumex, bit-equal to the mean; scan_source(sum_external=True); 6 tests OK rerun by main; UI part is W11-ui-sumex"
+    },
+    {
+      "id": "W10-ml-kinds",
+      "role": "builder-ml",
+      "title": "Kinds of line decided once per csv, not per site (seed 59: LOT10_W03 site 2 reads one kind); 8 px words test numeric; module passes on 8 seeds; sonnet",
+      "wave": "W10",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T05:46:09",
+      "started": "2026-12-18T05:46:10",
+      "runsBefore": 183,
+      "runs": [
+        "20261218-054625-314e3e"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T06:32:43",
+      "note": "kinds decided once per job (job_kinds); MIN_PROMINENCE 0.45; 39 tests OK on 10 seeds by the role and on 88, 4242, 9 by main"
+    },
+    {
+      "id": "M6-digest-builder-ui",
+      "role": "steward",
+      "title": "Digest builder-ui's 12 loose lessons into its skills (due); sonnet",
+      "wave": "W11",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T05:52:59",
+      "started": "2026-12-18T06:54:22",
+      "runsBefore": 187,
+      "runs": [
+        "20261218-065427-c19b9e"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T06:56:03",
+      "note": "12 lessons placed in 4 existing topics; skills check clean"
+    },
+    {
+      "id": "W11-ui-sumex",
+      "role": "builder-ui",
+      "title": "Registry scan passes sum_external=True (SumEx made at reading in, with progress); channel shown as SumEx with its file named; sonnet",
+      "wave": "W11",
+      "after": [
+        "M6-digest-builder-ui"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T05:52:59",
+      "answers": [
+        "E-568",
+        "E-569",
+        "E-574",
+        "E-575"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-568: reading a folder in writes the SumEx files and the job shows its progress.",
+          "state": "done",
+          "from": "E-568"
+        },
+        {
+          "n": "2",
+          "text": "E-569: the channel lists show SumEx for the stored sumExternal.",
+          "state": "done",
+          "from": "E-569"
+        },
+        {
+          "n": "3",
+          "text": "E-574: the job's warnings show in the UI as they do (nothing else is needed if summary.warnings is shown).",
+          "state": "done",
+          "from": "E-574"
+        },
+        {
+          "n": "4",
+          "text": "E-575: you say whether the viewer's load job needs a small array cache (none asked for).",
+          "state": "done",
+          "from": "E-575"
+        }
+      ],
+      "started": "2026-12-18T08:30:56",
+      "runsBefore": 192,
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-18T08:30:57",
+      "note": "done in the W11-ui-split run: scan passes sum_external, SumEx label, warnings shown, no cache needed (read 18-24 ms)"
+    },
+    {
+      "id": "W11-qa-recipe-fixture",
+      "role": "qa",
+      "title": "fsw fixture for the recipe: 6+ wafers with TEM, a die whose check must fail, a wafer of another image size; truth for per-site scores; sonnet",
+      "wave": "W11",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T06:01:40",
+      "started": "2026-12-18T06:01:42",
+      "runsBefore": 184,
+      "runs": [
+        "20261218-060158-3044e3"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T06:27:49",
+      "note": "preset fsw_recipe: 8 wafers x 4 dies, TEM n 720, 5 cases, 2 held out; qa check 254 OK at integration; main's own rerun still owed"
+    },
+    {
+      "id": "W11-data-recipe",
+      "role": "builder-data",
+      "title": "Recipe store and digest per care area; every feature table carries the fingerprint; per-site gate pieces; batch calls; sonnet",
+      "wave": "W11",
+      "after": [
+        "W11-qa-recipe-fixture"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T06:01:40",
+      "started": "2026-12-18T06:39:39",
+      "runsBefore": 186,
+      "runs": [
+        "20261218-064000-0b4d5a"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T07:11:49",
+      "note": "schema 16; fingerprint on every table, recipes, apply, per-site gates, features_ready; 481 OK at integration; test_recipe rerun by main OK"
+    },
+    {
+      "id": "W11-ml-recipe",
+      "role": "builder-ml",
+      "title": "Per-site score and chance; model record keeps the fingerprint; check at prediction; comparison A/B/C on same rows and folds (LODO or LOWO); sonnet",
+      "wave": "W11",
+      "after": [
+        "W11-data-recipe"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T06:01:41",
+      "answers": [
+        "E-577",
+        "E-578"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-577: `fingerprint_now(...).fingerprint[\"placing\"][\"polarity_y\"]` and `[\"refine\"][\"args\"]` are not empty for a csv refined by the job.",
+          "state": "done",
+          "from": "E-577"
+        },
+        {
+          "n": "2",
+          "text": "E-578: deleting a recipe whose digest a model carries is refused.",
+          "state": "done",
+          "from": "E-578"
+        }
+      ],
+      "started": "2026-12-18T07:11:50",
+      "runsBefore": 189,
+      "runs": [
+        "20261218-071337-7cec0b"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-18T07:46:58",
+      "note": "gate, model fingerprint, check_prediction, compare A/B/C, apply_to_csv; 331 OK at integration; test_recipe 30 OK rerun by main"
+    },
+    {
+      "id": "W11-ui-recipe",
+      "role": "builder-ui",
+      "title": "Keep as recipe, batch dialog and result table (sites skipped), refusal with Apply button, Compare with image features; sonnet",
+      "wave": "W11",
+      "after": [
+        "W11-ml-recipe",
+        "W11-ui-split"
+      ],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-18T06:01:41",
+      "answers": [
+        "E-579",
+        "E-581",
+        "E-582",
+        "E-583"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-579: a batch job on `fsw_recipe` leaves W05 refused with the sizes named and W01 site 2 skipped on sumExternal.",
+          "state": "open",
+          "from": "E-579"
+        },
+        {
+          "n": "2",
+          "text": "E-581: a batch on `fsw_recipe` leaves W05 refused (\"another image size\"), W02 site 3 and W04 site 2 skipped with those words, and W01 site 2 skipped on sumExternal only.",
+          "state": "open",
+          "from": "E-581"
+        },
+        {
+          "n": "3",
+          "text": "E-582: deleting a recipe whose digest a registered model carries is refused (E-578) and a csv made under other settings is refused with its words.",
+          "state": "open",
+          "from": "E-582"
+        },
+        {
+          "n": "4",
+          "text": "E-583: \"Compare with image features\" shows A, B, C with intervals and the sentence.",
+          "state": "open",
+          "from": "E-583"
+        }
       ]
+    },
+    {
+      "id": "W11-data-sumex-size",
+      "role": "builder-data",
+      "title": "SumEx on disk: one file per site (tiff only), lossless compression, old-key files removed; measured at 2000 x 2000 x 90 sites; sonnet",
+      "wave": "W11",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T06:04:20",
+      "started": "2026-12-18T06:04:20",
+      "runsBefore": 185,
+      "runs": [
+        "20261218-060432-c92903"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T06:39:38",
+      "note": "one LZW float tiff per site, no npy; 2000x2000: 5.1 MB (8-bit) / 11.6 MB (16-bit) a site, read 0.06 s; old key removed; tests rerun by main OK"
+    },
+    {
+      "id": "W11-ui-split",
+      "role": "builder-ui",
+      "title": "Images tab split: new main tab Image features with a step bar; Place shows one step at a time; one shown channel name; brief W11-ui-split.md; sonnet",
+      "wave": "W11",
+      "after": [
+        "M6-digest-builder-ui"
+      ],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T06:54:17",
+      "started": "2026-12-18T06:56:03",
+      "runsBefore": 188,
+      "runs": [
+        "20261218-065618-a2f19f"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T08:30:56",
+      "note": "Image features tab with step bar; one step's controls; image 1125x682 at 1920x1080; 349 OK; test_imgfeat rerun by main; 4 fixes carried to W11-ui-recipe"
+    },
+    {
+      "id": "M7-digest-builder-ml",
+      "role": "steward",
+      "title": "Digest builder-ml's 11 loose lessons into its skills (due); sonnet",
+      "wave": "W11",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T07:12:14",
+      "started": "2026-12-18T07:12:15",
+      "runsBefore": 189,
+      "runs": [
+        "20261218-071220-f92b57"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-18T07:13:24",
+      "note": "11 lessons placed in placing-csv-on-an-image; skills check clean"
+    },
+    {
+      "id": "W11-data-lines-args",
+      "role": "builder-data",
+      "title": "Fingerprint: read the lines kind's info args into refine.args (empty today); small, sonnet",
+      "wave": "W11",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-18T07:40:19",
+      "answers": [
+        "E-584"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-584: `fingerprint_now(...).fingerprint[\"refine\"][\"args\"]` is not empty for a csv refined by the lines job.",
+          "state": "done",
+          "from": "E-584"
+        }
+      ],
+      "started": "2026-12-18T07:40:26",
+      "runsBefore": 191,
+      "runs": [
+        "20261218-074036-e932a8"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-18T08:04:55",
+      "note": "lines args, polarities, typed x pitch in the fingerprint; 12 single changes give 12 digests; 484 OK; test_recipe rerun by main"
     }
   ]
 }

@@ -81,7 +81,7 @@ def fill(widgets) -> None:
     s.set_title("GLR_FSW_L0 against TEM")
     s.set_axis_labels("TEM thickness (nm)", "GLR_FSW_L0")
     s.set_data(tem, sem, groups=g, labels=["die (%d,%d)" % (i % 7 - 3, i % 5 - 2) for i in range(n)],
-               fit=True, annotation="R2 = 0.84   n = 600   slope +0.90")
+               fit=True, fit_label="least-squares fit", annotation="R2 = 0.84   n = 600   slope +0.90")
 
     s = widgets["parity"]
     y = rs.normal(30, 3, 66)
@@ -89,7 +89,12 @@ def fill(widgets) -> None:
     fold = np.array(["LOWO W%02d" % (i % 3 + 1) for i in range(66)])
     s.set_title("Predicted against TEM (LOWO)")
     s.set_axis_labels("TEM", "Predicted")
-    s.set_data(y, pred, groups=fold, identity=True, annotation="R2 0.87   RMSE 0.41   n 66")
+    # W7: a shape per point (the held-out dies filled, every sixth a training die's ring, TEM diamonds
+    # where a die has its own) and the y = x line named in the legend
+    mk = np.where(np.arange(66) % 6 == 0, "ring", np.where(np.arange(66) % 6 == 3, "diamond", "circle"))
+    s.set_data(y, pred, groups=fold, identity=True, identity_label="y = x", marker=mk,
+               marker_names={"circle": "held out", "diamond": "TEM site", "ring": "training die"},
+               annotation="R2 0.87   RMSE 0.41   n 66")
 
     s = widgets["raster"]
     n = 200000

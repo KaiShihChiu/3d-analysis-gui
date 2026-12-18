@@ -46,7 +46,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from semlab.ui import experiments_jobs as xj
 from semlab.ui import theme
 from semlab.ui.coefwords import COEF_BARS_TITLE, coef_bars_tip
-from semlab.ui.fitwords import fit_words
+from semlab.ui.fitwords import FIT_LABEL, IDENTITY_LABEL, fit_words
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.widgets.card import Card, card_gap
 from semlab.ui.widgets.segmented import Segmented
@@ -170,7 +170,7 @@ class Tab(TabBase):
         self.list_host.columnconfigure(0, weight=1)
         self.list_host.rowconfigure(0, weight=1)
         cols = [Column("id", "#", width=P(36), anchor="e"), Column("name", "Name", width=P(190)),
-                Column("created_at", "Date", width=P(118), fmt=xj._when), Column("scheme", "Scheme", width=P(56)),
+                Column("created_at", "Date", width=P(124), fmt=xj._when), Column("scheme", "Scheme", width=P(56)),
                 Column("level", "Level", width=P(40)), Column("r2", "R2", width=P(50), anchor="e", fmt=_f3),
                 Column("cross_r2", "Cross R2", width=P(60), anchor="e", fmt=_f3),
                 Column("rmse", "RMSE", width=P(54), anchor="e", fmt=_f3),
@@ -182,6 +182,9 @@ class Tab(TabBase):
                                   on_select=self._clicked, on_activate=lambda i: self.act_predict(),
                                   empty_text=EMPTY, job_name="Experiments")
         self.table.grid(row=0, column=0, sticky="nsew")
+        # D-55 (W7-ui-layout-stable): the widths are the build's, at least the titles' ("Lev...", "Cross..." were cut in
+        # walk1 at 1280); fitted on every fill they moved with the runs listed (Name 63 px before a run, 229 after)
+        self.table.fit_headers()
         # the selected run
         dc = c["detail"] = Card(f, "")
         dc.grid(row=1, column=0, sticky="nsew", pady=(card_gap(), 0))
@@ -394,7 +397,6 @@ class Tab(TabBase):
                               r.get("cross_r2"), r["rmse"], r["n_rows"], r["n_groups"], r["n_features"],
                               r.get("selection", ""), r.get("model", ""), r["tags"], r.get("sem", ""),
                               r.get("tem", "")] for r in runs])
-        self.table.fit_columns()            # walk1 at 1280: "Lev...", "Cross...", the dates cut
         n, total = len(runs), len(self.all_runs)
         self.count_label.configure(text=("%d of %d runs" % (n, total)) if self.filter_text.strip() else
                                    ("%d run%s" % (total, "" if total == 1 else "s")))
@@ -470,6 +472,21 @@ class Tab(TabBase):
             ("; tags " + r["tags"]) if r.get("tags") else "")
         if self.mode == "detail":
             self.cards["detail"].set_title("#%d %s" % (int(r["id"]), r["name"]))
+
+    def relabel(self) -> None:
+        """D-49: the Predict page's targets, wafers and csv named again (nothing predicted again), and the run's
+        details read again from the store (its wafers by the display names of now; no SEM table is read)."""
+        if self.page is not None:
+            self.page.relabel(self._targets())
+        if self.mode == "compare" and getattr(self, "cmp", None):
+            # the Compare pages name the runs' csv and wafers too: read again from the store (no SEM table), drawn now,
+            # not on their next draw (W7-ui-layout-rest)
+            self.act_compare(list(self.cmp["ids"]))
+        if self.selected is not None and self.data is not None:
+            exp_id = int(self.selected)
+            self.submit(xj.detail_job, self.app.store, self.app.ws, exp_id, name="Reading the run", view="detail",
+                        on_done=self._detail_in,
+                        on_error=lambda exc, t: self.status("Cannot read #%d: %s" % (exp_id, exc), "error"))
 
     def _detail_in(self, d: Dict[str, Any]) -> None:
         if int(d["id"]) != self.selected:
@@ -605,10 +622,11 @@ class Tab(TabBase):
         m = d["metrics"]
         # W7 (owner, 2026-12-16): the fitted line beside y = x; the caption's second line says which is which
         # and the fit's slope and intercept (D-47: outside the plot)
-        self.caption_parity = "R2 = %s   RMSE %s   n = %d\n%s" % (xj.fmt(m.get("r2"), 2), xj.fmt(m.get("rmse")), p["n"],
-                                                                  fit_words(p["y"], p["y_pred"]))
+        fw = fit_words(p["y"], p["y_pred"])
+        self.caption_parity = "R2 = %s   RMSE %s   n = %d%s" % (xj.fmt(m.get("r2"), 2), xj.fmt(m.get("rmse")), p["n"],
+                                                               "\n" + fw if fw else "")
         ch.set_data(p["y"], p["y_pred"], groups=p["groups"], labels=p["labels"], identity=True, fit=True,
-                    annotation=self.caption_parity)
+                    annotation=self.caption_parity, fit_label=FIT_LABEL, identity_label=IDENTITY_LABEL)
         ch.set_axis_labels("TEM", "Predicted")
         ch.set_title("Predicted against TEM (%s, %s; held out by the folds)" % (d["level"], d["scheme"]))
 
@@ -616,8 +634,8 @@ class Tab(TabBase):
         """W7: the run's own dies, held-out prediction against the wafer radius (from its stored predictions)."""
         ch = self.charts.get("radius")
         if ch is None:
-            from semlab.ui.widgets.radius import RUN_Y_TITLE, X_TITLE, radius_chart_class
-            ch = self.charts["radius"] = radius_chart_class()(self.pages["radius"])
+            from semlab.ui.widgets.radius import RUN_Y_TITLE, X_TITLE, make_chart
+            ch = self.charts["radius"] = make_chart(self.pages["radius"])
             ch.grid(row=0, column=0, sticky="nsew")
             ch.set_axis_labels(X_TITLE, RUN_Y_TITLE)
         from semlab.ui.widgets.radius import draw_run_radius
@@ -626,7 +644,7 @@ class Tab(TabBase):
     def _draw_features(self, d: Dict[str, Any]) -> None:
         self.sel_line.configure(text=d.get("selection_line", ""))
         self.sel_table.set_rows(d["selection"])
-        self.sel_table.fit_columns()
+        self.sel_table.fit_per_set()        # D-55: fixed per column set, never from the rows of a fill
         ch = self._chart("bars", "BarChart", self.bars_host)
         b = d["bars"]
         if b["labels"]:
@@ -659,7 +677,7 @@ class Tab(TabBase):
         self.cmp_table.set_columns([Column("what", "", width=P(150))] +
                                    [Column("r%d" % i, h, width=P(130), color=_diff_color) for i, h in enumerate(c["heads"])])
         self.cmp_table.set_rows(c["rows"])
-        self.cmp_table.fit_columns()
+        self.cmp_table.fit_per_set()
 
     def _draw_c_parity(self, c: Dict[str, Any]) -> None:
         ch = self._chart("c_parity", "ScatterChart", self.pages["c_parity"])
@@ -668,9 +686,9 @@ class Tab(TabBase):
             ch.show_message("No prediction stored")
             return
         # W7: one fit over the points of every run compared (the brief's choice: one line over all shown)
-        self.caption_c_parity = fit_words(p["y"], p["y_pred"]).replace(" (solid)", " (solid, every run)")
+        self.caption_c_parity = fit_words(p["y"], p["y_pred"]).replace("fit:", "fit over every run:")
         ch.set_data(p["y"], p["y_pred"], groups=p["groups"], labels=p["labels"], identity=True, fit=True,
-                    annotation=self.caption_c_parity)
+                    annotation=self.caption_c_parity or None, fit_label=FIT_LABEL, identity_label=IDENTITY_LABEL)
         ch.set_axis_labels("TEM", "Predicted")
         ch.set_title("Predicted against TEM: %d runs, one colour each" % len(c["heads"]))
 
@@ -679,7 +697,7 @@ class Tab(TabBase):
         self.cmp_feat.set_columns([Column("feature", "Feature", width=P(150), color=_diff_color)] +
                                   [Column("r%d" % i, h, width=P(120), anchor="e") for i, h in enumerate(c["heads"])])
         self.cmp_feat.set_rows(c["features"])
-        self.cmp_feat.fit_columns()
+        self.cmp_feat.fit_per_set()
 
     # ------------------------------------------------------------------ notes and tags (saved as you type)
     def _fill_notes(self) -> None:

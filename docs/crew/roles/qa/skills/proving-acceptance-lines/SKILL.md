@@ -33,7 +33,9 @@ Why: E25's test catches `prune=False` (8 features; 2 to 7 zero features per fold
 
 Example: `AutoPruneTest.faults(t, case, df, res)` returns the faults of one result and the test asserts that `prune=False` gives some; the anchor tests in `AnchorTest` assert that `anchor=None` would have read two rows off.
 
-Lessons: L-171
+A probe that drives several tests on one App calls `TestCase(name).run(result)` per test and calls the module's setUpModule once by hand: `unittest.TextTestRunner(...).run(TestSuite([...]))` runs setUpModule and tearDownModule again and drops the App the probe meant to use.
+
+Lessons: L-171, L-355
 
 ### Mark a line the product cannot meet yet expectedFailure, name the role, and report it as not met
 
@@ -41,7 +43,7 @@ Give the line a test of its own with `@unittest.expectedFailure` and a docstring
 
 Why: the E21 NOTE line failed on the product as built (builder-data's fault); a plain failing test would have blocked every role's integration, and a skipped one would have hidden the line.
 
-Example: `test_e_per_wafer.py` `test_E21_a_text_column_empty_at_first_is_kept` carried the marker until W3-qa-catchup. Today two lines are marked: `test_bench.py` `test_G2_G3_budgets_with_three_jobs_and_30_switches` (builder-ui) and `test_c_features.py` `test_C2_a_line_csv_of_one_wafer_reads_its_600_columns` (builder-data, `LINE_ONE_WAFER`); the check reads `expected failures=2`, which a report counts as two lines FAIL.
+Example: `test_e_per_wafer.py` `test_E21_a_text_column_empty_at_first_is_kept` carried the marker until W3-qa-catchup. C2's line csv test and E31's "Every row" lost theirs the same way; on 2026-12-16 one line was left marked, `test_bench.py` `test_G2_G3_budgets_with_three_jobs_and_30_switches` (builder-ui), and the check read `expected failures=1`, which a report counts as one line FAIL.
 
 Lessons: L-98
 
@@ -73,7 +75,9 @@ Why: until W4 the UI parts of E18-E21, E26 and others were tested only at contra
 
 Example: `test_w_by_dataset.py` `_Base.tem_dialog(file_name, dataset_name, csv=None, add_to=None)` sets the Csv line to `<csv>.csv`; `test_w_sample.py` walks E27 on `real` (5 wafers, Row 7 fwd +2 R2 0.8965, LOWO 4 folds) with captures at both sizes; `test_w_app_flow.py` `PerWaferWindowTest` walks per_wafer.
 
-Lessons: L-259
+Two more traps of a window test. Generated presses carry their own time stamps, a second apart (`ev()` in test_w_place): Tk takes a press generated within its double-click time of the last one as `<Double-Button-1>`, which resets the view, so the second ROI drag after opening another csv did nothing. And a csv a test adds as "new" differs in its bytes and in its identity cells from every csv already registered, unless the test is about duplicates: a byte-identical copy would leave open whether a stale view came from content deduplication.
+
+Lessons: L-259, L-358, L-346
 
 ### Before reporting an error inside semlab/, compare the file mtimes with the run's start and rerun on a git archive copy of the last commit
 
@@ -93,7 +97,9 @@ Why: builder-ui quoted unseen-wafer RMSE 0.68 and 0.72 on per_wafer; qa's recomp
 
 Example: `tests/e2e/test_w_app_flow.py` `recompute(root, truth, saved)` and `rmse_r(a, b)` score saved predictions against the formula; W6-qa-sample's Requests to builder-data each end with the numbers "shown passing on the copy".
 
-Lessons: L-225, L-267
+A request states the steps tried and what each showed, not a guessed cause, unless a switch in the run proved it; a diagnosis step that goes into a request is rerun once alone, with the switch, before it is written as a fact. A guessed cause (the prepared-table cache, for the stale Features maps) was wrong when `app.tables` was cleared, and a later request's "clearing did not help" did not reproduce on the current tree with the drop switched off.
+
+Lessons: L-225, L-267, L-347, L-354
 
 ### Keep a new helper or child to what A1 allows and smoke it on a small set before a slow case
 
@@ -105,11 +111,33 @@ Example: `python -m tests.e2e._few_dies_child warm <root> <ws>` on `tools.synth.
 
 Lessons: L-170, L-172
 
+### Assert the product's state by its structured fields (spec, fix, in_use), never by its display text, and turn keys into text before searching words
+
+A label or a message line is written for the owner and carries more than the fact a test checks. Compare an alignment in use by its spec (axis, index, reverse, offset) or by `in_use["here"]`, a refusal by `fix` (`"rows"`, and its absence by `fix == ""`), and print the text for the handoff. A test that only searches a state for words calls `as_text(obj)` first, which turns every key into text, so a tuple key another role adds does not break it.
+
+Why: three of qa's own assertions failed while the product was right. E29 compared the in-use label "Row at y 2.95, ..." (anchored) with a candidate's "Row 7, forward, offset +2"; E30 wanted an empty Predict message, which holds the notes ("6 notes. ..."); E27/E28 searched the state with `json.dumps(default=str)`, which fails on a tuple key builder-ui's edits of semlab/ui added mid-run.
+
+Example: `tests/e2e/test_w_by_dataset.py` builds the label from `got["spec"].iloc[0]` and asserts `st["in_use"]["here"] == best`; E30 asserts `p["fix"] == ""`; E31 asserts `(p["fix"], p["rows_button"]) == ("rows", True)`; `as_text(obj)` (module level) is what E27 and E28 search.
+
+For page words, assert only what must never be said; a sentence of the page is replaced when another role rewrites its line (C2 asserted one, and builder-ui's new proposal line replaced it mid-run), so assert `pin.flip_decided`, `flip_words` and the flip kept. Before asserting that a name is "shown" in a place, print that place's collected words once and pick, per place, the form it draws: the parity legend folds at 1280x775, and the Registry draws a csv as "W06_LE.csv", not as its wafer label.
+
+Lessons: L-288, L-289, L-302, L-345, L-360
+
+### Keep a product function on a test class as a module or a staticmethod, never a bare function
+
+A plain function assigned to `cls.<name>` in setUpClass becomes a bound method: `self.<name>(x)` passes the test as its first argument. Store the module and call through it, or wrap the function with `staticmethod`.
+
+Why: the new `TwoLayoutsTest` erred on its first call in W6-qa-after-data; the errors were qa's own, not the product's, and cost a run of the module.
+
+Example: `tests/e2e/test_d_layouts.py` keeps `cls.marker, cls.is_note = feats.LAYOUTS_DIFFER, staticmethod(feats.is_layout_note)`; a constant needs no wrap.
+
+Lessons: L-276
+
 ## Before hand-back
 
 - The handoff's table has one row per line touched: result (pass, FAIL, expected failure, no test, not shown), measured numbers, "before the fix" where a switch exists, where shown (window or package), and the role a fail goes to.
 - Each fault the dispatch named is listed as caught or not caught, with the probe that showed it; every number from another role is either reproduced (setup named) or marked not reproduced.
-- An error inside semlab/ is filed only after the mtimes and the committed-copy rerun are quoted.
+- An error inside semlab/ is filed only after the mtimes and the committed-copy rerun are quoted; a failure on qa's own assertion (a label, a message, a bound function) is fixed in the test and named as qa's.
 - `checks/qa.py` read OK; `expected failures=N` and every `SKIPPED` line are named in the report as lines not met or not shown.
 
 ## References

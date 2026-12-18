@@ -48,3 +48,17 @@
 - How to apply: when a call that reads no row replaces one that does, test it on a fresh workspace before the first load and again after it, assert the difference you expect (tests/data/test_meta_filter.py `SemRolesTest`), and write the difference into the Request to the caller (builder-ui's `_member_roles`) and into the contract text.
 - Rule: When a call that reads no row replaces one that reads, test it before the first load and after, and tell the caller any difference
 - Source: handoff-rule of run 20261215-183340-1191ad#74e807cdd1
+
+## L-307 — 2026-12-16 — [crew-builder-data] `NothingNamesAChannelTest` greps semlab/data for channel lit
+- What: [crew-builder-data] `NothingNamesAChannelTest` greps semlab/data for channel literals, and D-50 answer 4 names the four Topography channels. My first `SUM_EXTERNAL_OF` failed the grep, and that showed only in the module batch => rule: when a decision names a channel or feature, derive its names from the built-in pattern or constant that owns them, and run test_names with the first module batch.
+- Why: semlab/data spells no channel name (D-50; tests/data/test_names.py `NothingNamesAChannelTest` greps for the literals); a `SUM_EXTERNAL_OF` written with the four Topography names failed that grep, and the failure showed only when the touched modules ran together (116 tests, 1 failure), not in the module under work.
+- How to apply: build a channel or feature name a decision names from the constant or built-in pattern that owns it (`SUM_EXTERNAL_OF` from `DEFAULT_IMAGE_PATTERNS[0].channel` with `{k}` in semlab/data/images.py), and put tests/data/test_names.py in the first batch of touched modules you run.
+- Rule: Derive a channel or feature name a decision names from the built-in pattern or constant that owns it, and run test_names with the first module batch
+- Source: handoff-rule of run 20261216-223036-2840e2#6ecf90c758
+
+## L-308 — 2026-12-16 — [crew-builder-data] A test that wrote over a tiff it had just read failed with E
+- What: [crew-builder-data] A test that wrote over a tiff it had just read failed with Errno 22 on Windows, because Pillow maps uncompressed tiffs and the map lives with the Image object => rule: in tests and code that write a file they read with Pillow, drop the Image object (`del`) before the write.
+- Why: on Windows Pillow memory-maps an uncompressed tiff and the map lives as long as the Image object; writing over that file while the object exists fails with OSError Errno 22, which shows on the owner's machine and not on a platform where the map does not lock the file.
+- How to apply: in tests and in semlab/data code that read an image with Pillow and later write the same path, copy what is needed (`np.asarray(im)`) and `del` the Image (or open it in a `with` block) before the write; keep a test that reads and then writes one tiff.
+- Rule: Drop a Pillow Image object (del, or a with block) before writing over the file it was read from
+- Source: handoff-rule of run 20261216-223036-2840e2#7af7af57d4

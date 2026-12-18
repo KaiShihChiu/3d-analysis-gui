@@ -104,3 +104,24 @@
 - How to apply: when a cached thing (facts, keys, a grid) differs under a new condition, build every table it feeds (STR, DIE all and aligned, predict, suggestions) on both paths over every fixture and count the differing cells per table; report "not exact" with the fixture and table that differ, or "equal on every fixture, not proven where it would differ" naming the missing case.
 - Rule: A change that hands a builder fewer rows takes what it reads from the points (groups, gap tolerances, die pitch) from the whole data or guards it, and runs the guard on every fixture, per_wafer_edge included, so it neither lets a difference through nor turns the gain off
 - Source: handoff-rule of run 20261216-095459-0e31e7#5d830fea9e
+
+## L-292 — 2026-12-16 — [crew-builder-data] My first display-only proof compared the pickled bytes of `c
+- What: [crew-builder-data] My first display-only proof compared the pickled bytes of `collection_facts`, and they differed between a facts object just built and the same facts read back from their file (labels or not) => rule: compare cached objects value for value through their attributes (a deep compare), never by pickled bytes.
+- Why: in W7-data-csv-label the display-name proof compared pickled bytes of `collection_facts`; a facts object just built and the same facts read back from their file pickle differently (with or without labels), so the byte compare said "differs" where every value was equal and could not prove display-only.
+- How to apply: compare cached objects attribute by attribute with a deep compare (tests/data/test_csv_label.py `_snapshot` and `_same`: every attribute, frames by value), never by `pickle.dumps` bytes or file hashes; quote what was compared.
+- Rule: Compare cached objects value for value through their attributes (a deep compare), never by pickled bytes
+- Source: handoff-rule of run 20261216-192042-6170db#3283cc9e4a
+
+## L-322 — 2026-12-17 — [crew-builder-data] I put the proof's table dump on `ModelTable.table`, which do
+- What: [crew-builder-data] I put the proof's table dump on `ModelTable.table`, which does not exist, so all 187 die tables came back "refused" on both sides and the first comparison said equal over nothing => rule: before calling a same-tables comparison equal, count the entries built (not errors) per kind and quote that count.
+- Why: in W8-refined-points the old-vs-new proof dumped die tables through an attribute that does not exist, so `build_die_table` came back as an error on both sides for all 187 tables and the first comparison read "equal" over nothing; only the corrected run (187 tables, 5,748 rows) proved anything.
+- How to apply: in every same-tables comparison print, per kind and per side, the number of entries built (tables, rows, facts) and the number refused or failed; call it equal only when the built counts match the expected ones and are not zero, and quote them in the handoff.
+- Rule: Before calling a same-tables comparison equal, count the entries built (not errors) per kind and side and quote that count
+- Source: handoff-rule of run 20261217-015756-3840c3#c4466e80f8
+
+## L-323 — 2026-12-17 — [crew-builder-data] Making the moves features through the group rule as it stood
+- What: [crew-builder-data] Making the moves features through the group rule as it stood would have split them into a group of their own, or changed the host group's key and so lost its sto [cut here: 14 of 414 characters] => rule: a column the workspace adds to a csv's table rides on an existing group (its key, rows and grid from the group's own features), and the old-vs-new tables are proved equal on every fixture before anything else.
+- Why: IMG_DX / IMG_DY (the refined moves, W8) are columns the workspace adds to every load of a csv (`store._with_moves`); passed through the group rule they would have formed a group of their own or changed the host group's key, and a changed key loses the stored alignments of that group (and every table built on them).
+- How to apply: attach a column the workspace adds to an existing location group, taking its key, rows and grid from that group's own features; then prove old and new tables equal on every fixture (load, location_groups, `build_die_table`, collection facts) before building anything on the column.
+- Rule: A column the workspace adds to a csv's table rides on an existing group (its key, rows and grid), and old and new tables are proved equal on every fixture first
+- Source: handoff-rule of run 20261217-015756-3840c3#d7fdaa64f6

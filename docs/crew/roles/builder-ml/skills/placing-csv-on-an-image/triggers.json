@@ -1,0 +1,40 @@
+{
+  "layout": 2,
+  "paths": [
+    "semlab/ml/profiles.py",
+    "semlab/ml/refine.py",
+    "semlab/ml/placescore.py",
+    "tests/ml/test_profiles.py",
+    "tests/ml/test_refine.py",
+    "tests/ml/test_placescore.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "staggered",
+    "ground mask",
+    "bare ground",
+    "prominence",
+    "seed",
+    "profile_peaks",
+    "pitch_px",
+    "_pitch",
+    "_extent_centres",
+    "EDGE_LEVEL",
+    "comb_fit",
+    "pin(",
+    "fit_sites",
+    "_order_lines",
+    "_fit_scale",
+    "PEN_SKIP",
+    "refine_positions",
+    "_Matcher",
+    "placement_score",
+    "offset_map",
+    "map_chance",
+    "MAP_MIN_SHARE",
+    "roi_means",
+    "summed-area",
+    "_sat",
+    "placed_approx"
+  ]
+}

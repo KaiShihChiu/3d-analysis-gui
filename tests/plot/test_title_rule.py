@@ -1,8 +1,9 @@
 """W3-plot-fit-b: one rule for titles (contracts 3.3). The chart title, both axis titles and the
 colour bar's title end at a word with "..." or are left out; no drawn text holds "..." anywhere but
 at its end, or ends inside a parenthesis. Checked on every widget at the sizes of test_fit, and in
-the code: no helper builds a middle ellipsis except `heatmap.truncate_middle` (column names, R-30),
-and no title reaches the canvas through another cut than `truncate_words`."""
+the code: no helper builds a middle ellipsis except `core.truncate_middle` (heat map column names,
+R-30, and legend names, E-483), and no title reaches the canvas through another cut than
+`truncate_words`."""
 import ast
 import os
 import tkinter as tk
@@ -115,7 +116,8 @@ class TitleRuleTest(unittest.TestCase):
 
 # ------------------------------------------------------------------------------- the code scan
 
-ALLOWED_MIDDLE = {("heatmap.py", "truncate_middle")}     # column names differ at their end (R-30)
+# heat map column names and legend names differ at their end (R-30, E-483): the one middle cut
+ALLOWED_MIDDLE = {("core.py", "truncate_middle")}
 TITLE_ATTRS = {"_title_text", "_title_full", "_xlabel", "_ylabel", "_unit", "unit"}
 OTHER_CUTS = {"truncate_text", "truncate_middle"}
 
@@ -176,7 +178,7 @@ class TitleCodeScanTest(unittest.TestCase):
         self.assertEqual(len(got), 2, got)
         ok = ("def truncate_middle(p, s):\n    return s[:3] + '...' + s[-3:]\n"
               "def title(self, p):\n    return truncate_words(p, self._ylabel, 10)\n")
-        self.assertEqual(scan_source("heatmap.py", ok), [])
+        self.assertEqual(scan_source("core.py", ok), [])
 
 
 if __name__ == "__main__":

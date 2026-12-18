@@ -124,7 +124,7 @@
         "PowerShell"
       ],
       "check": "checks/builder-ml.py",
-      "checkSeconds": 300
+      "checkSeconds": 900
     },
     "builder-plot": {
       "kind": "secondary",

@@ -14,18 +14,29 @@ A fixture is the ground truth every role tests against. If it is ambiguous by de
 - An added effect or condition column: rerun the recovery bars with the features that carry it, and cross the column with the TEM dies per csv.
 - Give the fixture the columns a sampled or first-rows guess would misread, with the role each should get in truth.json.
 - A changed shape: walk the default flow in the window (`test_w_sample.py`), and give every scenario of an old csv a collection of the new ones.
+- A check that moves positions by a pitch: draw the pattern on past them, or count the share that leave it; regenerate sample_data in scratch and merge by hash.
 
 ## Rules
 
-### Score every series kind and every TEM length of a designed fixture in the numpy check before calling it right
+### Score every series kind, every TEM length and every moved position of a designed fixture in the numpy check before setting a bar or calling it right
 
-Run the independent check over everything the contract lists, not only the main case, and choose profiles by their noiseless worst wrong window, so ambiguity is designed out rather than discovered by the builders.
+Run the independent check over everything the contract lists, not only the main case, and choose profiles by their noiseless worst wrong window, so ambiguity is designed out rather than discovered by the builders. When a check moves positions (one pitch off, a turn, a flip), count the share of moved positions that leave the drawn pattern, or draw the pattern on past the measured positions, before the bar is set.
 
-Why: 2-cell columns of an "independent" row first scored a pooled R2 of 0.73, which would have broken D2; tem_short's reversed window had a noiseless r2 of 0.95 (margin 0.07); random grid profiles reached about 0.57 against a wrong window.
+Why: 2-cell columns of an "independent" row first scored a pooled R2 of 0.73, which would have broken D2; tem_short's reversed window had a noiseless r2 of 0.95 (margin 0.07); random grid profiles reached about 0.57 against a wrong window. In `placed`, the smooth feature's "same score one pitch off" read r 0.02 to 0.39, because on a 6 x 4 grid a quarter of the shifted ROIs fell on background: the bar measured the grid's edge.
 
-Example: `tools/synth/verify.py` `candidates(cells, tem, min_pairs=3, only=None)` covers rows, 2-cell columns, offsets and directions; `tools/synth/generate.py` `grid_profile(seed)` keeps the best of `PROFILE_DRAWS = 24` draws by `noiseless_worst(profile, _grid_windows())` and writes `worst_wrong_noiseless` to truth.json (0.47 on the grid, 0.14 on the line); `per_wafer.profiles(seed)` does the same over its own windows, and `many_large` reuses `grid_profile(seed)`.
+Example: `tools/synth/verify.py` `candidates(cells, tem, min_pairs=3, only=None)` covers rows, 2-cell columns, offsets and directions; `tools/synth/generate.py` `grid_profile(seed)` keeps the best of `PROFILE_DRAWS = 24` draws by `noiseless_worst(profile, _grid_windows())` and writes `worst_wrong_noiseless` to truth.json (0.47 on the grid, 0.14 on the line); `per_wafer.profiles(seed)` does the same over its own windows, and `many_large` reuses `grid_profile(seed)`. `tools/synth/placed.py` `_ring(layout)` draws one ring of unmeasured pads around each grid (truth `unmeasured_pads`).
 
-Lessons: L-17, L-18, L-41
+Lessons: L-17, L-18, L-41, L-300
+
+### Regenerate a shared fixture folder in scratch, compare every old file by hash, then add the new files and os.replace truth.json
+
+sample_data is read by other roles' checks while they run. Never delete or move it away to regenerate it: build the new preset in the run's scratch folder, compare every file the old folder has by hash (they must be byte-identical unless the change is meant), copy in only the new files, and `os.replace` truth.json last. Keep the old folder in scratch until main says otherwise.
+
+Why: in W8-qa-image-fixture builder-ui ran full tests/ui against sample_data while qa had to add `placed/`; a moved folder would have failed builder-ui's run for a reason not its own.
+
+Example: `python -m tools.synth.make_fixtures --out <scratch>/sample_new --preset sample`, sha1 of the 416 old files equal, `placed/` (4 csv, 140 images) copied in, truth.json replaced by `os.replace`.
+
+Lessons: L-301
 
 ### When a fixture adds an effect or a condition column, recheck every recovery bar with the features that carry it and cross the column with the TEM dies per csv
 
@@ -45,7 +56,21 @@ Why: only per_wafer's NOTE column (text on a few rows, empty in its first 50) sh
 
 Example: `tools/synth/per_wafer.py` `META = ["RECIPE", "NOTE"]`; the `per_wafer_edge` variant adds `EDGE_COLUMNS` LAYER_CODE (codes `0500`/`0510`/`0520`), STAMP (a timestamp) and OPERATOR (numbers on the first `OPERATOR_NUMERIC = 600` rows, then words), and 5 ERR cells in `ERR_FEATURE`; truth key `edge` holds the roles E22 asserts.
 
-Lessons: L-97
+When a sub-pixel bar is set on true positions (a 0.5 px refinement bar, say), give those positions fractional pixel offsets: with integer pitches and integer offsets every true centre falls on a .0 or .5 pixel, and rounding alone would meet the bar.
+
+Why (L-316): the image fixture's integer pitches and offsets put every true centre on .0 or .5, so a 0.5 px bar would have passed with no refinement at all.
+
+Lessons: L-97, L-316
+
+### Name a profile by the axis it runs along, test a flip by enumerating every turn and flip, and assert each level of a fixture with input error against its own truth
+
+Before a test's count or profile goes into a verdict, check it against one number the truth states. `im.mean(axis=1)` is the profile down the rows, so the x profile is the mean over axis 0. A flip is tested by enumerating every turn and flip and requiring one matrix to fit, never by comparing with an assumed "unflipped" order: with y up the image, the rows are mirrored with no flip at all. On a fixture with input error (errors in variables on the pin's scale), assert each level (scale, level-2 grid, refined point, offset at the centre) against its own truth before naming a product fault.
+
+Why: qa's own profile test read (11, 8) against the truth's (8, 11); the first flip test failed on the row order of the csv; the csv's markers asserted against csv_px on `placed_approx` gave 8 to 9 px, and the cause was the pin's scale, not the order or the reference. Each time the fault was qa's, found by checking against the truth first.
+
+Example: x profile = `im.mean(axis=0)`, compared with the one count `truth.json` states for the fixture before any verdict; a flip test tries every turn and flip against the markers and asks that one fits (`tests/e2e/test_w_place.py` reads the stored `Placement` turn and flip against truth's `turn_deg` and `flip`, as in C1).
+
+Lessons: L-315, L-317, L-359
 
 ### When a fixture's shape changes, walk the default flow on it in the window and give every scenario of an old csv a collection of the new ones
 
@@ -62,7 +87,7 @@ Lessons: L-264, L-266
 - The handoff quotes, per TEM file, the true r2 and the noiseless worst wrong window, and the recovery bars rechecked.
 - truth.json holds `worst_wrong_noiseless` for every designed profile, the expected role of every awkward column, and the TEM per csv and per condition value.
 - A changed shape was walked in the window (the test or the walk's log named), and every scenario of an old csv runs on a collection.
-- If the generator changed, ask main to regenerate `sample_data/` with `python -m tools.synth.make_fixtures --out sample_data --preset real` after deleting `sample_data/sem/*.csv` and `tem/` (the generator removes no file; about 9 s, 415 files, 80 MB).
+- If the generator changed, sample_data (preset `sample`: `real` plus `placed/`, 560 files, about 100 MB, 13.3 s) is regenerated in scratch and merged by hash as the rule above says, never deleted under another role's run.
 
 ## References
 

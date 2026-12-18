@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-data-contract-statistics
-description: "Use when you code, test or fix a tolerance, gap rule, cut-off, scored search or chance level, or a grid defect is reported on one frame; open it first: such rules broke on the 600-line, and scripts/chance_bound.py gives the count."
+description: "Use when you code, test or fix a tolerance, gap rule, cut-off, scored search or chance level, or a grid defect seen on one frame; open it before choosing a number: such rules broke on the 600-line, and scripts/chance_bound.py counts."
 ---
 
 # contract-statistics

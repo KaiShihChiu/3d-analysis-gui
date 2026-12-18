@@ -1,4 +1,4 @@
-"""The seven tabs, in notebook order (Ctrl+1..7).
+"""The eight tabs, in notebook order (Ctrl+1..8).
 
 `TAB_SPECS` names each tab and, in `module`, the module that holds its class `Tab` (a TabBase). A tab
 whose module is None, or cannot be imported yet, is shown as a placeholder. The module is imported
@@ -34,7 +34,11 @@ TAB_SPECS = [
     TabSpec("images", "Images", "semlab.ui.tabs.images",
             "See the SEM images by site and turn them into features.",
             "Image folders with their wafer, thumbnails, the viewer, and extraction of statistics, "
-            "texture and PCA features."),
+            "texture and PCA features (feature sets)."),
+    TabSpec("imgfeat", "Image features", "semlab.ui.tabs.imgfeat",
+            "Place the csv's positions on the SEM images, prove the placement, make features from them.",
+            "The image folders, the placement of a csv by profiles (Grid or Lines between bars), its refinement and "
+            "proof, and the position features against the csv's own features and TEM."),
     TabSpec("experiments", "Experiments", "semlab.ui.tabs.experiments",
             "The record: every model run, reopened, compared and annotated.",
             "The experiment table, detail of one run, comparison of several, export and delete."),

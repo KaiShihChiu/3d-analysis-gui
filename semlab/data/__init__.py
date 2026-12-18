@@ -22,10 +22,20 @@ from .images import (DEFAULT_IMAGE_PATTERNS, IMAGE_EXTENSIONS, SUM_EXTERNAL, SUM
                      preview_image_patterns, suggest_image_pattern, to_display_image)
 from .placement import (Placement, ScaleCandidate, ScaleProposal, fit_two_points, image_centre, place,
                         placement_matrix, position_pitch, scale_candidates, site_centre, unplace)
+from .refined import LINES_ARGS, POINTS, REFINED_VERSION, STRUCTURES, RefinedPoints, RefinedSite, refine_request
+from .direction import HOWS, DirectionRecord, direction_request
+from .proof import PROOF_VERSION, PlacementProof, ProofStatus, proof_request
+from .schema import IMG_DX, IMG_DY, MOVE_FEATURES, image_feature_kind, is_position_feature
+from .posfeat import POSFEAT_STORE_VERSION, RoiSetRecord, StoredPositionFeatures, roiset_digest
+from .placement import NM_PER_UNIT, unit_nm_of
+from .recipe import (FINGERPRINT_VERSION, GATE_COLUMNS, RECIPE_COLUMNS, FeatureCheck, FingerprintAgreement,
+                     FingerprintNow, ImageRecipe, RecipeApplied, RecipeFit, RecipeHolds, canonical as fingerprint_text,
+                     differences as fingerprint_differences, fingerprint_digest)
 from .cache import clear_table_cache, load_sem_cached
 from .store import ALL_SEM, ScanSummary, SeriesChoice, Workspace
 from .collfacts import CollectionFacts, CollectionPlan
 from .labels import CsvLabels
+from .tembyrow import TemRows
 
 __all__ = [
     "DataError", "SemCsvError", "TemCsvError", "WorkspaceError", "AlignmentError", "Cancelled", "ConditionError",
@@ -49,4 +59,12 @@ __all__ = [
     "SUM_EXTERNAL", "SUM_EXTERNAL_OF", "channel_order", "mean_of_images",
     "Placement", "ScaleCandidate", "ScaleProposal", "place", "unplace", "site_centre", "image_centre",
     "placement_matrix", "position_pitch", "scale_candidates", "fit_two_points",
+    "RefinedPoints", "RefinedSite", "REFINED_VERSION", "refine_request", "IMG_DX", "IMG_DY", "MOVE_FEATURES",
+    "PlacementProof", "ProofStatus", "PROOF_VERSION", "proof_request",
+    "image_feature_kind", "is_position_feature", "POSFEAT_STORE_VERSION", "RoiSetRecord", "StoredPositionFeatures",
+    "roiset_digest", "NM_PER_UNIT", "unit_nm_of",
+    "POINTS", "STRUCTURES", "LINES_ARGS", "HOWS", "DirectionRecord", "direction_request", "TemRows",
+    "FINGERPRINT_VERSION", "GATE_COLUMNS", "RECIPE_COLUMNS", "FeatureCheck", "FingerprintAgreement", "FingerprintNow",
+    "ImageRecipe", "RecipeApplied", "RecipeFit", "RecipeHolds", "fingerprint_text", "fingerprint_differences",
+    "fingerprint_digest",
 ]

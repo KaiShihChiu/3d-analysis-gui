@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "run_id": "20261217-103013-2bc2e9",
+  "agent_id": "aa9a9c0038fb0cda9",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-17T02:30:13.229000+00:00",
+  "ended": "2026-12-17T02:31:29.984000+00:00",
+  "duration_s": 76,
+  "messages": 18,
+  "tools": {
+    "Read": 6,
+    "Bash": 7,
+    "Edit": 11,
+    "PowerShell": 1,
+    "Grep": 1,
+    "Write": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 36,
+    "output": 8260,
+    "cache_read": 888881,
+    "cache_create": 62750,
+    "total": 959927
+  },
+  "peak_context": 62752,
+  "start_context": 18717,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 44035,
+  "model_s": 66.3,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 3.2,
+    "edit": 2.5,
+    "wait": 0.0,
+    "shell": 4.8,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 9,
+    "edit": 12,
+    "wait": 0,
+    "shell": 6,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 29661,
+    "check": 0,
+    "tool": 1765,
+    "model": 7305,
+    "prompt": 5304,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.58,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 11124,
+    "chars": 28737,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 60,
+  "tool_calls": {
+    "Read": 6,
+    "Bash": 7,
+    "Edit": 11,
+    "PowerShell": 1,
+    "Grep": 1,
+    "Write": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 24,
+    "model_s": 21.7,
+    "requests": 4,
+    "searches": 0,
+    "reads": 5,
+    "read_files": 5,
+    "tokens_in": {
+      "total": 32342,
+      "read_search": 24779,
+      "reads": 24779,
+      "searches": 0
+    },
+    "path": "docs/crew/roles/qa/skills/plan.json"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/qa/skills/fixture-design/SKILL.md",
+        "first": 1,
+        "last": 81,
+        "delivered": 81,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 218,
+        "delivered": 218,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/plan.json",
+        "first": 1,
+        "last": 87,
+        "delivered": 87,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/proving-acceptance-lines/SKILL.md",
+        "first": 1,
+        "last": 139,
+        "delivered": 139,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      }
+    ],
+    "searches": 1,
+    "search_batches": 1,
+    "search_requests": 1,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 12,
+      "succeeded": 12,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797474636.789
+    },
+    "unknown": 2,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 2,
+    "output_lines": {
+      "examined": 767,
+      "attributed": 544
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

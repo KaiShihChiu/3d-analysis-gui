@@ -59,7 +59,8 @@ feature_groups {feature: the location group in words}; suggestions [{"feature", 
 "margin", "level", "ok", ...}] after Suggest; found_note ("aligned with X; the main feature is now
 Y: align again?" or ""); main_note (the request for a main feature, "" when hidden); options_shown.
 
-More actions: suggest() / choose_suggestion(index) (D-32); show_options(show) (the folded search options).
+More actions: suggest() / choose_suggestion(index) (D-32); show_options(show) (the folded search options);
+show_chart(page) ("positions" / "fit": the page shown on a short tab, CHARTS_FOLD_HEIGHT).
 
 D-48 (the data scope's Rows condition, `semlab.ui.scope`): the table is read under it (`App.prepared`), the status
 card's dies are matched under it (`tem_coverage(where=)`) and every alignment, series and Suggest is stored or read
@@ -76,7 +77,7 @@ from tkinter import ttk
 from typing import Any, Dict, List, Optional, Tuple
 
 from semlab.ui import theme
-from semlab.ui.project import (carearea_text, csv_wafer, die_label, group_labels, group_tip, group_words,
+from semlab.ui.project import (carearea_text, csv_label, csv_wafer, die_label, group_labels, group_tip, group_words,
                                is_collection, layout_members, layout_note_of, layout_parts,
                                main_and_series_job, main_feature_of, member_ids, pair_alignments, prep_where,
                                resolved_alignments, SERIES_AUTO, SERIES_COLS, SERIES_ROWS, series_label,
@@ -84,6 +85,7 @@ from semlab.ui.project import (carearea_text, csv_wafer, die_label, group_labels
 from semlab.ui.scope import key as scope_key
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.widgets.card import Card, card_gap, chart_busy
+from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.searchlist import SearchList
 from semlab.ui.widgets.virtualtable import Column, VirtualTable
 
@@ -108,6 +110,14 @@ TITLES_HEIGHT = 200
 # beside it) read "Too small" under its title at 159 px at 125 % (1280x750, RECIPE = A with the amber notice)
 # and drew it at 169; without its title it drew at 149. 140 (175 px at 125 %) keeps the title from 175 px only.
 CHART_TITLE_HEIGHT = {"fit": 155, "wmap": 120, "diagram": 140}
+# W7-ui-layout-rest (D-55 leftovers): a tab lower than this (px at 100 %) is the short size class. There "3 Positions"
+# and "5 Fit" are two pages of one card the height of both rows, and the amber notice stands over the foot of the
+# Candidates card instead of a slot of its own. At 1280x775 (125 %, tab 611 px) the positions' plot was about 80
+# x 60 px of a 309 x 184 chart (a die of 30 rows is tall) and the Candidates table showed 2 rows above the empty
+# slot. Decided by the tab's height alone, never by the data. 700: 1280x775 at 100 % (tab about 640) folds too;
+# 2048x1152 (tab 988 at 125 %) does not.
+CHARTS_FOLD_HEIGHT = 700
+CHART_PAGES = ("positions", "fit")
 # D-32 (ui.md 5): with no main feature stored no search starts on a feature the user did not choose
 MAIN_ASK = "Choose the feature that corresponds to this TEM: the Main feature box above, or Suggest."
 MAIN_WAIT = ("No main feature for this TEM dataset in this care area yet. Choose it above (Main feature, or "
@@ -120,7 +130,8 @@ MAIN_WAIT_SHORT = "No main feature yet: choose it in 2 Feature"
 LAYOUTS_EMPTY = "No search: the csv do not share one layout"
 STATUS_OPEN_HEIGHT = 560    # the tab's height (px at 100 %) from which the status card shows its wafer table
 STATUS_MAX_ROWS = 8         # the wafer table grows with its rows up to this many, then scrolls
-STATUS_ROWS_HEIGHT = 760    # px at 100 %: a tab this high gives the table more than four rows (beside the charts)
+STATUS_ROWS_HEIGHT = 760    # px at 100 %: (before D-55) a tab this high gave the table more than four rows
+STATUS_ROWS = 4             # D-55: the wafer table's rows beside the charts, whatever the data (it scrolls)
 STATUS_DELAY_MS = 400      # the status card waits for a quiet moment after the search and the preview
 BUSY_JOBS = ("Alignment search", "Alignment preview", "Loading the SEM table", "Loading the SEM collection",
              "Reading the dies with TEM of the SEM collection", "Reading the facts of the SEM collection",
@@ -815,10 +826,12 @@ class Tab(TabBase):
         # the charts' column keeps a minimum: at 1280x775 the Feature card's title line (Main feature,
         # Suggest, Options) took the width and left "3 Positions" 80 px and "Too small" (walk, W3-ui-flow);
         # the title line is shorter now (Options went to the Candidates card) and the candidates give way
-        f.columnconfigure(1, weight=3, minsize=P(150))
+        # D-55: one uniform group, so the split of the width follows the weights, never what the cards ask (the
+        # amber notice's words made the Candidates 55 px wider at 2048 and the charts beside them narrower)
+        f.columnconfigure(1, weight=3, minsize=P(150), uniform="align")
         # 380, not 450: at 1280x775 the charts' column had 240 px and the positions diagram read "Too small"
         # (walk1 of W3-ui-experiments); the candidates' first five columns still show, the rest scroll
-        f.columnconfigure(2, weight=2, minsize=P(380))
+        f.columnconfigure(2, weight=2, minsize=P(380), uniform="align")
         # both rows share the height: at 1280x775 (125 %) a 270 px minimum for the top row left the
         # feature list no room at all (walk, W3-ui-cloak)
         # with the status card above (D-25) the feature list needs the larger share (1280x775 walk)
@@ -834,10 +847,11 @@ class Tab(TabBase):
         stc = self.cards["status"] = Card(f, "Alignment status")
         stc.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, g))
         f.rowconfigure(0, weight=0)
-        self.status_head = ttk.Label(stc.head, text="", style="CardMuted.TLabel", justify="left")
-        self.status_head.pack(side="left", padx=(P(10), 0))
-        # the head line wraps in the room the title and the buttons leave (at 1280 it ran off the right
-        # edge: "no_optional has no row i..."; W3-ui-tabs-c)
+        # D-55: the head line takes the room the title and the buttons leave, one line on a short tab and two on a
+        # tall one whatever it says, cut after a whole word (the whole in the tooltip); it ran off the right edge at
+        # 1280 (W3-ui-tabs-c) and wrapped to as many lines as the data had at 2048
+        self.status_head = CutLabel(stc.head, text="", style="CardMuted.TLabel")
+        self.status_head.pack(side="left", fill="x", expand=True, padx=(P(10), 0))
         stc.head.bind("<Configure>", lambda e: self._wrap_status_head(e.width), add="+")
         self.align_all_btn = stc.add_action("Align all", lambda: self.act_align_all())
         self.assign_btn = stc.add_action("Assign this TEM file to a wafer...", lambda: self.act_assign_tem_wafer())
@@ -859,8 +873,10 @@ class Tab(TabBase):
                  # right edge behind "Row at y 2.95, forward, first TEM structure at x 1.4" (walk4)
                  # "R2 wafer": the alignment this wafer resolves to, on this wafer's dies only (die means
                  # removed); the In use line and the Candidates say "pooled" (all searched dies at once)
-                 Column("R2 wafer", width=P(70), anchor="e"), Column("", width=P(44)), Column("Own best", width=P(300)),
-                 Column("STR level", width=P(250))]
+                 Column("R2 wafer", width=P(70), anchor="e"), Column("", width=P(44)), Column("Own best", width=P(200)),
+                 Column("STR level", width=P(250), minwidth=P(250))]
+        # D-55: the widths are set here, not from the rows (fit_columns on every fill moved DIE level from 374 to
+        # 477 px between one csv and the collection); STR level, the last, takes the width the others leave
         host = self.status_host = ttk.Frame(sb, height=P(92))          # four rows
         host.grid(row=0, column=0, sticky="ew")
         host.grid_propagate(False)
@@ -870,6 +886,7 @@ class Tab(TabBase):
                                          on_select=self._status_clicked, empty_text="No TEM dataset",
                                          job_name="Alignment status")
         self.status_table.grid(row=0, column=0, sticky="nsew")
+        self.status_table.keep_filled("STR level")
         self.pooled_frame = ttk.Frame(sb)
         self.pooled_label = ttk.Label(self.pooled_frame, text="")
         self.pooled_label.grid(row=0, column=0, sticky="w")
@@ -882,7 +899,8 @@ class Tab(TabBase):
         self.over_note.grid_remove()
         self.status_data = None     # type: Optional[Dict[str, Any]]
         self.status_rows = []       # type: List[Dict[str, Any]]
-        f.bind("<Configure>", lambda e: (self._fit_status(), self._fit_opts(), self._fit_titles()), add="+")
+        f.bind("<Configure>", lambda e: (self._fit_status(), self._fit_opts(), self._fit_fold(), self._fit_titles()),
+               add="+")
         dc = self.cards["die"] = Card(f, "1 Die")
         dc.grid(row=1, column=0, sticky="nsew", padx=(0, g), pady=(0, g))
         dc.bind("<Configure>", lambda e: self._fit_titles(), add="+")
@@ -989,11 +1007,20 @@ class Tab(TabBase):
         self.fit_frame.columnconfigure(0, weight=1)
         self.fit_frame.rowconfigure(0, weight=1)
         self.fit_caption = self._caption(self.fit_frame)
+        # W7-ui-layout-rest: on a short tab the two are pages of one place (CHARTS_FOLD_HEIGHT); each card's head
+        # then has the button to the other
+        self.chart_page = "positions"
+        self._fold_key = None       # type: Optional[Tuple[bool, str]]
+        self.to_fit_btn = pc.add_action("Show fit", lambda: self.act_show_chart("fit"))
+        self.to_pos_btn = tc.add_action("Show positions", lambda: self.act_show_chart("positions"))
+        self.to_fit_btn.pack_forget()
+        self.to_pos_btn.pack_forget()
         # 4 Candidates
         cc.grid(row=1, column=2, rowspan=2, sticky="nsew", padx=(g, 0))
         c = cc.body
         c.columnconfigure(0, weight=1)
-        c.rowconfigure(0, weight=1, minsize=P(120))     # with the options open the table gives way first
+        # with the options open the table gives way first; D-55: under the notice's slot it keeps a header and two rows
+        c.rowconfigure(0, weight=1, minsize=P(80))
         # W3-ui-tabs-f: headers in words, each with a tooltip that says what its number answers
         cols = [Column("Series", width=P(56), tip=CAND_TIPS["Series"]),
                 Column("Dir", width=P(34), tip=CAND_TIPS["Dir"]),
@@ -1002,16 +1029,30 @@ class Tab(TabBase):
                 Column("R2 pooled", "Match", width=P(64), anchor="e", tip=CAND_TIPS["R2 pooled"]),
                 Column("Chance", "Random", width=P(56), anchor="e", tip=CAND_TIPS["Chance"]),
                 Column("R2 raw", "Raw", width=P(56), anchor="e", tip=CAND_TIPS["R2 raw"]),
-                Column("Slope", width=P(50), anchor="e", tip=CAND_TIPS["Slope"]), Column("Use", width=P(48))]
+                Column("Slope", width=P(60), anchor="e", tip=CAND_TIPS["Slope"]), Column("Use", width=P(48))]
         self.table = VirtualTable(c, cols, jobs=self.app.jobs, show_filter=False, selectmode="browse",
                                   on_select=self._candidate_clicked, empty_text="No candidate", job_name="Candidates")
         self.table.grid(row=0, column=0, sticky="nsew")
+        self.table.fit_headers()     # D-55: the build's widths, at least the titles' ("Pai..." at 1280 without it)
+        # D-55 (W7-ui-layout-stable): the notice has a slot of its own from the start, two lines and one row of
+        # buttons high; its words are cut to two lines (the whole in the tooltip). Gridded between the table and
+        # the rows under it only when it said something, it pushed "Dies that disagree" and the message out of the
+        # card at 1280 (walk3 1280 06-alignment-mark) and took 3 rows of the table at 2048.
+        import tkinter.font as tkfont
+        probe = ttk.Button(c, text="Search again", style="Small.TButton")
+        slot_h = 2 * tkfont.nametofont("TkDefaultFont").metrics("linespace") + probe.winfo_reqheight() + 2 * P(4) + P(2)
+        probe.destroy()
+        self.notice_slot = ttk.Frame(c, height=slot_h)
+        self.notice_slot.grid(row=1, column=0, sticky="ew", pady=(P(6), 0))
+        self.notice_slot.grid_propagate(False)
+        self.notice_slot.columnconfigure(0, weight=1)
+        self.notice_slot.rowconfigure(0, weight=1)
+        # a child of the card's body: gridded in the slot on a tall tab, placed over the card's foot on a short one
         self.notice_frame = tk.Frame(c, background=AMBER, padx=P(6), pady=P(4))
-        self.notice_label = tk.Label(self.notice_frame, text="", background=AMBER, justify="left", anchor="w",
-                                     wraplength=P(460))
-        self.notice_label.grid(row=0, column=0, columnspan=3, sticky="w")
+        self.notice_frame.columnconfigure(3, weight=1)
+        self.notice_label = CutLabel(self.notice_frame, text="", lines=2, background=AMBER)
+        self.notice_label.grid(row=0, column=0, columnspan=4, sticky="ew")
         self.notice_buttons = []    # type: List[ttk.Button]
-        c.bind("<Configure>", self._wrap_notice, add="+")
         use = ttk.Frame(c)
         use.grid(row=3, column=0, sticky="ew", pady=(P(6), 0))
         self.use_btn = ttk.Button(use, text="Use this alignment", style="Accent.TButton",
@@ -1020,9 +1061,14 @@ class Tab(TabBase):
         self.use_scope = tk.StringVar(value=USE_SCOPES[0])
         ttk.Combobox(use, textvariable=self.use_scope, values=USE_SCOPES, state="readonly", width=27).grid(
             row=0, column=1, sticky="w", padx=(P(6), 0))
-        self.applies = ttk.Label(c, text="", style="Muted.TLabel")
-        self.applies.grid(row=4, column=0, sticky="w")
-        ttk.Label(c, text="Dies that disagree").grid(row=5, column=0, sticky="w", pady=(P(6), 0))
+        self.applies = CutLabel(c, text="", style="Muted.TLabel")
+        self.applies.grid(row=4, column=0, sticky="ew")
+        # D-55: the undetermined dies' count beside the list's heading, not on a line of its own (at 1280 the card was
+        # 12 px short of the message's second line)
+        dh = ttk.Frame(c)
+        dh.grid(row=5, column=0, sticky="ew", pady=(P(6), 0))
+        dh.columnconfigure(1, weight=1)
+        ttk.Label(dh, text="Dies that disagree").grid(row=0, column=0, sticky="w")
         col = theme.COLORS
         # two lines (it scrolls): with three the grid line under it was cut at 1280x775 (walk, W3-ui-flow)
         self.dis_list = tk.Listbox(c, height=2, activestyle="none", borderwidth=0, relief="flat",
@@ -1031,35 +1077,41 @@ class Tab(TabBase):
                                    selectbackground=col["select"], selectforeground=col["select_text"])
         self.dis_list.grid(row=6, column=0, sticky="ew")
         self.dis_list.bind("<<ListboxSelect>>", lambda e: self._dis_clicked())
-        self.und_label = ttk.Label(c, text="", style="Muted.TLabel")
-        self.und_label.grid(row=7, column=0, sticky="w")
-        self.msg_label = ttk.Label(c, text="", wraplength=P(380), justify="left")
-        self.msg_label.grid(row=8, column=0, sticky="w", pady=(P(4), 0))
+        # D-55: one line and two lines of their own, empty or not (the whole words in the tooltip)
+        self.und_label = CutLabel(dh, text="", style="Muted.TLabel")
+        self.und_label.grid(row=0, column=1, sticky="ew", padx=(P(8), 0))
+        self.msg_label = CutLabel(c, text="", lines=2)
+        self.msg_label.grid(row=8, column=0, sticky="ew", pady=(P(4), 0))
         # bottom line: the stored alignment, a card without a title line (the 1280x775 window is short)
         sc = self.cards["stored"] = Card(f, "")
         sc.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(g, 0))
         bl = sc.body
         bl.columnconfigure(0, weight=1)
-        self.in_use_label = ttk.Label(bl, text="", justify="left")
-        self.in_use_label.grid(row=0, column=0, sticky="w")
         # the line wraps in the room the buttons leave: with the place in the die and this grid's numbers
-        # beside it (E-149) it ran under the toast at 1280x775 (walk1 of W3-ui-models)
-        bl.bind("<Configure>", lambda e: self._wrap_in_use(e.width), add="+")
+        # beside it (E-149) it ran under the toast at 1280x775 (walk1 of W3-ui-models); D-55: on two lines kept
+        # from the start (it took one or two with the data and the cards above it moved 11 px), cut after them
+        self.in_use_label = CutLabel(bl, text="", lines=2)
+        self.in_use_label.grid(row=0, column=0, sticky="ew")
         self.realign_btn = ttk.Button(bl, text="Re-align this csv", command=lambda: self.act_realign_csv())
         self.back_btn = ttk.Button(bl, text="Back to the project's alignment", command=lambda: self.act_back_to_project())
         self.realign_btn.grid(row=0, column=1, padx=P(6))
+        # D-55: the column holds the wider of the two, so the In use line keeps its width when they swap
+        bl.columnconfigure(1, minsize=max(self.realign_btn.winfo_reqwidth(), self.back_btn.winfo_reqwidth()) + 2 * P(6))
         self.back_btn.grid(row=0, column=1, padx=P(6))
         self.back_btn.grid_remove()
         ttk.Button(bl, text="Align all groups", command=lambda: self.act_align_all_groups()).grid(row=0, column=2)
-        self.groups_label = ttk.Label(bl, text="", style="Muted.TLabel")
-        self.groups_label.grid(row=1, column=0, columnspan=3, sticky="w")
+        self.groups_label = CutLabel(bl, text="", style="Muted.TLabel")
+        self.groups_label.grid(row=1, column=0, columnspan=3, sticky="ew")
         from semlab.ui.widgets.tooltip import Tooltip
         self.grid_tip = ""
-        self._tips = [Tooltip(self.in_use_label, lambda w: "\n".join(
-                          s for s in (IN_USE_TIP if "match " in str(self.in_use_label.cget("text")) else "",
-                                      self.groups_label.cget("text")) if s) or None),
-                      Tooltip(self.msg_label, lambda w: self.grid_tip or None),
-                      Tooltip(self.status_head, lambda w: self.status_head.cget("text") or None)]
+        # the cut labels' own tooltips say their whole words, then what this tab adds
+        self.in_use_label.tip.text_of = lambda w=None: "\n".join(
+            s for s in (self.in_use_label.whole_text if self.in_use_label.is_cut() else "",
+                        IN_USE_TIP if "match " in self.in_use_label.whole_text else "",
+                        self.groups_label.whole_text) if s) or None
+        self.msg_label.tip.text_of = lambda w=None: "\n".join(
+            s for s in (self.msg_label.whole_text if self.msg_label.is_cut() else "", self.grid_tip) if s) or None
+        self._tips = []             # type: List[Any]   the status head's tooltip is its CutLabel's
         self.empty_btn = ttk.Button(bl, text="Go to Registry", command=lambda: self.app.select_tab("registry"))
         self.subscribe("datasets", lambda **kw: self.tracker.changed(frozenset(["*"])))
         self.subscribe("project", lambda **kw: self.tracker.changed(frozenset(["*"])))
@@ -1325,6 +1377,55 @@ class Tab(TabBase):
         self.opts_open = bool(show)
         self._fit_opts()
 
+    # ------------------------------------------------------------------ the charts' fold (short size class)
+
+    def _charts_fold(self) -> bool:
+        """The short size class (CHARTS_FOLD_HEIGHT): from the tab's height alone."""
+        h = int(self.frame.winfo_height())
+        return 1 < h < theme.px(CHARTS_FOLD_HEIGHT)
+
+    def charts_paged(self) -> bool:
+        """Whether "3 Positions" and "5 Fit" are pages of one place now (one of them shown: `chart_page`)."""
+        return bool(self._fold_key and self._fold_key[0])
+
+    def _fit_fold(self, force: bool = False) -> None:
+        if "fit" not in self.cards or getattr(self, "_charts_folded", False):
+            return                          # not built yet, or the wafer table stands over every chart
+        fold = self._charts_fold()
+        key = (fold, self.chart_page)
+        if key == self._fold_key and not force:
+            return
+        was = self._fold_key
+        self._fold_key = key
+        pc, tc = self.cards["positions"], self.cards["fit"]
+        g = card_gap()
+        if fold:
+            pc.grid(row=1, column=1, rowspan=2, sticky="nsew", pady=0)
+            tc.grid(row=1, column=1, rowspan=2, sticky="nsew", pady=0)
+            (tc if self.chart_page == "positions" else pc).grid_remove()
+            self.to_fit_btn.pack(side="left", padx=(theme.px(4), 0))
+            self.to_pos_btn.pack(side="left", padx=(theme.px(4), 0))
+            self.notice_slot.grid_remove()
+            self.dis_list.configure(height=1)       # it scrolls; the line goes to the candidates (5 rows at 100 %)
+        else:
+            pc.grid(row=1, column=1, rowspan=1, sticky="nsew", pady=(0, g))
+            tc.grid(row=2, column=1, rowspan=1, sticky="nsew", pady=0)
+            self.to_fit_btn.pack_forget()
+            self.to_pos_btn.pack_forget()
+            self.notice_slot.grid()
+            self.dis_list.configure(height=2)
+        if (was is None or was[0] != fold) and getattr(self, "notice", None) is not None:
+            self._place_notice()
+
+    def act_show_chart(self, page: str) -> bool:
+        """On a short tab: "positions" or "fit" in the place the two share (a tall tab shows both; it is kept for
+        when the tab gets short)."""
+        if page not in CHART_PAGES:
+            return False
+        self.chart_page = page
+        self._fit_fold()
+        return True
+
     # ------------------------------------------------------------------ alignment status (D-25)
 
     def _refresh_status(self, own_best: bool = False) -> None:
@@ -1369,9 +1470,8 @@ class Tab(TabBase):
         rows = s["rows"]
         self.status_rows = rows
         self.status_table.set_rows([self._status_row_text(r) for r in rows])
-        # the widths follow the content: "G1 Row 8, forward, offset +2 (pro..." was cut while the Own
-        # best column and the room right of it stood empty at 2048 (walk10)
-        self.status_table.fit_columns()
+        # D-55: the widths are the build's, STR level takes the room left (keep_filled); fitted to the rows they
+        # moved with every fill (walk10's "G1 Row 8, forward, offset +2 (pro..." cut is the fill column's room now)
         self._size_status_host()
         # the wafers of this SEM data with TEM; a TEM wafer no csv here has (by_dataset's W07_LE) is said apart
         # (W6-ui-after-scope: "0 of 7 wafers" on six csv)
@@ -1432,9 +1532,28 @@ class Tab(TabBase):
         # W7 (W6's left): a TEM wafer no csv here has is named as the TEM file names it (by_dataset's "W07_LE"),
         # as the head line and the note do; its lot and wafer read LOT01 / W01 there, the name of another wafer
         name = _tem_wafer_name(r) if r["n_matched"] is None and r["n_tem"] else wafer_label(*r["wafer"])
-        return [name, r["source"], r["n_tem"], "-" if r["n_matched"] is None else r["n_matched"],
+        return [name, csv_label(name=r["source"]) if r["source"] else r["source"], r["n_tem"], "-" if r["n_matched"] is None else r["n_matched"],
                 r["die_level"] if r["die_level"] != "not matched" else (r["note"] or "not matched"),
                 _fmt(r["r2"], 2), "check" if r["check"] else "", r["own"], r["str_level"]]
+
+    def relabel(self) -> None:
+        """D-49: the wafers and csv named again from what the tab holds: the status rows in place (the selection
+        stays), the die list, the die map's title and the dies that disagree. No search runs, nothing is read."""
+        if self.status_rows and len(self.status_table.rows) == len(self.status_rows):
+            src = self.status_table.rows
+            for i, r in enumerate(self.status_rows):
+                src[i][:] = self._status_row_text(r)
+            self.status_table.refresh()
+        r = self.result
+        if r is None or self.prep is None or "tem_dies" not in r:
+            return
+        tem_dies = r["tem_dies"]
+        self.die_combo.configure(values=[die_label(k) for k in tem_dies])
+        die = self.app.state.die
+        self._draw_die_map(tem_dies, tuple(die) if die is not None else r.get("die"))
+        self.dis_list.delete(0, "end")
+        for k in r.get("disagree", []):
+            self.dis_list.insert("end", die_label(k))
 
     def _own_next(self) -> None:
         """Search the next queued wafer's own best (a thread job), when no search or drawing is busy."""
@@ -1455,9 +1574,8 @@ class Tab(TabBase):
         for i, r in enumerate(self.status_rows):
             if tuple(r["wafer"]) == tuple(ob["wafer"]):
                 r["own"], r["own_best"] = ob["text"], ob["best"]
+                # D-55: the Own best column has its room (P(200)) from the start; no fit on a fill
                 self.status_table.set_rows([self._status_row_text(x) for x in self.status_rows])
-                # the own best arrives after the first fit: "Row 7, f..." stood cut at 1280 (walk5)
-                self.status_table.fit_columns()
                 break
         self._fit_own_btn()
         if self._own_queue:
@@ -1522,21 +1640,10 @@ class Tab(TabBase):
         return True
 
     def _wrap_status_head(self, width: Optional[int] = None) -> None:
-        c = self.cards["status"]
-        if width is None:
-            width = c.head.winfo_width()
-        if self.frame.winfo_height() < theme.px(STATUS_OPEN_HEIGHT):
-            # a short tab: one line (the whole text in the tooltip); a second line left the die map and the
-            # positions diagram "Too small" at 1280x775 (walk1 of W3-ui-experiments)
-            if getattr(self, "_head_wrap", None) != 0:
-                self._head_wrap = 0
-                self.status_head.configure(wraplength=0)
-            return
-        room = int(width) - c.title_label.winfo_reqwidth() - c.actions.winfo_reqwidth() - theme.px(24)
-        room = max(theme.px(160), room)
-        if abs(room - int(getattr(self, "_head_wrap", 0))) > 4:
-            self._head_wrap = room
-            self.status_head.configure(wraplength=room)
+        # a short tab: one line; a second line left the die map and the positions diagram "Too small" at 1280x775
+        # (walk1 of W3-ui-experiments). The lines follow the tab's height, never the text (D-55).
+        short = self.frame.winfo_height() < theme.px(STATUS_OPEN_HEIGHT)
+        self.status_head.set_lines(1 if short else 2)
 
     def _size_status_host(self) -> None:
         """The wafer table takes the rows it has, up to STATUS_MAX_ROWS (at 2048 it showed two rows and a
@@ -1544,8 +1651,10 @@ class Tab(TabBase):
         t = self.status_table
         # W5-ui-wafer-by walk1: at 1280x775 and 100 % (tab 621 px) seven wafers took the charts' room and the
         # die map and positions read "Too small": more than four rows only on a tab of STATUS_ROWS_HEIGHT
-        tall = self.frame.winfo_height() >= theme.px(STATUS_ROWS_HEIGHT) or self._status_over_charts()
-        n = max(2, min(STATUS_MAX_ROWS if tall else 4, len(self.status_rows)))
+        # D-55 (W7-ui-layout-stable): the height is the window's, not the rows': four rows (they scroll), all eight
+        # only when the table stands over the folded charts; it took 2 to 8 rows from the data and at 2048 the
+        # charts under it went from 375 to 308 px when the wafers came (walk3 2048 06-alignment-mark)
+        n = STATUS_MAX_ROWS if self._status_over_charts() else STATUS_ROWS
         h = t._head_h + n * t.row_h + t.hsb.winfo_reqheight() + theme.px(4)
         if int(self.status_host.cget("height")) != int(h):
             self.status_host.configure(height=int(h))
@@ -1599,6 +1708,8 @@ class Tab(TabBase):
                 lab.grid()
             else:
                 lab.grid_remove()
+        if not over:
+            self._fit_fold(force=True)      # the page the fold hides stays hidden
 
     def _fit_status(self) -> None:
         self._size_status_host()
@@ -1776,7 +1887,7 @@ class Tab(TabBase):
         self.notice = None
         self.layout_note = ""
         self.use_btn.state(["disabled"])
-        self.notice_frame.grid_remove()
+        self._hide_notice()
         if self.charts_ready:
             # W3-ui-train-facts: one render per chart, not one per setter (the die without TEM held the
             # Tk thread 65 ms in nine renders, align_trace_2)
@@ -1863,7 +1974,8 @@ class Tab(TabBase):
         if room is None:
             room = shown.get(key, False)
         shown[key] = room
-        getattr(self, key).set_title(text if room else "")
+        from semlab.ui.widgets.titletip import set_title
+        set_title(getattr(self, key), text if room else "")     # a cut title is whole in its tooltip (D-49)
         if key == "fit":
             # E-223: the feature stands in the card's head too: a chart that leaves out its one-word title
             # (a small chart at a large plot size) would name it nowhere
@@ -1932,8 +2044,7 @@ class Tab(TabBase):
             rows.append((spec_series(c.spec), "rev" if c.spec.reverse else "fwd", "%+d" % c.spec.offset,
                          c.n_pairs, _fmt(score) + (" !" if warn else ""), _fmt(c.r2_chance, 2), _fmt(c.r2_raw),
                          "%+.3g" % c.slope if c.slope == c.slope else "", mark))
-        self.table.set_rows(rows)
-        self.table.fit_columns()
+        self.table.set_rows(rows)            # D-55: the build's widths, not fitted to each result
         self.table.set_empty_text(LAYOUTS_EMPTY if self.layout_note else
                                   "No candidate reaches %d pairs" % int(self.opts["min_pairs"]))
         # the best is selected, always: with the one in use selected "Use this alignment" stored the old
@@ -1948,7 +2059,7 @@ class Tab(TabBase):
         self.dis_list.delete(0, "end")
         for k in r["disagree"]:
             self.dis_list.insert("end", die_label(k))
-        self.und_label.configure(text="Undetermined: %d dies (too few pairs to tell on their own)" % r["undetermined"]
+        self.und_label.configure(text="%d undetermined (too few pairs to tell on their own)" % r["undetermined"]
                                  if r["undetermined"] else "")
         said = [m for m in r["messages"][:4] if m != self.layout_note]       # the notice says the layouts note
         self.msg_label.configure(text="\n".join(said + ["Positions of a die: " + r["grid"]]))
@@ -1961,7 +2072,7 @@ class Tab(TabBase):
         self.best_note = ""
         if cands and in_use is not None and in_use.get("exists") and cands[0].spec != use_spec and self.notice is None:
             self.best_note = "The best candidate differs from the alignment in use."
-            self.applies.configure(text=self.applies.cget("text") + "   " + self.best_note)
+            self.applies.configure(text=self.applies.whole_text + "   " + self.best_note)
         if cands:
             self._preview()
         else:
@@ -2028,15 +2139,6 @@ class Tab(TabBase):
             "%s (%d) %s%s" % (x["name"], x["n_features"], x["label"], (" [%s]" % x["origin"]) if x["origin"] else "")
             for x in r.get("groups", [])))
 
-    def _wrap_in_use(self, width: int) -> None:
-        bl = self.cards["stored"].body
-        used = sum(w.winfo_reqwidth() for w in bl.grid_slaves(row=0) if w is not self.in_use_label)
-        room = max(theme.px(200), int(width) - used - theme.px(24))
-        if abs(room - int(getattr(self, "_in_use_wrap", 0))) > 4:
-            self._in_use_wrap = room
-            self.in_use_label.configure(wraplength=room)
-            self.groups_label.configure(wraplength=max(theme.px(200), int(width) - theme.px(8)))
-
     def _notice(self, r: Dict[str, Any]) -> None:
         for b in self.notice_buttons:
             b.destroy()
@@ -2084,7 +2186,7 @@ class Tab(TabBase):
                                        "the project's group, not the same names. If they are the same features "
                                        "under other names, tell the project in Names..." % g["name"]}
         if self.notice is None:
-            self.notice_frame.grid_remove()
+            self._hide_notice()
             return
         bg = AMBER if self.notice["kind"] == "amber" else RED
         self.notice_frame.configure(background=bg)
@@ -2095,23 +2197,30 @@ class Tab(TabBase):
                 "Open Names...": lambda: self.app.open_names(csv=self.app.state.sem_dataset)}
         for k, ch in enumerate(self.notice["choices"] if lay else []):
             acts[ch] = lambda k=k: self.act_group_layout(k)
-        # the red text wraps in the card's width (a long note at P(460) ran past the card at 1280x775)
-        self._wrap_notice()
+        # D-55: the words wrap in the slot's width on two lines (cut after them, the whole in the tooltip), the
+        # buttons on one row under them; the slot keeps its size whatever it says
         for i, ch in enumerate(self.notice["choices"]):
             fn = acts.get(ch) or (lambda ch=ch: self.act_use_preferred("csv" if "this csv" in ch else "project"))
-            b = ttk.Button(self.notice_frame, text=ch, command=fn, style="Small.TButton")
-            b.grid(row=1 + i // 2, column=i % 2, sticky="w", padx=(0, theme.px(4)), pady=(theme.px(2), 0))
+            b = ttk.Button(self.notice_frame, text=ch, command=fn, style="Small.TButton", width=-4)
+            b.grid(row=1, column=i, sticky="w", padx=(0, theme.px(4)), pady=(theme.px(2), 0))
             self.notice_buttons.append(b)
-        self.notice_frame.grid(row=1, column=0, sticky="ew", pady=(theme.px(6), 0))
+        self._place_notice()
 
-    def _wrap_notice(self, e: Any = None) -> None:
-        """The notice's text wraps at the Candidates card's width (at most P(460), as before)."""
-        w = self.cards["candidates"].body.winfo_width()
-        room = min(theme.px(460), w - theme.px(20)) if w > 1 else theme.px(460)
-        room = max(theme.px(160), room)
-        if self.__dict__.get("_notice_wrap") != room:
-            self._notice_wrap = room
-            self.notice_label.configure(wraplength=room)
+    def _hide_notice(self) -> None:
+        self.notice_frame.grid_remove()
+        self.notice_frame.place_forget()
+
+    def _place_notice(self) -> None:
+        """The notice in its slot (tall tab) or over the foot of the Candidates card, the dies that disagree and the
+        message under it (short tab, CHARTS_FOLD_HEIGHT): either way nothing else moves when it comes (D-55)."""
+        nf = self.notice_frame
+        if self._charts_fold():
+            nf.grid_forget()
+            nf.place(in_=self.cards["candidates"].body, relx=0.0, rely=1.0, anchor="sw", relwidth=1.0)
+            nf.lift()
+        else:
+            nf.place_forget()
+            nf.grid(in_=self.notice_slot, row=0, column=0, sticky="nsew")
 
     def act_group_layout(self, index: int = 0) -> bool:
         """E-408: "Group the 30 x 20 csv...": the Registry's Group as collection... with the csv of that layout
@@ -2247,6 +2356,8 @@ class Tab(TabBase):
                 "assign_text": str(self.assign_btn.cget("text")),
                 "message": self.message, "tem_dies": list(r.get("tem_dies", [])), "die": r.get("die"),
                 "charts_folded": bool(getattr(self, "_charts_folded", False)),
+                # W7-ui-layout-rest: on a short tab the page of "3 Positions" / "5 Fit" shown; None: both shown
+                "chart_page": self.chart_page if self.charts_paged() else None,
                 "scope": self.scope or SCOPES[1], "feature": self.app.state.feature, "group": r.get("group"),
                 "options": dict(self.opts), "candidates": cands, "n_candidates": r.get("n_candidates", 0),
                 "best": c[0].spec.label() if c else None,
@@ -2262,14 +2373,14 @@ class Tab(TabBase):
                                                    "found_where": iu.get("found_where")},
                 "where": r.get("where", {}) if r else {}, "no_rows": self.no_rows_text(),
                 "table_where": prep_where(self.prep) if self.prep is not None else None,
-                "in_use_text": self.in_use_label.cget("text"), "notice": self.notice,
+                "in_use_text": self.in_use_label.whole_text, "notice": self.notice,
                 "layout_note": self.layout_note, "use_enabled": "disabled" not in self.use_btn.state(),
                 "use_scope": self.use_scope.get(), "can_realign": bool(self.realign_btn.winfo_ismapped()
                                                                        or self.realign_btn.grid_info()),
                 "can_go_back": bool(self.back_btn.grid_info()), "messages": list(r.get("messages", [])),
                 "groups": list(r.get("groups", [])), "positions": self.positions_text,
                 "die_box": self.die_var.get(),
-                "main_feature": self.main_feature, "status_head": self.status_head.cget("text"),
+                "main_feature": self.main_feature, "status_head": self.status_head.whole_text,
                 "status": [dict((k, v) for k, v in x.items() if k != "unmatched") for x in self.status_rows],
                 "pooled": dict((k, v) for k, v in ((self.status_data or {}).get("pooled") or {}).items()
                                if k in ("label", "r2", "n_pairs")) or None,

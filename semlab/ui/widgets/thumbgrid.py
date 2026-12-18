@@ -150,6 +150,11 @@ class ThumbGrid(ttk.Frame):
         off = max(0, (w - self.ncols * pw) // 2)
         self.x_shift = off
         self.canvas.configure(scrollregion=(-off, 0, w - off, max(1, nrows * ph + theme.px(GAP))))
+        # the empty message from the canvas's left edge, wrapped in its width: at the shifted origin with a fixed
+        # 360 px it ran off the right edge at 1280 (W7-ui-layout-rest)
+        pad = theme.px(12)
+        self.canvas.coords(self.empty, pad - off, pad)
+        self.canvas.itemconfigure(self.empty, width=max(theme.px(60), w - 2 * pad))
         self._place_sel()
         self._sync_rows()
 

@@ -10,7 +10,7 @@
       "keywords": [],
       "rules": [
         {"rule": "Make every test and bench window through semlab.ui.background and assert its state, never its position", "lessons": ["L-66"]},
-        {"rule": "Run new window code alone under a scratch Watcher wrapper first, and put every scratch script that makes an App or a pool under a main guard", "lessons": ["L-51", "L-224"]},
+        {"rule": "Run new window code alone under a scratch Watcher wrapper first, its child in UTF-8, and put every scratch script that makes an App or a pool under a main guard", "lessons": ["L-51", "L-224", "L-298"]},
         {"rule": "Run the whole suite only through checks/qa.py from the Bash tool, and name every skip from its SKIPPED lines", "lessons": ["L-134", "L-265"]},
         {"rule": "Line-buffer stdout in test support modules so the check's tail shows the summary", "lessons": ["L-20"]},
         {"rule": "Name scratch paths in full and put multi-step shell work in a script", "lessons": ["L-19", "L-40"]}
@@ -26,27 +26,31 @@
       "keywords": [],
       "rules": [
         {"rule": "Assert how the result is made, not only that it runs: how each feature enters, the true coefficients, the rows", "lessons": ["L-133"]},
-        {"rule": "Show the test can fail: run each named fault through it with the owning role's switch and report what it misses", "lessons": ["L-171"]},
+        {"rule": "Show the test can fail: run each named fault through it with the owning role's switch and report what it misses", "lessons": ["L-171", "L-355"]},
         {"rule": "Mark a line the product cannot meet yet expectedFailure, name the role, and report it as not met", "lessons": ["L-98"]},
         {"rule": "Count a stub as no test, and turn it into a measurement in the run its hook lands", "lessons": ["L-226"]},
         {"rule": "When a decision changes what the product does or the keys it produces, move every test it touches and map truth keys through one helper read from the frame", "lessons": ["L-235", "L-258"]},
-        {"rule": "Prove each line in the built application through the App test hook, assert each dialog field before pressing Create, and say per line where it was shown", "lessons": ["L-259"]},
+        {"rule": "Prove each line in the built application through the App test hook, assert each dialog field before pressing Create, and say per line where it was shown", "lessons": ["L-259", "L-358", "L-346"]},
         {"rule": "Before reporting an error inside semlab/, compare the file mtimes with the run's start and rerun on a git archive copy of the last commit", "lessons": ["L-260"]},
-        {"rule": "Base a verdict or a request on a run of your own: reproduce another role's number with its setup, and run its test change on a copy", "lessons": ["L-225", "L-267"]},
-        {"rule": "Keep a new helper or child to what A1 allows and smoke it on a small set before a slow case", "lessons": ["L-170", "L-172"]}
+        {"rule": "Base a verdict or a request on a run of your own: reproduce another role's number with its setup, and run its test change on a copy", "lessons": ["L-225", "L-267", "L-347", "L-354"]},
+        {"rule": "Keep a new helper or child to what A1 allows and smoke it on a small set before a slow case", "lessons": ["L-170", "L-172"]},
+        {"rule": "Assert the product's state by its structured fields (spec, fix, in_use), never by its display text, and turn keys into text before searching words", "lessons": ["L-288", "L-289", "L-302", "L-345", "L-360"]},
+        {"rule": "Keep a product function on a test class as a module or a staticmethod, never a bare function", "lessons": ["L-276"]}
       ],
       "lessons": []
     },
     {
       "topic": "fixture-design",
       "when": "Use when you design, change, reshape or regenerate a synthetic fixture, a TEM profile, a preset or truth.json, or set a recovery bar on them.",
-      "paths": ["tools/synth/generate.py", "tools/synth/verify.py", "tools/synth/levels.py", "tools/synth/awkward.py", "tools/synth/per_wafer.py", "tools/synth/by_dataset.py", "tools/synth/many_large.py", "tools/synth/renamed.py"],
+      "paths": ["tools/synth/generate.py", "tools/synth/verify.py", "tools/synth/levels.py", "tools/synth/awkward.py", "tools/synth/per_wafer.py", "tools/synth/by_dataset.py", "tools/synth/many_large.py", "tools/synth/renamed.py", "tools/synth/placed.py", "tools/synth/make_fixtures.py"],
       "tools": [],
-      "keywords": ["preset", "truth.json", "profile", "grid_profile", "noiseless_worst", "wrong window", "candidates", "series kind", "die_offset", "recovery", "sample_data", "per_wafer_edge", "by_dataset", "REAL_CSV", "one csv per wafer", "former_files", "two_wafers", "condition column", "text column", "make_fixtures"],
+      "keywords": ["preset", "truth.json", "profile", "grid_profile", "noiseless_worst", "wrong window", "candidates", "series kind", "die_offset", "recovery", "sample_data", "per_wafer_edge", "by_dataset", "REAL_CSV", "one csv per wafer", "former_files", "two_wafers", "condition column", "text column", "make_fixtures", "placed", "one pitch off", "regenerate"],
       "rules": [
-        {"rule": "Score every series kind and every TEM length of a designed fixture in the numpy check before calling it right", "lessons": ["L-17", "L-18", "L-41"]},
+        {"rule": "Score every series kind, every TEM length and every moved position of a designed fixture in the numpy check before setting a bar or calling it right", "lessons": ["L-17", "L-18", "L-41", "L-300"]},
+        {"rule": "Regenerate a shared fixture folder in scratch, compare every old file by hash, then add the new files and os.replace truth.json", "lessons": ["L-301"]},
         {"rule": "When a fixture adds an effect or a condition column, recheck every recovery bar with the features that carry it and cross the column with the TEM dies per csv", "lessons": ["L-39", "L-234"]},
-        {"rule": "Give a fixture the columns a sampled or first-rows guess would misread, with their roles in truth.json", "lessons": ["L-97"]},
+        {"rule": "Give a fixture the columns a sampled or first-rows guess would misread, with their roles in truth.json", "lessons": ["L-97", "L-316"]},
+        {"rule": "Name a profile by the axis it runs along, test a flip by enumerating every turn and flip, and assert each level of a fixture with input error against its own truth", "lessons": ["L-315", "L-317", "L-359"]},
         {"rule": "When a fixture's shape changes, walk the default flow on it in the window and give every scenario of an old csv a collection of the new ones", "lessons": ["L-264", "L-266"]}
       ],
       "lessons": []
@@ -56,13 +60,15 @@
       "when": "Use when a bench scenario or an acceptance test measures a time or a memory peak, or a timing, a headroom or a timeout has to be judged and reported.",
       "paths": ["tools/bench/scenarios.py", "tools/bench/__main__.py", "tests/e2e/test_bench.py", "tests/e2e/_few_dies_child.py"],
       "tools": [],
-      "keywords": ["timeout", "budget", "headroom", "median", "_timed_draw", "idle_baseline", "quiet_baseline", "check_budget", "budget not shown", "SEMLAB_SLOW", "peak_mb", "judge", "gc.collect", "G1", "G4", "G5", "G6", "G7"],
+      "keywords": ["timeout", "budget", "headroom", "median", "_timed_draw", "idle_baseline", "quiet_baseline", "check_budget", "budget not shown", "SEMLAB_SLOW", "peak_mb", "judge", "gc.collect", "G1", "G4", "G5", "G6", "G7", "StallMonitor", "stall budget", "restarted", "stack probe"],
       "rules": [
         {"rule": "Time a short draw as the median of 3 with gc.collect() before each, and print every sample", "lessons": ["L-50"]},
         {"rule": "Judge a window-free baseline by machine CPU % and lateness above two ticks, never one tick", "lessons": ["L-96"]},
         {"rule": "Quote headroom from the suite's own run with no other role at work, and measure again before filing it", "lessons": ["L-135"]},
         {"rule": "Rerun a timeout once and check the mtimes under semlab/ before reporting it as a product bug", "lessons": ["L-21"]},
-        {"rule": "A timing skipped in the acceptance run is a budget not shown, not a pass: measure it again on a quiet machine", "lessons": []}
+        {"rule": "A timing skipped in the acceptance run is a budget not shown, not a pass: measure it again on a quiet machine", "lessons": []},
+        {"rule": "Judge a stall budget on its spread over five or more quiet runs against the reference readings, never on a vote", "lessons": ["L-310"]},
+        {"rule": "Make a bench line or a probe show what it read before its verdict is believed: a restart from the first job's own end state, a probe's sample count and instance", "lessons": ["L-275", "L-309"]}
       ],
       "lessons": []
     },

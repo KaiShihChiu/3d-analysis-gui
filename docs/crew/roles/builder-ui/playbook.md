@@ -46,6 +46,8 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Context: `app.state.set(...)` publishes one `"context"` event; changing `sem_dataset` resets wafer,
   care area, die, feature unless given together.
 - Process functions are module-level in `semlab.data`/`semlab.ml` (`semlab.runtime.demo` for fakes).
+- D-49: a csv or wafer is named for the reader only through `project.wafer_label` / `csv_label` (never "%s / %s");
+  a tab that shows names keeps the keys and names them again in `relabel()` (the bus's "labels" event), no job on data.
 - Widget attributes must not shadow tkinter internals: never name an attribute `_options`, `state`,
   `_w`, `_name`, `tk`, `children`, `master` on a widget subclass.
 
@@ -79,7 +81,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   database; an explicit grey style (Muted/Error/Title.TLabel) needs `card.paint(widget)` after a
   dynamic rebuild. `option_add("*Font")` overrides a style's font: pass `font=` on the widget.
 - ttk buttons have an 11-character minimum width: `width=-4` (or 0) keeps a 1280 column narrow.
-- The 1280x775 window is short: a note label that is empty must `grid_remove` (`model._note`).
+- D-55: a layout does not move with the data. A text that follows the data is a `widgets/cutlabel.CutLabel` (fixed
+  lines, cut after a whole word, the whole in its tooltip) that stays gridded when empty; a table's widths come
+  from its build (`fit_headers`, `keep_filled`), never from a fill. `tests/ui/test_layout_stable` asserts it per
+  tab, state and size: a new widget that moves goes into `layout_geometry.FIXED` and is fixed, not excepted.
+- The 1280x775 window is short: room for a note goes into a card's title line or beside a heading, not a new row.
 - `theme.px(n)` scales with the display: at the owner's 125 % a `px(800)` height threshold is 1000 real
   px, more than the 2048x1100 window's tab (about 915). Set fold thresholds from the walk's real tab
   heights (about 590 at 1280x775, 915 at 2048x1100), not from the window size.
@@ -92,7 +98,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Cancelling a `TabBase.debounce` timer by hand must `self.app.release(self.key(name))` too, or
   `wait_idle` waits for it forever.
 - `App(test_mode=True)` drives the tabs: `wait_idle()`, `set_context(sem_dataset="LOT01_grid", ...)`,
-  `tab(n).test_state()/test_action()`; fixtures `tests/ui/fixtures.make_project(folder)` (2 s).
+  `tab(n).test_state()/test_action()`; fixtures `tests/ui/fixtures.make_project(folder)` / `by_dataset(folder)`
+  (generated once per process, copied).
+- E-503: tests/ui must stay under 450 s (check limit 900). A test waits with `helpers.settle(app)` /
+  `wait_charts(app)` (the charts' resize timers and `wait_idle`), never a fixed sleep loop; a class that does not
+  test registering starts from `fixtures.workspace_copy(key, ws, build)`. Time a change with a per-class timer (a TestResult hook writing seconds per class and the machine's CPU) before and after.
 - A chart drawn in `on_show`'s first slice is still 1x1: it renders at its requested size, then again on
   `<Configure>` (Model: 74 ms). Wait until it has a size (`model._page_unsized`, `features._map_part`);
   a debounced draw also checks `self.visible`, or it paints beside the next tab's switch.
@@ -108,6 +118,12 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   suite's end). `App.close` replaces the commands; a test's tearDownClass sets its attributes to None.
 - Stall gaps with 0 ms of Python are Tk's native switch paint (about 0.4 ms per widget); trace them with
   the scratch `probe_gaps.py` pattern (CallWrapper, `JobManager._call`, `Chart.redraw`) before changing code.
+- A mixin (`LinesMixin` of PlacePage) shares one namespace with the page: grep the whole class for an attribute
+  name before adding one (`check_var` was the Proof page's), and never redraw from stale `self.data` in a reset
+  (`_apply_structure(redraw=False)`: the old site's profiles had set the new care area's turn).
+- The Place bar's first line at 1280 x 775 / 125 % is full: `csv_label` is the flexible part (chars=2); the layout
+  test counts a label cut when its request exceeds its width, so a label that must stay whole needs room elsewhere.
+- A probe that starts an App needs `if __name__ == "__main__":` (the process pool re-imports `__main__`).
 
 ## Rules I always follow
 - rewrite handoff.md every run; claim nothing without an artifact

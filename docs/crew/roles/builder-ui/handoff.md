@@ -1,67 +1,44 @@
-# builder-ui handoff
-
 ## as of
-- run 20261216-233741-d16e4d (written by the hook at the hand-back)
-- 2026-12-17, W7-ui-stall-stack, changed partway by the owner's rule of 2026-12-17 (the coordinator's message): stop looking for the cause, judge quiet misses by median + 5 sd, do the second part, run the check green once.
-- All numbers come from Python 3.8 in `.venv`. S = the scratch folder of this run. Nothing is committed. The run-start copies of semlab/ui, semlab/runtime and tests/ui are in S/bak/start/.
+- run 20261218-065618-a2f19f (written by the hook at the hand-back)
+- 2026-12-18
 
 ## did
-- **W7-ui-stall-stack**, 1 part (E-463): **done as re-scoped**. The cause was narrowed down but not fixed, and the product code is unchanged (all probes ran from scratch). The five alone runs are no longer asked for.
-  - The stall and latency verdicts now go through `tests/_timing.judge_reading`:
-    - `tests/ui/helpers.check_budget(..., readings=[(key, value, budget), ...])`;
-    - a quiet miss inside median + 5 sd (or with fewer than 5 recorded readings) is "noted" and the test passes;
-    - beyond that limit it fails as "outlier";
-    - a loaded machine reads "not shown", as before;
-    - quiet readings that meet the budget are recorded too.
-  - Each number has a stable key:
-    - `ui.stall_real_jobs.p99/.max`;
-    - `ui.latency_model_run.switch_median/.switch_worst/.stall_p99/.stall_max/.stall_max_all`;
-    - `ui.three_jobs.*` (TabsETest);
-    - `ui.scope_rows_change.first_paint/.stall_p99/.stall_max`;
-    - `ui.stall_demo_jobs.*` (test_app), `ui.startup.mapped_s`;
-    - `ui.experiments_2000.*`, `ui.predict_output_240k.repaint_worst`;
-    - `ui.images_thumbs_250.gap_max`, `ui.images_scroll_20000.gap_max`;
-    - `ui.virtualtable_1m.*`, `ui.virtualtable_sort_filter.*`.
-  - No budget number changed and nothing is skipped. A new test, `test_budget_rule.test_readings_go_through_the_owners_outlier_rule`, covers noted, outlier and not shown on a temporary history file.
-- Second part:
-  - **Captures, done.** 2048x1152 client at 120 dpi, in S/shots/; the readings are in S/shots/walk_2048x1152_120.txt. All four hashes (sha256, first 16 hex characters) differ:
-    - model_radius `3c9e34b9d0ae2510`: Model results > Radius, chart 1296x661, n 24, title whole, nothing left out, legend and caption outside the plot;
-    - experiments_parity `3532ce60c98e485f`: Parity page, chart 2008x532;
-    - predict_radius_all `2686a0697cce2a0e`: view radius_all, 5 groups, 125 dies, title "Every wafer (5): ...";
-    - predict_radius_one `e5376a8fbfd0e449`: view radius, 1 group, 25 dies, title "LOT01 / LOT01_grid:W01: ...".
-    - The walk asserts each view before its shot (`p["view"]`), then idles and repaints, then captures.
-  - **Model-results Radius at 2048, not reproduced on today's code.** The page fills its room (1296x661 of the results column). The title is whole, the 2-wafer legend is whole, and `left_out` is []. In the Predict captures the five legend names are whole too. Nothing was changed.
-  - **test_meta_filter test_7, done.** The test sets the toast lifetimes (`toast.ACTION_MS`, `INLINE_MS`) to 10 minutes and restores them in cleanups, so `_settle`'s wait on a loaded machine cannot outlive the note. The module passes alone (12 OK).
+- W11-ui-split (D-59): the Images tab is split. Images (viewer, Feature sets, Extract) stays; the new main tab "Image features" (after Images, Ctrl+5; eight tabs, Ctrl+1..8) holds Place, Refine, Proof and Position features behind one step bar (`widgets/stepbar.py` `StepBar`). A step not yet open is disabled with its reason as tooltip (Refine and Proof: "Store a placement first ..."; Position features: "Accept a placement proof first ..."). The folder list is one `FolderPane` (`tabs/folderpane.py`) on both tabs, the same selection (bus event "folders"). Tabs stay lazy. No empty "Recipe and batch" step; a step is one more entry in `imgfeat.STEPS` (+ a page) to add.
+- Place pane: one step's controls at a time (`Place.step()`, `act_goto`, `step_states`, `summaries`); a finished step is one clickable line above (`side_sum`, two fixed lines, `view_seg` Controls | csv plot only in a short window). In the Lines kind the grid rows are hidden; "Adjust by hand" brings them back.
+- One of each: Flip in Lines only the csv y/x Same|Opposite; Bright/Dark one pair per projection (in the ROI rows); ONE channel name function `images_jobs.channel_label` (internal=BSE, topoN=SE N, sumExternal=SumEx; stored names unchanged) used by the Place title, mean-structure title, viewer, drop-downs, `posfeat_page.short_name` (IMG_<channel>_...); the stored words and the proof words are two lines (`stored_label`, `proof_line`); conclusions (columns, direction and how, counts, stored, proof) are in the normal colour, explanations stay gray, refusals red. Position features tables (Correlations, Against TEM, Jumps): fixed content-based widths (name 230 px), no stretch column, the table is as wide as its columns (no empty half).
+- W11-ui-sumex (E-568, E-569, E-574, E-575): the registry scan passes `sum_external=True`; progress says "making SumEx of site N"; the finished status says "SumEx made for N sites" and the first `summary.warnings` (all in `Tab.scan_warnings`). Label "SumEx" everywhere; its tooltip names the file (`channel_tip(channel, path)`, path from `site_channels()["path"]`; `placing_jobs.site_channels_job` now gives that path, so the viewer reads SumEx_Site_<N>.tiff as any image).
+- Measured:
+  - Image area (image + profiles) at 1920x1080: before 961 x 637, after 1125 x 682 (image 1043 x 620); 2048x1152: before 1089 x 709, after 1253 x 754; 1280x775: before 510 x 332, after 545 x 371.
+  - First show: Images tab build 34-51 ms (was 218 ms with the Place and Position pages inside), Image features 122-168 ms.
+  - Viewer site change on SumEx: file read 18-24 ms each (sample images), site change plus channel switch 90-147 ms wall in the probe, Tk stall max 22 ms; the brief's 0.06-0.08 s for 2000x2000 is also under 100 ms. NO array cache built (none needed; not measured on a real 2000x2000 file: no such fixture, tifffile absent).
+  - Stalls: budget log of the full check shows only the earlier "noted" ones (stall_demo_jobs, latency_model_run, outside tab changes of mine).
+- Controls moved (nothing lost):
+  - Folders card: now on both tabs (compact on Image features, 185 px).
+  - Extract card, viewer, Feature sets: Images only.
+  - Place, Refine, Proof, Position features pages: Image features tab; the page buttons and the `csv|Sites|Lines|Refine|Proof` segment are the step bar + the summary lines + (short window) `view_seg`.
+  - Sites pane = Place step of the grid kind; Lines pane = Place step of the lines kind.
+  - Lines kind, behind "Adjust by hand": Draw ROI, Whole, Flip, Turn 0 ok, Drag, px/um, Turn 90, Flip x, Flip y, Offset, Apply, Two points. The grid Bright/Dark pair is gone from the lines kind (the per-projection pairs are in the ROI rows).
+- Captures: docs/crew/roles/builder-ui/captures/W11-split/ (each step, lines and grid kind, Images viewer and Feature sets, 1920x1080 and 2048x1152; `before/` holds the old probe shots).
+- Tests: new tests/ui/test_imgfeat.py (10 tests); updated test_placing, test_placing_lines, test_lines_rest, test_placing_approx, test_app, test_images, test_layout_stable, layout_geometry for the new tab.
 
 ## checks
-- `checks/builder-ui.py` once on the final code: **OK**. 253 tests, 0 skipped, 0 window violations (7602 polls); the desktop, shadow and groupby scans found 0. Log: S/check_A.log; budgets: S/budgets_A.log.
-  - StallWithRealJobsTest: p99 33.85 [met]; max 134.7 [noted] (one tick over 100 ms; under 5 quiet readings were recorded yet; CPU quiet).
-  - LatencyTest switch: median 12.7, worst 21.2 [met] (features 21, alignment 8, model 16, ...). The W7 gain is kept.
-  - TabsETest three jobs: switch median 10.4, worst 52.5 [met].
-- tests.ui.test_budget_rule: 7 OK. tests.ui.test_meta_filter alone: 12 OK.
-- No python process is left (Win32_Process: none).
+- checks/builder-ui.py: OK (349 tests, 715 s; background poller 0 violations in 11461 polls; desktop scan 0, shadow scan 0, groupby scan 0).
 
 ## left
-- StallWithRealJobsTest under the tab stack, for whoever picks it up again. Every reading below was quiet (CPU 0-14 %, idle Tk p95 6.0-6.6 ms) and came from S/probe_gaps.py with S/run_probe.py, using the `PROBE_MODE` variants:
-  - `now` (the code), 11 runs: p95 19.0-25.8, p99 25-38, max 41-157. 2 of 11 missed: max 99 and 157 (the same miss qa saw).
-  - `park` (hidden tabs unmapped after every switch, as the notebook had them), 9 runs: p95 13.6-15.5, p99 18-30, max 43-81 (once 155). This mode costs the switch gain: LatencyTest median 30-35 against 12-15 now (S/run_lat.out).
-  - These did **not** help (p95 17-25): hidden charts and tables kept from drawing (`gate`, `gatechart`, `gatetable`); hidden frames moved off the stack, still mapped (`offside`); parking a hidden tab when one of its keyed jobs or debounces fires (`parkchg`, LatencyTest median 12-14 kept); parking a stale tab before it is shown (`stalepark`, `stalechg`).
-  - What the probes show:
-    - The extra lateness falls in the 40 ms after a switch and runs outside Python, about 10 ms per switch (S/analyse.py, S/analyse2.py).
-    - The Python draws of hidden tabs are the same in both modes.
-    - A micro probe (S/micro_display.py) shows that a mapped frame covered by a sibling still pays the whole Tk display: 37 ms for 2,000 canvas items, against 0 when unmapped.
-    - With no job running (S/probe_switch.py), the stack switch is cheaper than a remap: painted 26-40 against 45-70 ms. That holds with a busy Python thread too.
-  - Candidate cause, not proved: a raised frame's paint repeats the redisplay of what its `on_show` just changed. A remap paints once, after the changes.
-- The audit's "Radius page small at 2048" did not reproduce. If qa still sees it, the capture's window size and dpi are needed.
+- The Model tab's feature columns still show raw IMG_<channel> names (stored names unchanged); only the Position features tables convert them.
+- The 1280x775 walk is covered by test_layout_stable and test_lines_rest (green); no separate 96 dpi walk beyond them. The chart cell in the lines Place pane at 1920x1080 is 201 px (limit 200): tight.
+- The W11-ui-recipe step (Recipe and batch) is not built (not asked).
+- Refine and Proof captures show those panes with the state of the fixture, not a finished run.
 
 ## Discovered
-- tests/ui/helpers.py: `check_budget(testcase, ok, what, baselines, readings=None)` and `_quiet_for_timing` (idle-Tk baselines in tests/_timing's form); the stable keys are listed under `## did`.
-- tests/ui/test_budget_rule.py: `test_readings_go_through_the_owners_outlier_rule`.
-- tests/ui/test_meta_filter.py test_7: toast lifetimes patched for the test.
+- New files: semlab/ui/tabs/imgfeat.py (the tab, `STEPS`, `act_step`, `steps_refresh`), semlab/ui/tabs/folderpane.py (`FolderPane`), semlab/ui/widgets/stepbar.py (`StepBar`).
+- placing.py: `step`, `act_goto`, `step_states`, `summaries`, `_steps_changed`, `side_sum`, `view_seg`, `csv_view`, `grid_row` / `grid_bits`, `stored_label` + `proof_line`; placing_lines.py `_grid_rows_shown`; SIDE_WIDE_MIN 415; `copy_label` and `cols_label` are 3 lines.
+- images_jobs.py `channel_label` / `channel_tip(channel, path)` / `channel_order` (SumEx); registry.py `_scan` (sum_external), `_scan_progress`, `_scanned`, `scan_warnings`; tests/ui/layout_geometry.py FIXED has "images" and "imgfeat".
 
 ## Requests
 - none
 
 ## Lessons
-- I probed the stall cause for 2 hours across 8 variants, and the owner's priority changed before a fix => rule: when a timing miss has no single-variant cause after the first A/B round, report the readings and ask whether the miss is worth more time before starting more variants.
-- Gating hidden chart and table draws changed nothing, while unmapping the hidden tabs did => rule: before building a fix that keeps one kind of widget from drawing, A/B the coarse premise first (unmapped against mapped), then narrow it down one kind at a time.
+- A narrower side column to give the image 1100 px cut the sentences and the chart cell (test_lines_rest) => rule: when moving width between columns, run test_lines_rest and test_layout_stable at once, and give the sentences lines (3) rather than width.
+- The first SumEx test expected the derived key but the scan had written the file => rule: after a scan option changes what files exist, re-read every test that names a path.
+- A test read `sum_shown` (empty at the Place step) as the summaries => rule: test the model method (`summaries()`) for what is finished, the page state for what is shown.

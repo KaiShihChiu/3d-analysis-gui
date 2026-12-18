@@ -9,7 +9,7 @@ The contract promises that a narrower or faster path gives the same tables: a `d
 
 ## Do first
 
-- Old code (scratch copy) against new on every fixture, value for value, per_wafer_edge at both care areas included; name each difference, and count a planted case apart.
+- Old code (scratch copy) against new on every fixture, value for value, per_wafer_edge at both care areas included; name each difference; count a planted case apart and the entries built.
 - Fewer rows or `where=`: groups, tolerances, pitch and grid from the facts (`facts=`) or a guard; count per table the cells a fall-back changes.
 - Tests store anchored specs as the product does, keep a one-die-row case, and assert their die selection.
 
@@ -24,6 +24,26 @@ Why: the literal D-35 rule let a code column filled on every row take the struct
 Example: run 20261215-045719-6c7cd3 wrote scratch `compare_groups.py` (old features.py against new: key, features, n_rows, kind, layout); run 20261215-103116-bc5bf2 compared 1,797 alignment items on 15 cases, old on every row against new with facts plus a `dies=` load: 0 differences, after the first run of it found 1. Run 20261215-175909-7013bb reported "`alignments()` under ids is equal on every fixture once the override stored on purpose (Gk2) is set aside".
 
 Lessons: L-136, L-137, L-243
+
+### Compare cached objects attribute by attribute, never by pickled bytes, and count the entries built per kind and side before calling a comparison equal
+
+Compare a facts object, a plan or any cached result through its attributes with a deep compare (frames by value), not by `pickle.dumps` bytes or file hashes. In every old-against-new dump, print per kind (load, groups, die tables, facts) and per side how many entries were built and how many came back as an error or a refusal; "equal" counts only when the built numbers are the expected ones and not zero, and the handoff quotes them.
+
+Why: in W7-data-csv-label the bytes of `collection_facts` just built and of the same facts read back from their file differed with every value equal, so the byte compare could prove nothing about a display-only change. In W8-refined-points the dump read the die tables through an attribute that does not exist, every one of 187 tables was an error on both sides, and the first comparison said "equal" over nothing.
+
+Example: tests/data/test_csv_label.py `_snapshot(ws)` and `_same(a, b, where=...)` compare `collection_facts` attribute by attribute; run 20261217-015756-3840c3 quoted "`build_die_table(tem=None)` (187 tables, 5,748 rows: frame, features, warnings, enters)" once the dump built them.
+
+Lessons: L-292, L-322
+
+### A column the workspace adds to a csv's table rides on an existing group, and old and new tables are proved equal on every fixture first
+
+A column that the workspace adds to every load of a csv (IMG_DX / IMG_DY from the refined points, `store._with_moves`) is not a feature for the group rule to place: attach it to an existing location group, its key, rows and grid taken from that group's own features. Before building anything on the column, prove the load, `location_groups`, `build_die_table` and the collection facts equal to the old code on every fixture, less the new column.
+
+Why: through the group rule as it stood, the moves would have formed a group of their own or changed the host group's key, and a changed key loses that group's stored alignments and every table built on them; the owner would see alignments vanish after a refinement with no error.
+
+Example: W8-refined-points (run 20261217-015756-3840c3) added IMG_DX / IMG_DY after the csv's own features in `_load_sem_keyed`; its old-against-new run compared, over the tools.synth presets small to placed_approx, sample_data, synth.project_csvs and two `make_data` csv, each csv's load, `location_groups`, `build_die_table` and one-csv collection facts per care area before the moves were offered.
+
+Lessons: L-323
 
 ### On fewer rows or under a condition, take what is read from the points from the whole data or guard it, run the guard on every fixture, and count per table the cells a fall-back or a differing cached thing changes
 
@@ -97,7 +117,7 @@ Lessons: L-183, L-211
 
 ## Before hand-back
 
-- The handoff names the fixtures compared (per_wafer_edge 500 and 1000 among them), the count of differences, and each difference as intended or a fault.
+- The handoff names the fixtures compared (per_wafer_edge 500 and 1000 among them), the entries built per kind and side (not zero, not errors), the count of differences, and each difference as intended or a fault.
 - A new "same tables" test uses anchored stored specs, asserts its die selection, and fails on a scratch copy of the old code where it should.
 - A collection test has a member lacking part of the input (and, for a count beside a load, a member losing all its rows); both pandas (`py -3.12` check, `.venv` tests/data) pass it.
 - A guard's fall-back is quoted with the differing cells per table it prevents (0 in a table means that table did not need it).

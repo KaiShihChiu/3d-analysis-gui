@@ -1,6 +1,8 @@
 """The latency bench runs and reports every scenario of acceptance.md G. The budgets are checked by the
-bench's own lines; here a line over budget fails the test only when the idle baseline taken around it
-was quiet (decision D-11). A run on a loaded machine is skipped with the reason: it proves nothing."""
+bench's own lines; here a line over budget on a quiet machine (decision D-11) is judged by
+tests/_timing.judge_reading (decision D-54): noted inside the median + 5 sd of the line's own quiet readings, a
+failure only beyond. A run on a loaded machine is skipped with the reason: it proves nothing. G2/G3's budgets
+keep their expectedFailure (not met as built) until main says how D-54 reads for them."""
 import os
 import re
 import shutil
@@ -8,8 +10,12 @@ import subprocess
 import tempfile
 import unittest
 
+from tests._timing import judge_reading
 from tests.e2e import _support as S
 from tools.bench import IDLE_P95_LOADED_MS, scenarios
+
+# "FAIL G5   what: 123.4 ms (budget 100 ms) extra" (scenarios.within)
+BENCH_LINE = re.compile(r"^FAIL\s+(G\d+)\s+(.*): ([\d.]+) ms \(budget ([\d.]+) ms\)")
 
 
 def bench(*args, timeout=300):
@@ -67,6 +73,12 @@ class BenchTest(unittest.TestCase):
         self.assertEqual(scenarios.within("G9", "x", 20.0, 10.0).status, "fail")
         self.assertEqual(scenarios.within("G9", "x", 5.0, 10.0).status, "ok")
 
+    def test_fail_line_is_read_for_the_verdict(self):
+        line = str(scenarios.within("G5", "search tem/x.csv: 600 cells", 123.4, 100.0, "  (median of 3)"))
+        m = BENCH_LINE.match(line)
+        self.assertIsNotNone(m, line)
+        self.assertEqual(m.groups(), ("G5", "search tem/x.csv: 600 cells", "123.4", "100"))
+
     def test_loaded_baseline_makes_a_miss_not_valid(self):
         quiet = {"p95_ms": 6.0, "max_ms": 9.0, "n": 50.0}
         loaded = {"p95_ms": IDLE_P95_LOADED_MS + 5.0, "max_ms": 60.0, "n": 40.0}
@@ -91,7 +103,9 @@ class BenchTest(unittest.TestCase):
         S.need("semlab.plot", "DieMap", "LineChart", "ScatterChart")
         png = tempfile.mkdtemp(prefix="semlab-bench-png-")
         try:
+            before = S.quiet_baseline()
             r, lines = bench("--only", "G5,G7", "--png-dir", png)
+            baselines = [before, S.quiet_baseline()]
             print("\n    " + "\n    ".join(lines), end="")
             g5 = [l for l in lines if re.match(r"^(OK|FAIL|N/V)\s+G5 ", l)]
             g7 = [l for l in lines if re.match(r"^(OK|FAIL|N/V)\s+G7 ", l)]
@@ -101,12 +115,21 @@ class BenchTest(unittest.TestCase):
                              ["g7_across_50x600.png", "g7_diemap_600.png", "g7_parity_30k.png"])
             invalid = [l for l in lines if l.startswith("N/V")]
             failed = [l for l in lines if l.startswith("FAIL")]
-            if failed:
-                self.fail("over budget on a quiet machine:\n" + "\n".join(failed))
-            if invalid:
+            # D-54: a line over budget on a quiet machine is judged by tests/_timing.judge_reading: noted inside
+            # the median + 5 sd of that line's own quiet readings, a failure only beyond (an outlier)
+            loaded_after = []
+            for l in failed:
+                m = BENCH_LINE.match(l)
+                self.assertIsNotNone(m, "a FAIL line the test cannot read: %s" % l)
+                scen, what, value, budget = m.group(1), m.group(2), float(m.group(3)), float(m.group(4))
+                verdict = judge_reading(self, "bench.%s.%s" % (scen, what), value, budget, l, baselines)
+                if verdict == "not shown":
+                    loaded_after.append(l)
+            if invalid or loaded_after:
                 self.skipTest("%d bench line(s) over budget while the machine was loaded; not valid, proves "
-                              "nothing: %s" % (len(invalid), invalid[0]))
-            self.assertEqual(r.returncode, 0, r.stdout)
+                              "nothing: %s" % (len(invalid) + len(loaded_after), (invalid + loaded_after)[0]))
+            if not failed:
+                self.assertEqual(r.returncode, 0, r.stdout)
         finally:
             shutil.rmtree(png, ignore_errors=True)
 

@@ -192,12 +192,14 @@ class SamePixelsTest(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "win32", "GDI: Windows only")
 class TkLookPainterTest(unittest.TestCase):
-    """`TkLookPainter` against Tk's canvas items, lines of every pen width and dash style used."""
+    """`TkLookPainter` against Tk's canvas items, lines of every pen width and dash style used.
 
-    def test_lines_and_ovals_match_tk(self):
-        from semlab.plot._tklook import TkLookPainter
+    The capture (`paint_probe.capture`) waits for this window's drawn frame and retries a read that
+    is not drawn, of the wrong size or of another window (E-494); it never looks at the content, so
+    one wrong pixel on either side still fails (the two `one_wrong_pixel` cases)."""
+
+    def window(self):
         from ._background import background
-        from .paint_probe import capture
         root = tk.Tk()
         try:
             mode = background(root, "620x440")
@@ -207,6 +209,14 @@ class TkLookPainterTest(unittest.TestCase):
         self.addCleanup(root.destroy)
         if mode != "cloaked":
             self.skipTest("not cloaked: no pixels to read")
+        return root
+
+    def both(self, wrong_on=None):
+        """(Tk's pixels, the painter's pixels, tries the capture took); `wrong_on` "tk" or "painter"
+        adds one pixel of another colour at (300, 200) on that side."""
+        from semlab.plot._tklook import TkLookPainter
+        from .paint_probe import capture
+        root = self.window()
         W, H = 600, 420
         c = tk.Canvas(root, width=W, height=H, bg="white", highlightthickness=0)
         c.pack()
@@ -228,8 +238,11 @@ class TkLookPainterTest(unittest.TestCase):
             c.create_line(*co, **kw)
         for cx, cy, r in ovals:
             c.create_oval(cx - r, cy - r, cx + r, cy + r, fill="#3355aa", outline="", width=0)
+        if wrong_on == "tk":
+            c.create_rectangle(300, 200, 301, 201, fill="#ff0000", outline="", width=0)
         root.update()
-        tk_px = np.asarray(capture(c, int(root.wm_frame(), 16)).convert("RGB")).astype(int)
+        shot = capture(c, int(root.wm_frame(), 16))
+        tk_px = np.asarray(shot.convert("RGB")).astype(int)
         p = TkLookPainter(W, H, 0, 0, 1.0, "#ffffff")
         p.line([150.3, 5, 150.3, 270], "#ebebeb", 1.0)
         for co, k, gw, dash in lines:
@@ -238,9 +251,26 @@ class TkLookPainterTest(unittest.TestCase):
         p.k = 1.0
         for cx, cy, r in ovals:
             p.oval(cx, cy, r, fill="#3355aa")
+        if wrong_on == "painter":
+            p.rect(300, 200, 301, 201, fill="#ff0000")
         ours = np.asarray(p.image()).astype(int)
+        return tk_px, ours, shot.info["tries"]
+
+    def test_lines_and_ovals_match_tk(self):
+        tk_px, ours, tries = self.both()
         diff = np.abs(ours - tk_px).sum(axis=2) > 30
-        self.assertEqual(int(diff.sum()), 0, "pixels unlike Tk's at rows %s" % sorted(set(np.nonzero(diff)[0].tolist()))[:12])
+        self.assertEqual(int(diff.sum()), 0, "pixels unlike Tk's at rows %s (capture: this window's drawn frame, "
+                         "try %d)" % (sorted(set(np.nonzero(diff)[0].tolist()))[:12], tries))
+
+    def test_one_wrong_pixel_still_fails(self):
+        for side in ("painter", "tk"):
+            with self.subTest(side=side):
+                tk_px, ours, tries = self.both(side)
+                diff = np.abs(ours - tk_px).sum(axis=2) > 30
+                # the capture took this window's frame as it is, the wrong pixel in it or not ...
+                self.assertGreaterEqual(tries, 1)
+                # ... and the comparison finds that one pixel, no more, no less
+                self.assertEqual(np.argwhere(diff).tolist(), [[200, 300]], side)
 
 
 if __name__ == "__main__":

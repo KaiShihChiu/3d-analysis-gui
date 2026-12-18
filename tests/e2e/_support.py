@@ -19,6 +19,19 @@ try:
 except (AttributeError, ValueError):
     pass
 
+def _real_pixels():
+    """The process asks Windows for real pixels (what `App` does when it is made) before any module of the suite makes a
+    Tk root: a root made first leaves the whole process at 100 %, where a window test that reads the layout at the
+    owner's 125 % (1280 x 775, D-55) sees another layout than the owner's (W8-qa-posfeat-accept)."""
+    try:
+        from semlab.ui import theme
+        theme.enable_dpi_awareness()
+    except Exception:  # noqa: BLE001 - a package still being written, or no Windows: the tests say what they need
+        pass
+
+
+_real_pixels()
+
 _TMP = []
 _FIXTURES = {}
 

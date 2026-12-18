@@ -9,7 +9,7 @@ A widget subclass shares its namespace with tkinter, Tk calls a callback with ar
 
 ## Do first
 
-- Name a subclass's attributes and test hook after their purpose (`_buttons`, `page_state`), never `_options`, `state`, `_w`, `_name`, `tk`, `children`, `master`; then `scripts/shadow_scan.py`.
+- Name a subclass's attributes and test hook after their purpose (`_buttons`, `page_state`), never `_options`, `state`, `cget`, `_w`, `_name`, `tk`, `children`, `master`; run `scripts/shadow_scan.py` on the file at once.
 - Every bound callback is `lambda e=None: ...`; an App test asserts `app.errors` empty, a bare-root test reads stderr.
 - A canvas image slot gets `image=""` when hidden, and its new image before it is shown.
 - A tab that reads the store or project at build does it through `app.when_ready`.
@@ -18,15 +18,31 @@ A widget subclass shares its namespace with tkinter, Tk calls a callback with ar
 
 ## Rules
 
-### Never name a widget-subclass attribute or test hook after a tkinter internal
+### Never name or override a widget-subclass attribute, method or test hook after a tkinter internal, and run shadow_scan as soon as the subclass exists
 
-tkinter keeps its own state in plain attributes and methods of the widget (`_options` in ttk, `state()` on ttk widgets, `_w`, `_name`, `tk`, `children`, `master`). Give your attributes and methods names tkinter cannot use; a widget's test hook is `page_state`, a tab's `test_state`.
+tkinter keeps its own state in plain attributes and methods of the widget (`_options` in ttk, `state()` on ttk widgets, `cget`, `_w`, `_name`, `tk`, `children`, `master`). Give your attributes and methods names tkinter cannot use; a widget's test hook is `page_state`, a tab's `test_state`. To give readers something other than what tkinter holds (a label's whole text when it shows a cut one), add a method of your own rather than overriding a tkinter one. Run `scripts/shadow_scan.py` on the file right after you create or extend the subclass, not only in the check at the end.
 
-Why: a ttk subclass with `self._options` and another with `self.state` broke tkinter's own methods, and the error came from inside tkinter, not from the line that set them. In W3-ui-tabs-c the test hook `PredictPage.state` on a ttk.Frame subclass shadowed ttk's `state()`; the shadow scan caught it before the check.
+Why: a ttk subclass with `self._options` and another with `self.state` broke tkinter's own methods, and the error came from inside tkinter, not from the line that set them. In W3-ui-tabs-c the test hook `PredictPage.state` on a ttk.Frame subclass shadowed ttk's `state()`; the shadow scan caught it before the check. In W7-ui-layout-stable `CutLabel` first overrode `cget` so readers got the whole text; the scan refused it only in the final check, after code and tests had been built on the override.
 
-Example: `semlab/ui/widgets/predict.py` `PredictPage.page_state()`; `semlab/ui/widgets/segmented.py` keeps its options as `self._buttons` and `self._value`. `python docs/crew/roles/builder-ui/skills/widget-subclass-and-close/scripts/shadow_scan.py` reports `Picker sets attribute _options` for a subclass that stores `self._options`.
+Example: `semlab/ui/widgets/predict.py` `PredictPage.page_state()`; `semlab/ui/widgets/segmented.py` keeps its options as `self._buttons` and `self._value`; `semlab/ui/widgets/cutlabel.py` `CutLabel` gives the whole text as `whole_text` and the drawn one as `shown_text()`. `python docs/crew/roles/builder-ui/skills/widget-subclass-and-close/scripts/shadow_scan.py semlab/ui/widgets/cutlabel.py` right after writing the class; it reports `Picker sets attribute _options` for a subclass that stores `self._options`.
 
-Lessons: L-9, L-113
+A name is also taken when a mixin or the page class already holds it: before adding an attribute to a mixin of a page class, grep the whole class (every mixin and the page) for the name.
+
+Why (L-380): `self.check_var` and a combobox were added to the Lines page and the Proof page already had a `check_var`: the new combobox got bound to it and overwrote the Proof value.
+
+Example (L-380): `semlab/ui/tabs/placing.py` `PlacePage(LinesMixin, object)` holds `check_var` (its `check_cb` combobox); `grep -n "check_var" semlab/ui/tabs/placing.py semlab/ui/tabs/placing_lines.py` before any new `*_var` in the mixin.
+
+Lessons: L-9, L-113, L-329, L-380
+
+### A reset that runs before the new data is read must not redraw from the old data; after changing a page's open path run the old page's tests too
+
+A structure reset that runs when a new site or file is opened happens before the new data is read. If it redraws from `self.data`, it draws the previous site and writes its state (a turn, a selection) into the new one. After any change to a page's open path, run the old page's own tests, not only the tests of the new code.
+
+Why: a structure reset redrew the previous site's profiles and that set the new care area's turn to 90; QaFindingsTest failed, found by the check and not by the new tests.
+
+Example: `semlab/ui/tabs/placing.py` `PlacePage` open path; run `tests/ui/test_placing.py` after any change to it, and read `QaFindingsTest` first.
+
+Lessons: L-381
 
 ### Give every bound Tk callback e=None and read the test's stderr for callback errors
 
@@ -84,6 +100,7 @@ Lessons: L-13
 - The check's log has no "Exception in Tkinter callback" line, and every new `bind` / `tag_bind` callback takes `e=None`.
 - A new tab that reads the store is tested across a close and reopen of the App.
 - A new selection handler is exercised by a test that selects through the action and through a click once each.
+- A new attribute of a mixin was grepped across the whole page class; a changed open path ran the page's old tests.
 - A new window or dialog closes through guarded steps; a test closes it early (within 0.5 s of mapping) and the process exits.
 
 ## References

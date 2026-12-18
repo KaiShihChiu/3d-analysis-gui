@@ -1,0 +1,219 @@
+{
+  "schema": 1,
+  "run_id": "20261217-073440-3de06d",
+  "agent_id": "a3c0d882e3a41d5d8",
+  "role": "builder-plot",
+  "since": null,
+  "started": "2026-12-16T23:34:40.323000+00:00",
+  "ended": "2026-12-16T23:39:36.316000+00:00",
+  "duration_s": 295,
+  "messages": 24,
+  "tools": {
+    "Read": 11,
+    "Grep": 6,
+    "Write": 2,
+    "PowerShell": 5,
+    "Edit": 6,
+    "Bash": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 48,
+    "output": 13613,
+    "cache_read": 1243218,
+    "cache_create": 66358,
+    "total": 1323237
+  },
+  "peak_context": 75314,
+  "start_context": 17697,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 57617,
+  "model_s": 126.2,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 150.4,
+    "test": 10.8,
+    "build": 0.0,
+    "read": 6.6,
+    "edit": 2.1,
+    "wait": 0.0,
+    "shell": 0.0,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 3,
+    "test": 3,
+    "build": 0,
+    "read": 17,
+    "edit": 8,
+    "wait": 0,
+    "shell": 0,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 149.8,
+    "label": "python.exe builder-plot.py > check.log"
+  },
+  "growth_by_kind": {
+    "read": 36364,
+    "check": 1591,
+    "tool": 553,
+    "model": 12012,
+    "prompt": 7097,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.26,
+  "rereads": {
+    "count": 2,
+    "tokens": 4197
+  },
+  "largest_result": {
+    "tokens": 7140,
+    "chars": 16170,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 188,
+  "tool_calls": {
+    "Read": 11,
+    "Grep": 6,
+    "Write": 2,
+    "PowerShell": 5,
+    "Edit": 6,
+    "Bash": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-plot/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 59,
+    "model_s": 55.4,
+    "requests": 9,
+    "searches": 4,
+    "reads": 8,
+    "read_files": 6,
+    "tokens_in": {
+      "total": 36059,
+      "read_search": 25894,
+      "reads": 22609,
+      "searches": 3285
+    },
+    "path": "tests/plot/test_hover_names.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-plot/handoff.md",
+        "first": 38,
+        "last": 52,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/playbook.md",
+        "first": 1,
+        "last": 135,
+        "delivered": 135,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/marks-at-density-and-size/SKILL.md",
+        "first": 1,
+        "last": 69,
+        "delivered": 69,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/core.py",
+        "first": 2261,
+        "last": 2340,
+        "delivered": 80,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/scatter.py",
+        "first": 1,
+        "last": 283,
+        "delivered": 283,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/widgets/radius.py",
+        "first": 1,
+        "last": 130,
+        "delivered": 130,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_lines_markers.py",
+        "first": 1,
+        "last": 349,
+        "delivered": 250,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 80,
+            "last": 80
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/plot/test_widgets.py",
+        "first": 90,
+        "last": 99,
+        "delivered": 10,
+        "repeated": 0
+      }
+    ],
+    "searches": 6,
+    "search_batches": 6,
+    "search_requests": 6,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 8,
+      "succeeded": 8,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797464139.806
+    },
+    "unknown": 7,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 7,
+    "output_lines": {
+      "examined": 1151,
+      "attributed": 972
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

@@ -276,3 +276,23 @@ Append-only. Written only by `crew decide`; each entry reaches its named roles o
 **Why**: The owner, 2026-12-17: layouts that change as data comes in are not allowed, and crowded ones are to be found. A text that follows the data gets a fixed room or is cut with a tooltip; a notice has its slot or lies over the content; table columns are sized once. Proved by a test that records the geometry of the named widgets of every tab in each state and compares them, at 1280x775 and 2048x1152 at 120 dpi.
 **Changed**: -
 **Roles**: builder-ui, builder-plot, qa
+
+## D-56 — 2026-12-17 — design: The placing scale is the csv fitted on the peaks, snapped to a known pixel size (1 or 0.5 nm/px, the tiff's or a typed one) when the fit cannot tell them apart; the words say which (main session; the owner may overturn)
+**Why**: On an approximate csv the old fit of pixels on csv coordinates read 0.45 to 6.84 percent low (qa D4). The unbiased fit still has a standard error of 2 to 3 percent on 6 to 12 rows, so it alone cannot reach 0.5 percent; the owner said the images are 1 or 0.5 nm per pixel and that a typed pixel size may be added. A pixel size not offered (0.8 nm/px) keeps the fit.
+**Changed**: semlab/ml/profiles.py one_scale, pin(pixel_sizes=), propose_orientation(pixel_sizes=); contracts 2.7
+**Roles**: builder-ml, builder-ui, qa
+
+## D-57 — 2026-12-17 — design: Lines between bars (the FSW structure) are refined on a strip profile between the two bars; two best points, peak top and geometric centre, are both found and shown side by side; the user picks the one in use
+**Why**: The owner, 2026-12-17, on the image made from numbers: the image counts as similar, the algorithm can be tried; it can find the peak centre and the geometric centre, two kinds, so the user can compare. The owner's own order for this structure: x is the midline of the left and right bars with a few pixels to each side as the ROI width; along y the lines are peaks of that strip's profile on a ground that may trend; csv position, then template matching, then fine tuning. The main session adds, and the owner may overturn: the default point for this kind is the peak top; the grid kind of D-53 is unchanged. Brief: docs/briefs/W10-fsw-lines.md
+**Changed**: -
+**Roles**: qa, builder-ml, builder-data, builder-ui
+
+## D-58 — 2026-12-18 — design: Image recipe: one care area; a fingerprint on every feature table, named or not; models check it at prediction; a failed die is skipped, not the wafer
+**Why**: Owner 2026-12-18: image features must reach training and inference; same names made with other ROI, point or norm must not be predicted on silently. Brief docs/briefs/W11-image-recipe.md
+**Changed**: -
+**Roles**: builder-data, builder-ml, builder-ui, qa
+
+## D-59 — 2026-12-18 — design: Images tab split in two (Images; Image features with a step bar); the Place step shows one step's controls; one shown name per channel
+**Why**: Owner 2026-12-18 after a design critique: '照建議'. Brief docs/briefs/W11-ui-split.md
+**Changed**: -
+**Roles**: builder-ui

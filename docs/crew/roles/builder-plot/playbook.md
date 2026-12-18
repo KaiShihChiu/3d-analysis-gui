@@ -34,6 +34,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Probes go in the scratch folder as files (the guard refuses inline `python -c` code with imports).
   A probe's own window: `tests.plot.paint_probe.background_root` (cloaked, foreground locked) and
   `capture`; run it under `checks/_watch.Watcher` and count "[background] ... took the foreground".
+- Pixel tests read through `paint_probe.capture` only (E-494): it waits for a composed frame
+  (DwmFlush), keeps a read that is this window's drawn frame (size, two equal reads, the widget's
+  corners its background), retries up to 8 and raises `CaptureFault` "not drawn" / "wrong size" /
+  "other window". It never compares content: leave a captured widget's corners empty.
 - The guard does not expand `$VAR` in a Bash command: write scratch paths out, or put the commands
   in a scratch `.sh` file.
 
@@ -91,8 +95,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   first and last always shown; zoom shows more.
 - Text widths go through `p.text_width` or `Chart._text_width` (cached; a Tk measure is 0.14 ms).
   `Chart._text_width` is the only `.measure(` under semlab/plot; keep it so.
-- Long feature names differ at the end: cut heat map column labels in the middle
-  (`heatmap.truncate_middle`, the only middle cut allowed); titles never.
+- Long feature and wafer names differ at the end: heat map column labels and legend names are cut
+  in the middle (`core.truncate_middle`, the only middle cut allowed); titles never. A cut legend
+  name (and "+N more") shows whole in a tooltip (`_name_tips`, `NameTip`, never to a callback).
+- A legend's room comes from the canvas, never from its names (D-55): right `_legend_width` = the
+  cap, under the plot cells of `LEGEND_CELL` k. ScatterChart's key (fit, y = x, shapes) comes first.
 - Rotated text: Tk rotates about the anchor point; `_PilPainter.text` does the same, so slanted
   labels in a PNG land where they do on screen.
 - Category charts (box, bar) derive from `_category.CategoryChart`: a window of whole slots that

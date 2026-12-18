@@ -1,13 +1,17 @@
 """Images (ui.md 7; contracts 1.7, 2.4, 3.3; acceptance F1 to F4): see the SEM images by site and turn
 them into features.
 
-Left: **Folders** (the image folders with lot, wafer and count; a guessed wafer in italics; Lot, Wafer,
-**Set** for the selected folders; the context's wafer selected when it has a folder) and **Extract**
-(statistics and texture, PCA with its component count, channels, crop bottom, name; Extract and
-Cancel). Right: one card with the pages **Images** (the channel filter built from the registered
-channels, D-15; the thumbnail size; the virtualised thumbnail grid beside the viewer) and **Feature
-sets** (the result line with Show failed, PC1 against PC2 whose hover shows the thumbnail and whose
-click opens the image, the saved sets with Delete).
+Left: **Folders** (tabs/folderpane.py `FolderPane`, shared with the Image features tab, W11-ui-split / D-59: the image
+folders with lot, wafer and count; a guessed wafer in italics; the folder's **csv** by its display name, the path's
+guess said as a guess, "none" offered, and the coverage line whose click lists what is missing (W8, D-50); the context's
+wafer selected when it has a folder) and **Extract** (statistics and texture, PCA with its component count, channels,
+crop bottom, name; Extract and Cancel: here and only here). Right: one card with the pages **Images** (the channel
+filter built from the registered channels, D-15; the thumbnail size; the virtualised thumbnail grid beside the viewer;
+the viewer's Positions: the csv's positions as markers on the image coloured by the feature, the site's die map and
+colour bar in the grid's room, sumExternal among the channels) and **Feature sets** (the result line with Show failed,
+PC1 against PC2 whose hover shows the thumbnail and whose click opens the image, the saved sets with Delete). Place,
+Refine, Proof and Position features are the tab "Image features" (tabs/imgfeat.py); a stored placement or a proof there
+reaches this viewer's markers through the bus event "placement".
 
 Every read is a job: the store in thread jobs, thumbnails in a process map of
 semlab.data.make_thumbnail (the visible cells first; a request for cells that left the screen is
@@ -25,7 +29,11 @@ test_state() keys:
     page           "images" | "sets" ;  extract  {"running", "progress", "result", "name", "settings"}
     sets           [{"id", "name", "n_images", "n_columns", "n_failed", "settings", "created_at"}]
     pc             {"set_id", "n", "has_pc"} ;  preview  the hover preview's text ;  question  the last question asked
-test_action(...) names:
+    csv            {"shown", "choices", "linked", "enabled"} (W8: the first selected folder's csv)
+    coverage       {"line", "notes", ...} or None ;  coverage_line  the line's whole text
+    positions      {"on", "n", "px", "feature", "carearea", "words", "marks", "layers", "bar", "map_marked",
+                   "view_marked"} or None ;  positions_on
+test_action(...) names (W8 too: set_csv(choice), positions(on), coverage_notes()):
     reload() / select_folders(folders) / set_wafer(lot, wafer) / set_channel(channel or None) / set_size(px)
     scroll_to(index) / pick(index) / open_path(path) / step(+1 or -1) / fit() / actual_size()
     set_contrast(lo, hi) / view_channel(channel) / set_page(page)
@@ -40,8 +48,10 @@ from tkinter import ttk
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from semlab.ui import images_jobs as ij
+from semlab.ui import placing_jobs as pj
 from semlab.ui import theme
 from semlab.ui.tabs.base import TabBase
+from semlab.ui.tabs.folderpane import FolderPane
 from semlab.ui.widgets.card import Card, card_gap, chart_busy
 from semlab.ui.widgets.rangeslider import RangeSlider
 from semlab.ui.widgets.segmented import Segmented
@@ -64,10 +74,9 @@ class Tab(TabBase):
 
     def __init__(self, app: Any, frame: Any) -> None:
         TabBase.__init__(self, app, frame)
-        self.overview = None            # type: Optional[Dict[str, Any]]
+        self.folders = None             # type: Optional[FolderPane]    the Folders card (built with the tab)
         self.items = {"n": 0, "path": [], "site": [], "channel": [], "lot": [], "wafer": [], "name": [],
                       "folder": []}     # type: Dict[str, Any]
-        self.sel_folders = []           # type: List[str]
         self.channel = None             # type: Optional[str]
         self.size = 128
         self.png = {}                   # type: Dict[Tuple[str, int], str]
@@ -95,6 +104,14 @@ class Tab(TabBase):
         self._shown_at = None           # type: Optional[float]
         self.refreshes = 0
 
+    @property
+    def overview(self) -> Optional[Dict[str, Any]]:
+        return self.folders.overview if self.folders is not None else None
+
+    @property
+    def sel_folders(self) -> List[str]:
+        return self.folders.sel_folders if self.folders is not None else []
+
     # ================================================================================== layout
     def build_content(self) -> None:
         P = theme.px
@@ -106,7 +123,8 @@ class Tab(TabBase):
         left.grid(row=0, column=0, sticky="nsew")
         left.columnconfigure(0, weight=1)
         left.rowconfigure(0, weight=1)
-        self._build_folders(left)
+        self.folders = FolderPane(self, left)
+        self.folders.card.grid(row=0, column=0, sticky="nsew")
         self._build_extract(left)
         self.main = Card(f, title="Images")
         self.main.grid(row=0, column=1, sticky="nsew", padx=(card_gap(), 0))
@@ -126,49 +144,12 @@ class Tab(TabBase):
         self.ex_comps.set(str(int(ex["components"])))
         self.ex_crop.set(str(int(ex["crop"])))
         self._ex_channels_saved = ex.get("channels")
-        self.sel_folders = list(st.get("images.folders", []) or [])
         self.subscribe("images", lambda **kw: self.act_reload())
         self.subscribe("datasets", lambda **kw: self.act_reload())
         self.subscribe("project", lambda **kw: self.act_reload())
+        # the Image features tab stored a placement or a proof: the viewer's markers are read again
+        self.subscribe("placement", lambda **kw: self._ask_positions())
         self.app.when_ready(self.act_reload)
-
-    def _build_folders(self, left: Any) -> None:
-        P = theme.px
-        c = Card(left, title="Folders")
-        c.grid(row=0, column=0, sticky="nsew")
-        b = c.body
-        b.columnconfigure(0, weight=1)
-        b.rowconfigure(0, weight=1)
-        self.ftree = ttk.Treeview(b, columns=("n",), show="tree headings", selectmode="extended", height=5)
-        self.ftree.heading("#0", text="Folder")
-        self.ftree.heading("n", text="Images")
-        self.ftree.column("#0", width=P(170), stretch=True)
-        self.ftree.column("n", width=P(56), anchor="e", stretch=False)
-        self.ftree.tag_configure("guessed", font=theme_italic())
-        self.ftree.grid(row=0, column=0, sticky="nsew")
-        # the Extract card grows with the channels and the 1280 window is short: three folders already
-        # need a scroll there (walk 1280, 2026-12-15)
-        fsb = ttk.Scrollbar(b, orient="vertical", command=self.ftree.yview)
-        fsb.grid(row=0, column=1, sticky="ns")
-        self.ftree.configure(yscrollcommand=fsb.set)
-        self.ftree.bind("<<TreeviewSelect>>", lambda e: self._folders_picked())
-        self.ftip = Tooltip(self.ftree, self._folder_tip)
-        self.empty_label = ttk.Label(b, text="", wraplength=P(230), justify="left")
-        self.empty_label.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(P(4), 0))
-        self.empty_label.grid_remove()
-        # in the card's head: a row of its own left the tree one folder high at 1280x775 (walk, 2026-12-15)
-        self.names_btn = c.add_action("Image names...", self.act_image_names)
-        row = ttk.Frame(b)
-        row.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(P(6), 0))
-        ttk.Label(row, text="Lot").pack(side="left")
-        self.lot_var = tk.StringVar()
-        self.lot_cb = ttk.Combobox(row, textvariable=self.lot_var, width=7)
-        self.lot_cb.pack(side="left", padx=(P(3), P(6)))
-        ttk.Label(row, text="Wafer").pack(side="left")
-        self.wafer_var = tk.StringVar()
-        self.wafer_cb = ttk.Combobox(row, textvariable=self.wafer_var, width=6)
-        self.wafer_cb.pack(side="left", padx=(P(3), P(6)))
-        ttk.Button(row, text="Set", command=lambda: self.act_set_wafer(), width=-4).pack(side="left")
 
     def _build_extract(self, left: Any) -> None:
         P = theme.px
@@ -190,7 +171,12 @@ class Tab(TabBase):
             side="left", padx=(P(4), 0))
         ttk.Label(b, text="Channels").grid(row=2, column=0, sticky="nw", pady=(P(4), 0))
         self.ex_ch_frame = ttk.Frame(b)
-        self.ex_ch_frame.grid(row=2, column=1, sticky="w", pady=(P(4), 0))
+        self.ex_ch_frame.grid(row=2, column=1, sticky="nsew", pady=(P(4), 0))
+        # D-55 (W8): two lines of channels have their room before the folders are read (the tree above kept moving
+        # when the channels came in)
+        probe = ttk.Checkbutton(b, text="SE 1")
+        b.rowconfigure(2, minsize=2 * probe.winfo_reqheight() + P(4))
+        probe.destroy()
         self.ex_ch_vars = {}            # type: Dict[str, tk.BooleanVar]
         r = ttk.Frame(b)
         r.grid(row=3, column=0, columnspan=2, sticky="w", pady=(P(4), 0))
@@ -211,7 +197,9 @@ class Tab(TabBase):
         self.ex_cancel.pack(side="left", padx=(P(4), 0))
         self.ex_bar = ttk.Progressbar(b, mode="determinate", maximum=1.0)
         self.ex_bar.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(P(4), 0))
-        self.ex_msg = ttk.Label(b, text="", style="Muted.TLabel", wraplength=P(230), justify="left")
+        # D-55 (item 23): two lines of its own from the start, cut after them (the whole in the tooltip)
+        from semlab.ui.widgets.cutlabel import CutLabel
+        self.ex_msg = CutLabel(b, text="", style="Muted.TLabel", lines=2)
         self.ex_msg.grid(row=7, column=0, columnspan=2, sticky="ew")
 
     def _build_main(self, card: Card) -> None:
@@ -246,27 +234,60 @@ class Tab(TabBase):
                                 tip_of=self._tip_of, on_range=self._range_changed, on_pick=self._picked,
                                 on_open=self._picked, cell_px=P(self.size))
         self.grid_w.grid(row=1, column=0, sticky="nsew", padx=(0, P(6)))
+        # W8 (D-50 answer 3): with Positions on, the grid's cell holds the die map of the site and the colour bar
+        # (the same room: nothing moves); the thumbnails come back when Positions is off
+        from semlab.ui.widgets.cutlabel import CutLabel
+        from semlab.ui.widgets.placeview import ColorBar, marked_diemap_class
+        ps = self.pos_side = ttk.Frame(pg)
+        ps.grid(row=1, column=0, sticky="nsew", padx=(0, P(6)))
+        ps.columnconfigure(0, weight=1)
+        ps.rowconfigure(0, weight=1)
+        self.pos_map = marked_diemap_class()(ps, width=P(240), height=P(200))
+        self.pos_map.own_scale = False      # one colour scale, the bar under it, named once (B 2)
+        self.pos_map.grid(row=0, column=0, sticky="nsew")
+        self.pos_map.set_empty_message("The positions of the site in its csv")
+        self.pos_map.set_title("Die map")
+        self.pos_map.on_hover(self._pos_map_hover)
+        self.pos_map.on_select(self._pos_map_hover)
+        self.pos_bar = ColorBar(ps, height=P(34))
+        self.pos_bar.grid(row=1, column=0, sticky="ew", pady=(P(2), 0))
+        self.pos_words = CutLabel(ps, text="", style="Muted.TLabel", lines=2)
+        self.pos_words.grid(row=2, column=0, sticky="ew")
+        ps.grid_remove()
+        self.positions = None           # type: Optional[Dict[str, Any]]
         self._build_viewer(pg)
         self._build_sets(self.pages["sets"])
 
     def _build_viewer(self, pg: Any) -> None:
         P = theme.px
-        from semlab.plot import ImageView
         v = self.viewer = ttk.Frame(pg)
         v.grid(row=1, column=1, sticky="nsew")
         v.columnconfigure(0, weight=1)
         v.rowconfigure(3, weight=1)
         h = ttk.Frame(v)
         h.grid(row=0, column=0, sticky="ew")
-        self.view_title = ttk.Label(h, text="Viewer", font="TkHeadingFont")
-        self.view_title.pack(side="left")
         for text, cmd in (("Right", lambda: self.act_step(1)), ("Left", lambda: self.act_step(-1)),
                           ("1:1", self.act_actual_size), ("Fit", self.act_fit)):
             ttk.Button(h, text=text if text not in ("Left", "Right") else ("<" if text == "Left" else ">"),
                        command=cmd, width=-4, style="Small.TButton").pack(side="right", padx=(P(3), 0))
+        self.pos_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(h, text="Positions", variable=self.pos_var,
+                        command=lambda: self.act_positions(self.pos_var.get())).pack(side="right", padx=(P(3), 0))
+        from semlab.ui.widgets.cutlabel import CutLabel
+        self.view_title = CutLabel(h, text="Viewer", font="TkHeadingFont")
+        self.view_title.pack(side="left", fill="x", expand=True)
         self.vch_host = ttk.Frame(v)
-        self.vch_host.grid(row=1, column=0, sticky="w", pady=(P(2), 0))
+        self.vch_host.grid(row=1, column=0, sticky="ew", pady=(P(2), 0))
         self.vch_widget = None          # type: Any
+        self._vch_need = 0              # the channel buttons' width on one line (the last time they were made)
+        # the choice buttons / drop-down follows the viewer's width when the window is resized (a line made at
+        # 2048 px kept its buttons past the edge at 1280)
+        v.bind("<Configure>", lambda e=None: self._refit_channels(), add="+")
+        # D-55 (W8): the channel buttons' line has its room before an image is open (the image moved down when
+        # they came); buttons that do not fit the viewer's width become a drop-down (_site_channels)
+        probe = ttk.Button(v, text="SE 1", style="Seg.TButton")
+        v.rowconfigure(1, minsize=probe.winfo_reqheight() + P(2))
+        probe.destroy()
         r = ttk.Frame(v)
         r.grid(row=2, column=0, sticky="ew", pady=(P(2), P(2)))
         ttk.Label(r, text="Contrast").pack(side="left")
@@ -275,14 +296,19 @@ class Tab(TabBase):
         self.contrast_label = ttk.Label(r, text="1 - 99 %", style="Muted.TLabel")
         self.contrast_label.pack(side="left")
         self.contrast_tip = Tooltip(self.contrast_label, lambda e: ij.contrast_words(self.loaded) or None)
-        self.view = ImageView(v, width=P(320), height=P(240))
+        from semlab.ui.widgets.placeview import marked_image_class
+        self.view = marked_image_class()(v, width=P(320), height=P(240))
         self.view.grid(row=3, column=0, sticky="nsew")
+        self.view.on_hover(self._view_hover)
+        self.view.on_pick(lambda li, i: self.pos_map.mark(i))
+        self.view.on_mark_tip(self._view_mark_tip)
         self.view.set_empty_message("Pick a thumbnail to see its image")
         self.view.bind("<Left>", lambda e: self.act_step(-1))
         self.view.bind("<Right>", lambda e: self.act_step(1))
-        self.info_label = ttk.Label(v, text="", wraplength=P(420), justify="left")
+        # D-55 (W8): two lines of their own, cut after them with the whole in the tip (the image shrank when the
+        # site's words grew with a feature's value)
+        self.info_label = CutLabel(v, text="", lines=2)
         self.info_label.grid(row=4, column=0, sticky="ew", pady=(P(2), 0))
-        self.info_label.bind("<Configure>", lambda e: self.info_label.configure(wraplength=max(80, e.width - 4)))
 
     def _build_sets(self, pg: Any) -> None:
         P = theme.px
@@ -293,9 +319,10 @@ class Tab(TabBase):
         r.grid(row=0, column=0, sticky="ew", pady=(0, P(4)))
         self.result_label = ttk.Label(r, text="No feature set extracted in this session yet.", justify="left")
         self.result_label.pack(side="left")
-        self.failed_btn = ttk.Button(r, text="Show failed", command=self.act_show_failed, width=-4)
+        # D-55 (item 23): the button keeps its place (a button is taller than the line: packed in and out it moved
+        # the chart below); it is enabled only when a set has failed images
+        self.failed_btn = ttk.Button(r, text="Show failed", command=self.act_show_failed, width=-4, state="disabled")
         self.failed_btn.pack(side="left", padx=(P(6), 0))
-        self.failed_btn.pack_forget()
         mid = ttk.Frame(pg)
         mid.grid(row=1, column=0, sticky="nsew")
         mid.columnconfigure(0, weight=1)
@@ -336,89 +363,48 @@ class Tab(TabBase):
         if self._shown_at is None:
             self._shown_at = time.perf_counter()
 
+    def relabel(self) -> None:
+        """D-49: the image folders' wafers named by their csv's display name: the folder list read again from the
+        workspace (no image and no csv row is read)."""
+        if self.built and self.app.ws is not None:
+            self.submit(ij.overview_job, self.app.ws, name="Reading the image folders", view="overview",
+                        on_done=self.folders.overview_done)
+
     def act_reload(self) -> None:
         if not self.built or self.app.ws is None:
             return
         self.submit(ij.overview_job, self.app.ws, name="Reading the image folders", view="overview",
-                    on_done=self._overview_done)
+                    on_done=self.folders.overview_done)
         self._reload_sets()
 
-    def _overview_done(self, ov: Dict[str, Any]) -> None:
-        self.overview = ov
-        known = {r["folder"] for r in ov["folders"]}
-        self.sel_folders = [x for x in self.sel_folders if x in known]
-        if not self.sel_folders:
-            w = self.app.state.wafer
-            hit = [r["folder"] for r in ov["folders"] if w is not None and (r["lot"], r["wafer"]) == tuple(w)]
-            self.sel_folders = hit[:1] or [r["folder"] for r in ov["folders"][:1]]
-        self.ftree.delete(*self.ftree.get_children())
-        for r in ov["folders"]:
-            self.ftree.insert("", "end", iid=r["folder"], text=r["label"], values=(r["n"],),
-                              tags=("guessed",) if r["guessed"] else ())
-        sel = [x for x in self.sel_folders if self.ftree.exists(x)]
-        self._setting_tree = True
-        self.ftree.selection_set(sel)
-        self._setting_tree = False
-        self.lot_cb.configure(values=ov["lots"])
-        self.wafer_cb.configure(values=ov["wafers"])
-        self._fill_wafer_boxes()
-        text = ij.empty_text(ov["n_images"], ov["unmatched"])
-        if text:
-            self.empty_label.configure(text=text)
-            self.empty_label.grid()
-        else:
-            self.empty_label.grid_remove()
+    # ----------------------------------------------------------------------------- the folders (FolderPane)
+    def on_overview(self, ov: Dict[str, Any]) -> None:
+        """The folder list was read (FolderPane): what depends on the channels, and the sites of the selection."""
         self._build_channel_filter(ov["channels"])
         self._build_extract_channels(ov["channels"])
         self._load_sites()
 
-    def _folder_tip(self, e: Any) -> Optional[str]:
-        iid = self.ftree.identify_row(e.y)
-        if not iid or self.overview is None:
-            return None
-        r = next((x for x in self.overview["folders"] if x["folder"] == iid), None)
-        if r is None:
-            return None
-        how = ("guessed from the path (italics)" if r["guessed"] else "set by you" if r["wafer"] else
-               "no wafer yet: Lot, Wafer, Set")
-        return "%s\n%d images; wafer %s" % (r["folder"], r["n"], how)
-
-    def _fill_wafer_boxes(self) -> None:
-        if self.overview is None or not self.sel_folders:
-            return
-        r = next((x for x in self.overview["folders"] if x["folder"] == self.sel_folders[0]), None)
-        if r is not None:
-            self.lot_var.set(r["lot"])
-            self.wafer_var.set(r["wafer"])
-
-    def _folders_picked(self) -> None:
-        if getattr(self, "_setting_tree", False):
-            return
-        sel = list(self.ftree.selection())
-        if sel == self.sel_folders:
-            return
-        self.sel_folders = sel
-        self.app.settings.set("images.folders", sel)
-        self._fill_wafer_boxes()
+    def on_folders(self) -> None:
+        """The selection changed (a pick here or on the Image features tab, or the context's wafer)."""
         self._load_sites()
 
+    def linked_csv(self) -> Optional[int]:
+        return self.folders.linked_csv()
+
+    def act_set_csv(self, choice: Any) -> bool:
+        return self.folders.act_set_csv(choice)
+
+    def act_coverage_notes(self) -> Any:
+        return self.folders.act_coverage_notes()
+
     def act_select_folders(self, folders: Sequence[str]) -> None:
-        self.ftree.selection_set(list(folders))
-        self.frame.update_idletasks()
-        self._folders_picked()
+        self.folders.act_select_folders(folders)
 
     def act_set_wafer(self, lot: Optional[str] = None, wafer: Optional[str] = None) -> bool:
-        lot = self.lot_var.get().strip() if lot is None else str(lot)
-        wafer = self.wafer_var.get().strip() if wafer is None else str(wafer)
-        if not self.sel_folders or not wafer:
-            self.status("Pick one or more folders and type their wafer first.", "warn")
-            return False
-        n = len(self.sel_folders)
-        self.submit(ij.set_wafer_job, self.app.ws, list(self.sel_folders), lot, wafer, name="Setting the wafer",
-                    view="set_wafer", on_done=lambda k: (self.status("%d folder%s set to %s / %s" % (
-                        k, "" if k == 1 else "s", lot, wafer), "ok"), self.app.bus.publish("images", folder=None)))
-        del n
-        return True
+        return self.folders.act_set_wafer(lot, wafer)
+
+    def act_image_names(self, answer: Any = None) -> Any:
+        return self.folders.act_image_names(answer)
 
     # ----------------------------------------------------------------------------- channel filter
     def _build_channel_filter(self, channels: Sequence[Tuple[str, str, int]]) -> None:
@@ -678,10 +664,100 @@ class Tab(TabBase):
                 self.view.show_message("This image cannot be read: %s" % exc, "error")
 
         # a newer selection supersedes a pending load (one key): no queue of stale images
-        self.submit(ij.view_load_job, path, name="Loading the image", view="viewer", on_done=loaded, on_error=failed)
-        self.submit(ij.site_channels_job, self.app.ws, meta["folder"], int(meta["site"]), name="The site's channels",
+        if meta.get("derived"):
+            # SumEx (D-50 answer 4) with no file yet: the mean of the four Topography images
+            self.submit(pj.channel_load_job, self.app.ws, meta["folder"], int(meta["site"]), meta["channel"], "",
+                        name="Reading %s" % ij.channel_label(meta["channel"]), view="viewer", on_done=loaded, on_error=failed)
+        else:
+            self.submit(ij.view_load_job, path, name="Loading the image", view="viewer", on_done=loaded,
+                        on_error=failed)
+        self.submit(pj.site_channels_job, self.app.ws, meta["folder"], int(meta["site"]), name="The site's channels",
                     view="viewer_channels", on_done=self._site_channels)
         self._ask_info()
+        self._ask_positions()
+
+    # ----------------------------------------------------------------------------- positions on the image (W8)
+    def act_positions(self, on: bool = True) -> None:
+        """Positions on: the csv's positions of the site as markers on the image (coloured by the current feature,
+        the colour bar outside the image) and the die map of the site in the grid's room; off: the thumbnails."""
+        self.pos_var.set(bool(on))
+        if on:
+            self.grid_w.grid_remove()
+            self.pos_side.grid()
+        else:
+            self.pos_side.grid_remove()
+            self.grid_w.grid()
+            self.view.set_layers([])
+            self.view.mark(None)
+        self._ask_positions()
+
+    def _ask_positions(self) -> None:
+        m = self.view_meta
+        if not self.pos_var.get() or not m or self.app.ws is None:
+            return
+        s = self.app.state
+        self._t_pos = time.perf_counter()
+        self.submit(pj.positions_job, self.app.ws, m["folder"], int(m["site"]), s.feature, s.carearea,
+                    name="The site's positions", view="positions", on_done=self._positions_done,
+                    on_error=lambda e, t: self._positions_done({"px": None, "words": "Positions: %s" % e,
+                                                               "site": m.get("site"), "folder": m.get("folder")}))
+
+    def _positions_done(self, d: Dict[str, Any]) -> None:
+        m = self.view_meta
+        if not m or d.get("site") != int(m["site"]) or d.get("folder") != m["folder"]:
+            return
+        self.timing["positions_s"] = time.perf_counter() - getattr(self, "_t_pos", time.perf_counter())
+        self.positions = d
+        self.pos_words.configure(text=d.get("words", ""))
+        px = d.get("px")
+        if px is None or not len(px) or not self.pos_var.get():
+            self.view.set_layers([])
+            self.pos_map.clear()
+            # the title names the site shown, never the last one drawn; the words are said once, under the bar
+            self.pos_map.set_title("Die map: site %d, no positions" % int(m["site"]))
+            self.pos_bar.set_range("", None, None, "No positions to colour")
+            return
+        at = d.get("refined")
+        layers = [{"name": "position", "px": px, "rgb": d.get("rgb"), "style": "ring" if at is not None else "dot",
+                   "r": 4.5 if at is not None else 3.5}]
+        if at is not None:
+            layers.append({"name": "refined", "px": at, "rgb": (64, 192, 255), "style": "dot", "r": 2.5, "to": px,
+                           "line": "#ffd43b", "hit": False})
+        self.view.set_layers(layers)
+        self.pos_map.set_points(d["xlocal"], d["ylocal"], row=d["rows"], col=d["cols"], values=d.get("values"))
+        self.pos_map.set_title("Die map: site %d, care area %s" % (int(m["site"]), d.get("carearea") or "(none)"))
+        if d.get("feature"):
+            self.pos_bar.set_range(d["feature"], d.get("lo"), d.get("hi"))
+        else:
+            self.pos_bar.set_range("", None, None, "One colour: pick a feature of the csv to colour the positions")
+
+    def _view_hover(self, payload: Any) -> None:
+        if isinstance(payload, tuple) and len(payload) == 3 and payload[0] == "mark":
+            self.pos_map.mark(payload[2])
+        elif payload is None:
+            self.pos_map.mark(None)
+
+    def _pos_map_hover(self, i: Any) -> None:
+        if i is None:
+            self.view.mark(None)
+        elif self.view.layers():
+            self.view.mark(0, int(i))
+
+    def _view_mark_tip(self, layer: int, i: int) -> str:
+        d = self.positions
+        if not d or d.get("px") is None or i >= len(d["px"]):
+            return ""
+        q = d["px"][i]
+        lines = ["Row %d, Col %d" % (int(d["rows"][i]), int(d["cols"][i])), "x %.1f, y %.1f px" % (q[0], q[1])]
+        if d.get("feature") and d.get("values") is not None:
+            lines.append("%s %s" % (d["feature"], "%.4g" % d["values"][i]))
+        return "\n".join(lines)
+
+    def extract_crop(self) -> int:
+        try:
+            return max(0, int(float(self.ex_crop.get())))
+        except (TypeError, ValueError, tk.TclError):
+            return 0
 
     def _restretch(self) -> None:
         if self.loaded is None:
@@ -755,24 +831,55 @@ class Tab(TabBase):
         if len(pairs) < 2:
             return
         opts = list(zip([c for c, _p in pairs], ij.channel_labels([c for c, _p in pairs])))
-        if len(opts) > MAX_CHANNEL_BUTTONS:
-            var = tk.StringVar(value=dict(opts).get(self.view_meta.get("channel", ""), ""))
-            w = ttk.Combobox(self.vch_host, values=[lab for _c, lab in opts], textvariable=var, state="readonly",
-                             width=12)
-            w.bind("<<ComboboxSelected>>", lambda e: self.act_view_channel(
-                next((c for c, lab in opts if lab == var.get()), "")))
-        else:
-            w = Segmented(self.vch_host, opts, value=self.view_meta.get("channel"),
-                          on_change=lambda c: self.act_view_channel(c))
+        # the buttons when they fit the viewer's width on one line (D-55: the line's room is fixed), else a drop-down
+        wide = False
+        if len(opts) <= MAX_CHANNEL_BUTTONS:
+            seg = Segmented(self.vch_host, opts, value=self.view_meta.get("channel"),
+                            on_change=lambda c: self.act_view_channel(c))
+            need = sum(b.winfo_reqwidth() + 1 for b in seg._buttons.values())
+            self._vch_need = need
+            wide = need > max(self.viewer.winfo_width(), theme.px(200))
+            if wide:
+                seg.destroy()
+            else:
+                for c, pth in pairs:       # the file's name where the words say what a channel is (E-569)
+                    btn = seg._buttons.get(c)
+                    if btn is not None:
+                        Tooltip(btn, lambda e, c=c, pth=pth: ij.channel_tip(c, pth))
+                seg.pack(side="left")
+                self.vch_widget = seg
+                return
+        var = tk.StringVar(value=dict(opts).get(self.view_meta.get("channel", ""), ""))
+        w = ttk.Combobox(self.vch_host, values=[lab for _c, lab in opts], textvariable=var, state="readonly",
+                         width=12)
+        w.bind("<<ComboboxSelected>>", lambda e: self.act_view_channel(
+            next((c for c, lab in opts if lab == var.get()), "")))
         w.pack(side="left")
         self.vch_widget = w
+
+    def _refit_channels(self) -> None:
+        """The viewer was resized: buttons that no longer fit become the drop-down, a drop-down whose buttons fit now
+        becomes the buttons (the line's room stays: D-55)."""
+        w = self.vch_widget
+        pairs = getattr(self, "view_channels", None)
+        if w is None or not pairs or not self._vch_need:
+            return
+        try:
+            room = max(self.viewer.winfo_width(), theme.px(200))
+        except tk.TclError:
+            return
+        is_seg = isinstance(w, Segmented)
+        if (is_seg and self._vch_need > room) or (not is_seg and self._vch_need <= room):
+            self._site_channels(pairs)
 
     def act_view_channel(self, channel: str) -> None:
         path = dict(self.view_channels).get(channel)
         if path is None:
             return
-        meta = dict(self.view_meta, channel=channel)
-        if path in self.items["path"]:
+        meta = dict(self.view_meta, channel=channel, derived=not path)
+        if not path:
+            path = pj.derived_path(meta["folder"], int(meta["site"]), channel)
+        elif path in self.items["path"]:
             self.grid_w.select(self.items["path"].index(path))
         self._open(path, meta)
 
@@ -782,7 +889,8 @@ class Tab(TabBase):
             return
         s = self.app.state
         self.submit(ij.site_info_job, self.app.ws, self.app.tables, self.app.tem_cache, s.sem_dataset, s.carearea,
-                    s.tem_dataset, s.feature, m["lot"], m["wafer"], int(m["site"]), name="What the csv knows",
+                    s.tem_dataset, s.feature, m["lot"], m["wafer"], int(m["site"]), m.get("folder"),
+                    name="What the csv knows",
                     view="info", on_done=self._info_done,
                     on_error=lambda exc, text: self._info_done("Site %d: %s" % (int(m["site"]), exc)))
 
@@ -794,11 +902,10 @@ class Tab(TabBase):
         self.refreshes += 1          # tests/ui/test_app.py TabsTest counts them (as on the placeholders)
         if {"sem_dataset", "carearea", "tem_dataset", "feature", "*"} & set(changed):
             self._ask_info()
-        if ("wafer" in changed or "*" in changed) and self.overview is not None:
-            w = self.app.state.wafer
-            hit = [r["folder"] for r in self.overview["folders"] if w is not None and (r["lot"], r["wafer"]) == tuple(w)]
-            if hit and hit != self.sel_folders:
-                self.act_select_folders(hit[:1])
+        if {"carearea", "feature", "*"} & set(changed):
+            self._ask_positions()
+        if "wafer" in changed or "*" in changed:
+            self.folders.follow_wafer()
 
     # ================================================================================== Extract
     def _save_extract(self) -> None:
@@ -949,10 +1056,7 @@ class Tab(TabBase):
             return
         self.result_label.configure(text="Feature set %s: %d images, %d columns, %d failed" % (
             r["name"], r["n_images"], r["n_columns"], len(r["failed"])))
-        if r["failed"]:
-            self.failed_btn.pack(side="left", padx=(theme.px(6), 0))
-        else:
-            self.failed_btn.pack_forget()
+        self.failed_btn.configure(state="normal" if r["failed"] else "disabled")
 
     def act_show_failed(self) -> Any:
         r = self.last_result
@@ -964,6 +1068,8 @@ class Tab(TabBase):
 
     # ================================================================================== feature sets
     def act_set_page(self, page: str) -> None:
+        if page not in self.pages:
+            return
         self.page = page
         self.page_bar.set(page)
         for k, pg in self.pages.items():
@@ -1088,25 +1194,28 @@ class Tab(TabBase):
         self._reload_sets()
         self.app.bus.publish("images", folder=None)
 
-    # ================================================================================== Image names
-    def act_image_names(self, answer: Any = None) -> Any:
-        from semlab.ui.widgets.imagenames import open_image_names
-        return open_image_names(self.app, answer=answer)
-
     # ================================================================================== test hook
     def test_state(self) -> Dict[str, Any]:
         st = TabBase.test_state(self)
         ov = self.overview or {"folders": [], "channels": [], "n_images": 0, "unmatched": 0}
+        st.update(self.folders.page_state())
         st.update({
-            "folders": [(r["label"], r["n"], r["lot"], r["wafer"], r["guessed"]) for r in ov["folders"]],
-            "selected_folders": list(self.sel_folders),
-            "empty": ij.empty_text(ov["n_images"], ov["unmatched"]),
             "channels": [(c, lab) for c, lab, _n in ov["channels"]], "channel": self.channel,
             "n_cells": self.items["n"], "visible": self.grid_w.visible_range(), "photos": len(self.photos),
             "thumbs_made": len(self.png), "failed": dict(self.failed), "size": self.size, "cell_px": self.grid_w.cell_px,
             "canvas_items": self.grid_w.items_count(),
+            "positions": None if self.positions is None else {
+                "on": bool(self.pos_var.get()), "n": 0 if self.positions.get("px") is None else len(self.positions["px"]),
+                "px": None if self.positions.get("px") is None else [tuple(map(float, q)) for q in self.positions["px"]],
+                "feature": self.positions.get("feature"), "carearea": self.positions.get("carearea"),
+                "words": self.positions.get("words", ""), "marks": self.view.drawn_marks,
+                "layers": [(L.get("name"), len(L["px"])) for L in self.view.layers()],
+                "bar": self.pos_bar.page_state(), "map_marked": self.pos_map.marked(),
+                "map_scale": bool(self.pos_map.own_scale),
+                "view_marked": self.view.marked()},
+            "positions_on": bool(self.pos_var.get()),
             "viewer": {"path": self.view_path, "site": self.view_meta.get("site"),
-                       "channel": self.view_meta.get("channel"), "title": self.view_title.cget("text"),
+                       "channel": self.view_meta.get("channel"), "title": self.view_title.whole_text,
                        "info": self.info_text, "contrast": self.contrast,
                        "contrast_words": ij.contrast_words(self.loaded), "loaded": self.loaded is not None,
                        "shape": self.loaded["shape"] if self.loaded else None,
@@ -1131,13 +1240,3 @@ def _meta_of_path(ctx: Any, ws: Any, path: str) -> Optional[Dict[str, Any]]:
     r = hit.iloc[0]
     return {"site": int(r["site"]), "channel": str(r["channel"]), "lot": str(r["LOTID"]), "wafer": str(r["WAFERID"]),
             "folder": str(r["folder"])}
-
-
-def theme_italic() -> Any:
-    from tkinter import font as tkfont
-    try:
-        f = tkfont.nametofont("TkDefaultFont").copy()
-        f.configure(slant="italic")
-        return f
-    except tk.TclError:
-        return ("TkDefaultFont", 9, "italic")

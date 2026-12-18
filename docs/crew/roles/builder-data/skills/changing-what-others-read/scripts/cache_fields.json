@@ -31,7 +31,7 @@
     }
   },
   "FACTS_VERSION": {
-    "version": "2",
+    "version": "4",
     "fields": {
       "_MemberFacts": [
         "columns",
@@ -52,7 +52,7 @@
     }
   },
   "COLLECTION_FACTS_VERSION": {
-    "version": "5",
+    "version": "7",
     "fields": {
       "CollectionFacts": [
         "_feature_grids",

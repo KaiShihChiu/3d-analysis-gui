@@ -5,7 +5,7 @@ description: Use when you need to know which module of semlab/ml or tests/ml hol
 
 # ml-code-map
 
-semlab/ml has ten modules behind a public API that grew with every wave (levels, unseen wafers, registry and formula, alpha rule, pruning). This map says where things are, so a run does not search the package each time. A run that moves or adds a feature says so under `## Discovered`, and the steward brings this map up to date against the code.
+semlab/ml has thirteen modules behind a public API that grew with every wave (levels, unseen wafers, registry and formula, alpha rule, pruning, placing a csv on an image). This map says where things are, so a run does not search the package each time. A run that moves or adds a feature says so under `## Discovered`, and the steward brings this map up to date against the code.
 
 ## Do first
 
@@ -13,6 +13,7 @@ semlab/ml has ten modules behind a public API that grew with every wave (levels,
 - Feature selection, its scores and pruning: `semlab/ml/select.py`.
 - Combination table `combos.py`; permutation test `permute.py`; wafer learning curve `curve.py`.
 - Formula text and reader `formula.py`; model registry `registry.py`; stored runs `experiments.py`; image features `imgfeat.py`; `MlError` in `errors.py`.
+- Placing a csv on an image (D-51..D-53): profiles, pitch, pin, other sites `profiles.py`; level 3 `refine.py`; score and offset map `placescore.py`.
 - Test data `tests/ml/frames.py` (`group_a_frame`, `wide_frame`, `scale_frame`, `wafers_frame`); 30,000-row tests in `tests/ml/test_scale.py`; qa's per_wafer table under D-45 via `tests/ml/test_nested.py` `per_wafer(test)`; budgets via `tests/ml/_budgets.py` `check_budgets`.
 
 ## Rules
@@ -57,6 +58,17 @@ Example: a "leave-one-lot-out" selection score would be a group score with lot c
 Why: experiments and models written by older code must still load; new files, columns and fields are added beside the old ones with defaults.
 
 Example: a new per-run table is a csv under `experiments/<id>/` with an `ExperimentStore` reader that returns an empty frame for older runs; a new `FinalModel` field reads back '' / NaN / [] from an old model_json.
+
+### Look up the placement of a csv on an image in profiles.py, refine.py and placescore.py
+
+- `semlab/ml/profiles.py` (D-52, D-53 level 2): `roi_profiles(image, roi=None) -> Profiles`, `profile_peaks(profile, polarity="bright", start=0, min_pitch=MIN_PITCH_PX) -> Peaks`, `csv_axis` / `csv_axes(positions) -> CsvAxis`, `scale_from_pitch -> PitchScale`, `propose_orientation(peaks_y, peaks_x, positions) -> Orientation` (`by`: pitch, counts, extents), `shared_turn`, `comb_fit -> CombFit`, `pin(...) -> Pin`, `grid_points`, `fit_sites(SitesJob) -> SitesFit` (`SiteInput`, `SiteFit`) [process]; `Arithmetic` / `arithmetic_of(module)` carry `semlab.data.placement` in, since semlab.ml does not import semlab.data. Private: `_extent_centres`, `_pitch`, `_match`, `_comb_shift`, `_Lines` / `_lines`, `_order_lines`, `_best_order`, `_axis_costs`, `_fit_scale`, `_way_cost`, `_sign_by_fit`, `_turn_by_counts`, `_no_peak_words`. Constants: `EDGE_LEVEL` 0.15, `MIN_REPEAT` 0.25, `MIN_PEAKS` 4, `PEN_NO_PEAK` 1.0, `PEN_SKIP` 0.5, `FLIP_MARGIN` / `TURN_MARGIN` 0.5, `SCALE_RANGE` (0.6, 1.6), `SITE_RMS` 0.35.
+- `semlab/ml/refine.py` (D-53 level 3): `RefineSite`, `RefineJob`, `refine_positions(job, cancel, progress) -> RefineResult` [process] with `RefinedSite` (refined_px, level2_px, csv_px, move_px, move_units, match, found, keys) and `mean_structure(...) -> MeanStructure`; private `_Matcher`, `_patches`, `_extent_middle`, `_centre_of`, `_best`; constants `WINDOW` 0.4, `BOUND` 0.5, `MIN_MATCH` 0.6, `ROUNDS` 3, `SETTLE_PX` 0.1.
+- `semlab/ml/placescore.py` (D-50, D-51): `roi_half_of`, `box_means`, `roi_means`, `placement_score(ScoreJob) -> PlacementScore` (`ScoreSite`, `SiteScore`, `FeatureScore`) and `offset_map(OffsetMapJob) -> OffsetMap` (`MapSite`; `chance`, `map_chance`), both [process]; private `_sat`, `_standardise`, `_groups`, `_r_of`, `_map_way`, `_ways_of`, `_local_max`; constants `ROI_FRAC` 0.1, `SHUFFLES` 1000, `CHANCE_PCT` 95, `MAP_WINDOW` 2.0, `MAP_STEPS` 8, `MAP_MIN_SHARE` 0.75, `MAP_SHUFFLES` 100.
+- Tests on qa's presets: `tests/ml/test_profiles.py` (`fixture()` makes `placed` once a process; `Site` with `truth_px`), `tests/ml/test_refine.py` (`placed_approx`; `Chain`, `chain(name, ca)`), `tests/ml/test_placescore.py` (`Area`, `areas()`, reusing both fixtures). In the placed truth `positions_px` rows are [csv data row, col, row], and the image size given to place is the file's size before crop_bottom.
+
+Why: the three modules hand plain dataclasses to each other and to builder-ui through the process pool; a new step belongs on the chain pin, fit_sites, refine, score rather than beside it.
+
+Example: the D-51 score reads ROI means at `RefinedSite.refined_px` where `found`, and the offset map runs with refinement off from the level-1 placement.
 
 ## Before hand-back
 

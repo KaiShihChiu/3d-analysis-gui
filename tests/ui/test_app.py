@@ -154,12 +154,12 @@ class TabsTest(AppTestBase):
     def test_tabs_are_lazy_and_hidden_tabs_go_stale(self):
         app = self.app
         built = [t is not None for t in app.tabs]
-        self.assertEqual(built, [True] + [False] * 6)          # seven tabs since W3-ui-models
+        self.assertEqual(built, [True] + [False] * 7)          # eight tabs since W11-ui-split
         # the placeholders of W3-ui-tabs-b count their refreshes: images hidden, experiments shown
         app.select_tab("images")
         app.select_tab("experiments")
         self.assertIsNotNone(app.tabs[4])
-        registry, alignment = app.tabs[4], app.tabs[5]
+        registry, alignment = app.tabs[4], app.tabs[6]
         self.assertTrue(alignment.visible)
         self.assertFalse(registry.visible)
         r0, a0 = registry.refreshes, alignment.refreshes
@@ -180,7 +180,7 @@ class TabsTest(AppTestBase):
 
     def test_shortcuts_are_bound(self):
         root = self.app.root
-        for key in ["<Control-Key-%d>" % i for i in range(1, 7)] + ["<Control-j>", "<Control-o>", "<F1>"]:
+        for key in ["<Control-Key-%d>" % i for i in range(1, 9)] + ["<Control-j>", "<Control-o>", "<F1>"]:
             self.assertTrue(root.bind_all(key), key)
         self.app.select_tab(5)
         self.assertEqual(self.app.notebook.index("current"), 5)

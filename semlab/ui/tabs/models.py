@@ -418,11 +418,11 @@ class Tab(TabBase):
         self.cards["detail"].set_title(self._title())
         self.summary_label.configure(text=d["summary"])
         self.coef_table.set_rows([[r[0], r[1], r[2], r[3], r[4], r[5]] for r in d["coefficients"]])
-        self.coef_table.fit_columns()
+        self.coef_table.fit_per_set()       # D-55: the build's widths, never from the rows
         self.ver_table.set_rows([[v["version"], mj.STAGE_WORDS.get(v["stage"], v["stage"]), v["created_at"].replace("T", " ")[:16],
                                   v["level"], v["scheme"], v["n_features"], v["n_wafers"], v["n_dies"], v["r2"], v["rmse"],
                                   v["note"]] for v in d["versions"]])
-        self.ver_table.fit_columns()
+        self.ver_table.fit_per_set()
         ids = [v["version"] for v in d["versions"]]
         if self.sel_version in ids:
             self.ver_table.select([ids.index(self.sel_version)])
@@ -490,6 +490,14 @@ class Tab(TabBase):
         self._drawn_predict = key
         self.submit(mj.version_model_info, self.app.ws, d["name"], d["version"], name="Reading the model",
                     view="predict_model", on_done=self._predict_model_in)
+
+    def relabel(self) -> None:
+        """D-49: the Predict page's targets, wafers and csv named again; nothing is predicted again."""
+        page = getattr(self, "predict_page", None)
+        if page is not None:
+            from semlab.ui.state import SEPARATOR
+            page.relabel([(v, lab) for v, lab in self.app.context_bar.options("sem_dataset")
+                          if v != SEPARATOR and v is not None])
 
     def _predict_model_in(self, info: Dict[str, Any]) -> None:
         from semlab.ui.state import SEPARATOR
@@ -737,7 +745,7 @@ class Tab(TabBase):
         rows += [[m, _f(b, "%.4g"), _f(a, "%.4g"), _f(a - b, "%+.3g") if a == a and b == b else ""]
                  for m, b, a in df["metrics"]]
         self.diff_table.set_rows(rows)
-        self.diff_table.fit_columns()
+        self.diff_table.fit_per_set()
 
     def act_open_experiment(self, version: Optional[int] = None) -> bool:
         """Open experiment: the run the version came from, in Experiments (greyed when it was deleted)."""
@@ -769,7 +777,7 @@ class Tab(TabBase):
         self.history = rows
         self.hist_table.set_rows([[r["at"].replace("T", " "), r["name"], "" if r["version"] is None else r["version"],
                                    r["event"], r["detail"]] for r in rows])
-        self.hist_table.fit_columns()
+        self.hist_table.fit_per_set()
 
     def act_show_all_history(self, on: bool) -> None:
         self.all_var.set(bool(on))

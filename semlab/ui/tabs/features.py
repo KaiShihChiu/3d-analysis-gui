@@ -40,12 +40,14 @@ from tkinter import filedialog, ttk
 from typing import Any, Dict, List, Optional, Tuple
 
 from semlab.ui import theme
-from semlab.ui.project import die_label, group_tip, group_words, prep_where, wafer_label, xy_label
+from semlab.ui.project import die_label, group_tip, group_words, label_book, prep_where, wafer_label, xy_label
 from semlab.ui.rows import where_key, where_text
 from semlab.ui.scope import key as scope_key
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.widgets.card import BUSY_TEXT, Card, card_gap, chart_busy, grid_card
+from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.onerender import OneRender
+from semlab.ui.widgets.titletip import title_tip
 from semlab.ui.widgets.searchlist import SearchList
 from semlab.ui.widgets.segmented import Segmented
 
@@ -61,6 +63,7 @@ TEM_COLOR = "#c2410c"
 TEM_DIE_COLOR = "#d97706"     # the legend draws no dash: the die's TEM line needs a colour of its own
 MAX_MULTIPLES = 6
 DIAGRAM_MIN = 230         # px at 100 %: the Positions in die card (title + a drawable die map)
+LEFT_W = 400              # px at 100 % (500 at 125 %): the Features and Positions column, whatever the data (D-55)
 # the smallest cell (px at 100 %) a wafer map of "All wafers" is given: at 1280x775 at 125 % six maps in four
 # columns were 161 x 237 px and each read "Too small" (W5-qa-d45 D15 log, W4-ui-budgets item 5); a map with
 # its title and colour bar draws from about 180 x 180 px at 125 %. Fewer columns first, then the maps scroll.
@@ -127,6 +130,7 @@ def _die_means(df: Any, features: List[str], how: str) -> Any:
 def _map_job(ctx: Any, prep: Any, feature: str, stat: str, wafer: Any, ws: Any, tem_cache: Any,
              tem_id: Optional[int]) -> Dict[str, Any]:
     import numpy as np
+    book = label_book()                 # the display names the labels below are made with (D-49)
     df = _in_wafer(prep.df, wafer)
     agg = _die_means(df, [feature], stat.lower())
     tem = _tem_dies(ws, tem_cache, tem_id, prep.dataset_id)
@@ -139,7 +143,7 @@ def _map_job(ctx: Any, prep: Any, feature: str, stat: str, wafer: Any, ws: Any, 
     vals = agg[feature].to_numpy(dtype=float)
     fin = vals[np.isfinite(vals)]
     return {"keys": keys, "xi": xi, "yi": yi, "values": vals, "marked": [k in tem for k in keys],
-            "labels": [die_label(k) for k in keys], "wafers": wafers, "stat": stat,
+            "labels": [die_label(k) for k in keys], "named": book, "wafers": wafers, "stat": stat,
             "wafer_of": np.array([w_of[(k[0], k[1])] for k in keys], dtype=int),
             "vmin": float(fin.min()) if len(fin) else None, "vmax": float(fin.max()) if len(fin) else None}
 
@@ -213,11 +217,12 @@ def _across_job(ctx: Any, prep: Any, feature: str, series: Optional[Tuple[str, i
     if per_wafer:
         for w in sorted(set((k[0], k[1]) for k in keys)):
             rows = [i for i, k in enumerate(keys) if (k[0], k[1]) == w]
-            lines.append({"name": wafer_label(*w), "y": np.nanmean(M[rows], axis=0), "emphasis": False, "grey": False})
+            lines.append({"name": wafer_label(*w), "y": np.nanmean(M[rows], axis=0), "emphasis": False, "grey": False,
+                          "key": w})
     else:
         for i, k in enumerate(keys):
             lines.append({"name": die_label(k), "y": M[i], "emphasis": die is not None and k == tuple(die),
-                          "grey": True})
+                          "grey": True, "key": k})
     band = None
     if len(M):
         with np.errstate(all="ignore"):
@@ -305,17 +310,19 @@ def _distribution_job(ctx: Any, prep: Any, feature: str, by: str, wafer: Any,
             cats.append(("C%d" % c) if series[0] == "row" else ("R%d" % r))
             samples.append(v[np.isfinite(v)])
         return {"categories": cats, "samples": samples}
-    cats, samples = [], []
+    cats, samples, keys = [], [], []
     for k, g in groups:
         v = g["value"].to_numpy(dtype=float)
         cats.append(label(k))
+        keys.append(tuple(k))
         samples.append(v[np.isfinite(v)])
-    return {"categories": cats, "samples": samples}
+    return {"categories": cats, "samples": samples, "keys": keys}     # keys: named again on a rename (D-49)
 
 
 def _scatter_job(ctx: Any, prep: Any, fx: str, fy: str, color_by: str, wafer: Any, fit: bool) -> Dict[str, Any]:
     import numpy as np
     from semlab.data import die_aggregate
+    book = label_book()                 # the display names the groups below are made with (D-49)
     df = _in_wafer(prep.df, wafer)
     same = prep.group_of.get(fx) is prep.group_of.get(fy)
     if same:
@@ -326,8 +333,14 @@ def _scatter_job(ctx: Any, prep: Any, fx: str, fy: str, color_by: str, wafer: An
         level = "die means (the features are measured at different locations)"
     x = sub[fx].to_numpy(dtype=float)
     y = sub[fy].to_numpy(dtype=float)
+    wkeys, wcode = [], None             # D-49: the wafers of the points, named again on a rename
     if color_by == "Wafer":
-        groups = [wafer_label(a, b) for a, b in zip(sub["LOTID"], sub["WAFERID"])]
+        pairs = list(zip(sub["LOTID"].astype(str), sub["WAFERID"].astype(str)))
+        code_of = {}                     # type: Dict[Tuple[str, str], int]
+        wcode = [code_of.setdefault(p, len(code_of)) for p in pairs]
+        wkeys = list(code_of)
+        names = [wafer_label(*k) for k in wkeys]
+        groups = [names[c] for c in wcode]
     elif color_by == "Die":
         groups = [xy_label(a, b) for a, b in zip(sub["XINDEX"], sub["YINDEX"])]
     else:
@@ -338,7 +351,8 @@ def _scatter_job(ctx: Any, prep: Any, fx: str, fy: str, color_by: str, wafer: An
         r = np.corrcoef(x[ok], y[ok])[0, 1]
         slope = np.polyfit(x[ok], y[ok], 1)[0]
         note = "R2 = %.3f   n = %d   slope %+.3g" % (r * r, int(ok.sum()), slope)
-    return {"x": x, "y": y, "groups": groups, "level": level, "n": int(ok.sum()), "annotation": note}
+    return {"x": x, "y": y, "groups": groups, "level": level, "n": int(ok.sum()), "annotation": note,
+            "wkeys": wkeys, "wcode": wcode, "named": book}
 
 
 def _diagram_job(ctx: Any, prep: Any, feature: str, die: Any) -> Dict[str, Any]:
@@ -394,8 +408,13 @@ class Tab(TabBase):
         f.columnconfigure(1, weight=1)
         f.rowconfigure(0, weight=1)
         # every section is a Card (D-24): Features and Positions in die on the left, the chart on the right
-        left = ttk.Frame(f, padding=(0, 0, card_gap(), 0))
+        # D-55 (W7-ui-layout-stable): the column has a width of its own; it followed the diagram card's title ("Die
+        # LOT01 / W01_LE (0, 1)   600 points   grid 30 rows x 20 columns"): 382 px before data, 559 with, 566 under
+        # Rows, and the chart pane beside it was laid out again each time (walk3 1280 05-features-a / 08-no-row)
+        left = self.left = ttk.Frame(f, padding=(0, 0, card_gap(), 0), width=theme.px(LEFT_W))
         left.grid(row=0, column=0, sticky="nsw")
+        left.grid_propagate(False)
+        left.columnconfigure(0, weight=1)
         left.rowconfigure(0, weight=1)
         # the position diagram grows with the pane, and keeps room to draw: at 1280x775 it read "Too small"
         # at 104 px under a 14-row list (W3-ui-tabs-f walk1); the list asks for 8 rows and grows
@@ -414,7 +433,16 @@ class Tab(TabBase):
         dc = self.cards["diagram"] = grid_card(Card(left, "Positions in die"), 1)
         dc.body.columnconfigure(0, weight=1)
         dc.body.rowconfigure(0, weight=1)
-        self.diagram_title = dc.title_label          # "Die (x, y)  n points  grid ..." once a die is drawn
+        # "Die LOT01 / W01_LE (0, 1)" once a die is drawn, cut to the card (D-55); the points and the grid in its tooltip
+        dc.title_label.pack_forget()
+        self.diagram_title = CutLabel(dc.head, text="Positions in die", style="CardTitle.TLabel", font="TkHeadingFont",
+                                      cut="middle")
+        self.diagram_title.pack(side="left", fill="x", expand=True)
+        dc.title_label = self.diagram_title
+        self.diagram_facts = ""
+        self.diagram_title.tip.text_of = lambda e=None: "\n".join(s for s in (
+            self.diagram_title.whole_text if self.diagram_title.is_cut() else "",
+            self.diagram_facts) if s) or None
         self.diagram_host = ttk.Frame(dc.body, width=theme.px(260), height=theme.px(190))
         self.diagram_host.grid(row=0, column=0, sticky="nsew")
         self.diagram_host.grid_propagate(False)
@@ -444,8 +472,16 @@ class Tab(TabBase):
         self.chart_host.rowconfigure(0, weight=1)
         self.options_bar = ttk.Frame(right, padding=(0, theme.px(6), 0, 0))
         self.options_bar.grid(row=1, column=0, sticky="ew")
-        self.selection = ttk.Label(right, text="", style="Muted.TLabel")
-        self.selection.grid(row=2, column=0, sticky="w", pady=(theme.px(4), 0))
+        # D-55: the Rows condition and the selection in two cells of their own, each cut with its whole in a tooltip
+        # (one label moved "Selection" by the width of "Rows: RECIPE = A" and asked the card for its width)
+        sl = self.selection_line = ttk.Frame(right)
+        sl.grid(row=2, column=0, sticky="ew", pady=(theme.px(4), 0))
+        sl.columnconfigure(0, weight=1, uniform="sel")
+        sl.columnconfigure(1, weight=2, uniform="sel")
+        self.rows_said = CutLabel(sl, text="", style="Muted.TLabel")
+        self.rows_said.grid(row=0, column=0, sticky="ew")
+        self.selection = CutLabel(sl, text="", style="Muted.TLabel")
+        self.selection.grid(row=0, column=1, sticky="ew", padx=(theme.px(8), 0))
         self._build_options()
         self.subscribe("datasets", lambda **kw: self.tracker.changed(frozenset(["*"])))
         self.subscribe("project", lambda **kw: self.tracker.changed(frozenset(["*"])))
@@ -504,7 +540,9 @@ class Tab(TabBase):
         self.opt_vars["show_tem"] = tv
         # the note goes on its own line, shown only when there is one: at the end of the row it ran off
         # the window at 1280x775 (walk, W3-ui-cloak)
-        self.tem_note_label = ttk.Label(fa, text="", style="Muted.TLabel")
+        # D-55: its line is kept (empty or not), so the chart above does not move when a note comes
+        self.tem_note_label = CutLabel(fa, text="", style="Muted.TLabel")
+        self.tem_note_label.pack(side="top", fill="x", pady=(theme.px(2), 0))
         fd = ttk.Frame(b)
         combo(fd, "By", "by", BY)
         fs = ttk.Frame(b)
@@ -536,6 +574,8 @@ class Tab(TabBase):
         self.multi_canvas.grid(row=0, column=0, sticky="nsew")
         self.multi_scroll = ttk.Scrollbar(mh, orient="vertical", command=self.multi_canvas.yview)
         self.multi_canvas.configure(yscrollcommand=self.multi_scroll.set)
+        # D-55 (R-207): the bar's column keeps its width, so the maps' width does not change when it comes and goes
+        mh.columnconfigure(1, minsize=self.multi_scroll.winfo_reqwidth())
         self.multi_inner = ttk.Frame(self.multi_canvas)
         self._multi_item = self.multi_canvas.create_window(0, 0, window=self.multi_inner, anchor="nw")
         self._multi_layout = None       # (cols, rows, inner height, canvas size) of the last layout
@@ -597,8 +637,12 @@ class Tab(TabBase):
             self.diagram_info = {}
             self.last = {}
             self.selection.configure(text="")
+            self.rows_said.configure(text="")
+            self.diagram_facts = ""
             self._busy(False)
-            self._message(str(exc), "error")
+            # the note in the chart card says it once (D-55 item 14: the chart under it said it a second time)
+            self._message("")
+            self.message = str(exc)
             return
         self._message("Cannot load the dataset: %s" % exc, "error")
 
@@ -857,10 +901,6 @@ class Tab(TabBase):
     def _set_tem_note(self, text: str) -> None:
         self.tem_note = text
         self.tem_note_label.configure(text=text)
-        if text:
-            self.tem_note_label.pack(side="top", anchor="w", pady=(theme.px(2), 0))
-        else:
-            self.tem_note_label.pack_forget()
 
     def _set_info(self, kind: str, n: int, title: str, message: str = "") -> None:
         self.chart_info = {"kind": kind, "n": n, "title": title, "message": message}
@@ -885,6 +925,7 @@ class Tab(TabBase):
             self._map_waiting = r
             return
         self._map_r = r                 # the result the slices of _map_part draw (a newer one stops them)
+        self._drawn_r = ("map", r)
         c = self.charts["map"]
         chart_busy(c, False)
         feat = self.app.state.feature
@@ -892,6 +933,10 @@ class Tab(TabBase):
         mark = "   (marked: dies with TEM)" if any(r["marked"]) else ""
         wafers = r["wafers"]
         keys = r["keys"]
+        if r.get("named") is not label_book():
+            # D-49: the dies' hover words name the wafer by its display name of now (a rename draws this again)
+            r["labels"] = [die_label(k) for k in keys]
+            r["named"] = label_book()
         if len(wafers) > 1:
             # "All wafers": a small map per wafer, each named by its own title, one shared colour scale
             maps = self._multiples("map", len(wafers))
@@ -937,6 +982,7 @@ class Tab(TabBase):
         idx = [j for j in range(len(r["keys"])) if r["wafer_of"][j] == wi]
         chart_busy(m, False)
         one = OneRender(m)          # title and dies in one render (W3-ui-tabs-e, chart.batch since E-217)
+        title_tip(m)                # D-49: a long display name is cut by the chart, whole in this tooltip
         one.set_title(wafer_label(*w))
         one.set_dies(r["xi"][idx], r["yi"][idx], r["values"][idx], labels=[r["labels"][j] for j in idx],
                      marked=[r["marked"][j] for j in idx], vmin=r["vmin"], vmax=r["vmax"])
@@ -966,7 +1012,9 @@ class Tab(TabBase):
                                         axis="right", keep_in_legend=True))
             else:
                 emph = ln["emphasis"]
-                lines.append(LineSeries(name=ln["name"], y=ln["y"],
+                key = ln.get("key")         # D-49: named by the display names of now (a rename draws this again)
+                name = ln["name"] if key is None else (wafer_label(*key) if len(key) == 2 else die_label(key))
+                lines.append(LineSeries(name=name, y=ln["y"],
                                         color=theme.COLORS["accent"] if emph else (DIE_GREY if ln["grey"] else None),
                                         width=2.0 if emph else (0.8 if ln["grey"] else 1.6), emphasis=emph))
         return lines
@@ -991,6 +1039,7 @@ class Tab(TabBase):
         if self.multi_n["across"]:
             self._multiples("across", 0)
         self.multi_titles = []
+        self._drawn_r = ("across", r)
         if "message" in r:
             c.show_message(r["message"])
             self._set_info("across", 0, "", r["message"])
@@ -1014,6 +1063,7 @@ class Tab(TabBase):
             self._across_done(res["multi"][0])
             return
         charts = self._multiples("across", len(rs))
+        self._drawn_r = ("across_multi", res)
         self._series_shown(rs[0])
         self.multi_titles = []
         rows, header = [], None
@@ -1037,6 +1087,10 @@ class Tab(TabBase):
         c = self.charts["distribution"]
         chart_busy(c, False)
         title = "%s by %s" % (self.app.state.feature, self.opts["by"].lower())
+        self._drawn_r = ("distribution", r)
+        keys = r.get("keys") or []
+        if len(keys) == len(r["categories"]) and keys:      # D-49: wafers and dies by their display names of now
+            r["categories"] = [wafer_label(*k) if len(k) == 2 else die_label(k) for k in keys]
         with c.batch():                 # one render (E-217)
             c.set_data(r["categories"], r["samples"])
             c.set_title(title)
@@ -1049,6 +1103,11 @@ class Tab(TabBase):
         c = self.charts["scatter"]
         chart_busy(c, False)
         title = "%s against %s (%s)" % (pair[1], pair[0], r["level"])
+        self._drawn_r = ("scatter", (r, pair))
+        if r.get("wcode") is not None and r.get("named") is not label_book():
+            names = [wafer_label(*k) for k in r["wkeys"]]   # D-49: the legend's wafers by their display names
+            r["groups"] = [names[k] for k in r["wcode"]]
+            r["named"] = label_book()
         with c.batch():                 # data, title and labels in one render (E-217)
             c.set_data(r["x"], r["y"], groups=r["groups"] if self.opts["color_by"] != "Position" else None,
                        fit=self.opts["fit"], annotation=r["annotation"] or None)
@@ -1075,7 +1134,9 @@ class Tab(TabBase):
             self.diagram_info = {"n_points": 0, "die": r.get("die")}
             return
         d.set_points(r["x"], r["y"], r["row"], r["col"], r["values"])
-        self.diagram_title.configure(text="Die %s   %d points   grid %s" % (die_label(r["die"]), r["n"], r["grid"]))
+        # D-55: the die alone in the title (cut to the card), the points and the grid in its tooltip
+        self.diagram_title.configure(text="Die %s" % die_label(r["die"]))
+        self.diagram_facts = "%d points   grid %s" % (r["n"], r["grid"])
         self.diagram_info = {"n_points": r["n"], "die": r["die"]}
 
     def _selection_text(self) -> None:
@@ -1083,15 +1144,41 @@ class Tab(TabBase):
         # D-48: what is drawn is the rows the scope's Rows condition keeps; said first on the line under the charts
         w = prep_where(self.prep) if self.prep is not None else {}
         kept = ("Rows: %s" % where_text(w)) if w else ""
+        self.rows_said.configure(text=kept)
         if st.die is None:
-            self.selection.configure(text=kept)
+            self.selection.configure(text="")
             return
         val = next((v for lab, v in self.last.get("rows", []) if lab == die_label(st.die)), None) \
             if self.view == "map" else None
         txt = "Selection: die %s" % die_label(st.die)
         if val is not None and val == val:
             txt += "   %s %s = %.4g" % (st.feature, self.opts["statistic"].lower(), val)
-        self.selection.configure(text=(kept + "   " + txt) if kept else txt)
+        self.selection.configure(text=txt)
+
+    def relabel(self) -> None:
+        """D-49: the chart shown drawn again from the result it holds, its wafers and dies named by the display
+        names of now (no job: the view's numbers are those of before), the die title and the selection line."""
+        drawn = self.__dict__.get("_drawn_r")
+        if drawn is not None and self.prep is not None:
+            kind, r = drawn
+            if kind == "map":
+                self.draw_turn("map_late", lambda: self._map_draw(r))
+            elif kind == "across":
+                self._across_done(r)
+            elif kind == "across_multi":
+                self._across_multi_done(r)
+            elif kind == "distribution":
+                self._dist_done(r)
+            elif kind == "scatter":
+                self._scatter_done(*r)
+        die = (getattr(self, "diagram_info", None) or {}).get("die")
+        if die is not None and (getattr(self, "diagram_info", None) or {}).get("n_points"):
+            self.diagram_title.configure(text="Die %s" % die_label(die))
+        self._selection_text()
+
+    def selection_text(self) -> str:
+        """The line under the charts as one text (the Rows condition, then the selection)."""
+        return "   ".join(s for s in (self.rows_said.whole_text, self.selection.whole_text) if s)
 
     # ------------------------------------------------------------------ user actions
 
@@ -1135,7 +1222,7 @@ class Tab(TabBase):
                 "current": self.app.state.feature, "checked": self.flist.checked(), "view": self.view,
                 "options": dict(self.opts), "series_choices": labels, "die": self.app.state.die,
                 "chart": dict(self.chart_info), "diagram": dict(self.diagram_info, px=(self.diagram.winfo_width(), self.diagram.winfo_height())),
-                "selection": self.selection.cget("text"), "message": self.message,
+                "selection": self.selection_text(), "message": self.message,
                 "multiples": list(self.multi_titles), "tem_note": self.tem_note,
                 "multiples_grid": (self._multi_layout[:2] if self._multi_layout else None),
                 "multiples_scroll": bool(self.multi_n.get("map") and getattr(self, "multi_scroll", None) is not None

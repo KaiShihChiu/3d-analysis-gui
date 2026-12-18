@@ -64,6 +64,31 @@
       "lessons": []
     },
     {
+      "topic": "placing-csv-on-an-image",
+      "when": "Use when you find peaks, pitch or scale on an image profile, match csv rows to its lines, refine positions, or score a placement or offset map against chance.",
+      "paths": ["semlab/ml/profiles.py", "semlab/ml/refine.py", "semlab/ml/placescore.py", "tests/ml/test_profiles.py", "tests/ml/test_refine.py", "tests/ml/test_placescore.py"],
+      "tools": [],
+      "keywords": ["staggered", "ground mask", "bare ground", "prominence", "seed", "profile_peaks","pitch_px", "_pitch", "_extent_centres", "EDGE_LEVEL", "comb_fit", "pin(", "fit_sites", "_order_lines", "_fit_scale", "PEN_SKIP", "refine_positions", "_Matcher", "placement_score", "offset_map", "map_chance", "MAP_MIN_SHARE", "roi_means", "summed-area", "_sat", "placed_approx"],
+      "rules": [
+        {"rule": "Locate a structure by the middle of its extent near its foot, and measure peak minus truth per row before tuning", "lessons": ["L-313"]},
+        {"rule": "Take a profile's pitch as the shortest strong repeat that the best repeat is a multiple of", "lessons": ["L-319"]},
+        {"rule": "Match csv rows to the image's lines by order from one anchor with one scale, and move the whole comb", "lessons": ["L-314", "L-318"]},
+        {"rule": "Charge every fit of rows to lines for each line with a peak that it passes over", "lessons": ["L-320"]},
+        {"rule": "Judge a search's best against the same search on shuffled values, never one placement's chance", "lessons": ["L-324"]},
+        {"rule": "Score a map cell only when most of its positions are read", "lessons": ["L-325"]},
+        {"rule": "In a pooled correlation count each side only over groups where both sides vary", "lessons": ["L-327"]},
+        {"rule": "Hoist what does not change between rounds of an image pass, and time each step of one call; time a summed-area table against a direct gather before choosing it", "lessons": ["L-321", "L-326", "L-334"]},
+        {"rule": "Never divide a feature by the value of the same ROI a norm subtracted a level from", "lessons": ["L-333"]},
+        {"rule": "Compute a fit's standard error on the fixture before building its fix, and take an outside fact only within that error", "lessons": ["L-361"]},
+        {"rule": "Take kinds of line from the csv's own row spacing in px, and every step that uses the rows' places (ground mask) per column when columns can differ", "lessons": ["L-377", "L-386"]},
+        {"rule": "Set a found/not-found threshold from the same search on bare ground (99th percentile), and report both tails", "lessons": ["L-376"]},
+        {"rule": "Centre a planted far case by the other rows only, and test a bound at a start offset the window can hold", "lessons": ["L-362", "L-378"]},
+        {"rule": "Decide a whole-csv property once from all sites pooled with a cut-free statistic, bound a signal by a multiple of chance, and set a floor between real lines and noise bumps measured on 3+ seeds", "lessons": ["L-397", "L-398"]},
+        {"rule": "Bound a tail by a percentile plus a wider absolute max, compare a mean with the truth's own mean, and run a fixture module on three named seeds before calling a bound honest", "lessons": ["L-392"]}
+      ],
+      "lessons": []
+    },
+    {
       "topic": "ml-code-map",
       "when": "Use when you need to know which module of semlab/ml or tests/ml holds a function, a result field, a registry or formula call or a stored file, before you search for it.",
       "paths": ["semlab/ml/__init__.py", "semlab/ml/registry.py", "semlab/ml/formula.py", "semlab/ml/experiments.py", "tests/ml/frames.py"],

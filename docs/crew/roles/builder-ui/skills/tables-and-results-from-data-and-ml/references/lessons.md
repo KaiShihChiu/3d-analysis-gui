@@ -76,3 +76,17 @@
 - How to apply: when rows are filtered before the TEM join (`project.prepare_training(where=)`), drop the joined rows that have no SEM value (`semlab/ui/tabs/model_jobs.py` `drop_unkept`), say how many in a note, and test a whole run with the filter on
 - Rule: When rows are filtered before the TEM join, drop the joined rows that have no SEM value, and test a run with the filter on, not only the row count
 - Source: handoff-rule of run 20261215-191058-7f5647#6c6b301854
+
+## L-390 — 2026-12-18 — [crew-builder-ui] Raw ROI means carry the slow trend and read r 0.30 against the
+- What: [crew-builder-ui] Raw ROI means carry the slow trend and read r 0.30 against the TEM => rule: pair a ROI with a reference ground ROI (ref_sub) before judging an image feature.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-012210-c26e59#c87cb4e87b
+
+## L-394 — 2026-12-18 — [crew-builder-ui] The placement score's check feature (GLR_TCD_L0) differs from
+- What: [crew-builder-ui] The placement score's check feature (GLR_TCD_L0) differs from the direction's and the alignment's (GLR_FSW_L0) => rule: for "the check feature" name the record (alignment, direction, placement score) and test with a fixture where they differ.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-051701-b85f0c#1e7a5369e9

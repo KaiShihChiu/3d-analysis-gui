@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: placing-csv-on-an-image-applies
+expected_outcome: |
+  The probe judges each turn's best |r| against the chance of the same search: it shuffles the values, runs the
+  whole offset search per shuffle and takes the 95th percentile of the largest |r| over all offsets (as
+  `offset_map`'s `map_chance`), not the chance of a single placement. It skips offsets that leave many positions
+  off the image (as `MAP_MIN_SHARE`), and so reports the null feature GLR_HGT_L0 as not above the search's chance
+  on every turn, while GLR_FSW_L0 is above it only at the true turn. It times one care area's ROI reads and the
+  shuffled search before running them all and reads the box means once per image, not once per offset.

@@ -1,13 +1,51 @@
-"""`ScatterChart`: points with groups and a legend, the fit line, the identity line, an annotation
-(a caption line under the plot), and a raster path above 4,000 visible points."""
-from typing import Optional, Sequence
+"""`ScatterChart`: points with groups and a legend, a marker shape per point (filled circle, hollow
+diamond, hollow ring), the fit line and the identity line with their legend entries, an annotation
+(a caption line under the plot), and a raster path above 1,000 visible points."""
+from typing import Dict, Optional, Sequence, Union
 
 import numpy as np
 
-from .core import (ACCENT, BG, HILITE, KIND_RESULT, Chart, PointLayer, drawing, fmt_value, natural_key,
-                   pad_range)
+from .core import (ACCENT, BG, HILITE, KIND_RESULT, MARKERS, Chart, PointLayer, drawing, fmt_value,
+                   natural_key, pad_range)
 from .palette import categorical, colors_to_rgb, hex_to_rgb
 from .ticks import all_whole
+
+FIT_COLOR = "#333333"        # the least-squares line
+IDENTITY_COLOR = "#8a8a8a"   # the y = x line (dashed)
+KEY_COLOR = "#4d4d4d"        # the sample of a shape in the legend (the points take their group's colour)
+
+
+def marker_codes(marker, n: int):
+    """None (every point a filled circle) or a uint8 code per point (MARKERS) for `marker`: None, one
+    shape name, or one name per point. An unknown name is a ValueError."""
+    if marker is None:
+        return None
+    if isinstance(marker, str):
+        if marker not in MARKERS:
+            raise ValueError("unknown marker %r (one of %s)" % (marker, ", ".join(MARKERS)))
+        return np.full(n, MARKERS.index(marker), dtype=np.uint8)
+    arr = np.asarray(marker if isinstance(marker, np.ndarray) else list(marker)).astype(str).ravel()
+    if len(arr) < n:
+        raise ValueError("marker has %d shapes for %d points" % (len(arr), n))
+    uniq, inv = np.unique(arr[:n], return_inverse=True)     # 60,000 names: a few ms, not a loop
+    bad = [u for u in uniq.tolist() if u not in MARKERS]
+    if bad:
+        raise ValueError("unknown marker %r (one of %s)" % (bad[0], ", ".join(MARKERS)))
+    table = np.array([MARKERS.index(u) for u in uniq.tolist()], dtype=np.uint8)
+    return table[inv].astype(np.uint8) if n else np.zeros(0, dtype=np.uint8)
+
+
+def fit_mask(fit, n: int):
+    """The points the fit line is fitted on: None (no fit), every point for True, or the booleans
+    given per point."""
+    if fit is None or fit is False:
+        return None
+    if fit is True or isinstance(fit, (int, np.bool_)):
+        return np.ones(n, dtype=bool) if fit else None
+    m = np.asarray(list(fit) if not isinstance(fit, np.ndarray) else fit, dtype=bool).ravel()
+    if len(m) < n:
+        raise ValueError("fit has %d flags for %d points" % (len(m), n))
+    return m[:n]
 
 
 def group_codes(groups) -> tuple:
@@ -55,6 +93,8 @@ class ScatterChart(Chart):
         self._fit = None
         self._identity = False
         self._annotation = None
+        self._codes = None       # the marker code per point (None: every point a circle)
+        self._y_names = {}       # {marker code: the hover's name of the y value}
         self._selected = np.zeros(0, dtype=np.int64)
         self._xs = np.zeros(0)
         self._ys = np.zeros(0)
@@ -66,14 +106,32 @@ class ScatterChart(Chart):
 
     def set_data(self, x, y, color: Optional[Sequence[str]] = None,
                  groups: Optional[Sequence[str]] = None, labels: Optional[Sequence[str]] = None,
-                 fit: bool = False, identity: bool = False,
-                 annotation: Optional[str] = None) -> None:
+                 fit: Union[bool, Sequence[bool]] = False, identity: bool = False,
+                 annotation: Optional[str] = None,
+                 marker: Union[None, str, Sequence[str]] = None,
+                 marker_names: Optional[Dict[str, str]] = None,
+                 fit_label: Optional[str] = None, identity_label: Optional[str] = None,
+                 y_names: Optional[Dict[str, str]] = None) -> None:
+        """`marker`: the shape of every point (one of MARKERS: "circle" filled, "diamond" and
+        "ring" hollow in the point's colour), or one per point; `marker_names` {shape: legend name}
+        gives each named shape that is drawn a legend entry with that shape as its sample. `fit`:
+        True fits the line on every point, a sequence of booleans on those points only.
+        `fit_label` / `identity_label`: the legend entries of the fit and the y = x lines (a line
+        sample, outside the plot like every legend entry); None: the line has no entry. Entries:
+        the lines, the shapes, then the groups (so "+N more" never takes the key).
+        `y_names` {shape: name}: the hover names the y value of a point of that shape so
+        ("predicted: 23.1") in place of the y axis title; a shape without a name keeps the title.
+        An unknown shape is a ValueError."""
+        bad = [s for s in (y_names or {}) if s not in MARKERS]
+        if bad:
+            raise ValueError("unknown marker %r in y_names (one of %s)" % (bad[0], ", ".join(MARKERS)))
         xs = np.asarray(x, dtype=float).ravel()
         ys = np.asarray(y, dtype=float).ravel()
         n = min(len(xs), len(ys))
         xs, ys = xs[:n], ys[:n]
         ok = np.isfinite(xs) & np.isfinite(ys)
         idx = np.nonzero(ok)[0]
+        codes = marker_codes(marker, n)
         self._n = n
         self._xs, self._ys = xs, ys
         self._labels = list(labels) if labels is not None else None
@@ -94,12 +152,26 @@ class ScatterChart(Chart):
             self._legend = [(names[i], cols[i]) for i in range(len(names)) if i in present]
         else:
             rgb = np.tile(np.array(hex_to_rgb(ACCENT), dtype=np.uint8), (len(idx), 1))
-        self._pts.set(xs[idx], ys[idx], rgb, idx)
+        self._pts.set(xs[idx], ys[idx], rgb, idx, shape=codes[idx] if codes is not None else None)
         self._x_whole = np.unique(xs[idx]) if all_whole(xs[idx]) else None
         self._y_whole = all_whole(ys[idx])
-        self._fit = least_squares(xs[idx], ys[idx]) if fit else None
+        on = fit_mask(fit, n)
+        self._fit = least_squares(xs[on & ok], ys[on & ok]) if on is not None else None
         self._identity = bool(identity)
+        key = []
+        if self._fit is not None and fit_label:
+            key.append((str(fit_label), FIT_COLOR, False, "line"))
+        if self._identity and identity_label:
+            key.append((str(identity_label), IDENTITY_COLOR, True, "line"))
+        if marker_names:
+            drawn = set(codes[idx].tolist()) if codes is not None else ({0} if len(idx) else set())
+            for c, shape in enumerate(MARKERS):
+                if c in drawn and marker_names.get(shape):
+                    key.append((str(marker_names[shape]), KEY_COLOR, False, shape))
+        self._legend = key + self._legend
         self._annotation = annotation
+        self._codes = codes
+        self._y_names = {MARKERS.index(s): str(v) for s, v in (y_names or {}).items() if v}
         self._selected = np.zeros(0, dtype=np.int64)
         self._view = None
         self._state = "data"
@@ -173,11 +245,11 @@ class ScatterChart(Chart):
                 lo = max(tr.xlo, tr.ylo)
                 hi = min(tr.xhi, tr.yhi)
                 if hi > lo:
-                    p.line([tr.px(lo), tr.py(lo), tr.px(hi), tr.py(hi)], "#8a8a8a", 1.2, dash=True)
+                    p.line([tr.px(lo), tr.py(lo), tr.px(hi), tr.py(hi)], IDENTITY_COLOR, 1.2, dash=True)
             if self._fit is not None:
                 b, a, _ = self._fit
                 xa, xb = tr.xlo, tr.xhi
-                p.line([tr.px(xa), tr.py(a + b * xa), tr.px(xb), tr.py(a + b * xb)], "#333333", 1.6)
+                p.line([tr.px(xa), tr.py(a + b * xa), tr.px(xb), tr.py(a + b * xb)], FIT_COLOR, 1.6)
 
     def _draw_overlay(self, p, tr):
         sel = self._selected
@@ -213,6 +285,9 @@ class ScatterChart(Chart):
             lines.append(self._group_names[int(self._group_code[i])])
         x = self._xlabel or "x"
         y = self._ylabel or "y"
+        if self._y_names:
+            code = int(self._codes[i]) if self._codes is not None else 0      # no marker: a circle
+            y = self._y_names.get(code, y)
         lines.append("%s: %s" % (x, fmt_value(self._xs[i])))
         lines.append("%s: %s" % (y, fmt_value(self._ys[i])))
         return "\n".join(lines)

@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "run_id": "20261218-065427-c19b9e",
+  "agent_id": "a879ce92848f007ab",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-17T22:54:26.879000+00:00",
+  "ended": "2026-12-17T22:55:56.941000+00:00",
+  "duration_s": 90,
+  "messages": 18,
+  "tools": {
+    "Read": 7,
+    "Edit": 17,
+    "Bash": 7,
+    "PowerShell": 1,
+    "Grep": 5,
+    "Write": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 36,
+    "output": 11250,
+    "cache_read": 1170415,
+    "cache_create": 79815,
+    "total": 1261516
+  },
+  "peak_context": 88771,
+  "start_context": 18133,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 70638,
+  "model_s": 78.6,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 3.3,
+    "edit": 2.8,
+    "wait": 0.0,
+    "shell": 5.3,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 14,
+    "edit": 18,
+    "wait": 0,
+    "shell": 6,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 51978,
+    "check": 0,
+    "tool": 2675,
+    "model": 10378,
+    "prompt": 5607,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.52,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 24000,
+    "chars": 60555,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 129,
+  "tool_calls": {
+    "Read": 7,
+    "Edit": 17,
+    "Bash": 7,
+    "PowerShell": 1,
+    "Grep": 5,
+    "Write": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 16,
+    "model_s": 15.3,
+    "requests": 2,
+    "searches": 0,
+    "reads": 3,
+    "read_files": 3,
+    "tokens_in": {
+      "total": 36805,
+      "read_search": 30958,
+      "reads": 30958,
+      "searches": 0
+    },
+    "path": "docs/crew/roles/builder-ui/skills/plan.json"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-ui/skills/layout-fits-1280/SKILL.md",
+        "first": 1,
+        "last": 166,
+        "delivered": 166,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 510,
+        "delivered": 510,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/plan.json",
+        "first": 1,
+        "last": 165,
+        "delivered": 165,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/process-pool-and-os-calls/SKILL.md",
+        "first": 1,
+        "last": 60,
+        "delivered": 60,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tables-and-results-from-data-and-ml/SKILL.md",
+        "first": 1,
+        "last": 131,
+        "delivered": 131,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/widget-subclass-and-close/SKILL.md",
+        "first": 1,
+        "last": 93,
+        "delivered": 93,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      }
+    ],
+    "searches": 5,
+    "search_batches": 5,
+    "search_requests": 5,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 18,
+      "succeeded": 18,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797548082.711
+    },
+    "unknown": 5,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 5,
+    "output_lines": {
+      "examined": 1174,
+      "attributed": 1144
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

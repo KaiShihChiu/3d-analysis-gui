@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wireframe review: 3D analysis lab</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", Arial, sans-serif;
+  font-size: 14px; color: #222; background: #e9e9e9; display: -webkit-box; display: -ms-flexbox; display: flex; -webkit-box-orient: vertical; -ms-flex-direction: column; flex-direction: column; }
+button, select, textarea, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid #888; background: #fff; border-radius: 4px; padding: 3px 9px; }
+button:hover { background: #f0f0f0; }
+button:focus, textarea:focus, select:focus, .region:focus, input:focus { outline: 2px solid #2a6fdb; outline-offset: 1px; }
+button.on { background: #333; color: #fff; border-color: #333; }
+button.primary { background: #2a6fdb; color: #fff; border-color: #1f56a8; }
+button.warn { background: #1f7a3d; color: #fff; border-color: #155c2d; }
+button[disabled] { opacity: .45; cursor: default; }
+#bar { display: -webkit-box; display: -ms-flexbox; display: flex; -ms-flex-wrap: wrap; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 10px; background: #fff; border-bottom: 1px solid #bbb; }
+#bar h1 { font-size: 15px; margin: 0 8px 0 0; }
+.group { display: -webkit-box; display: -ms-flexbox; display: flex; align-items: center; gap: 4px; }
+.group > span { color: #555; margin-right: 2px; }
+#note { width: 100%; color: #555; font-size: 12px; }
+#main { display: -webkit-box; display: -ms-flexbox; display: flex; -webkit-box-flex: 1; -ms-flex: 1 1 auto; flex: 1 1 auto; min-height: 0; }
+#stagewrap { -webkit-box-flex: 1; -ms-flex: 1 1 auto; flex: 1 1 auto; min-width: 0; overflow: auto; padding: 10px; }
+#stagebox { position: relative; margin: 0 auto; }
+#win { box-sizing: content-box; position: absolute; left: 0; top: 0; background: #fafafa; border: 1px solid #666; overflow: hidden; -webkit-transform-origin: 0 0; transform-origin: 0 0; font-size: 13px; }
+#panel { width: 380px; width: -webkit-calc(28vw + 20px); width: calc(28vw + 20px); min-width: 320px; max-width: 380px; -ms-flex: none; flex: none; overflow: auto; background: #fff; border-left: 1px solid #bbb; padding: 8px 10px; }
+#panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #555; margin: 14px 0 5px; }
+#panel h2:first-child { margin-top: 0; }
+textarea { width: 100%; min-height: 56px; border: 1px solid #999; border-radius: 4px; padding: 4px 6px; resize: vertical; }
+.banner { background: #fff4d6; border: 1px solid #d9b34a; padding: 5px 8px; border-radius: 4px; margin: 6px 0; }
+.banner.ok { background: #e3f4e8; border-color: #6fb585; }
+.banner.bad { background: #fde5e3; border-color: #d98a84; }
+.muted { color: #666; font-size: 12px; }
+.verdicts button.v-keep.on { background: #1f7a3d; border-color: #1f7a3d; }
+.verdicts button.v-change.on { background: #b36b00; border-color: #b36b00; }
+.verdicts button.v-remove.on { background: #b3261e; border-color: #b3261e; }
+.item { border: 1px solid #bbb; border-radius: 5px; padding: 5px 7px; margin: 0 0 7px; background: #fcfcfc; }
+.item .head { display: -webkit-box; display: -ms-flexbox; display: flex; -ms-flex-wrap: wrap; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-bottom: 3px; }
+.item .where { color: #555; font-size: 12px; }
+.item .spacer { -webkit-box-flex: 1; -ms-flex: 1; flex: 1; }
+.tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; border: 1px solid #888; background: #eee; }
+.tag.keep, .tag.done { background: #d6efdd; border-color: #6fb585; }
+.tag.change { background: #ffe8c2; border-color: #d19a3f; }
+.tag.remove, .tag.notdone { background: #f8d4d0; border-color: #d98a84; }
+.answer { margin-top: 4px; padding: 3px 6px; border-left: 3px solid #999; background: #f3f3f3; font-size: 12px; }
+.answer.done { border-left-color: #1f7a3d; }
+.answer.notdone { border-left-color: #b3261e; }
+.row { display: -webkit-box; display: -ms-flexbox; display: flex; gap: 6px; -ms-flex-wrap: wrap; flex-wrap: wrap; margin: 5px 0; }
+#fallback textarea { min-height: 110px; font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+/* the wireframe window */
+.bar { position: absolute; left: 0; right: 0; display: -webkit-box; display: -ms-flexbox; display: flex; align-items: center; padding: 0 8px; gap: 4px; border-bottom: 1px solid #aaa; background: #d8d8d8; color: #333; white-space: nowrap; overflow: hidden; }
+.bar.ctx { background: #cfcfcf; font-weight: 600; }
+.bar.status { border-top: 1px solid #aaa; border-bottom: 0; background: #d0d0d0; font-size: 12px; }
+.bar.sw { background: #e2e2e2; }
+.bar .nav { border: 1px solid #999; background: #f4f4f4; border-radius: 3px; padding: 2px 12px; font-size: 13px; }
+.bar .nav.on { background: #fff; font-weight: 700; border-color: #333; border-bottom-color: #fff; }
+.bar .nav.step { border-radius: 12px; }
+.region { position: absolute; background: #ececec; border: 1px solid #999; overflow: hidden; cursor: pointer; padding: 4px 6px; display: -webkit-box; display: -ms-flexbox; display: flex; -webkit-box-orient: vertical; -ms-flex-direction: column; flex-direction: column; }
+.region > .hd, .region > .ctls { -ms-flex: none; flex: none; }
+.region.main { border: 2px solid #444; background: #e4e4e4; }
+.region.sel { outline: 3px solid #2a6fdb; z-index: 3; }
+.region .hd { font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.region .hd .kind { font-weight: 400; color: #666; margin-left: 6px; font-size: 11px; }
+.region .hd .badge { font-weight: 400; font-size: 10px; background: #444; color: #fff; border-radius: 8px; padding: 0 6px; margin-left: 5px; }
+.region .hd .cnt { font-weight: 400; font-size: 10px; background: #e07a00; color: #fff; border-radius: 8px; padding: 0 6px; margin-left: 5px; }
+.ctls { display: -webkit-box; display: -ms-flexbox; display: flex; -ms-flex-wrap: wrap; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.ctl { border: 1px solid #777; background: #f7f7f7; border-radius: 3px; padding: 1px 7px; font-size: 12px; color: #333; white-space: nowrap; }
+.ctl.primary { background: #666; color: #fff; border-color: #444; }
+.ctl.dropdown:after { content: " \25BE"; }
+.ctl.entry { background: #fff; border-style: solid; border-bottom-width: 2px; color: #777; min-width: 90px; }
+.ctl.check:before { content: "\2610  "; }
+.ctl.segmented { padding: 0; display: -webkit-inline-box; display: -ms-inline-flexbox; display: inline-flex; }
+.ctl.segmented i { font-style: normal; padding: 1px 7px; border-right: 1px solid #999; }
+.ctl.segmented i:last-child { border-right: 0; }
+.ctl.segmented i:first-child { background: #ccc; }
+.ctl.slider { background: transparent; border: 0; }
+.ctl.slider b { display: inline-block; width: 60px; height: 2px; background: #777; vertical-align: middle; margin: 0 4px; position: relative; }
+.ctl.slider b:after { content: ""; position: absolute; left: 22px; top: -4px; width: 9px; height: 9px; border-radius: 5px; background: #555; }
+.body { position: relative; -webkit-box-flex: 1; -ms-flex: 1 1 auto; flex: 1 1 auto; min-height: 24px; margin-top: 4px; border: 1px dashed #aaa; background: #f4f4f4; overflow: hidden; }   /* fills what the controls leave */
+.body.empty { background: #f8f8f8; border-style: dashed; }
+.body.loading { background: repeating-linear-gradient(45deg, #eee, #eee 8px, #e2e2e2 8px, #e2e2e2 16px); }
+.body.error { border: 2px dashed #b3261e; background: #fbeceb; }
+.body.loaded { border-style: solid; border-color: #bbb; background: #fff; }
+.body .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 2px 6px; font-size: 11px; color: #333; background: rgba(255,255,255,.85); }
+.body.empty .cap, .body.loading .cap, .body.error .cap { top: 0; bottom: 0; display: -webkit-box; display: -ms-flexbox; display: flex; align-items: center; justify-content: center; text-align: center; background: transparent; font-size: 12px; }
+.body.error .cap { color: #8a1c15; }
+.sk { position: absolute; left: 6px; right: 6px; top: 6px; bottom: 30px; overflow: hidden; }
+.sk .ln { height: 7px; background: #ddd; margin: 0 0 7px; border-radius: 2px; }
+.sk .ln.h { background: #bbb; }
+.sk svg { width: 100%; height: 100%; }
+.ghost { position: absolute; border: 2px dashed #b3261e; background: rgba(179,38,30,.08); z-index: 2; pointer-events: none; overflow: hidden; }
+.ghostflag { position: absolute; right: 4px; bottom: 3px; max-width: 95%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #fff; background: #b3261e; border-radius: 8px; padding: 0 7px; }
+#cmp-sum { margin: 2px 0 8px; }
+#editor { margin-top: 8px; }
+.region.cmp-added { box-shadow: 0 0 0 3px #1f7a3d; }
+.region.cmp-changed { box-shadow: 0 0 0 3px #d19a3f; }
+.cmpflag { position: absolute; right: 4px; top: 3px; font-size: 10px; color: #fff; border-radius: 8px; padding: 0 6px; }
+.cmp-added .cmpflag { background: #1f7a3d; }
+.cmp-changed .cmpflag { background: #b36b00; }
+#layer { position: absolute; left: 0; top: 0; z-index: 5; display: none; cursor: crosshair; -ms-touch-action: none; touch-action: none; }
+#layer.on { display: block; }
+#marks { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; }
+#print { display: none; }
+#submit { margin-top: 16px; }
+@media (max-width: 1100px) {      /* a narrow screen: the review panel goes under the window, which then gets the full width */
+  html, body { height: auto; }
+  body { display: block; }
+  #main { display: block; }
+  #panel { width: auto; max-width: none; min-width: 0; border-left: 0; border-top: 1px solid #bbb; }
+}
+@media print {
+  #bar, #panel, #layer, .noprint { display: none !important; }
+  body { display: block; background: #fff; }
+  #main { display: block; }
+  #stagewrap { overflow: visible; padding: 0; }
+  #print { display: block; margin-top: 16px; font-size: 12px; }
+  #print h2 { font-size: 14px; margin: 12px 0 4px; }
+  #print .pi { margin: 0 0 6px 12px; page-break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div id="bar">
+  <h1 id="ttl"></h1>
+  <div class="group" id="g-size"><span>Window</span></div>
+  <div class="group" id="g-state"><span>State</span></div>
+  <div class="group" id="g-zoom"><span>Zoom</span></div>
+  <div class="group" id="g-draw"><span>Marks</span></div>
+  <div id="note">Gray-box wireframe: it shows structure, density and flow, not the look of the finished tkinter window. Click the tabs and steps inside the window to move; click a region to comment on it.</div>
+</div>
+<div id="main">
+  <div id="stagewrap"><div id="stagebox"><div id="win"></div></div></div>
+  <div id="panel" aria-label="Review panel"></div>
+</div>
+<div id="print"></div>
+<script id="wf-data" type="application/json">{"title":"3D analysis lab","latest":1,"rounds":[{"n":1,"date":"2026-12-17","state":"open","title":"3D analysis lab","sizes":[{"key":"1920x1080","w":1920,"h":1080},{"key":"1280x775","w":1280,"h":775}],"context_bar":"Scope: wafer set, csv, care area LE1 (every tab works on it)","status_bar":"message | jobs | progress","tree":[{"id":"images-tab","title":"Images","nav":"","children":[]},{"id":"image-features","title":"Image features","nav":"steps","children":[{"id":"place","title":"Place","nav":"","children":[]},{"id":"refine","title":"Refine","nav":"","children":[]},{"id":"proof","title":"Proof","nav":"","children":[]},{"id":"positions","title":"Position features","nav":"","children":[]},{"id":"recipe-batch","title":"Recipe and batch","nav":"","children":[]}]},{"id":"model","title":"Model","nav":"pages","children":[{"id":"model-validate","title":"Train and validate","nav":"","children":[]},{"id":"model-compare","title":"Compare with image features","nav":"","children":[]}]}],"regions":{"images-folders":{"id":"images-folders","title":"Folders and csv","kind":"list","page":"images-tab","main":false,"controls":[{"label":"Add folder...","type":"button"}],"states":{"empty":"No folder yet: Add folder... scans one and lists its csv.","loading":"Scanning: the rows already found stay, the count grows in the title line.","loaded":"Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.","error":"A folder that cannot be read is listed in red with the reason; the others stay usable."}},"images-viewer":{"id":"images-viewer","title":"Image viewer","kind":"image","page":"images-tab","main":true,"controls":[{"label":"Channel","type":"dropdown","options":["BSE","SE 1","SumEx"]}],"states":{"empty":"Choose a csv and a site.","loading":"Reading the image; the last one stays.","loaded":"The image of the site with its channel.","error":"The image cannot be read: the reason."}},"images-sets":{"id":"images-sets","title":"Feature sets","kind":"list","page":"images-tab","main":false,"controls":[{"label":"Extract features","type":"button"}],"states":{"empty":"No feature set yet.","loading":"Extracting: progress in the status bar.","loaded":"Feature sets with their statistics and PCA.","error":"Extraction failed: the reason."}},"place-folders":{"id":"place-folders","title":"Folders and csv","kind":"list","page":"place","main":false,"controls":[{"label":"Add folder...","type":"button"}],"states":{"empty":"No folder yet: Add folder... scans one and lists its csv.","loading":"Scanning: the rows already found stay, the count grows in the title line.","loaded":"Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.","error":"A folder that cannot be read is listed in red with the reason; the others stay usable."}},"place-image":{"id":"place-image","title":"Image with ROI and placement","kind":"image","page":"place","main":true,"controls":[{"label":"Draw ROI","type":"button"}],"states":{"empty":"Choose a csv: its image shows here with no ROI.","loading":"Proposing a placement: the image stays, the busy words are in the title line.","loaded":"Image with the ROI and the proposed line positions; profiles beside it.","error":"No image for this site, or another image size: the sentence says which."}},"place-profiles":{"id":"place-profiles","title":"Profiles","kind":"chart","page":"place","main":false,"controls":[],"states":{"empty":"No profile yet.","loading":"Profiles of the last placement stay, marked stale.","loaded":"Row and column profiles with the found positions.","error":"Profiles cannot be drawn: the reason."}},"place-pane":{"id":"place-pane","title":"Place: this step's controls","kind":"controls","page":"place","main":false,"controls":[{"label":"Kind","type":"segmented","options":["Lines between bars","Grid"]},{"label":"Direction csv y","type":"segmented","options":["Same","Opposite"]},{"label":"Direction csv x","type":"segmented","options":["Same","Opposite"]},{"label":"Pixel size","type":"dropdown"},{"label":"Bright / Dark (projection)","type":"segmented","options":["Bright","Dark"]},{"label":"Propose","type":"primary"},{"label":"Adjust by hand","type":"check"},{"label":"Next: Refine","type":"button"}],"states":{"empty":"Controls disabled until a csv is chosen; the reason is in the tooltip.","loading":"Controls stay; Propose shows its busy words.","loaded":"Summary line of what was decided above the controls; click to come back to it.","error":"The refusal in words, in the notice slot of the pane."}},"refine-folders":{"id":"refine-folders","title":"Folders and csv","kind":"list","page":"refine","main":false,"controls":[{"label":"Add folder...","type":"button"}],"states":{"empty":"No folder yet: Add folder... scans one and lists its csv.","loading":"Scanning: the rows already found stay, the count grows in the title line.","loaded":"Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.","error":"A folder that cannot be read is listed in red with the reason; the others stay usable."}},"refine-image":{"id":"refine-image","title":"Image with refined points","kind":"image","page":"refine","main":true,"controls":[{"label":"Show refined point","type":"check"}],"states":{"empty":"Place first: this step is disabled until a placement is stored.","loading":"Refining: the last points stay, marked stale.","loaded":"Image with each line's refined point (peak top / centre).","error":"Refine failed for a site: it is marked, the others show."}},"refine-lines":{"id":"refine-lines","title":"Lines found","kind":"table","page":"refine","main":false,"controls":[],"states":{"empty":"No lines yet.","loading":"Table keeps its rows, marked stale.","loaded":"One row per line: site, found, match, height.","error":"The table's error in its slot."}},"refine-pane":{"id":"refine-pane","title":"Refine: this step's controls","kind":"controls","page":"refine","main":false,"controls":[{"label":"Point in use","type":"dropdown","options":["Peak top","Geometric centre","Best point"]},{"label":"Strip half width","type":"entry"},{"label":"Least match","type":"entry"},{"label":"Least height","type":"entry"},{"label":"Smoothing","type":"slider"},{"label":"Refine","type":"primary"}],"states":{"empty":"Disabled with the reason.","loading":"Refine shows its busy words.","loaded":"Summary of the point in use and the strip width.","error":"The refusal in words."}},"proof-folders":{"id":"proof-folders","title":"Folders and csv","kind":"list","page":"proof","main":false,"controls":[{"label":"Add folder...","type":"button"}],"states":{"empty":"No folder yet: Add folder... scans one and lists its csv.","loading":"Scanning: the rows already found stay, the count grows in the title line.","loaded":"Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.","error":"A folder that cannot be read is listed in red with the reason; the others stay usable."}},"proof-chart":{"id":"proof-chart","title":"Score against chance","kind":"chart","page":"proof","main":true,"controls":[],"states":{"empty":"Refine first: disabled until the points are refined.","loading":"Proof running: last chart stays, marked stale.","loaded":"Score per site with the chance level; sites that fail are marked.","error":"The proof cannot be computed: the words say which input is missing."}},"proof-sites":{"id":"proof-sites","title":"Sites and verdicts","kind":"table","page":"proof","main":false,"controls":[],"states":{"empty":"No sites yet.","loading":"Rows keep their place.","loaded":"Per site: score, chance, lines found of asked, verdict.","error":"The table's error in its slot."}},"proof-pane":{"id":"proof-pane","title":"Proof: this step's controls","kind":"controls","page":"proof","main":false,"controls":[{"label":"Check feature","type":"dropdown"},{"label":"Prove","type":"primary"},{"label":"Next: Position features","type":"button"}],"states":{"empty":"Disabled with the reason.","loading":"Prove shows its busy words.","loaded":"Verdict sentence in the normal text colour.","error":"The refusal in words."}},"positions-folders":{"id":"positions-folders","title":"Folders and csv","kind":"list","page":"positions","main":false,"controls":[{"label":"Add folder...","type":"button"}],"states":{"empty":"No folder yet: Add folder... scans one and lists its csv.","loading":"Scanning: the rows already found stay, the count grows in the title line.","loaded":"Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.","error":"A folder that cannot be read is listed in red with the reason; the others stay usable."}},"positions-table":{"id":"positions-table","title":"Against TEM and position features","kind":"table","page":"positions","main":true,"controls":[],"states":{"empty":"Prove the placement first.","loading":"Computing: the old table stays, marked stale.","loaded":"Columns by content, numbers next to the names; IMG_ features with the screen r.","error":"Compute failed for a csv: the table says which."}},"positions-info":{"id":"positions-info","title":"Stored features","kind":"text","page":"positions","main":false,"controls":[],"states":{"empty":"Nothing stored for this csv.","loading":"Reading the stored table.","loaded":"Which features this csv holds and under which recipe digest.","error":"The store cannot be read."}},"positions-pane":{"id":"positions-pane","title":"Position features: controls","kind":"controls","page":"positions","main":false,"controls":[{"label":"ROI set","type":"dropdown"},{"label":"Norm","type":"dropdown"},{"label":"Differences and ratios","type":"check"},{"label":"Compute","type":"primary"}],"states":{"empty":"Disabled with the reason.","loading":"Compute shows its busy words.","loaded":"Summary of the ROI set and the norm.","error":"The refusal in words."}},"recipe-list":{"id":"recipe-list","title":"Recipes (care area LE1)","kind":"list","page":"recipe-batch","main":false,"controls":[{"label":"Keep as recipe...","type":"primary"},{"label":"Rename","type":"button"},{"label":"Delete","type":"button"}],"states":{"empty":"No recipe yet. Keep as recipe... is offered once this csv has placement, refine and features.","loading":"Reading the recipe store; the list keeps its rows.","loaded":"Name, care area, date, the csv it came from, a short digest; models that use it are counted. Delete is off while a model or a stored table uses it.","error":"The recipe store cannot be read: the file is named; Retry."}},"recipe-detail":{"id":"recipe-detail","title":"What the recipe holds","kind":"text","page":"recipe-batch","main":false,"controls":[],"states":{"empty":"Choose a recipe to see what it holds.","loading":"Reading the recipe.","loaded":"Structure kind, channel, ROIs and polarities, pixel size rule, point in use, strip width, norm, difference and ratio switch. Offset, direction and proof are said to be found again per csv.","error":"The recipe file is damaged: which line, and the old one stays."}},"batch-setup":{"id":"batch-setup","title":"Run a recipe on csv","kind":"form","page":"recipe-batch","main":false,"controls":[{"label":"Recipe","type":"dropdown"},{"label":"Choose csv...","type":"button"},{"label":"Same care area only","type":"check"},{"label":"Skip csv that already hold these features","type":"check"},{"label":"Run","type":"primary"},{"label":"Cancel","type":"button"}],"states":{"empty":"Choose a recipe and at least one csv; Run stays disabled and its tooltip says which is missing.","loading":"A run is going: the form keeps its place, Run is off, Cancel is on.","loaded":"Recipe, the csv chosen (count and first names), the two switches.","error":"The csv chosen are of another care area: they are listed with the reason and left out."}},"batch-progress":{"id":"batch-progress","title":"Progress","kind":"status","page":"recipe-batch","main":false,"controls":[],"states":{"empty":"No run yet.","loading":"csv 3 of 12, site 5 of 28, seconds so far; the bar has its place from the start. Cancel works between sites.","loaded":"Finished: 12 csv, 9 done, 2 refused, 1 cancelled; the time.","error":"The run stopped: the csv and the reason in words."}},"batch-results":{"id":"batch-results","title":"Result per csv","kind":"table","page":"recipe-batch","main":true,"controls":[{"label":"Open on Place page","type":"button"},{"label":"Run refused csv again","type":"button"}],"states":{"empty":"No result yet: the table shows its header and says what Run does.","loading":"Rows appear as csv finish; the running csv is the last row, marked.","loaded":"csv, state (done / refused / cancelled / already holds), sites done / skipped, score and chance, lines found of asked, worst site, seconds. A double click opens that csv on the Place page.","error":"A csv that failed shows state refused with its reason in words; the table stays."}},"batch-skipped":{"id":"batch-skipped","title":"Skipped sites of the chosen csv","kind":"table","page":"recipe-batch","main":false,"controls":[],"states":{"empty":"Choose a csv row to see its skipped sites.","loading":"Reading the skipped sites.","loaded":"Site, reason in words (the score 0.09 is not above chance 0.07 / the csv has 30 rows, the image shows 29 lines / site 4 has no image / another image size). A double click opens the site.","error":"The reasons cannot be read: the csv row says so."}},"validate-setup":{"id":"validate-setup","title":"Training setup","kind":"form","page":"model-validate","main":false,"controls":[{"label":"Features","type":"dropdown"},{"label":"Validation","type":"segmented","options":["LOFO","LODO","LOWO"]},{"label":"Train","type":"primary"}],"states":{"empty":"Choose features.","loading":"Training: the last result stays.","loaded":"Setup as chosen.","error":"Training failed: the reason."}},"validate-table":{"id":"validate-table","title":"Validation result","kind":"table","page":"model-validate","main":true,"controls":[],"states":{"empty":"No result yet.","loading":"Running folds.","loaded":"RMSE and R2 per validation.","error":"The failing fold is named."}},"compare-setup":{"id":"compare-setup","title":"Comparison setup","kind":"form","page":"model-compare","main":false,"controls":[{"label":"Validation","type":"segmented","options":["LODO","LOWO"]},{"label":"csv features (A)","type":"dropdown"},{"label":"Also run both (C)","type":"check"},{"label":"Compare","type":"primary"},{"label":"Cancel","type":"button"}],"states":{"empty":"Choose the csv features to run as they are; Compare stays disabled and says what is missing.","loading":"Three runs go one after another: A, B, C; the form keeps its place, Cancel works.","loaded":"The choices as made; the validation is the one chosen here, no hidden default.","error":"A run failed: which variant and why; the finished ones are kept."}},"compare-pairs":{"id":"compare-pairs","title":"Pairs: csv feature to image feature","kind":"list","page":"model-compare","main":false,"controls":[{"label":"Image feature for the check feature","type":"dropdown"},{"label":"Pair...","type":"button"}],"states":{"empty":"No pair yet. The default pairs the check feature with the image feature of highest screen r.","loading":"Reading the screen r of the image features.","loaded":"Each csv feature that is replaced in B, with its image feature and the screen r.","error":"The screen r cannot be read: pairs can still be made by hand."}},"compare-table":{"id":"compare-table","title":"Variants","kind":"table","page":"model-compare","main":true,"controls":[{"label":"Open experiments","type":"button"}],"states":{"empty":"No comparison yet: the table shows its header and the three variant names.","loading":"Rows fill as the runs finish: A, then B, then C.","loaded":"Variant A / B / C, features, n (the same rows for all, said once), RMSE and R2 each with its interval; the three runs are kept as linked experiments.","error":"The failed variant's row says so; the others stay."}},"compare-folds":{"id":"compare-folds","title":"B minus A per fold","kind":"chart","page":"model-compare","main":false,"controls":[],"states":{"empty":"No folds yet.","loading":"Folds appear as the runs finish.","loaded":"One bar per fold, B minus A, with how many folds improved of how many.","error":"No folds could be compared: the reason."}},"compare-sentence":{"id":"compare-sentence","title":"What it says","kind":"text","page":"model-compare","main":false,"controls":[],"states":{"empty":"Nothing to say before a comparison is run.","loading":"The sentence waits for all runs.","loaded":"One sentence: whether the difference is larger than the folds' spread, and when it is not, that it is not shown. When the recipe's ROIs were chosen after a TEM screen on these wafers, the sentence says the choice used the same TEM.","error":"The sentence is replaced by what failed."}}},"rects":{"images-tab":{"1920x1080":{"images-folders":[8,76,200,972],"images-viewer":[216,76,1388,972],"images-sets":[1612,76,300,972]},"1280x775":{"images-folders":[8,76,200,667],"images-viewer":[216,76,748,667],"images-sets":[972,76,300,667]}},"place":{"1920x1080":{"place-folders":[8,108,200,940],"place-image":[216,108,1388,812],"place-profiles":[216,928,1388,120],"place-pane":[1612,108,300,940]},"1280x775":{"place-folders":[8,108,200,635],"place-image":[216,108,748,507],"place-profiles":[216,623,748,120],"place-pane":[972,108,300,635]}},"refine":{"1920x1080":{"refine-folders":[8,108,200,940],"refine-image":[216,108,1388,792],"refine-lines":[216,908,1388,140],"refine-pane":[1612,108,300,940]},"1280x775":{"refine-folders":[8,108,200,635],"refine-image":[216,108,748,487],"refine-lines":[216,603,748,140],"refine-pane":[972,108,300,635]}},"proof":{"1920x1080":{"proof-folders":[8,108,200,940],"proof-chart":[216,108,1388,792],"proof-sites":[216,908,1388,140],"proof-pane":[1612,108,300,940]},"1280x775":{"proof-folders":[8,108,200,635],"proof-chart":[216,108,748,487],"proof-sites":[216,603,748,140],"proof-pane":[972,108,300,635]}},"positions":{"1920x1080":{"positions-folders":[8,108,200,940],"positions-table":[216,108,1388,812],"positions-info":[216,928,1388,120],"positions-pane":[1612,108,300,940]},"1280x775":{"positions-folders":[8,108,200,635],"positions-table":[216,108,748,507],"positions-info":[216,623,748,120],"positions-pane":[972,108,300,635]}},"recipe-batch":{"1920x1080":{"recipe-list":[8,108,320,564],"recipe-detail":[8,680,320,150],"batch-setup":[8,838,320,210],"batch-progress":[336,108,1576,44],"batch-results":[336,160,1576,587],"batch-skipped":[336,755,1576,293]},"1280x775":{"recipe-list":[8,108,320,259],"recipe-detail":[8,375,320,150],"batch-setup":[8,533,320,210],"batch-progress":[336,108,936,44],"batch-results":[336,160,936,383],"batch-skipped":[336,551,936,192]}},"model-validate":{"1920x1080":{"validate-setup":[8,108,300,940],"validate-table":[316,108,1596,940]},"1280x775":{"validate-setup":[8,108,300,635],"validate-table":[316,108,956,635]}},"model-compare":{"1920x1080":{"compare-setup":[8,108,240,466],"compare-pairs":[8,582,240,466],"compare-table":[256,108,1177,842],"compare-folds":[1441,108,471,842],"compare-sentence":[256,958,1656,90]},"1280x775":{"compare-setup":[8,108,240,314],"compare-pairs":[8,430,240,314],"compare-table":[256,108,720,537],"compare-folds":[984,108,288,537],"compare-sentence":[256,653,1016,90]}}},"feedback":null,"answers":{}}],"set":"recipe","chrome":{"context":36,"tabs":32,"switch":32,"status":24}}</script>
+<script>
+(function () {
+  'use strict';
+  var D = JSON.parse(document.getElementById('wf-data').textContent);
+  var LATEST = D.latest;
+  var VERDICTS = ['keep', 'change', 'remove'];
+  var STATES = ['empty', 'loading', 'loaded', 'error'];
+  var S = { round: LATEST, size: '', path: [], state: 'loaded', draw: false, tool: 'rect', sel: '',
+            compare: false, comments: [], marks: [], seq: 0, scale: 1, zoom: 'fit', lastSaved: '' };
+  var winEl = document.getElementById('win');
+  var box = document.getElementById('stagebox');
+  var panel = document.getElementById('panel');
+  var layer = null, marksSvg = null, drawing = null;
+
+  /* ---------- small helpers ---------- */
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text !== undefined && text !== null) { e.appendChild(document.createTextNode(text)); }
+    return e;
+  }
+  var SVGNS = 'http:' + '//www.w3.org/2000/svg';   /* an XML namespace name, not an address that is fetched */
+  function svgEl(tag, attrs) {
+    var e = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) { if (attrs.hasOwnProperty(k)) { e.setAttribute(k, attrs[k]); } }
+    return e;
+  }
+  function clear(n) { while (n.firstChild) { n.removeChild(n.firstChild); } }
+  function copy(o) { return JSON.parse(JSON.stringify(o)); }
+  function roundOf(n) {
+    for (var i = 0; i < D.rounds.length; i++) { if (D.rounds[i].n === n) { return D.rounds[i]; } }
+    return null;
+  }
+  function cur() { return roundOf(S.round); }
+  function editable() { return S.round === LATEST; }
+  function px(n) { return n + 'px'; }
+  function setStyle(e, o) { for (var k in o) { if (o.hasOwnProperty(k)) { e.style[k] = o[k]; } } }
+  function on(node, type, fn) { node.addEventListener(type, fn, false); }
+  function isActivate(ev) {      /* Enter or Space on something that is not a native button */
+    return ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar' || ev.keyCode === 13 || ev.keyCode === 32;
+  }
+
+  /* ---------- storage: a page opened from disk may be refused it, so every use is guarded ---------- */
+  function storeKey() { return 'wf:' + D.title + ':r' + LATEST; }
+  function saveDraft() {
+    try {
+      window.localStorage.setItem(storeKey(), JSON.stringify({ comments: S.comments, marks: S.marks, seq: S.seq }));
+    } catch (e) { /* no storage here: the draft lives until the page closes */ }
+    renderPrint();      /* the print list follows every edit, not only the list's rebuilds */
+  }
+  function loadDraft() {
+    var got = null;
+    try { got = window.localStorage.getItem(storeKey()); } catch (e) { got = null; }
+    if (got) {
+      try {
+        var o = JSON.parse(got);
+        S.comments = o.comments || []; S.marks = o.marks || []; S.seq = o.seq || 0;
+        return;
+      } catch (e2) { /* a damaged draft is ignored */ }
+    }
+    var fb = roundOf(LATEST).feedback;
+    if (fb) { S.comments = copy(fb.comments); S.marks = copy(fb.marks); S.seq = fb.comments.length + fb.marks.length; }
+  }
+  function nextId(prefix) {
+    var used = {};
+    var all = S.comments.concat(S.marks);
+    for (var i = 0; i < all.length; i++) { used[all[i].id] = true; }
+    do { S.seq += 1; } while (used[prefix + S.seq]);
+    return prefix + S.seq;
+  }
+
+  /* ---------- the tree and the view ---------- */
+  function findChild(list, id) {
+    for (var i = 0; i < list.length; i++) { if (list[i].id === id) { return list[i]; } }
+    return null;
+  }
+  function fixPath() {
+    var r = cur(), list = r.tree, out = [];
+    var i = 0;
+    while (list.length) {
+      var node = findChild(list, S.path[i]) || list[0];
+      out.push(node.id);
+      list = node.children;
+      i += 1;
+    }
+    S.path = out;
+    var okSize = false;
+    for (var s = 0; s < r.sizes.length; s++) { if (r.sizes[s].key === S.size) { okSize = true; } }
+    if (!okSize) { S.size = r.sizes[0].key; }
+  }
+  function nodesAlong() {      /* the nodes from the tab down to the page */
+    var list = cur().tree, out = [];
+    for (var i = 0; i < S.path.length; i++) {
+      var n = findChild(list, S.path[i]);
+      out.push(n); list = n ? n.children : [];
+    }
+    return out;
+  }
+  function pageId() { return S.path[S.path.length - 1]; }
+  function sizeOf(r, key) {
+    for (var i = 0; i < r.sizes.length; i++) { if (r.sizes[i].key === key) { return r.sizes[i]; } }
+    return r.sizes[0];
+  }
+  function view() {
+    return { size: S.size, tab: S.path[0], step: S.path.length > 1 ? S.path[1] : '', path: S.path.slice(0), state: S.state };
+  }
+  function viewText(v) {
+    var bits = [v.size, v.tab];
+    if (v.step) { bits.push(v.step); }
+    bits.push(v.state);
+    return bits.join(' / ');
+  }
+  function sameView(v) {
+    if (v.size !== S.size || v.state !== S.state || v.path.length !== S.path.length) { return false; }
+    for (var i = 0; i < v.path.length; i++) { if (v.path[i] !== S.path[i]) { return false; } }
+    return true;
+  }
+  function shown() {         /* what the displayed round has as comments and marks */
+    if (editable()) { return { comments: S.comments, marks: S.marks }; }
+    var fb = cur().feedback;
+    return fb ? { comments: fb.comments, marks: fb.marks } : { comments: [], marks: [] };
+  }
+  function regionComment(id) {
+    var c = shown().comments;
+    for (var i = 0; i < c.length; i++) { if (c[i].scope === 'region' && c[i].region === id) { return c[i]; } }
+    return null;
+  }
+  function findItem(id) {
+    var all = S.comments.concat(S.marks);
+    for (var i = 0; i < all.length; i++) { if (all[i].id === id) { return all[i]; } }
+    return null;
+  }
+  function regionAt(x, y) {
+    var r = cur(), rects = (r.rects[pageId()] || {})[S.size] || {}, best = '', area = 0;
+    for (var id in rects) {
+      if (rects.hasOwnProperty(id)) {
+        var b = rects[id];
+        if (x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3]) {
+          var a = b[2] * b[3];
+          if (!best || a < area) { best = id; area = a; }
+        }
+      }
+    }
+    return best;
+  }
+
+  /* ---------- the compare view (this round against the one before) ---------- */
+  function diffPage() {
+    var pr = roundOf(S.round - 1), r = cur(), pid = pageId();
+    if (!pr) { return null; }
+    var out = { added: {}, changed: {}, removed: [], newPage: !pr.rects[pid], counts: [0, 0, 0] };
+    var rects = (r.rects[pid] || {})[S.size] || {};
+    var prects = (pr.rects[pid] || {})[S.size] || {};
+    var id;
+    for (id in rects) {
+      if (!rects.hasOwnProperty(id)) { continue; }
+      var a = r.regions[id], b = pr.regions[id];
+      if (!b || b.page !== pid) { out.added[id] = true; out.counts[0] += 1; continue; }
+      var what = [];
+      if (a.title !== b.title) { what.push('title'); }
+      if (a.kind !== b.kind) { what.push('kind'); }
+      if (JSON.stringify(a.controls) !== JSON.stringify(b.controls)) { what.push('controls'); }
+      if (JSON.stringify(a.states) !== JSON.stringify(b.states)) { what.push('states'); }
+      if (a.main !== b.main) { what.push('main object'); }
+      if (prects[id] && JSON.stringify(prects[id]) !== JSON.stringify(rects[id])) { what.push('size or place'); }
+      if (what.length) { out.changed[id] = what; out.counts[1] += 1; }
+    }
+    for (id in prects) {
+      if (prects.hasOwnProperty(id) && !rects[id]) {
+        out.removed.push({ id: id, title: pr.regions[id].title, box: prects[id] }); out.counts[2] += 1;
+      }
+    }
+    return out;
+  }
+
+  /* ---------- drawing the wireframe ---------- */
+  function control(c) {
+    var e = el('span', 'ctl ' + c.type);
+    if (c.type === 'segmented') {
+      var o = c.options && c.options.length ? c.options : [c.label];
+      for (var i = 0; i < o.length; i++) { e.appendChild(el('i', '', o[i])); }
+    } else if (c.type === 'slider') {
+      e.appendChild(document.createTextNode(c.label)); e.appendChild(el('b'));
+    } else {
+      e.appendChild(document.createTextNode(c.label));
+    }
+    return e;
+  }
+  function skeleton(kind) {
+    var sk = el('div', 'sk'), i;
+    if (kind === 'table') {
+      sk.appendChild(el('div', 'ln h'));
+      for (i = 0; i < 9; i++) { sk.appendChild(el('div', 'ln')); }
+    } else if (kind === 'chart' || kind === 'image') {
+      var s = svgEl('svg', { viewBox: '0 0 100 60', preserveAspectRatio: 'none' });
+      if (kind === 'chart') {
+        s.appendChild(svgEl('polyline', { points: '4,4 4,54 98,54', fill: 'none', stroke: '#999', 'stroke-width': '1', 'vector-effect': 'non-scaling-stroke' }));
+        s.appendChild(svgEl('polyline', { points: '8,46 28,34 46,40 66,18 92,10', fill: 'none', stroke: '#777', 'stroke-width': '2', 'vector-effect': 'non-scaling-stroke' }));
+      } else {
+        s.appendChild(svgEl('rect', { x: '1', y: '1', width: '98', height: '58', fill: '#e4e4e4', stroke: '#aaa', 'vector-effect': 'non-scaling-stroke' }));
+        s.appendChild(svgEl('line', { x1: '1', y1: '1', x2: '99', y2: '59', stroke: '#bbb', 'vector-effect': 'non-scaling-stroke' }));
+        s.appendChild(svgEl('line', { x1: '99', y1: '1', x2: '1', y2: '59', stroke: '#bbb', 'vector-effect': 'non-scaling-stroke' }));
+      }
+      sk.appendChild(s);
+    } else if (kind === 'form') {
+      for (i = 0; i < 5; i++) { var l = el('div', 'ln'); l.style.width = '45%'; sk.appendChild(l); }
+    } else if (kind === 'list') {
+      for (i = 0; i < 7; i++) { var l2 = el('div', 'ln'); l2.style.width = (90 - i * 6) + '%'; sk.appendChild(l2); }
+    } else if (kind === 'text') {
+      for (i = 0; i < 6; i++) { var l3 = el('div', 'ln'); l3.style.width = (i === 5 ? 40 : 95) + '%'; sk.appendChild(l3); }
+    } else if (kind === 'status') {
+      sk.appendChild(el('div', 'ln h'));
+    }
+    return sk;
+  }
+  function regionEl(id, box4, info, cmp) {
+    var e = el('div', 'region' + (info.main ? ' main' : '') + (S.sel === id ? ' sel' : ''));
+    e.setAttribute('data-region', id);
+    e.setAttribute('tabindex', '0');
+    e.setAttribute('role', 'button');
+    e.setAttribute('aria-label', 'Region ' + info.title + ', ' + info.kind);
+    setStyle(e, { left: px(box4[0]), top: px(box4[1]), width: px(box4[2]), height: px(box4[3]) });
+    var hd = el('div', 'hd', info.title);
+    hd.appendChild(el('span', 'kind', info.kind));
+    if (info.main) { hd.appendChild(el('span', 'badge', 'main')); }
+    var n = countFor(id);
+    if (n) { hd.appendChild(el('span', 'cnt', String(n))); }
+    e.appendChild(hd);
+    if (info.controls.length) {
+      var cs = el('div', 'ctls');
+      for (var i = 0; i < info.controls.length; i++) { cs.appendChild(control(info.controls[i])); }
+      e.appendChild(cs);
+    }
+    var body = el('div', 'body ' + S.state);
+    if (S.state === 'loaded') { body.appendChild(skeleton(info.kind)); }
+    body.appendChild(el('div', 'cap', info.states[S.state] || '(not written yet)'));
+    if (box4[3] > 60) { e.appendChild(body); }
+    if (cmp) {
+      if (cmp.added[id]) { e.className += ' cmp-added'; e.appendChild(el('span', 'cmpflag', 'new')); }
+      else if (cmp.changed[id]) { e.className += ' cmp-changed'; e.appendChild(el('span', 'cmpflag', 'changed: ' + cmp.changed[id].join(', '))); }
+    }
+    on(e, 'click', function () { if (!S.draw) { selectRegion(id); } });
+    on(e, 'keydown', function (ev) {
+      if (isActivate(ev) && !S.draw) { ev.preventDefault(); selectRegion(id); }
+    });
+    return e;
+  }
+  function countFor(id) {
+    var n = 0, s = shown(), i;
+    for (i = 0; i < s.comments.length; i++) { if (s.comments[i].scope === 'region' && s.comments[i].region === id) { n += 1; } }
+    for (i = 0; i < s.marks.length; i++) { if (s.marks[i].region === id) { n += 1; } }
+    return n;
+  }
+  function navBar(nodes, activeId, top, isTab, nav) {
+    var b = el('div', 'bar' + (isTab ? '' : ' sw'));
+    setStyle(b, { top: px(top), height: px(isTab ? D.chrome.tabs : D.chrome.switch) });
+    for (var i = 0; i < nodes.length; i++) {
+      (function (node, idx) {
+        var t = el('span', 'nav' + (node.id === activeId ? ' on' : '') + (nav === 'steps' ? ' step' : ''),
+                   (nav === 'steps' ? (idx + 1) + '. ' : '') + node.title);
+        t.setAttribute('tabindex', '0'); t.setAttribute('role', 'button'); t.setAttribute('data-nav', node.id);
+        t.setAttribute('aria-pressed', node.id === activeId ? 'true' : 'false');
+        function go() { goTo(node.id); }
+        on(t, 'click', go);
+        on(t, 'keydown', function (ev) {
+          if (isActivate(ev)) {
+            ev.preventDefault(); go();
+            var again = winEl.querySelector('[data-nav="' + node.id + '"]');    /* the bars were rebuilt: keep the keyboard's place */
+            if (again) { again.focus(); }
+          }
+        });
+        b.appendChild(t);
+      })(nodes[i], i);
+    }
+    return b;
+  }
+  function goTo(id) {
+    /* find the node with this id by looking for it along the tree */
+    var r = cur(), found = null;
+    function walk(list, depth, path) {
+      for (var i = 0; i < list.length; i++) {
+        var p = path.concat([list[i].id]);
+        if (list[i].id === id) { found = p; return; }
+        walk(list[i].children, depth + 1, p);
+        if (found) { return; }
+      }
+    }
+    walk(r.tree, 0, []);
+    if (found) { S.path = found; S.sel = ''; fixPath(); renderAll(); }
+  }
+  function renderStage() {
+    var r = cur(), sz = sizeOf(r, S.size), W = sz.w, H = sz.h, ch = D.chrome, y = 0;
+    clear(winEl);
+    setStyle(winEl, { width: px(W), height: px(H) });
+    if (r.context_bar) {
+      var c = el('div', 'bar ctx', r.context_bar); setStyle(c, { top: '0px', height: px(ch.context) });
+      winEl.appendChild(c); y = ch.context;
+    }
+    var nodes = nodesAlong(), list = r.tree;
+    winEl.appendChild(navBar(list, S.path[0], y, true, ''));
+    y += ch.tabs;
+    for (var i = 0; i < nodes.length - 1; i++) {
+      var kids = nodes[i].children;
+      winEl.appendChild(navBar(kids, S.path[i + 1], y, false, nodes[i].nav));
+      y += ch.switch;
+    }
+    var st = el('div', 'bar status', r.status_bar || ''); setStyle(st, { bottom: '0px', height: px(ch.status) });
+    winEl.appendChild(st);
+    var pid = pageId(), rects = (r.rects[pid] || {})[S.size] || {};
+    var cmp = S.compare ? diffPage() : null;
+    for (var id in rects) { if (rects.hasOwnProperty(id)) { winEl.appendChild(regionEl(id, rects[id], r.regions[id], cmp)); } }
+    if (cmp) {
+      for (var g = 0; g < cmp.removed.length; g++) {
+        var rm = cmp.removed[g], gh = el('div', 'ghost');
+        gh.appendChild(el('span', 'ghostflag', 'removed: ' + rm.title));
+        setStyle(gh, { left: px(rm.box[0]), top: px(rm.box[1]), width: px(rm.box[2]), height: px(rm.box[3]) });
+        winEl.appendChild(gh);
+      }
+    }
+    marksSvg = svgEl('svg', { id: 'marks', width: W, height: H, viewBox: '0 0 ' + W + ' ' + H });
+    winEl.appendChild(marksSvg);
+    layer = el('div'); layer.id = 'layer';
+    setStyle(layer, { width: px(W), height: px(H) });
+    if (S.draw && editable()) { layer.className = 'on'; }
+    winEl.appendChild(layer);
+    bindLayer();
+    drawMarks();
+    fit();
+  }
+  function drawMarks() {
+    if (!marksSvg) { return; }
+    clear(marksSvg);
+    var list = shown().marks;
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (!sameView(m.view)) { continue; }
+      marksSvg.appendChild(markShape(m.shape, m.points, '#e07a00', 3, false));
+      var p = m.points[0];
+      var t = svgEl('text', { x: p[0] + 2, y: p[1] - 4, fill: '#e07a00', 'font-size': '18', 'font-weight': '700' });
+      t.appendChild(document.createTextNode(m.id));
+      marksSvg.appendChild(t);
+    }
+  }
+  function markShape(shape, pts, color, width, dashed) {
+    var e, i;
+    if (shape === 'rect') {
+      var a = pts[0], b = pts[1];
+      e = svgEl('rect', { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(b[0] - a[0]), height: Math.abs(b[1] - a[1]),
+                          fill: 'rgba(224,122,0,0.12)', stroke: color, 'stroke-width': width });
+    } else {
+      var s = [];
+      for (i = 0; i < pts.length; i++) { s.push(pts[i][0] + ',' + pts[i][1]); }
+      e = svgEl('polyline', { points: s.join(' '), fill: 'none', stroke: color, 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+    }
+    if (dashed) { e.setAttribute('stroke-dasharray', '6 4'); }
+    return e;
+  }
+  function fit() {
+    var r = cur(), sz = sizeOf(r, S.size);
+    var wrap = document.getElementById('stagewrap');
+    var printing = !!(window.matchMedia && window.matchMedia('print').matches);
+    var stacked = !!(window.matchMedia && window.matchMedia('(max-width: 1100px)').matches);     /* the panel is under the window: only the width limits it */
+    var aw = Math.max(wrap.clientWidth - (printing ? 0 : 22), 200), ah = (printing || stacked) ? 1e9 : Math.max(wrap.clientHeight - 22, 150);
+    var s = Math.min(aw / (sz.w + 2), ah / (sz.h + 2));      /* + the 1px border on each side */
+    if (S.zoom === 'one' && !printing) { s = 1; }           /* true size: the stage scrolls */
+    if (!(s > 0)) { s = 0.5; }
+    S.scale = s;
+    var t = 'scale(' + s + ')';
+    winEl.style.transform = t; winEl.style.webkitTransform = t; winEl.style.msTransform = t;
+    setStyle(box, { width: px(Math.ceil((sz.w + 2) * s)), height: px(Math.ceil((sz.h + 2) * s)) });
+  }
+
+  /* ---------- draw mode: pointer events where they exist, mouse and touch otherwise ---------- */
+  function winPos(ev) {
+    var t = ev;
+    if (ev.touches && ev.touches.length) { t = ev.touches[0]; }
+    else if (ev.changedTouches && ev.changedTouches.length) { t = ev.changedTouches[0]; }
+    var r = winEl.getBoundingClientRect();
+    var sz = sizeOf(cur(), S.size);
+    var x = (t.clientX - r.left - winEl.clientLeft * S.scale) / S.scale, y = (t.clientY - r.top - winEl.clientTop * S.scale) / S.scale;
+    return [Math.max(0, Math.min(sz.w, Math.round(x))), Math.max(0, Math.min(sz.h, Math.round(y)))];
+  }
+  function dStart(ev) {
+    if (!S.draw || !editable()) { return; }
+    if (ev.button !== undefined && ev.button !== 0 && ev.type !== 'touchstart') { return; }
+    ev.preventDefault();
+    var p = winPos(ev);
+    drawing = { shape: S.tool, pts: [p], tmp: null };
+    if (ev.pointerId !== undefined && layer.setPointerCapture) { try { layer.setPointerCapture(ev.pointerId); } catch (e) { /* not capturable */ } }
+  }
+  function dMove(ev) {
+    if (!drawing) { return; }
+    ev.preventDefault();
+    var p = winPos(ev), pts = drawing.pts;
+    if (drawing.shape === 'rect') { drawing.pts = [pts[0], p]; }
+    else {
+      var last = pts[pts.length - 1];
+      if (Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) >= 4 && pts.length < 1500) { pts.push(p); }
+    }
+    if (drawing.tmp && drawing.tmp.parentNode) { drawing.tmp.parentNode.removeChild(drawing.tmp); }
+    drawing.tmp = markShape(drawing.shape, drawing.pts.length > 1 ? drawing.pts : [drawing.pts[0], drawing.pts[0]], '#2a6fdb', 3, true);
+    marksSvg.appendChild(drawing.tmp);
+  }
+  function dEnd(ev) {
+    if (!drawing) { return; }
+    ev.preventDefault();
+    var d = drawing; drawing = null;
+    if (d.tmp && d.tmp.parentNode) { d.tmp.parentNode.removeChild(d.tmp); }
+    var pts = d.pts, i;
+    if (d.shape === 'rect') {
+      if (pts.length < 2 || Math.abs(pts[1][0] - pts[0][0]) < 6 || Math.abs(pts[1][1] - pts[0][1]) < 6) { return; }
+    } else if (pts.length < 3) { return; }
+    var xs = [], ys = [];
+    for (i = 0; i < pts.length; i++) { xs.push(pts[i][0]); ys.push(pts[i][1]); }
+    var cx = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2;
+    var cy = (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2;
+    var m = { id: nextId('m'), shape: d.shape, points: pts, view: view(), region: regionAt(cx, cy), text: '' };
+    S.marks.push(m);
+    saveDraft(); renderStage(); renderList(); renderPanelEditor();     /* renderStage: the region badges count the new mark */
+    var ta = panel.querySelector('[data-id="' + m.id + '"] textarea');
+    if (ta) { ta.focus(); }
+  }
+  function bindLayer() {
+    if (window.PointerEvent) {
+      on(layer, 'pointerdown', dStart); on(layer, 'pointermove', dMove);
+      on(layer, 'pointerup', dEnd); on(layer, 'pointercancel', dEnd);
+    } else {
+      on(layer, 'mousedown', function (ev) {
+        dStart(ev);
+        function mv(e) { dMove(e); }
+        function up(e) { document.removeEventListener('mousemove', mv, false); document.removeEventListener('mouseup', up, false); dEnd(e); }
+        document.addEventListener('mousemove', mv, false); document.addEventListener('mouseup', up, false);
+      });
+      on(layer, 'touchstart', dStart); on(layer, 'touchmove', dMove); on(layer, 'touchend', dEnd); on(layer, 'touchcancel', dEnd);
+    }
+  }
+
+  /* ---------- editing comments ---------- */
+  function selectRegion(id) { S.sel = id; renderStage(); renderPanelEditor(); var t = panel.querySelector('#region-text'); if (t) { t.focus(); } }
+  function setComment(c, patch) {
+    for (var k in patch) { if (patch.hasOwnProperty(k)) { c[k] = patch[k]; } }
+    c.view = view();
+  }
+  function ensureRegionComment(id) {
+    var c = regionComment(id);
+    if (!c) {
+      c = { id: nextId('c'), scope: 'region', region: id, page: pageId(), verdict: '', text: '', view: view() };
+      S.comments.push(c);
+    }
+    return c;
+  }
+  function dropIfEmpty(c) {
+    if (c.text === '' && c.verdict === '') {
+      S.comments.splice(S.comments.indexOf(c), 1);
+      return true;
+    }
+    return false;
+  }
+  function general(scope, id, text) {
+    var found = null;
+    for (var i = 0; i < S.comments.length; i++) { if (S.comments[i].scope === scope && S.comments[i].page === id) { found = S.comments[i]; } }
+    if (!found && text !== '') {
+      found = { id: scope === 'whole' ? 'whole' : 'page-' + id, scope: scope, region: '', page: id, verdict: '', text: '', view: view() };
+      S.comments.push(found);
+      found.text = text; saveDraft(); renderList(); return;
+    }
+    if (found) {
+      found.text = text; found.view = view();
+      if (dropIfEmpty(found)) { renderList(); } else { syncItem(found.id); }
+      saveDraft();
+    }
+  }
+  function syncItem(id) {
+    var item = findItem(id), n = panel.querySelector('[data-id="' + id + '"]');
+    if (!item || !n) { return; }
+    var ta = n.querySelector('textarea');
+    if (ta && ta !== document.activeElement) { ta.value = item.text; }
+    var btns = n.querySelectorAll('.verdicts button');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].className = 'v-' + VERDICTS[i] + (item.verdict === VERDICTS[i] ? ' on' : '');
+      btns[i].setAttribute('aria-pressed', item.verdict === VERDICTS[i] ? 'true' : 'false');
+    }
+    var w = n.querySelector('.where');
+    if (w) { w.textContent = viewText(item.view); }
+  }
+  function verdictButtons(item, onChange) {
+    var wrap = el('span', 'verdicts');
+    for (var i = 0; i < VERDICTS.length; i++) {
+      (function (v) {
+        var b = el('button', 'v-' + v + (item.verdict === v ? ' on' : ''), v);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', item.verdict === v ? 'true' : 'false');
+        on(b, 'click', function () { onChange(item.verdict === v ? '' : v); });
+        wrap.appendChild(b);
+      })(VERDICTS[i]);
+    }
+    return wrap;
+  }
+
+  /* ---------- the panel ---------- */
+  function renderPanel() {
+    clear(panel);
+    var h = el('h2', '', 'Round'); panel.appendChild(h);
+    var sel = el('select'); sel.id = 'round-sel'; sel.setAttribute('aria-label', 'Choose a round');
+    for (var i = 0; i < D.rounds.length; i++) {
+      var r = D.rounds[i];
+      var o = el('option', '', 'Round ' + r.n + ' - ' + r.date + ' - ' + r.state + (r.n === LATEST ? ' (latest)' : ''));
+      o.value = String(r.n); if (r.n === S.round) { o.selected = true; }
+      sel.appendChild(o);
+    }
+    on(sel, 'change', function () { S.round = parseInt(sel.value, 10); S.sel = ''; fixPath(); renderAll(); });
+    panel.appendChild(sel);
+    if (!editable()) {
+      panel.appendChild(el('div', 'banner', 'Round ' + S.round + ' is read-only: the latest is round ' + LATEST + '. Its comments and the answers the next round gave are listed below.'));
+    } else if (cur().state === 'approved') {
+      panel.appendChild(el('div', 'banner ok', 'This round was approved. You can still send new comments if you changed your mind.'));
+    }
+    if (S.round > 1) {
+      var lab = el('label', 'muted'); var cb = el('input'); cb.type = 'checkbox'; cb.checked = S.compare;
+      on(cb, 'change', function () { S.compare = cb.checked; renderStage(); renderCompare(); });
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(' Compare with round ' + (S.round - 1) + ' (added, changed, removed regions)'));
+      panel.appendChild(el('div', 'row')).appendChild(lab);
+      var cs = el('div', 'muted'); cs.id = 'cmp-sum'; panel.appendChild(cs);
+    }
+    var ed = el('div'); ed.id = 'editor'; panel.appendChild(ed);
+    panel.appendChild(el('h2', '', 'This page and the whole app'));
+    var gp = el('div'); gp.id = 'general'; panel.appendChild(gp);
+    panel.appendChild(el('h2', '', 'All comments of round ' + S.round));
+    var ls = el('div'); ls.id = 'list'; panel.appendChild(ls);
+    var sb = el('div'); sb.id = 'submit'; panel.appendChild(sb);
+    renderPanelEditor(); renderGeneral(); renderList(); renderSubmit(); renderCompare();
+  }
+  function renderCompare() {
+    var n = document.getElementById('cmp-sum');
+    if (!n) { return; }
+    clear(n);
+    if (!S.compare) { return; }
+    var d = diffPage();
+    if (!d) { return; }
+    if (d.newPage) { n.appendChild(document.createTextNode('This page is new in round ' + S.round + '.')); return; }
+    n.appendChild(document.createTextNode('On this page: ' + d.counts[0] + ' added (green), ' + d.counts[1] + ' changed (amber), ' + d.counts[2] + ' removed (red, dashed).'));
+  }
+  function renderPanelEditor() {
+    var ed = document.getElementById('editor');
+    if (!ed) { return; }
+    clear(ed);
+    if (!S.sel) { ed.appendChild(el('div', 'muted', 'Click a region in the wireframe (or Tab to it and press Enter) to comment on it.')); return; }
+    var info = cur().regions[S.sel];
+    if (!info) { return; }
+    ed.appendChild(el('h2', '', 'Region: ' + info.title + ' (' + info.kind + ', ' + S.sel + ')'));
+    var c = regionComment(S.sel);
+    if (!editable()) {
+      ed.appendChild(el('div', 'muted', c ? ('Verdict: ' + (c.verdict || 'none') + '. ' + c.text) : 'No comment on this region in this round.'));
+      return;
+    }
+    var vb = verdictButtons(c || { verdict: '' }, function (v) {
+      var cc = ensureRegionComment(S.sel);
+      setComment(cc, { verdict: v });
+      var dropped = dropIfEmpty(cc);
+      saveDraft(); renderStage(); renderPanelEditor(); renderList();
+      if (dropped) { return; }
+    });
+    ed.appendChild(vb);
+    var ta = el('textarea'); ta.id = 'region-text'; ta.value = c ? c.text : '';
+    ta.setAttribute('aria-label', 'Comment on region ' + info.title);
+    ta.placeholder = 'What should change here, or why it is right as it is';
+    on(ta, 'input', function () {
+      var had = !!regionComment(S.sel);
+      var cc = ensureRegionComment(S.sel);
+      setComment(cc, { text: ta.value });
+      var gone = dropIfEmpty(cc);
+      saveDraft();
+      if (gone || !had) { renderList(); renderStage(); } else { syncItem(cc.id); }
+    });
+    ed.appendChild(ta);
+  }
+  function renderGeneral() {
+    var g = document.getElementById('general');
+    if (!g) { return; }
+    clear(g);
+    var pid = pageId(), i, pc = '', ac = '', s = shown();
+    for (i = 0; i < s.comments.length; i++) {
+      if (s.comments[i].scope === 'page' && s.comments[i].page === pid) { pc = s.comments[i].text; }
+      if (s.comments[i].scope === 'whole') { ac = s.comments[i].text; }
+    }
+    function box(label, val, scope, id) {
+      g.appendChild(el('div', 'muted', label));
+      var t = el('textarea'); t.value = val; t.setAttribute('aria-label', label);
+      if (!editable()) { t.readOnly = true; } else { on(t, 'input', function () { general(scope, id, t.value); }); }
+      g.appendChild(t);
+    }
+    box('General comment on this page (' + pid + ')', pc, 'page', pid);
+    box('General comment on the whole app', ac, 'whole', '');
+  }
+  function itemNode(item, kind) {
+    var n = el('div', 'item'); n.setAttribute('data-id', item.id);
+    var hd = el('div', 'head');
+    var label = kind === 'mark' ? ('Mark ' + item.id + ' (' + item.shape + ')' + (item.region ? ' on ' + item.region : ''))
+      : item.scope === 'whole' ? 'Whole app' : item.scope === 'page' ? ('Page ' + item.page) : ('Region ' + item.region);
+    hd.appendChild(el('strong', '', label));
+    if (kind === 'comment' && item.verdict && !editable()) { hd.appendChild(el('span', 'tag ' + item.verdict, item.verdict)); }
+    hd.appendChild(el('span', 'spacer'));
+    var go = el('button', '', 'Show'); go.type = 'button';
+    on(go, 'click', function () {
+      S.path = item.view.path.slice(0); S.size = item.view.size; S.state = item.view.state;
+      S.sel = item.region || ''; fixPath(); renderAll();
+    });
+    hd.appendChild(go);
+    if (editable()) {
+      var rm = el('button', '', 'Remove'); rm.type = 'button';
+      on(rm, 'click', function () {
+        var arr = kind === 'mark' ? S.marks : S.comments;
+        arr.splice(arr.indexOf(item), 1);
+        saveDraft(); renderStage(); renderPanelEditor(); renderGeneral(); renderList();
+      });
+      hd.appendChild(rm);
+    }
+    n.appendChild(hd);
+    n.appendChild(el('div', 'where', viewText(item.view)));
+    if (editable()) {
+      if (kind === 'comment' && item.scope === 'region') {
+        n.appendChild(verdictButtons(item, function (v) {
+          setComment(item, { verdict: v });
+          if (dropIfEmpty(item)) { renderList(); renderStage(); } else { syncItem(item.id); }
+          saveDraft(); renderPanelEditor();
+        }));
+      }
+      var ta = el('textarea'); ta.value = item.text; ta.setAttribute('aria-label', 'Text of ' + label);
+      on(ta, 'input', function () {
+        item.text = ta.value; saveDraft();
+        if (kind === 'comment' && item.scope === 'region') { var rt = document.getElementById('region-text'); if (rt && S.sel === item.region && rt !== document.activeElement) { rt.value = ta.value; } }
+        if (kind === 'comment' && item.scope !== 'region') { renderGeneralValues(item); }
+      });
+      n.appendChild(ta);
+    } else {
+      n.appendChild(el('div', '', item.text));
+      var a = (cur().answers || {})[item.id];
+      if (a && a.answer) {
+        var cls = a.answer === 'done' ? 'done' : 'notdone';
+        n.appendChild(el('div', 'answer ' + cls, 'Round ' + (S.round + 1) + ' answer: ' + a.answer + (a.note ? ' - ' + a.note : '')));
+      } else if (S.round < LATEST) {
+        n.appendChild(el('div', 'answer', 'Not answered in round ' + (S.round + 1) + '.'));
+      }
+    }
+    return n;
+  }
+  function renderGeneralValues(item) {
+    var g = document.getElementById('general');
+    if (!g) { return; }
+    var ts = g.querySelectorAll('textarea');
+    var idx = item.scope === 'page' ? 0 : 1;
+    if (ts[idx] && ts[idx] !== document.activeElement) { ts[idx].value = item.text; }
+  }
+  function renderList() {
+    var ls = document.getElementById('list');
+    if (!ls) { return; }
+    clear(ls);
+    var s = shown(), i, any = false;
+    var order = ['whole', 'page', 'region'];
+    for (var o = 0; o < order.length; o++) {
+      for (i = 0; i < s.comments.length; i++) {
+        if (s.comments[i].scope === order[o]) { ls.appendChild(itemNode(s.comments[i], 'comment')); any = true; }
+      }
+    }
+    for (i = 0; i < s.marks.length; i++) { ls.appendChild(itemNode(s.marks[i], 'mark')); any = true; }
+    if (!any) { ls.appendChild(el('div', 'muted', 'No comments yet in this round.')); }
+    renderPrint();
+  }
+  function renderPrint() {
+    var p = document.getElementById('print');
+    clear(p);
+    p.appendChild(el('h2', '', D.title + ' - round ' + S.round + ' (' + cur().state + ', ' + cur().date + ')'));
+    var s = shown(), all = [], i;
+    for (i = 0; i < s.comments.length; i++) { all.push([s.comments[i], 'comment']); }
+    for (i = 0; i < s.marks.length; i++) { all.push([s.marks[i], 'mark']); }
+    var groups = {}, keys = [];
+    for (i = 0; i < all.length; i++) {
+      var k = viewText(all[i][0].view);
+      if (!groups[k]) { groups[k] = []; keys.push(k); }
+      groups[k].push(all[i]);
+    }
+    if (!keys.length) { p.appendChild(el('div', '', 'No comments in this round.')); }
+    for (i = 0; i < keys.length; i++) {
+      p.appendChild(el('h2', '', 'View: ' + keys[i]));
+      for (var j = 0; j < groups[keys[i]].length; j++) {
+        var it = groups[keys[i]][j][0], kind = groups[keys[i]][j][1];
+        var line = (kind === 'mark' ? 'Mark ' + it.id + ' (' + it.shape + ', region ' + (it.region || 'none') + ')'
+          : it.scope === 'region' ? 'Region ' + it.region + (it.verdict ? ' [' + it.verdict + ']' : '')
+          : it.scope === 'page' ? 'Page ' + it.page : 'Whole app') + ': ' + it.text;
+        var a = (cur().answers || {})[it.id];
+        if (a && a.answer) { line += '  -> answered: ' + a.answer + (a.note ? ' (' + a.note + ')' : ''); }
+        p.appendChild(el('div', 'pi', line));
+      }
+    }
+  }
+
+  /* ---------- submit: the server when there is one, else a file ---------- */
+  function payload(approved) {
+    var comments = [], i;
+    for (i = 0; i < S.comments.length; i++) { if (S.comments[i].text !== '' || S.comments[i].verdict !== '') { comments.push(S.comments[i]); } }
+    return { schema: 1, round: LATEST, approved: approved, title: D.title, submitted: new Date().toISOString(), comments: comments, marks: S.marks };
+  }
+  function hint() { return D.set + '/round-' + LATEST + '/feedback.json'; }
+  function status(text, cls) {
+    var s = document.getElementById('status');
+    if (!s) { return; }
+    clear(s); s.className = 'banner ' + (cls || ''); s.appendChild(document.createTextNode(text));
+    if (s.scrollIntoView) { try { s.scrollIntoView({ block: 'nearest' }); } catch (e) { s.scrollIntoView(false); } }   /* the panel may be scrolled: show the answer */
+  }
+  function renderSubmit() {
+    var sb = document.getElementById('submit');
+    if (!sb) { return; }
+    clear(sb);
+    sb.appendChild(el('h2', '', 'Send'));
+    if (!editable()) { sb.appendChild(el('div', 'muted', 'Only the latest round (round ' + LATEST + ') can be sent.')); return; }
+    var row = el('div', 'row');
+    var send = el('button', 'primary', 'Send comments'); send.type = 'button';
+    var ok = el('button', 'warn', 'Approve this round'); ok.type = 'button';
+    on(send, 'click', function () { submit(false); });
+    on(ok, 'click', function () { submit(true); });
+    row.appendChild(send); row.appendChild(ok);
+    sb.appendChild(row);
+    sb.appendChild(el('div', 'muted', 'Send comments asks for another round. Approve this round says the wireframe is right: nothing is built before that.'));
+    var st = el('div', 'banner'); st.id = 'status'; st.style.display = 'none'; sb.appendChild(st);
+    var fb = el('div'); fb.id = 'fallback'; sb.appendChild(fb);
+  }
+  function submit(approved) {
+    var p = payload(approved), st = document.getElementById('status');
+    st.style.display = 'block';
+    if (!p.comments.length && !p.marks.length && !approved) { status('Nothing to send yet: write a comment, draw a mark, or approve the round.', 'bad'); return; }
+    if (approved) {
+      var open = 0;
+      for (var i = 0; i < p.comments.length; i++) { if (p.comments[i].verdict === 'change' || p.comments[i].verdict === 'remove') { open += 1; } }
+      var q = 'Approve round ' + LATEST + '? Nothing more will be changed in it.' + (open ? ' ' + open + ' comment(s) still say change or remove.' : '');
+      if (!window.confirm(q)) { return; }
+    }
+    var text = JSON.stringify(p, null, 2);
+    if (window.location.protocol === 'http:' && window.XMLHttpRequest) {
+      var x = new XMLHttpRequest();
+      x.open('POST', 'submit', true);
+      x.setRequestHeader('Content-Type', 'application/json; charset=utf-8');
+      x.onload = function () {
+        if (x.status === 200) { status('Saved as ' + hint() + '. Go back to the Claude Code session and tell it the feedback is in; this page can be closed.', 'ok'); }
+        else { offerFile(text, 'The server refused it (' + x.status + ': ' + x.responseText + '). '); }
+      };
+      x.onerror = function () { offerFile(text, 'The server did not answer. '); };
+      x.send(text);
+    } else {
+      offerFile(text);
+    }
+  }
+  function download(text) {
+    try {
+      var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+      if (window.navigator.msSaveBlob) { window.navigator.msSaveBlob(blob, 'feedback.json'); return true; }
+      var url = (window.URL || window.webkitURL).createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = 'feedback.json'; a.style.display = 'none';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); (window.URL || window.webkitURL).revokeObjectURL(url); }, 1000);
+      return true;
+    } catch (e) { return false; }
+  }
+  function copyText(text, ta) {
+    if (window.navigator.clipboard && window.navigator.clipboard.writeText) {
+      window.navigator.clipboard.writeText(text).then(function () { status('Copied. Paste it into a file named feedback.json in ' + D.set + '/round-' + LATEST + '/.', 'ok'); },
+        function () { legacyCopy(ta); });
+    } else { legacyCopy(ta); }
+  }
+  function legacyCopy(ta) {
+    ta.focus(); ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    status(ok ? 'Copied. Paste it into a file named feedback.json in ' + D.set + '/round-' + LATEST + '/.'
+      : 'Select the text in the box below and copy it by hand into feedback.json in ' + D.set + '/round-' + LATEST + '/.', ok ? 'ok' : '');
+  }
+  function offerFile(text, why) {
+    var fb = document.getElementById('fallback');
+    clear(fb);
+    var got = download(text);
+    status((why || 'No server here. ') + (got ? 'feedback.json was downloaded. ' : 'The download did not start: use Copy to clipboard or select the text below. ') +
+      'Put the file in the folder ' + D.set + '/round-' + LATEST + '/ (next to wireframe.json), then tell the Claude Code session.', 'ok');
+    var again = el('button', '', 'Download again'); again.type = 'button';
+    var cp = el('button', '', 'Copy to clipboard'); cp.type = 'button';
+    var ta = el('textarea'); ta.value = text; ta.readOnly = true; ta.setAttribute('aria-label', 'feedback.json text');
+    on(again, 'click', function () { download(text); });
+    on(cp, 'click', function () { copyText(text, ta); });
+    var row = el('div', 'row'); row.appendChild(again); row.appendChild(cp);
+    fb.appendChild(row); fb.appendChild(ta);
+  }
+
+  /* ---------- the bar: size, state, draw ---------- */
+  function renderBar() {
+    document.getElementById('ttl').textContent = D.title;
+    var gs = document.getElementById('g-size'), gt = document.getElementById('g-state'), gd = document.getElementById('g-draw'), gz = document.getElementById('g-zoom');
+    while (gz.children.length > 1) { gz.removeChild(gz.lastChild); }
+    var zooms = [['fit', 'Fit'], ['one', '100%']];
+    for (var zi = 0; zi < zooms.length; zi++) {
+      (function (z) {
+        var zb = el('button', S.zoom === z[0] ? 'on' : '', z[1]); zb.type = 'button';
+        zb.setAttribute('aria-pressed', S.zoom === z[0] ? 'true' : 'false');
+        on(zb, 'click', function () { S.zoom = z[0]; renderBar(); fit(); });
+        gz.appendChild(zb);
+      })(zooms[zi]);
+    }
+    while (gs.children.length > 1) { gs.removeChild(gs.lastChild); }
+    while (gt.children.length > 1) { gt.removeChild(gt.lastChild); }
+    while (gd.children.length > 1) { gd.removeChild(gd.lastChild); }
+    var r = cur(), i;
+    for (i = 0; i < r.sizes.length; i++) {
+      (function (s) {
+        var b = el('button', S.size === s.key ? 'on' : '', s.key); b.type = 'button';
+        on(b, 'click', function () { S.size = s.key; renderAll(); });
+        gs.appendChild(b);
+      })(r.sizes[i]);
+    }
+    for (i = 0; i < STATES.length; i++) {
+      (function (s) {
+        var b = el('button', S.state === s ? 'on' : '', s); b.type = 'button';
+        on(b, 'click', function () { S.state = s; renderAll(); });
+        gt.appendChild(b);
+      })(STATES[i]);
+    }
+    var dm = el('button', S.draw ? 'on' : '', S.draw ? 'Drawing: on' : 'Draw'); dm.type = 'button';
+    dm.setAttribute('aria-pressed', S.draw ? 'true' : 'false');
+    if (!editable()) { dm.disabled = true; dm.title = 'Older rounds are read-only'; }
+    on(dm, 'click', function () { S.draw = !S.draw; renderBar(); if (layer) { layer.className = S.draw && editable() ? 'on' : ''; } });
+    gd.appendChild(dm);
+    var tools = [['rect', 'Rectangle'], ['free', 'Freehand']];
+    for (i = 0; i < tools.length; i++) {
+      (function (t) {
+        var b = el('button', S.tool === t[0] ? 'on' : '', t[1]); b.type = 'button';
+        on(b, 'click', function () { S.tool = t[0]; renderBar(); });
+        gd.appendChild(b);
+      })(tools[i]);
+    }
+  }
+  function renderAll() { renderBar(); renderStage(); renderPanel(); }
+
+  on(window, 'resize', function () { fit(); });
+  on(window, 'beforeprint', function () { fit(); });      /* paper is narrower than the screen: scale by width */
+  on(window, 'afterprint', function () { fit(); });
+  if (window.matchMedia) {
+    var pq = window.matchMedia('print');
+    if (pq.addEventListener) { pq.addEventListener('change', function () { fit(); }); }
+    else if (pq.addListener) { pq.addListener(function () { fit(); }); }
+  }
+  loadDraft();
+  S.size = D.rounds[D.rounds.length - 1].sizes[0].key;
+  S.path = [];
+  fixPath();
+  renderAll();
+})();
+</script>
+</body>
+</html>

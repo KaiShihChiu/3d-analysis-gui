@@ -48,7 +48,7 @@ class WorkspaceTest(unittest.TestCase):
         con = ws._conn()
         self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
         self.assertEqual(con.execute("PRAGMA foreign_keys").fetchone()[0], 1)
-        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "10")  # W8 placement (D-50 step 2), W8 (D-50), W3 (D-25, D-32, D-33), W5 (D-41..D-46), W6 (D-48), W7 (D-49)
+        self.assertEqual(con.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "16")  # W8 pos features (D-50 C), W8 placement proof (D-51), W8 refined points (D-53), W8 placement (D-50 step 2), W8 (D-50), W3 (D-25, D-32, D-33), W5 (D-41..D-46), W6 (D-48), W7 (D-49)
         cols = [r[1] for r in con.execute("PRAGMA table_info(sem_dataset)").fetchall()]
         self.assertIn("roles_source", cols)
         Workspace(ws.root).close()  # reopening is fine

@@ -73,26 +73,22 @@ def unmatched_words(tem_name: str, unmatched: Sequence[Sequence[Any]], n_matched
 
 
 class TemLine(ttk.Frame):
-    """One line (it wraps to two when narrow), its text and up to two buttons; gridded by the App."""
+    """One line, its text cut to the room (the whole in a tooltip) and up to two buttons; the App grids it in the
+    status bar's slot (D-55, W7-ui-layout-stable: as a row above the tabs it moved every tab when it came)."""
 
     def __init__(self, master: Any, on_assign: Callable[[], Any], on_wafer_by: Callable[[], Any]) -> None:
-        super(TemLine, self).__init__(master, style="Bar.TFrame", padding=(theme.px(8), 0, theme.px(8), theme.px(4)))
+        super(TemLine, self).__init__(master, style="Bar.TFrame")
         self.columnconfigure(0, weight=1)
         self.text = ""
-        self.label = ttk.Label(self, text="", style="Bar.TLabel", foreground=theme.COLORS["warn"], justify="left")
-        self.label.grid(row=0, column=0, sticky="w")
+        from semlab.ui.widgets.cutlabel import CutLabel
+        self.label = CutLabel(self, text="", style="Bar.TLabel", foreground=theme.COLORS["warn"])
+        self.label.grid(row=0, column=0, sticky="ew")
         self.assign_btn = ttk.Button(self, text="Assign to csv...", style="Small.TButton", width=-4,
                                      command=on_assign)
-        self.assign_btn.grid(row=0, column=1, padx=(theme.px(8), 0))
+        self.assign_btn.grid(row=0, column=1, padx=(theme.px(6), 0))
         self.wafer_by_btn = ttk.Button(self, text="Lot + Wafer id...", style="Small.TButton", width=-4,
                                        command=on_wafer_by)
         self.wafer_by_btn.grid(row=0, column=2, padx=(theme.px(4), 0))
-        self.bind("<Configure>", self._wrap, add="+")
-
-    def _wrap(self, e: Any = None) -> None:
-        w = self.winfo_width() - self.assign_btn.winfo_reqwidth() - self.wafer_by_btn.winfo_reqwidth() - theme.px(40)
-        if w > 100:
-            self.label.configure(wraplength=w)
 
     def show(self, words: Optional[Dict[str, Any]], collection: bool) -> None:
         if not words:

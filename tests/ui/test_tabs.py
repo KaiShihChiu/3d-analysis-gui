@@ -11,8 +11,8 @@ import tempfile
 import time
 import unittest
 
-from tests.ui.fixtures import make_project
-from tests.ui.helpers import check_budget, idle_lateness
+from tests.ui.fixtures import make_project, workspace_copy
+from tests.ui.helpers import check_budget, idle_lateness, settle
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PYTHON = sys.executable
@@ -29,9 +29,24 @@ def tearDownModule():
     shutil.rmtree(_DATA.get("tmp", ""), ignore_errors=True)
 
 
+def _register(app, data):
+    """The project every class starts from: the fixture's folder scanned, its TEM file a dataset, the context."""
+    reg = app.tab("registry")
+    assert reg.test_state()["empty"]
+    reg.test_action("add_folder", path=data)
+    assert app.wait_idle(120), "the scan did not finish"
+    assert reg.test_action("create_tem_dataset", name="tem_project.csv", dataset_name="tem_project")
+    assert app.wait_idle(60)
+    app.set_context(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_project")
+    assert app.wait_idle(60)
+    # D-32: no search starts on a feature nobody chose; the tests name the main feature first
+    app.ws.set_main_feature(app.state.tem_dataset, MAIN, carearea="LE500")
+
+
 class ProjectApp(unittest.TestCase):
     app = None
     DPI = None       # a display factor of its own (96: 100 %, 120: 125 %), whatever this machine's is
+    REGISTER = False  # True: the class scans the folder itself through Registry (RegistryTest); else a copy of it
 
     @classmethod
     def setUpClass(cls):
@@ -40,28 +55,27 @@ class ProjectApp(unittest.TestCase):
         os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
         cls.data = _DATA["data"]
         from semlab.ui.app import App
+        ws = os.path.join(cls.tmp, "ws")
+        if not cls.REGISTER:
+            # E-503: the registered workspace, made once (the steps of `_register`) and copied: 3 s of each class
+            workspace_copy(("tabs", cls.data), ws, lambda a: _register(a, cls.data))
         cls._fpixels = None
         if cls.DPI:
             import tkinter as tk
             cls._fpixels = orig = tk.Misc.winfo_fpixels
             dpi = float(cls.DPI)
             tk.Misc.winfo_fpixels = lambda self, n: dpi if str(n) == "1i" else orig(self, n)
-        cls.app = App(workspace=os.path.join(cls.tmp, "ws"), test_mode=True)
+        cls.app = App(workspace=ws, test_mode=True)
         app = cls.app
         from semlab.ui import background
         sys.stderr.write("[background] %s root: %s at %d,%d\n" % (cls.__name__, background.mode_of(app.root),
                                                                  app.root.winfo_rootx(), app.root.winfo_rooty()))
         assert app.wait_idle(60), "the project did not open"
-        reg = app.tab("registry")
-        assert reg.test_state()["empty"]
-        reg.test_action("add_folder", path=cls.data)
-        assert app.wait_idle(120), "the scan did not finish"
-        assert reg.test_action("create_tem_dataset", name="tem_project.csv", dataset_name="tem_project")
-        assert app.wait_idle(60)
-        app.set_context(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_project")
-        assert app.wait_idle(60)
-        # D-32: no search starts on a feature nobody chose; the tests name the main feature first
-        app.ws.set_main_feature(app.state.tem_dataset, MAIN, carearea="LE500")
+        if cls.REGISTER:
+            _register(app, cls.data)
+        else:
+            app.set_context(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_project")
+            assert app.wait_idle(60)
 
     @classmethod
     def tearDownClass(cls):
@@ -87,6 +101,7 @@ class ProjectApp(unittest.TestCase):
 
 
 class RegistryTest(ProjectApp):
+    REGISTER = True
     def test_scan_lists_files_and_fills_the_context(self):
         st = self.app.tab("registry").test_state()
         self.assertFalse(st["empty"])
@@ -732,14 +747,19 @@ class AlignmentRoomTest(ProjectApp):
                 st = a.test_state()
                 self.assertEqual(bool(st["in_use"]), state == "in use", st["in_use_text"])
                 self.assertTrue(st["best"], st["message"])
-                for _ in range(3):              # the charts' debounced resizes
-                    app.root.update()
-                    time.sleep(0.15)
-                    self.idle()
+                self.assertTrue(settle(app), "the application did not become idle")   # the charts' resizes
                 drawn = {}
                 for key in ("wmap", "diagram", "fit"):
+                    if key == "fit" and a.test_state()["chart_page"] == "positions":
+                        # W7-ui-layout-rest: a short tab shows "3 Positions" and "5 Fit" as pages of one place
+                        self.assertTrue(a.test_action("show_chart", page="fit"))
+                        self.assertTrue(settle(app), "the application did not become idle")
                     s = getattr(a, key).shown
                     drawn[key] = (s.size, s.what, s.title, s.pending, s.outside, s.left_out)
+                if a.test_state()["chart_page"] is not None:
+                    a.test_action("show_chart", page="positions")
+                    self.assertTrue(settle(app), "the application did not become idle")
+                    self.assertEqual(a.diagram.shown.what, "data")
                 sys.stderr.write("[alignment %s at %d dpi] %s: (size, what, title, pending, outside, left_out) %s\n"
                                  % (size, self.DPI, state, drawn))
                 self.assertFalse(any(v[1] == SHOWN_TOO_SMALL for v in drawn.values()), "%s: %s" % (state, drawn))
@@ -773,10 +793,7 @@ class AlignmentRoomTest(ProjectApp):
             self.ctx(sem_dataset="All SEM csv", carearea="LE500", tem_dataset="tem_project")
             app.select_tab("model")
             self.idle(120)
-            for _ in range(3):
-                app.root.update()
-                time.sleep(0.1)
-                self.idle()
+            self.assertTrue(settle(app), "the application did not become idle")
             m.train_open = None                 # as the window decides (no Show / Hide wafers this session)
             m._fit_train()
             app.root.update()
@@ -821,9 +838,7 @@ class AlignmentRoomTest(ProjectApp):
                 self.ctx(sem_dataset="LOT01_grid", carearea="LE500", tem_dataset="tem_project")
                 app.select_tab("features")
                 self.idle(120)
-                for _ in range(2):
-                    app.root.update()
-                    time.sleep(0.1)
+                self.assertTrue(settle(app), "the application did not become idle")
                 card, mb = f.cards["chart"], f.chart_menu
 
                 def box(w):
@@ -891,7 +906,7 @@ class AlignmentRoomTest(ProjectApp):
             self.assertIsNone(st["best"])
             self.assertFalse(st["use_enabled"])
             self.assertEqual(a.table._empty_text, LAYOUTS_EMPTY)
-            self.assertNotIn(note, str(a.msg_label.cget("text")))             # said once, in the notice
+            self.assertNotIn(note, a.msg_label.whole_text)             # said once, in the notice
             self.assertTrue(a.notice_frame.winfo_ismapped())
             self.assertTrue(a.act_group_layout(0))
             self.idle()
@@ -918,10 +933,7 @@ class AlignmentRoomTest(ProjectApp):
                 app.root.geometry(size)
                 reg.layout_note = note
                 reg._show_layout_note()
-                for _ in range(3):
-                    app.root.update()
-                    time.sleep(0.15)
-                    self.idle()
+                self.assertTrue(settle(app), "the application did not become idle")
                 reg._show_layout_note()
                 app.root.update()
                 tc, fr = reg.cards["tem"], reg.frame
@@ -982,10 +994,7 @@ class AlignmentRoomTest(ProjectApp):
             f.act_set_feature(MAIN)
             f.act_set_view("map")
             self.idle(120)
-            for _ in range(3):
-                app.root.update()
-                time.sleep(0.15)
-                self.idle()
+            self.assertTrue(settle(app), "the application did not become idle")
             st = f.test_state()
             maps = f.multi_pool["map"][:f.multi_n["map"]]
             seen = [(m.winfo_width(), m.winfo_height(), m.shown.what) for m in maps]
@@ -1038,17 +1047,20 @@ class AlignmentRoom125Test(AlignmentRoomTest):
             words = " ".join(["STR fold %d of 25: Lasso on the features of the training dies" % i for i in range(12)])
             m._progress(0.5, words)
             self.idle()
-            for _ in range(3):
-                app.root.update()
-                time.sleep(0.05)
+            self.assertTrue(settle(app), "the application did not become idle")
             self.assertTrue(m.run_label.winfo_ismapped())
             self.assertEqual(cv.master.winfo_width(), pane0, "the pane widened under a long progress line")
             self.assertLessEqual(abs(cv.winfo_width() - w0), 2, "the setup column changed width")
-            self.assertGreater(m.run_label.winfo_height(), m.run_btn.winfo_height(), "the long line does not wrap")
+            # D-55 (W7-ui-layout-stable): one line beside the bar, cut (the whole in its tooltip); the row keeps its
+            # height (under the row, wrapping, it made the row 29 px higher during a run)
+            self.assertLessEqual(m.run_label.winfo_height(), m.run_btn.winfo_height())
+            self.assertTrue(m.run_label.is_cut())
+            self.assertEqual(m.run_label.whole_text, words)
             self.assert_run_row_in_sight(m, "a long progress line")
             m._progress(0.0, "")
             self.idle()
-            self.assertFalse(m.run_label.winfo_ismapped())
+            self.assertTrue(m.run_label.winfo_ismapped())        # its room stays
+            self.assertEqual(m.run_label.shown_text(), "")
             # the pane's width never depends on whether the scroll bar shows (it did: in the full tests/ui the bar came,
             # the column narrowed and wrapped taller, then wider and shorter, the bar went, for ever: check9's log)
             info = m.cards["run_row"].grid_info()
@@ -1077,9 +1089,7 @@ class AlignmentRoom125Test(AlignmentRoomTest):
             for shown in (True, False):
                 m.act_show_training_wafers(shown)
                 self.idle()
-                for _ in range(2):
-                    app.root.update()
-                    time.sleep(0.1)
+                self.assertTrue(settle(app), "the application did not become idle")
                 self.assertEqual(m.test_state()["training_shown"], shown)
                 self.assert_run_row_in_sight(m, "1280x775 at 120 dpi, wafers %s" % ("shown" if shown else "hidden"))
             m.train_open = None
@@ -1189,7 +1199,7 @@ class NoTemInThisCsvTest(ProjectApp):
         self.assertIn("(project, user)   here Row 7, forward, offset +2", st["in_use_text"])
         self.assertIn("no TEM here to score it", st["in_use_text"])
         self.assertNotIn("   match ", st["in_use_text"])
-        shown = [st["die_box"], st["positions"], a.msg_label.cget("text"), a.applies.cget("text")]
+        shown = [st["die_box"], st["positions"], a.msg_label.whole_text, a.applies.whole_text]
         self.assertFalse(any("LOT01" in s for s in shown), shown)
         self.assertIn("LOT02", st["positions"])                     # this csv's die, the series marked
         self.assertIn("Row 7 marked", st["positions"])
@@ -1209,6 +1219,10 @@ class NoTemInThisCsvTest(ProjectApp):
 
 
 class StallWithRealJobsTest(ProjectApp):
+    # its idle baseline is taken first thing: on the copied workspace the new App's process pool was still starting
+    # (CPU 30 % before, "budget not shown" three times in three runs); its own scan leaves the pool warm and quiet
+    REGISTER = True
+
     def test_scan_load_search_redraw_while_switching_tabs(self):
         """Item 7: a scan, a csv load, an alignment search and chart redraws while the tabs switch."""
         from semlab.runtime import StallMonitor
@@ -1426,6 +1440,7 @@ class RegistryPathTest(ProjectApp):
         assert cls.app.wait_idle(120)
 
     def test_path_column_sorts_filters_and_the_group_dialog_shows_the_path(self):
+        from semlab.ui.tabs.registry import PATH_COL      # D-49: the Display name column stands before it
         app = self.app
         reg = app.tab("registry")
         app.select_tab("registry")
@@ -1436,22 +1451,22 @@ class RegistryPathTest(ProjectApp):
         self.assertEqual(len(same), 3)
         self.assertEqual(len(set(same)), 3, cells)                  # three folders, three different cells
         rows = reg.table.rows
-        whole = sorted(rows[i][3] for i in range(len(rows)) if rows[i][1] == "LOT01_grid.csv")
+        whole = sorted(rows[i][PATH_COL] for i in range(len(rows)) if rows[i][1] == "LOT01_grid.csv")
         self.assertEqual(sorted(os.path.normcase(p) for p in whole[:2] + whole[2:]),
                          sorted(os.path.normcase(p) for p in self.paths + [os.path.join(self.data, "sem")]))
         reg.table.sort_by("Path", False)
-        first = [reg.table.rows[reg.table.view_row(k)][3] for k in range(reg.table.view_len())]
+        first = [reg.table.rows[reg.table.view_row(k)][PATH_COL] for k in range(reg.table.view_len())]
         self.assertEqual(first, sorted(first, key=lambda s: s.lower(), reverse=True))
         reg.test_action("set_filter", text="run_b")
         self.assertEqual(reg.test_state()["files"], 1)
         reg.test_action("set_filter", text="")
         reg.table.sort_by(None)
         # a narrow Path column cuts in the middle: the drive and the last folder stay
-        col = reg.table.columns[3]
+        col = reg.table.columns[PATH_COL]
         old = col.width
         col.width = 160
-        k = next(i for i in range(len(rows)) if rows[i][3] == self.paths[1] or
-                 os.path.normcase(rows[i][3]) == os.path.normcase(self.paths[1]))
+        k = next(i for i in range(len(rows)) if rows[i][PATH_COL] == self.paths[1] or
+                 os.path.normcase(rows[i][PATH_COL]) == os.path.normcase(self.paths[1]))
         cut = reg.table.cell_text(k, "Path")
         col.width = old
         self.assertIn("…", cut)

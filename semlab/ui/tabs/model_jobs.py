@@ -861,6 +861,25 @@ def view_of(result: Any, table: Any, other: Any, wafer: Any = None) -> Dict[str,
     return view
 
 
+def relabel_views(ctx: Any, results: Sequence[Any]) -> List[Optional[Dict[str, Any]]]:
+    """Thread job (D-49, W7-ui-csv-label): the parts of each run's view that name a wafer or a die (the parity's
+    groups, the residuals by wafer and die and their maps, the summary's worst wafer, the cross parity), made again
+    from the results the Model tab holds, under the display names of now. No table is read and no number changes;
+    None for a run without its result."""
+    out = []          # type: List[Optional[Dict[str, Any]]]
+    for result in results:
+        ctx.check()
+        if result is None:
+            out.append(None)
+            continue
+        new = {"parity": parity_of(result.predictions), "residuals": residuals_of(result.predictions),
+               "summary": summary_lines(result)[0]}
+        if result.cross is not None:
+            new["cross_parity"] = parity_of(result.cross.predictions)
+        out.append(new)
+    return out
+
+
 def run_dies(pred: Any) -> Dict[str, Any]:
     """A run's own dies for the Radius chart (W7-ui-fit-and-radius), from its predictions with the key columns:
     {"dies": {(lot, wafer): {"x", "y", "pred", "tem", "seen", "radius"}} (per die the mean of its rows' held-out

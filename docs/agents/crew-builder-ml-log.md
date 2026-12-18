@@ -17,3 +17,13 @@ One line per run, appended by `record_run.py`. The run record itself is under `d
 - 2026-12-15 run `20261215-172818-716054`: end_turn, tools 75, tokens 9107502, peak context 193792
 - 2026-12-15 run `20261215-194449-cc8c80`: end_turn, tools 54, tokens 3406031, peak context 104594
 - 2026-12-17 run `20261217-001301-997aa3`: end_turn, tools 115, tokens 11936890, peak context 237020
+- 2026-12-17 run `20261217-012709-c4f2b8`: end_turn, tools 90, tokens 10752917, peak context 276531
+- 2026-12-17 run `20261217-015741-4a1b4c`: end_turn, tools 109, tokens 13629207, peak context 281906
+- 2026-12-17 run `20261217-024554-e288d8`: end_turn, tools 60, tokens 6134576, peak context 250091
+- 2026-12-17 run `20261217-094005-2880c6`: end_turn, tools 82, tokens 8292682, peak context 200899
+- 2026-12-17 run `20261217-173918-29ef01`: end_turn, tools 125, tokens 20139919, peak context 366946
+- 2026-12-18 run `20261218-002237-115267`: end_turn, tools 24, tokens 416221, peak context 49192
+- 2026-12-18 run `20261218-004940-0784aa`: end_turn, tools 85, tokens 3507750, peak context 151665
+- 2026-12-18 run `20261218-051653-fcb2a7`: end_turn, tools 32, tokens 865689, peak context 55519
+- 2026-12-18 run `20261218-054625-314e3e`: end_turn, tools 62, tokens 4173225, peak context 123490
+- 2026-12-18 run `20261218-071337-7cec0b`: end_turn, tools 101, tokens 18393781, peak context 327435

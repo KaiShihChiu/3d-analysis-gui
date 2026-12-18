@@ -114,6 +114,16 @@ def drawing(p, kind: str):
     finally:
         set_kind(old)
 
+MARKERS = ("circle", "diamond", "ring")
+"""The point shapes (`ScatterChart.set_data(marker=)`), by code: 0 a filled disc, 1 a hollow diamond,
+2 a hollow ring, both in the point's colour."""
+DIAMOND_SIZE = 1.35
+"""A diamond's half diagonal per disc radius: a hollow diamond of the disc's radius reads smaller."""
+MARK_STROKE = 1.3
+"""The outline of a hollow mark, reference pixels (times the factor)."""
+_DRAW_ORDER = (0, 2, 1)     # discs first, the hollow marks over them, so a ring or diamond stays seen
+
+
 RASTER_ABOVE = 4000
 """A widget that would create more marks than this draws them into one Pillow image."""
 
@@ -291,6 +301,29 @@ def truncate_text(p, s: str, max_w: float, size: int = TICK_PX, bold: bool = Fal
     return head + "..." if head else ""
 
 
+def truncate_middle(p, s: str, max_w: float, size: int = TICK_PX) -> str:
+    """`s` cut in the middle ("IMG_Topogr...homogeneity") so that it fits `max_w` pixels: feature
+    names and wafer names share their beginnings and differ at the end, so both ends are kept (a
+    third of the kept characters from the start, two thirds from the end). The one middle cut:
+    heat map column names (R-30) and legend names (W7-plot-lines-markers, the whole in a tooltip);
+    never a title."""
+    if max_w <= 0:
+        return ""
+    if p.text_width(s, size) <= max_w:
+        return s
+    lo, hi = 0, len(s) - 1
+    best = ""
+    while lo <= hi:                       # binary search on the number of kept characters
+        keep = (lo + hi) // 2
+        head = keep // 3
+        cand = s[:head] + "..." + s[len(s) - (keep - head):] if keep > 0 else "..."
+        if p.text_width(cand, size) <= max_w:
+            best, lo = cand, keep + 1
+        else:
+            hi = keep - 1
+    return best
+
+
 def truncate_words(p, s: str, max_w: float, size: int = TICK_PX, bold: bool = False) -> str:
     """The one rule for titles (the chart title, both axis titles, the colour bar's title): `s`
     whole when it fits `max_w` pixels, else cut at a word end with an ellipsis ("Predicted..." for
@@ -427,6 +460,16 @@ class _Painter:
     def text_height(self, size: int = TICK_PX) -> float:
         return self.fs(size) * 1.35
 
+    def hollow(self, xs, ys, r, colors: Sequence[str], shape: str, width: float = MARK_STROKE):
+        """Hollow marks in their own colours: "ring" (radius `r`) or "diamond" (half diagonal
+        `r` x DIAMOND_SIZE); `width` is a reference width (times k)."""
+        d = r * DIAMOND_SIZE
+        for x, y, c in zip(xs, ys, colors):
+            if shape == "ring":
+                self.oval(x, y, r, fill="", outline=c, width=width)
+            else:
+                self.line([x, y - d, x + d, y, x, y + d, x - d, y, x, y - d], c, width, capstyle="round")
+
 
 class _CanvasPainter(_Painter):
     """Draws onto a `Chart` as canvas items, all carrying `tag` when given."""
@@ -485,6 +528,19 @@ class _CanvasPainter(_Painter):
         for (x0, y0, x1, y1), f in zip(boxes, fills):
             call(path, "create", "rectangle", x0, y0, x1, y1, "-fill", f, "-outline", outline,
                  "-width", w, "-tags", tag)
+
+    def hollow(self, xs, ys, r, colors, shape, width=MARK_STROKE):
+        call, path, tag = self._call, self._path, self._tagstr
+        w = width * self.k
+        if shape == "ring":
+            for x, y, c in zip(xs, ys, colors):
+                call(path, "create", "oval", x - r, y - r, x + r, y + r, "-fill", "", "-outline", c,
+                     "-width", w, "-tags", tag)
+            return
+        d = r * DIAMOND_SIZE
+        for x, y, c in zip(xs, ys, colors):
+            call(path, "create", "polygon", x, y - d, x + d, y, x, y + d, x - d, y, "-fill", "",
+                 "-outline", c, "-width", w, "-joinstyle", "miter", "-tags", tag)
 
     def polygon(self, coords, fill, outline=""):
         if len(coords) < 6:
@@ -818,6 +874,27 @@ def disc_offsets(r: float) -> List[Tuple[int, int]]:
     return out
 
 
+def shape_offsets(code: int, r: float, stroke: float = 1.0) -> List[Tuple[int, int]]:
+    """The pixel offsets a mark of shape `code` (MARKERS) and radius `r` covers in a raster: a disc,
+    or the outline of a ring or a diamond `stroke` pixels wide (at least 1)."""
+    if code == 0:
+        return disc_offsets(r)
+    t = max(1.0, float(stroke))
+    if code == 2:
+        inner = max(0.0, r - t)
+        return [(dx, dy) for dx, dy in disc_offsets(r) if dx * dx + dy * dy > inner * inner - 0.35 or inner <= 0]
+    d = r * DIAMOND_SIZE
+    inner = d - t * math.sqrt(2.0)
+    R = int(math.ceil(d))
+    out = []
+    for dy in range(-R, R + 1):
+        for dx in range(-R, R + 1):
+            m = abs(dx) + abs(dy)
+            if m <= d + 0.35 and (inner <= 0 or m > inner - 0.35):
+                out.append((dx, dy))
+    return out
+
+
 def _rgb32(color) -> int:
     from .palette import hex_to_rgb
     r, g, b = hex_to_rgb(color) if isinstance(color, str) else color
@@ -825,13 +902,17 @@ def _rgb32(color) -> int:
 
 
 def rasterize_points(w: int, h: int, px, py, rgb, r: float, bg: str = BG, grid_x=(), grid_y=(),
-                     grid_color: str = GRID, grid_w: int = 1) -> Image.Image:
+                     grid_color: str = GRID, grid_w: int = 1, shapes=None, stroke: float = 1.0,
+                     hollow_r: Optional[float] = None) -> Image.Image:
     """An opaque RGB image `w` by `h`: the background, the grid lines at pixel columns `grid_x` and rows
-    `grid_y`, and a filled disc of radius `r` per point (later points on top).
+    `grid_y`, and a filled disc of radius `r` per point (later points on top). `shapes`: a shape code
+    per point (MARKERS; hollow marks of radius `hollow_r`, default `r`, `stroke` pixels wide), drawn
+    discs first, then rings, then diamonds, each in the points' order.
 
     Opaque on purpose: Tk builds a clip region for every transparent run of a photo, which takes
     over a second for a sparse RGBA image of a plot, against about a millisecond for RGB."""
-    R = int(math.ceil(r)) + 1
+    big = max(r, hollow_r or 0.0) * DIAMOND_SIZE if shapes is not None else r
+    R = int(math.ceil(big)) + 1
     W2, H2 = w + 2 * R, h + 2 * R
     buf = np.full(W2 * H2, _rgb32(bg), dtype=np.uint32)
     grid = buf.reshape(H2, W2)
@@ -847,16 +928,29 @@ def rasterize_points(w: int, h: int, px, py, rgb, r: float, bg: str = BG, grid_x
     qx = np.round(np.asarray(px, dtype=float)).astype(np.int64) + R
     qy = np.round(np.asarray(py, dtype=float)).astype(np.int64) + R
     keep = (qx >= R) & (qx < W2 - R) & (qy >= R) & (qy < H2 - R)
+    if shapes is not None:
+        shapes = np.asarray(shapes)
     if not keep.all():
         qx, qy, rgb = qx[keep], qy[keep], rgb[keep]
+        if shapes is not None:
+            shapes = shapes[keep]
     if len(qx):
         rgba = np.empty((len(qx), 4), dtype=np.uint8)
         rgba[:, :3] = rgb
         rgba[:, 3] = 255
         col = rgba.view(np.uint32).ravel()
         flat = qy * W2 + qx
-        for dx, dy in disc_offsets(r):
-            buf[flat + (dy * W2 + dx)] = col
+        if shapes is None:
+            for dx, dy in disc_offsets(r):
+                buf[flat + (dy * W2 + dx)] = col
+        else:
+            for code in _DRAW_ORDER:
+                sel = np.nonzero(shapes == code)[0]
+                if not len(sel):
+                    continue
+                f, c = flat[sel], col[sel]
+                for dx, dy in shape_offsets(code, r if code == 0 or hollow_r is None else hollow_r, stroke):
+                    buf[f + (dy * W2 + dx)] = c
     arr = buf.view(np.uint8).reshape(H2, W2, 4)[R:R + h, R:R + w, :3]
     return Image.fromarray(np.ascontiguousarray(arr), "RGB")
 
@@ -899,11 +993,16 @@ class PointLayer:
     def __init__(self):
         self.set(np.zeros(0), np.zeros(0), np.zeros((0, 3), np.uint8), np.zeros(0, np.int64))
 
-    def set(self, x, y, rgb, index):
+    def set(self, x, y, rgb, index, shape=None):
+        """`shape`: None (every point a filled disc) or a code per point (MARKERS)."""
         self.x = np.asarray(x, dtype=float)
         self.y = np.asarray(y, dtype=float)
         self.rgb = np.asarray(rgb, dtype=np.uint8).reshape(-1, 3)
         self.index = np.asarray(index, dtype=np.int64)
+        self.shape = None
+        if shape is not None:
+            s = np.asarray(shape, dtype=np.uint8).ravel()
+            self.shape = s if len(s) == len(self.x) and s.any() else None
         n_orig = int(self.index.max()) + 1 if len(self.index) else 0
         self.pos_of = np.full(n_orig, -1, dtype=np.int64)
         if n_orig:
@@ -964,7 +1063,8 @@ class PointLayer:
         if p.is_canvas:
             self._vis, self._px, self._py = vis, px, py
             self.imaged = False
-        if p.is_canvas and 0 < len(vis) <= min(image_max, POINTS_VECTOR_MAX):
+        shapes = self.shape[vis] if self.shape is not None else None
+        if p.is_canvas and shapes is None and 0 < len(vis) <= min(image_max, POINTS_VECTOR_MAX):
             self.rastered = False
             self.imaged = True
             fills = rgb_rows_to_hex(self.rgb[vis])
@@ -996,17 +1096,22 @@ class PointLayer:
                                            cell=max(3.0, 2.0 * raster_r))
             if order is not None:   # the densest drawn last, so a cluster's core shows
                 px, py, rgb = px[order], py[order], rgb[order]
+                if shapes is not None:
+                    shapes = shapes[order]
             x0, y0 = tr.x0, tr.y0
             w, h = int(round(tr.x1 - tr.x0)), int(round(tr.y1 - tr.y0))
             gx, gy = p.grid_px
             # fewer points: discs as large as the vector ones; many: small, so density shows
             rr = min(r * 0.85, cap) if len(vis) < SUPERSAMPLE_BELOW else raster_r
+            # a hollow mark smaller than this reads as a disc: rings and diamonds keep 2.5 k at least
+            hr = max(rr, min(r, 2.5 * k))
 
             def fn(scale):
                 m = scale * ss
                 img = rasterize_points(int(w * m), int(h * m), (px - x0) * m, (py - y0) * m, rgb, rr * m,
                                        grid_x=[g * m for g in gx], grid_y=[g * m for g in gy],
-                                       grid_w=max(1, int(round(scale * k))) * ss)
+                                       grid_w=max(1, int(round(scale * k))) * ss, shapes=shapes,
+                                       stroke=max(1.0, round(MARK_STROKE * k * scale)) * ss, hollow_r=hr * m)
                 if ss > 1:
                     img = img.resize((int(w * scale), int(h * scale)), Image.BOX)
                 return img
@@ -1016,7 +1121,19 @@ class PointLayer:
                 self.rastered = False
             fills = rgb_rows_to_hex(self.rgb[vis])
             # an outline doubles Tk's paint of an oval: only small sets get one
-            p.ovals(px.tolist(), py.tolist(), r, fills, outline if len(vis) <= OUTLINE_MAX else "", 1.0)
+            ol = outline if len(vis) <= OUTLINE_MAX else ""
+            if shapes is None:
+                p.ovals(px.tolist(), py.tolist(), r, fills, ol, 1.0)
+                return
+            for code in _DRAW_ORDER:
+                sel = np.nonzero(shapes == code)[0]
+                if not len(sel):
+                    continue
+                xs, ys, fs = px[sel].tolist(), py[sel].tolist(), [fills[i] for i in sel.tolist()]
+                if code == 0:
+                    p.ovals(xs, ys, r, fs, ol, 1.0)
+                else:
+                    p.hollow(xs, ys, r, fs, MARKERS[code], MARK_STROKE)
 
     @staticmethod
     def _draw_point_image(p, tr, xs, ys, r, fills, outline, underlay, box=None):
@@ -1145,6 +1262,7 @@ class Chart(tk.Canvas):
         self._room = 0                 # how many of `_give_way()` gave way in the drawing (`_fit_scale`)
         self._out_now = []             # OUT_* drawn outside the plot in this canvas render
         self._left_now = []            # OUT_* left out while drawing (legend entries cut)
+        self._name_tips = []
         self._title_w = 0.0            # the width of the title as last drawn on the canvas
         self._view = None              # None: the home view
         self._tr = None
@@ -1612,6 +1730,7 @@ class Chart(tk.Canvas):
         if p.is_canvas:
             self._tr = None
             self._out_now, self._left_now = [], []
+            self._name_tips = []       # (x0, y0, x1, y1, text): a legend name cut, or "+N more"
         data = False
         if self._state == "message":
             text, kind = self._message
@@ -1870,18 +1989,18 @@ class Chart(tk.Canvas):
     # ----------------------------------------------------------------------------- shared decor
 
     def _legend_width(self, p, entries, max_w=180):
-        """Reference `max_w` (scaled here); never more than a third of the chart."""
+        """Reference `max_w` (scaled here), whatever the names: the legend keeps the room it
+        reserved, so the plot does not move when the names change (D-55, E-483); a name longer
+        than its room is cut in the middle with the whole in a tooltip (`_legend_name`)."""
         if not entries:
             return 0
-        k = p.k
-        cap = max_w * k
-        tw = max(p.text_width(str(e[0]), SMALL_PX) for e in entries)
-        return int(min(cap, tw + 30 * k))
+        return int(max_w * p.k)
 
     def _legend_row_h(self, p):
         return max(18 * p.k, p.text_height(SMALL_PX) + 3 * p.k)
 
     LEGEND_RIGHT_MIN = 360    # reference pixels of canvas width from which the legend stands right
+    LEGEND_CELL = 120         # reference pixels of a legend cell under the plot (at least)
 
     def _legend_plan(self, p, w):
         """Where the legend goes at the painter's factor and the current `_room`, or None:
@@ -1898,13 +2017,11 @@ class Chart(tk.Canvas):
             cap = min(110 if short else 200, w * (0.2 if short else 0.3) / k)
             return {"place": "right", "width": self._legend_width(p, self._legend_pick(self.MAX_LEGEND), cap)}
         n = len(entries)
-        names = self._legend_pick(min(n, self.MAX_LEGEND))
-        tw = max(p.text_width(str(e[0]), SMALL_PX) for e in names)
+        # cells of a width set by the canvas, never by the names (D-55: the plot keeps its height when
+        # the names change); a longer name is cut in the middle with the whole in a tooltip
         avail = max(1.0, w - 20 * k)
-        cell = min(tw + 30 * k, avail)
-        if n > 1 and cell > avail / 2 >= 90 * k:
-            cell = avail / 2      # two columns of names cut at the end rather than one long name a row
-        cols = max(1, int(avail // cell))
+        cols = max(1, int(avail // (self.LEGEND_CELL * k)))
+        cell = avail / cols
         rows = min(1 if short else 2, int(math.ceil(n / float(cols))))
         fit = n if n <= rows * cols else max(1, rows * cols - 1)
         return {"place": "under", "cols": cols, "rows": rows, "cell": cell, "fit": fit}
@@ -1976,25 +2093,55 @@ class Chart(tk.Canvas):
             X = x + (i % cols) * cell
             Y = y + (i // cols) * lh + lh / 2
             self._draw_swatch(p, X, Y, e, self._legend_kind)
-            p.text(X + 22 * k, Y, truncate_text(p, str(e[0]), cell - 30 * k, SMALL_PX), anchor="w",
-                   color=TEXT, size=SMALL_PX)
+            self._legend_name(p, X + 22 * k, Y, str(e[0]), cell - 30 * k)
         if more > 0:
             i = len(entries)
             X = x + (i % cols) * cell
             t = "+%d more" % more
             if X + p.text_width(t, SMALL_PX) > x + cols * cell:
                 t = "+%d" % more      # a narrow cell: the count alone, never past the canvas edge
-            p.text(X, y + (i // cols) * lh + lh / 2, t, anchor="w", color=MUTED, size=SMALL_PX)
+            self._legend_more(p, X, y + (i // cols) * lh + lh / 2, t, entries)
 
     def _draw_swatch(self, p, x, Y, e, kind="dot"):
+        """The entry's sample: its own kind (a 4th field: "dot", "line", or a point shape of
+        MARKERS) or the chart's `kind`."""
         k = p.k
+        if len(e) > 3 and e[3]:
+            kind = e[3]
         if kind == "line":
             if len(e) > 2 and e[2]:
                 p.line([x, Y, x + 18 * k, Y], e[1], 2.0, dash=True, capstyle="butt")
             else:
                 p.line([x, Y, x + 16 * k, Y], e[1], 2.5)
+        elif kind in ("ring", "diamond"):
+            # a ring as wide as the dot of a group; a diamond of the same half diagonal
+            p.hollow([x + 6 * k], [Y], (4.6 if kind == "ring" else 4.2) * k, [e[1]], kind, 1.5)
         else:
             p.oval(x + 6 * k, Y, 5 * k, fill=e[1], outline="")
+
+    NAME_TIP_MAX = 20     # names a "+N more" tooltip lists
+
+    def _legend_name(self, p, x, Y, name, room):
+        """A legend name at (x, Y) (anchor w) in `room` pixels: whole, or cut in the middle (the ends
+        tell wafer and feature names apart) with the whole in a tooltip on hover (E-483)."""
+        t = truncate_middle(p, name, room, SMALL_PX)
+        p.text(x, Y, t, anchor="w", color=TEXT, size=SMALL_PX)
+        if t != name and p.is_canvas:
+            hh = p.text_height(SMALL_PX) / 2
+            self._name_tips.append((x, Y - hh, x + max(p.text_width(t, SMALL_PX), 6 * p.k), Y + hh, name))
+
+    def _legend_more(self, p, x, Y, text, shown):
+        """"+N more" at (x, Y); its tooltip names the entries not shown (the first NAME_TIP_MAX)."""
+        p.text(x, Y, text, anchor="w", color=MUTED, size=SMALL_PX)
+        if not p.is_canvas:
+            return
+        names = [str(e[0]) for e in self._legend_all() if e not in shown]
+        if not names:
+            return
+        m = self.NAME_TIP_MAX
+        tip = names[:m] + (["and %d more" % (len(names) - m)] if len(names) > m else [])
+        hh = p.text_height(SMALL_PX) / 2
+        self._name_tips.append((x, Y - hh, x + p.text_width(text, SMALL_PX), Y + hh, chr(10).join(tip)))
 
     def _legend_fit(self, p, height, n, max_entries=12):
         """How many of `n` legend entries to show in `height` pixels: all when they fit, else as many
@@ -2014,12 +2161,10 @@ class Chart(tk.Canvas):
             name = e[0]
             Y = y + i * lh + lh / 2
             self._draw_swatch(p, x, Y, e, kind)
-            p.text(x + 22 * k, Y, truncate_text(p, str(name), width - 24 * k, SMALL_PX), anchor="w",
-                   color=TEXT, size=SMALL_PX)
+            self._legend_name(p, x + 22 * k, Y, str(name), width - 24 * k)
         more = len(entries) + extra - len(shown)
         if more > 0:
-            p.text(x + 22 * k, y + len(shown) * lh + lh / 2, "+%d more" % more, anchor="w", color=MUTED,
-                   size=SMALL_PX)
+            self._legend_more(p, x + 22 * k, y + len(shown) * lh + lh / 2, "+%d more" % more, shown)
 
     def _colorbar_shown(self, vmin, vmax) -> bool:
         """A colour bar needs a range: none when the limits are missing or the data hold one distinct
@@ -2127,12 +2272,15 @@ class Chart(tk.Canvas):
             self.update_idletasks()
         p = _CanvasPainter(self, "tip", KIND_TIP)
         k = p.k
-        if self._tr is not None:
-            self._draw_hover(p, self._tr, payload)
-        xy = self._mark_xy(payload)
-        if xy is not None:
-            p.oval(xy[0], xy[1], 7 * k, fill="", outline=HILITE, width=2)
-        text = self._tip_text(payload)
+        if isinstance(payload, NameTip):
+            text = payload.text       # a legend name: no mark to ring
+        else:
+            if self._tr is not None:
+                self._draw_hover(p, self._tr, payload)
+            xy = self._mark_xy(payload)
+            if xy is not None:
+                p.oval(xy[0], xy[1], 7 * k, fill="", outline=HILITE, width=2)
+            text = self._tip_text(payload)
         if not text:
             return
         w, h = self._size()
@@ -2225,18 +2373,37 @@ class Chart(tk.Canvas):
         if self._press is not None and self._dragged:
             return
         payload = self._hit(event.x, event.y) if self._active() else None
+        if payload is None:
+            payload = self._name_tip_at(event.x, event.y)
         if _same(payload, self._hover_payload):
             return
+        was_mark = self._hover_payload is not None and not isinstance(self._hover_payload, NameTip)
         self._hover_payload = payload
         self._show_tip(payload, event.x, event.y)
         if self._hover_cb is not None:
-            self._hover_cb(payload)
+            if not isinstance(payload, NameTip):
+                self._hover_cb(payload)
+            elif was_mark:
+                self._hover_cb(None)     # a legend name is no mark: the callback hears the mark left
+
+    def _name_tip_at(self, x, y):
+        """The NameTip of a cut legend name (or "+N more") under (x, y), or None."""
+        for x0, y0, x1, y1, text in self._name_tips:
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                return NameTip(text)
+        return None
+
+    def name_tip_boxes(self):
+        """[(x0, y0, x1, y1, whole text)] of the legend names drawn cut and of "+N more": hovering
+        one shows the whole (E-483). For tests and the tabs' walks."""
+        return list(self._name_tips)
 
     def _on_leave(self, event):
         if self._hover_payload is not None:
+            was_mark = not isinstance(self._hover_payload, NameTip)
             self._hover_payload = None
             self.delete("tip")
-            if self._hover_cb is not None:
+            if self._hover_cb is not None and was_mark:
                 self._hover_cb(None)
 
     def _on_press(self, event):
@@ -2350,6 +2517,24 @@ def _far_from(box, dx, dy) -> bool:
     so painting the two apart covers less than painting their union."""
     w, h = max(1.0, box[2] - box[0]), max(1.0, box[3] - box[1])
     return (w + abs(dx)) * (h + abs(dy)) > 2.0 * w * h
+
+
+class NameTip:
+    """The hover payload of a legend name drawn cut (or "+N more"): its tooltip is `text`, the whole.
+    Never passed to a hover or select callback."""
+    __slots__ = ("text",)
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, NameTip) and other.text == self.text
+
+    def __ne__(self, other) -> bool:
+        return not self.__eq__(other)
+
+    def __hash__(self) -> int:
+        return hash(self.text)
 
 
 def _same(a, b) -> bool:

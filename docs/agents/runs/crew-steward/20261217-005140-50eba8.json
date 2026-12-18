@@ -1,0 +1,254 @@
+{
+  "schema": 1,
+  "run_id": "20261217-005140-50eba8",
+  "agent_id": "accca7817034880fa",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-16T16:51:39.709000+00:00",
+  "ended": "2026-12-16T16:56:07.877000+00:00",
+  "duration_s": 268,
+  "messages": 29,
+  "tools": {
+    "Read": 16,
+    "Glob": 1,
+    "Grep": 4,
+    "Edit": 29,
+    "Bash": 8,
+    "Write": 3
+  },
+  "skills": {},
+  "tokens": {
+    "input": 58,
+    "output": 30754,
+    "cache_read": 2687080,
+    "cache_create": 115333,
+    "total": 2833225
+  },
+  "peak_context": 124289,
+  "start_context": 17511,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 106778,
+  "model_s": 248.0,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 4.5,
+    "edit": 6.0,
+    "wait": 0.0,
+    "shell": 9.7,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 22,
+    "edit": 32,
+    "wait": 0,
+    "shell": 7,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 67630,
+    "check": 0,
+    "tool": 4902,
+    "model": 28945,
+    "prompt": 5301,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.41,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 9251,
+    "chars": 22337,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 247,
+  "tool_calls": {
+    "Read": 16,
+    "Glob": 1,
+    "Grep": 4,
+    "Edit": 29,
+    "Bash": 8,
+    "Write": 3
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 49,
+    "model_s": 45.1,
+    "requests": 8,
+    "searches": 4,
+    "reads": 15,
+    "read_files": 15,
+    "tokens_in": {
+      "total": 74814,
+      "read_search": 65243,
+      "reads": 58058,
+      "searches": 7185
+    },
+    "path": "docs/lessons.md"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": ".claude/crew/.state/handoffs/20261216-092359-54d6fb.md",
+        "first": 1,
+        "last": 45,
+        "delivered": 45,
+        "repeated": 0
+      },
+      {
+        "path": ".claude/crew/.state/handoffs/20261216-170055-a662f7.md",
+        "first": 1,
+        "last": 52,
+        "delivered": 52,
+        "repeated": 0
+      },
+      {
+        "path": ".claude/crew/.state/handoffs/20261216-210042-90bbf5.md",
+        "first": 1,
+        "last": 43,
+        "delivered": 43,
+        "repeated": 0
+      },
+      {
+        "path": ".claude/crew/.state/handoffs/20261216-213833-e4fc9f.md",
+        "first": 1,
+        "last": 106,
+        "delivered": 106,
+        "repeated": 0
+      },
+      {
+        "path": ".claude/crew/.state/handoffs/20261216-230818-39e6f0.md",
+        "first": 1,
+        "last": 62,
+        "delivered": 62,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/rules.md",
+        "first": 1,
+        "last": 31,
+        "delivered": 31,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/acceptance-timing/SKILL.md",
+        "first": 1,
+        "last": 76,
+        "delivered": 76,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/fixture-design/SKILL.md",
+        "first": 1,
+        "last": 70,
+        "delivered": 70,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 174,
+        "delivered": 174,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/plan.json",
+        "first": 1,
+        "last": 82,
+        "delivered": 82,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/proving-acceptance-lines/SKILL.md",
+        "first": 1,
+        "last": 119,
+        "delivered": 119,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/running-the-suite-unseen/SKILL.md",
+        "first": 1,
+        "last": 76,
+        "delivered": 76,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/handoff.md",
+        "first": 1,
+        "last": 39,
+        "delivered": 39,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/digest-plan-and-skills/SKILL.md",
+        "first": 1,
+        "last": 118,
+        "delivered": 118,
+        "repeated": 0
+      }
+    ],
+    "searches": 8,
+    "search_batches": 8,
+    "search_requests": 9,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 32,
+      "succeeded": 32,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797439948.317
+    },
+    "unknown": 9,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 9,
+    "output_lines": {
+      "examined": 1476,
+      "attributed": 1112
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

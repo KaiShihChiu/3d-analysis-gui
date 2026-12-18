@@ -361,13 +361,15 @@ class SumExternalTest(_PlacedWorkspace):
         ch = ws.site_channels(2, dataset_id=did).set_index("channel")
         self.assertEqual(list(ch.index), ["internal"] + list(TOPO) + [SUM_EXTERNAL])
         self.assertEqual((bool(ch.loc[SUM_EXTERNAL, "available"]), bool(ch.loc[SUM_EXTERNAL, "cached"]),
-                          ch.loc[SUM_EXTERNAL, "path"]), (True, True, ""))
+                          os.path.basename(ch.loc[SUM_EXTERNAL, "path"])), (True, True, "SumEx_Site_2.tiff"))   # W11
         t0 = time.perf_counter()
         again = ws.build_sum_external(dataset_id=did)
         warm = time.perf_counter() - t0
         self.assertEqual((again["computed"], again["cached"], again["lacking"]), (0, 8, {}))
         cache = os.path.join(ws.cache_dir, S.DERIVED_FOLDER)
-        self.assertEqual(len([f for f in os.listdir(cache) if f.endswith(".npy")]), n)
+        self.assertEqual([f for f in os.listdir(cache) if f.endswith(".npy")], [])          # W11: one file a site, the tiff
+        tiffs = [f for _r, _d, fs in os.walk(cache) for f in fs if f.startswith("SumEx_Site_")]
+        self.assertEqual(len(tiffs), n)
         self.assertEqual([f for f in os.listdir(cache) if f.endswith(".tmp")], [])
         # a file channel is read by the same call
         internal = ws.read_channel(1, "Internal", dataset_id=did, crop_bottom=6)
@@ -438,7 +440,7 @@ class OldWorkspaceTest(unittest.TestCase):
             con.close()
             ws = Workspace(root)
             self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], S.SCHEMA_VERSION)
-            self.assertEqual(S.SCHEMA_VERSION, "10")
+            self.assertEqual(S.SCHEMA_VERSION, "16")    # 13: D-50 part C; 12: D-51's placement proof; 11: D-53's refined points
             self.assertEqual(len(ws.placements()), 0)
             ws.close()
         finally:

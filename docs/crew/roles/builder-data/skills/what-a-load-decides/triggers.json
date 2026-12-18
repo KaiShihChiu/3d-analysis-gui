@@ -21,6 +21,11 @@
     "_project_carearea",
     "detect_roles",
     "sem_roles",
-    "no row read"
+    "no row read",
+    "SUM_EXTERNAL_OF",
+    "DEFAULT_IMAGE_PATTERNS",
+    "NothingNamesAChannel",
+    "Image.open",
+    "tiff"
   ]
 }

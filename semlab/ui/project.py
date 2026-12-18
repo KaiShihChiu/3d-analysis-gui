@@ -245,8 +245,173 @@ def group_tip(group: Any, prep: Any, aligned: Optional[str] = None) -> str:
     return text + ("; aligned to TEM (%s)" % aligned if aligned else "; not aligned")
 
 
-def wafer_label(lot: str, wafer: str) -> str:
+# ---------------------------------------------------------------- display names of csv (D-49, W7-ui-csv-label)
+
+class LabelBook(object):
+    """The display names (D-49) every name of a csv or a wafer in the window is read through (`wafer_label`,
+    `csv_label`, `wafer_tip`, `csv_tip`). Built on a worker thread from `Workspace.csv_labels` (`label_book_job`) and
+    swapped whole on the Tk thread (`set_label_book`), so a reader on any thread sees one book or the other.
+
+    - `names`: {dataset id: the csv's own name}; `datasets`: {dataset id: display name} (those that have one);
+    - `wafers`: {(lot, wafer) as the SEM data at hand names it: display name}; `sources`: {same key: (dataset id, own
+      name, lot cell, wafer cell)}, for the wafers whose csv has a display name (the tooltip's words)."""
+
+    def __init__(self, names: Optional[Dict[int, str]] = None, datasets: Optional[Dict[int, str]] = None,
+                 wafers: Optional[Dict[Tuple[str, str], str]] = None,
+                 sources: Optional[Dict[Tuple[str, str], Tuple[int, str, str, str]]] = None) -> None:
+        self.names = dict(names or {})
+        self.datasets = dict((int(d), str(t)) for d, t in (datasets or {}).items() if t)
+        self.by_name = dict((self.names[d], t) for d, t in self.datasets.items() if d in self.names)
+        self.own_of = dict((t, self.names.get(d, "")) for d, t in self.datasets.items())
+        self.wafers = dict(wafers or {})
+        self.sources = dict(sources or {})
+
+    def signature(self) -> Any:
+        """What a change of the book is compared by (a rename, a clear, another context's wafers)."""
+        return (tuple(sorted(self.datasets.items())), tuple(sorted(self.wafers.items())))
+
+    def __repr__(self) -> str:
+        return "LabelBook(%d csv with a display name, %d wafers)" % (len(self.datasets), len(self.wafers))
+
+
+_BOOK = LabelBook()
+
+
+def label_book() -> LabelBook:
+    return _BOOK
+
+
+def set_label_book(book: Optional[LabelBook]) -> bool:
+    """Make `book` the one every name is read through (None: no display names); True when it names anything
+    otherwise than the book before. [Tk thread]"""
+    global _BOOK
+    new = book if book is not None else LabelBook()
+    changed = new.signature() != _BOOK.signature()
+    _BOOK = new
+    return changed
+
+
+def _book_part(labs: Any, wafers: Dict[Tuple[str, str], str],
+               sources: Dict[Tuple[str, str], Tuple[int, str, str, str]], claimed: set) -> None:
+    """Add one `CsvLabels` (a collection's or one csv's) to the book's wafers; a key an earlier part named stays
+    that part's (the context's collection first: its own rule and member order decide)."""
+    for key, src in labs.sources.items():
+        k = (str(key[0]), str(key[1]))
+        if k in claimed:
+            continue
+        claimed.add(k)
+        shown = labs.wafers.get(key, "")
+        if shown:
+            wafers[k] = str(shown)
+            sources[k] = (int(src[0]), str(src[1]), str(src[2]), str(src[3]))
+
+
+def label_book_job(ctx: Any, ws: Any, sem_key: Any = None) -> LabelBook:
+    """Thread job: the display names of every SEM csv and the wafers they name (D-49), from the workspace only
+    (`Workspace.csv_labels`, four queries each; no csv row is read). The wafers as the SEM data at hand names them
+    first, then as "All SEM csv" names them, then each csv with a display name alone (its wafers by either rule, so
+    a model's or a prediction's wafers of another collection are named too)."""
+    if ws is None or not hasattr(ws, "csv_labels"):
+        return LabelBook()
+    wafers, sources, claimed = {}, {}, set()      # type: Dict[Tuple[str, str], str], Dict[Any, Any], set
+    parts = []
+    cid = collection_id(sem_key)
+    try:
+        if cid is not None and cid != 0:
+            parts.append(ws.csv_labels(cid))
+        elif sem_key is not None and cid is None:
+            parts.append(ws.csv_labels(dataset_id=int(sem_key)))
+    except Exception:  # noqa: BLE001 - a collection or csv gone since: the others still name their wafers
+        pass
+    every = ws.csv_labels()
+    parts.append(every)
+    for labs in parts:
+        _book_part(labs, wafers, sources, claimed)
+    # each csv with a display name by the other rule too ('dataset': its name, 'ids': its own lot and wafer)
+    cells = {}            # type: Dict[int, List[Tuple[str, str]]]
+    for labs in parts:
+        for key, src in labs.sources.items():
+            if (str(src[2]), str(src[3])) not in cells.setdefault(int(src[0]), []):
+                cells[int(src[0])].append((str(src[2]), str(src[3])))
+    for did, text in every.datasets.items():
+        name = every.names.get(did, "")
+        own = cells.get(int(did), [])
+        one = len(own) <= 1
+        for lot, waf in own:
+            shown = text if one else "%s:%s" % (text, waf)
+            for k in ((lot, name if one else "%s:%s" % (name, waf)), (lot, waf)):
+                if k not in claimed:
+                    claimed.add(k)
+                    wafers[k] = shown
+                    sources[k] = (int(did), name, lot, waf)
+    return LabelBook(every.names, every.datasets, wafers, sources)
+
+
+def own_wafer_label(lot: Any, wafer: Any) -> str:
+    """A wafer by its own words, "LOT / WAFER" (the csv's own name under Each csv): the form before D-49, for
+    keys and for the tooltip of a display name."""
     return "%s / %s" % (lot, wafer) if lot else str(wafer)
+
+
+def wafer_label(lot: Any, wafer: Any) -> str:
+    """THE name of a wafer in the window (D-49): its csv's display name when it has one, else "LOT / WAFER". Every
+    chart title, legend, list, table, the context bar and the words of an export name a wafer through it."""
+    shown = _BOOK.wafers.get((str(lot), str(wafer)))
+    return shown if shown else own_wafer_label(lot, wafer)
+
+
+def wafer_tip(lot: Any, wafer: Any) -> str:
+    """The tooltip of a wafer named by a display name: the csv's own name, lot and wafer; "" when it has none."""
+    src = _BOOK.sources.get((str(lot), str(wafer)))
+    if src is None or not _BOOK.wafers.get((str(lot), str(wafer))):
+        return ""
+    return "%s: csv %s, lot %s, wafer %s" % (_BOOK.wafers[(str(lot), str(wafer))], src[1], src[2] or "-",
+                                            src[3] or "-")
+
+
+def csv_label(dataset_id: Any = None, name: Any = None) -> str:
+    """THE name of a csv in the window (D-49): its display name when it has one, else its own name. By dataset id
+    or by its own name."""
+    if dataset_id is not None:
+        try:
+            did = int(dataset_id)
+        except (TypeError, ValueError):
+            did = None
+        if did is not None:
+            shown = _BOOK.datasets.get(did)
+            if shown:
+                return shown
+            if did in _BOOK.names:
+                return _BOOK.names[did]
+    if name is None:
+        return "" if dataset_id is None else str(dataset_id)
+    return _BOOK.by_name.get(str(name)) or str(name)
+
+
+def csv_tip(dataset_id: Any = None, name: Any = None) -> str:
+    """The tooltip of a csv named by its display name: "<display name>: csv <own name>"; "" when it has none."""
+    shown = csv_label(dataset_id, name)
+    own = _BOOK.own_of.get(shown)
+    return "%s: csv %s" % (shown, own) if own and own != shown else ""
+
+
+def name_tip(text: Any) -> str:
+    """The tooltip of any shown name (a legend entry, a combobox value, a cell): what the display name stands for,
+    "" for a name that is not a display name."""
+    t = str(text or "")
+    own = _BOOK.own_of.get(t)
+    if own:
+        return "%s: csv %s" % (t, own)
+    for k, shown in _BOOK.wafers.items():
+        if shown == t:
+            return wafer_tip(*k)
+    return ""
+
+
+def own_csv_name(text: Any) -> str:
+    """The csv's own name of a shown csv name (a display name or the own name itself)."""
+    t = str(text or "")
+    return _BOOK.own_of.get(t) or t
 
 
 def die_label(die: Optional[Tuple[Any, ...]]) -> str:
@@ -347,6 +512,7 @@ class TableCache(object):
         self._d = collections.OrderedDict()   # type: collections.OrderedDict
         self._lock = threading.Lock()
         self._loading = {}                    # type: Dict[Any, threading.Event]
+        self._gen = 0                         # counts drops: a build that spans one is not kept (E-508)
 
     def keys(self) -> List[Any]:
         with self._lock:
@@ -368,12 +534,14 @@ class TableCache(object):
     def clear(self) -> None:
         with self._lock:
             self._d.clear()
+            self._gen = getattr(self, "_gen", 0) + 1
 
     def drop(self, dataset_id: int) -> None:
         """Forget a csv's tables and every collection's (a collection may hold the csv)."""
         with self._lock:
             for k in [k for k in self._d if k[0] == dataset_id or is_collection(k[0])]:
                 del self._d[k]
+            self._gen = getattr(self, "_gen", 0) + 1
 
     def get(self, key: Any) -> Optional[Prepared]:
         with self._lock:
@@ -399,6 +567,7 @@ class TableCache(object):
                     self._d.move_to_end(key)
                     return p
                 ev = self._loading.get(key)
+                gen = getattr(self, "_gen", 0)
                 if ev is None:
                     ev = self._loading[key] = threading.Event()
                     mine = True
@@ -412,10 +581,12 @@ class TableCache(object):
             try:
                 p = build()
                 with self._lock:
-                    self._d[key] = p
-                    self._d.move_to_end(key)
-                    while len(self._d) > self.size:
-                        self._d.popitem(last=False)
+                    # E-508: a table read before a drop (a csv added meanwhile) is handed to its caller, not kept
+                    if getattr(self, "_gen", 0) == gen:
+                        self._d[key] = p
+                        self._d.move_to_end(key)
+                        while len(self._d) > self.size:
+                            self._d.popitem(last=False)
                 return p
             finally:
                 with self._lock:
@@ -468,6 +639,10 @@ def context_choices(ctx: Any, ws: Any, sem_key: Optional[int]) -> Dict[str, Any]
                 colls.append((collection_key(int(r.id)), _wafer_count_label(str(r.name), r.n_wafers, n_mem)))
                 members[collection_key(int(r.id))] = [int(m) for m in (r.members or [])]
     out = {"sem_dataset": colls + ([(SEPARATOR, SEPARATOR_LABEL)] if colls else []) + files}  # type: Dict[str, Any]
+    # E-509: each collection's csv by their own names, as a prediction's files name them (a held result of other
+    # members says so)
+    own = dict(files)
+    out["members_of"] = dict((k, [own.get(m, str(m)) for m in mem]) for k, mem in members.items())
     tem = ws.tem_datasets()
     out["tem_dataset"] = [(None, NO_TEM_LABEL)] + [(int(r.id), str(r.name)) for r in tem.itertuples()]
     out["wafer"] = []
@@ -503,6 +678,20 @@ def context_choices(ctx: Any, ws: Any, sem_key: Optional[int]) -> Dict[str, Any]
     else:
         cas = []
     out["carearea"] = [(c, carearea_label(c)) for c in cas]
+    out["sem_dataset"] = relabel_options("sem_dataset", out["sem_dataset"])
+    return out
+
+
+def relabel_options(field: str, options: Sequence[Tuple[Any, str]]) -> List[Tuple[Any, str]]:
+    """The context bar's choices named through the display names of now (D-49): a csv by `csv_label`, a wafer by
+    `wafer_label`; collections, the separator and the other fields as they are. [any thread]"""
+    out = []          # type: List[Tuple[Any, str]]
+    for v, lab in options:
+        if field == "sem_dataset" and isinstance(v, int) and not isinstance(v, bool) and v > 0:
+            lab = csv_label(v, lab)
+        elif field == "wafer" and isinstance(v, tuple) and len(v) == 2:
+            lab = wafer_label(v[0], v[1])
+        out.append((v, lab))
     return out
 
 

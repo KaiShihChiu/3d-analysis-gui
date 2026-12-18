@@ -76,3 +76,17 @@
 - How to apply: in a read-side rename of stored keys, build the map from the wafers the data holds (each old spelling to the new one) and pass every key not in the map through unchanged; keep a test with a stored key naming a wafer the data does not hold.
 - Rule: A read-side rename maps only keys that name a wafer the data holds and keeps every other key as stored
 - Source: handoff-rule of run 20261215-175909-7013bb#c2eb1b6b5e
+
+## L-293 — 2026-12-16 — [crew-builder-data] by_dataset's TEM names W05_LE as "W05_LE.csv", so a test tha
+- What: [crew-builder-data] by_dataset's TEM names W05_LE as "W05_LE.csv", so a test that renamed TEM rows by exact name missed that csv => rule: when a test rewrites a fixture's names, fold them as the product's matcher does (case, ".csv"), and assert which csv the rewrite reached.
+- Why: the by_dataset fixture's TEM Dataset column names one csv "W05_LE.csv", and the product matches it to the SEM csv W05_LE by folding case and the ".csv" ending; a test that renamed TEM rows by exact name silently left that csv out, so the proof covered one csv fewer than it claimed.
+- How to apply: when a test rewrites names in a fixture (TEM Dataset, a csv name, a label), fold them as the product's matcher does (`labels.label_key`, `Workspace.tem_for`, `synth.on_collection`) and assert which csv and how many rows the rewrite reached before asserting results.
+- Rule: When a test rewrites a fixture's names, fold them as the product's matcher does (case, .csv) and assert which csv the rewrite reached
+- Source: handoff-rule of run 20261216-192042-6170db#82c23c2b44
+
+## L-332 — 2026-12-17 — [crew-builder-data] `synth.fixture_tree` deletes its tree when the process exits
+- What: [crew-builder-data] `synth.fixture_tree` deletes its tree when the process exits, so a workspace built by one process over it could not be opened by the next => rule: a warm-over-old proof across two processes generates its tree into the scratch folder (`python -m tools.synth.make_fixtures --out <scratch>/tree --preset ...`).
+- Why: `synth.fixture_tree` (tests/data/synth.py) shares a generated tree within one process and deletes it at exit; in the warm-over-old proof of W8-placement-proof the old code built a placed_approx workspace in one process and the new code, in a second process, found its tree gone.
+- How to apply: for a proof that spans two processes (old code builds, new code opens), generate the tree once with `python -m tools.synth.make_fixtures --out <scratch>/tree --preset <name>` and point both processes at it; keep `synth.fixture_tree` for tests within one process.
+- Rule: A warm-over-old proof across two processes generates its tree into the scratch folder with tools.synth.make_fixtures, not synth.fixture_tree
+- Source: handoff-rule of run 20261217-024025-1aed6c#8ee175adb1

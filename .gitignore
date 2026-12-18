@@ -13,3 +13,14 @@ __pycache__/
 # quiet readings of the timing budgets (tests/_timing.py); per machine
 .budget_history.json
 .budget_history.json.*.tmp
+
+# the owner's own drawings and real images that must not be committed (docs/owner-sketches/README.md)
+docs/owner-sketches/private/
+
+# scratch of skill evaluations and the main session's run logs
+/skills/*-workspace/
+/.*.log
+
+# the owner's drawings and what was made from them stay on this machine (docs/owner-sketches/README.md)
+docs/owner-sketches/cases/
+docs/owner-sketches/outbox/

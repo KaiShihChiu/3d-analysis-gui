@@ -396,7 +396,7 @@ class OlderWorkspaceTest(unittest.TestCase):
         ws = Workspace(root)
         try:
             self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], S.SCHEMA_VERSION)
-            self.assertEqual(S.SCHEMA_VERSION, "10")   # 8 was D-49; W8 (D-50) made it 9, its placement 10
+            self.assertEqual(S.SCHEMA_VERSION, "16")   # 13: D-50 part C; 8 was D-49; W8 (D-50) made it 9, its placement 10, D-53 11, D-51 12
             self.assertEqual(set(ws.sem_datasets()["label"]), {""})
             ws.close()
             con = sqlite3.connect(db)

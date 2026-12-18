@@ -8,7 +8,9 @@
     "tools/synth/per_wafer.py",
     "tools/synth/by_dataset.py",
     "tools/synth/many_large.py",
-    "tools/synth/renamed.py"
+    "tools/synth/renamed.py",
+    "tools/synth/placed.py",
+    "tools/synth/make_fixtures.py"
   ],
   "tools": [],
   "keywords": [
@@ -31,6 +33,9 @@
     "two_wafers",
     "condition column",
     "text column",
-    "make_fixtures"
+    "make_fixtures",
+    "placed",
+    "one pitch off",
+    "regenerate"
   ]
 }

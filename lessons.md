@@ -21,8 +21,8 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Trigger: [crew-builder-data] The contract's per-axis 2 % tolerance split a one-column gro
 - Tier: 2
 - Enforced-by: (none)
-- Instances: 5
-- Archive: L-2, L-7, L-17, L-18, L-41
+- Instances: 6
+- Archive: L-2, L-7, L-17, L-18, L-41, L-300
 
 ## R-4: Test every new feature kind, score and layout at both ends of scale, the real preset (30,000 rows, D-8) and the small fixture or gallery page; a result measured or tuned at one end is not claimed for the other
 - Trigger: [crew-builder-plot] Thinning labels for 600 guides also thinned the 8 column lab
@@ -91,8 +91,8 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Trigger: [crew-builder-ui] I named a ttk subclass attribute `_options` and another `state
 - Tier: 2
 - Enforced-by: (none)
-- Instances: 2
-- Archive: L-9, L-113
+- Instances: 3
+- Archive: L-9, L-113, L-329
 
 ## R-14: Cancel pending afters at the Tcl level, and run every step of a close in its own try
 - Trigger: [crew-builder-ui] `after_cancel` raised `TypeError` on Tk's own progressbar time
@@ -276,12 +276,12 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Instances: 1
 - Archive: L-50
 
-## R-40: Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite, and keep the body of every scratch script that makes an App or a process pool under a main guard
+## R-40: Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite, with the child in PYTHONIOENCODING=utf-8 and its log read with errors="replace", and keep the body of every scratch script that makes an App or a process pool under a main guard
 - Trigger: [crew-qa] Running a probe of a window under the checks' own watcher showed what
 - Tier: 2
 - Enforced-by: (none)
-- Instances: 2
-- Archive: L-51, L-224
+- Instances: 1
+- Archive: L-224
 
 ## R-41: Never pay a decomposition or a BLAS call per candidate, fold or feature in a loop: carry rank-one updates or gather the small pieces into one batched matrix product
 - Trigger: [crew-builder-ml] DIE-level forward made 23,000 tiny eigh calls (5.5 s for 50 di
@@ -355,17 +355,17 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 
 ## R-51: When a check or the watcher goes red mid-run, find out whose it is (other roles' package mtimes and Requests, the flagged process's start time and parent) before reading your own code
 - Trigger: [crew-builder-ui] A watcher violation named a window that was not ours => rule:
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-75
+- Instances: 2
+- Archive: L-75, L-328
 
 ## R-52: Copy a file to the run's scratch folder before any scripted or multi-place edit; otherwise edit with the Edit tool one place at a time, never by shell string replacement
 - Trigger: [crew-builder-ui] A PowerShell `.Replace` loop over a one-element array flattene
 - Tier: 2
 - Enforced-by: (none)
-- Instances: 2
-- Archive: L-87, L-150
+- Instances: 3
+- Archive: L-87, L-150, L-339
 
 ## R-53: A thread job the user did not just ask for is debounced until no search or drawing job is busy
 - Trigger: [crew-builder-ui] The status thread job running pandas beside chart redraws push
@@ -549,12 +549,12 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Instances: 1
 - Archive: L-122
 
-## R-79: When you add a tab, grep tests/ui for tab counts before running the check
+## R-79: Before the first full check, grep tests/ui for what your change alters: tab counts when you add a tab, a chart's caption or annotation when you change what it draws
 - Trigger: [crew-builder-ui] Adding a seventh tab broke test_app's hard-coded six-tab list
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-124
+- Instances: 2
+- Archive: L-124, L-305
 
 ## R-80: The selection score leaves out the unit the outer scheme holds out (the wafer under LOWO), falling back to dies only when the training rows hold fewer than 3 wafers
 - Trigger: [crew-builder-ml] Under LOWO the selection score left out dies, so 6 wafer-const
@@ -1507,3 +1507,227 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Enforced-by: (none)
 - Instances: 1
 - Archive: L-297
+
+## R-216: Run new window-opening code under checks/_watch.Watcher from a scratch wrapper before the suite, with the child in PYTHONIOENCODING=utf-8 and its log read with errors="replace", and keep the body of every scratch script that makes an App or a process pool under a main guard
+- Trigger: [crew-qa] My scratch Watcher wrapper read the child's log as UTF-8, but the chil
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-298, L-51
+
+## R-217: Make a bench line or a probe show what it read before its verdict is believed: count a restart only from the first job's own end state, and print a probe's sample count and the instance it read, its sampler kept alive
+- Trigger: [crew-qa] G3 failed once in the suite with "restarted: Saving settings" and pass
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-275, L-309
+
+## R-218: Judge a stall budget on its spread over five or more quiet runs against the reference readings, never on a vote of the runs
+- Trigger: [crew-qa] One alone run of the stall test missed and four met, but more quiet ru
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-310
+
+## R-219: Assert a product state by its structured fields (the spec, fix, in_use), never by its display text, and turn every key into text before a test searches a state's words
+- Trigger: [crew-qa] E29 failed on my own assertion: I compared the alignment in use by its
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 3
+- Archive: L-288, L-289, L-302
+
+## R-220: Keep a product function on a test class as a module or a staticmethod, never as a bare function attribute
+- Trigger: [crew-qa] A function stored as a class attribute in setUpClass became a bound me
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-276
+
+## R-221: Regenerate a shared fixture folder in scratch, compare every old file by hash, then add the new files and os.replace truth.json; never move the folder away under another role's run
+- Trigger: [crew-qa] builder-ui ran full tests/ui against sample_data while I had to regene
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-301
+
+## R-222: Locate a structure on a profile by the middle of its extent near its foot, and measure peak minus truth per row before tuning
+- Trigger: [crew-builder-ml] The profile maximum of qa's pads sat 0.8 px off their centre a
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-313
+
+## R-223: Take a profile's pitch as the shortest strong repeat that the best repeat is a multiple of
+- Trigger: [crew-builder-ml] A lattice with one missing line repeats more strongly at twice
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-319
+
+## R-224: Match csv rows to the image's peak lines by order from one anchor with one scale for both axes, and move the whole comb, never row by row or by the csv's own spacing
+- Trigger: [crew-builder-ml] The other-sites fit went one pitch off on a csv with rows a th
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-314, L-318
+
+## R-225: Charge every fit of rows to lines for each line with a peak that it passes over
+- Trigger: [crew-builder-ml] The scale search with free line skipping fitted a harmonic sca
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-320
+
+## R-226: Judge a search's best against the same search run on shuffled values, never against the chance of one placement
+- Trigger: [crew-builder-ml] The offset map's best |r| for the null feature (0.36 to 0.44)
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-324
+
+## R-227: Score a map cell only when most of its positions (75 %) are read
+- Trigger: [crew-builder-ml] From a start 1.3 pitches off, cells with half the positions of
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-325
+
+## R-228: In a pooled correlation count each side only over groups where both sides vary, per feature
+- Trigger: [crew-builder-ml] A site whose ROI means were flat still added its feature count
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-327
+
+## R-229: Hoist what does not change between rounds of an image pass out of them, and time each step of one call before building on it
+- Trigger: [crew-builder-ml] Refining 600 positions on 2048 px took 2.26 s, because the sea
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-321, L-326
+
+## R-230: When another role's check fails only on a timing budget after your change, rerun the failing classes alone before calling it yours or noise, and quote both runs
+- Trigger: [crew-builder-data] The full UI check failed 2 stall budgets (max 130 ms against
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-290
+
+## R-231: Once other roles' checks run on your tree, change no file under semlab/ until they end, or start them again after the change
+- Trigger: [crew-builder-data] I edited `semlab/data/rows.py` once (a robustness tweak, `sa
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-291
+
+## R-232: Compare cached objects value for value through their attributes (a deep compare), never by pickled bytes
+- Trigger: [crew-builder-data] My first display-only proof compared the pickled bytes of `c
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-292
+
+## R-233: When a test rewrites a fixture's names, fold them as the product's matcher does (case, .csv) and assert which csv the rewrite reached
+- Trigger: [crew-builder-data] by_dataset's TEM names W05_LE as "W05_LE.csv", so a test tha
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-293
+
+## R-234: When a budget names a data set, say which part of it the call reads and bench that part at its full real size
+- Trigger: [crew-builder-data] The brief's "20 csv set" budget is about a single csv, since
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-299
+
+## R-235: Derive a channel or feature name a decision names from the built-in pattern or constant that owns it, and run test_names with the first module batch
+- Trigger: [crew-builder-data] `NothingNamesAChannelTest` greps semlab/data for channel lit
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-307
+
+## R-236: Drop a Pillow Image object (del, or a with block) before writing over the file it was read from
+- Trigger: [crew-builder-data] A test that wrote over a tiff it had just read failed with E
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-308
+
+## R-237: Before calling a same-tables comparison equal, count the entries built (not errors) per kind and side and quote that count
+- Trigger: [crew-builder-data] I put the proof's table dump on `ModelTable.table`, which do
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-322
+
+## R-238: A column the workspace adds to a csv's table rides on an existing group (its key, rows and grid), and old and new tables are proved equal on every fixture first
+- Trigger: [crew-builder-data] Making the moves features through the group rule as it stood
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-323
+
+## R-239: Copy the tree for an old-vs-new comparison with a Python script in the scratch folder, its paths as literals, never with cp
+- Trigger: [crew-builder-data] `cp` with a repo source path was refused by the owned-path g
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-331
+
+## R-240: A warm-over-old proof across two processes generates its tree into the scratch folder with tools.synth.make_fixtures, not synth.fixture_tree
+- Trigger: [crew-builder-data] `synth.fixture_tree` deletes its tree when the process exits
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-332
+
+## R-241: Wait on the task id a background call returned, copied from its result, never typed
+- Trigger: [crew-builder-ui] I waited twice on a wrong task id and left 30-minute waiters =
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-306
+
+## R-242: Before building a switch or stall fix, A/B the coarse premise first (cost per mapped widget on a bare frame, unmapped against mapped), then narrow it one widget kind at a time
+- Trigger: [crew-builder-ui] The Alignment switch cost 36 ms before any paint, and hiding c
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-303, L-312
+
+## R-243: When a timing miss has no single-variant cause after the first A/B round, report the readings and ask whether it is worth more time before starting more variants
+- Trigger: [crew-builder-ui] I probed the stall cause for 2 hours across 8 variants, and th
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-311
+
+## R-244: Walk a new chart at 1280x775 at 96 dpi too, and read its shown.left_out in the walk log, not only its what
+- Trigger: [crew-builder-ui] My first 96 dpi walk showed the Predict Radius chart without l
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-304
+
+## R-245: When a reserved room would be empty in most states, share one slot between texts that cannot show together, or put them in a title line, before reserving a new row
+- Trigger: [crew-builder-ui] Reserving room for every line that might come (cross note, ref
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-330
+
+## R-246: In Registry actions accept both the file name and its stem, and say in test_state which one is reported
+- Trigger: [crew-builder-ui] Registry file names carry ".csv", so matching a display name e
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-340
+
+## R-247: When a shown text gets cut, test_state gives the whole text and the key beside it, and tests read the key
+- Trigger: [crew-builder-ui] Cutting a shown text broke a test that parsed it back into a k
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-341

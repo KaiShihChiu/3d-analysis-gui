@@ -60,7 +60,8 @@ test_action(...) names:
     export_fold_csv(folder)               (the folder dialog answers `folder`)
     fix(index)                            the link of a readiness line
 
-More test_state() keys (D-25): training_dies [{"wafer", "values": [csv, TEM dies, aligned, rows, use]}],
+More test_state() keys (D-25): training_dies [{"wafer" (whole name), "key" (lot, wafer), "shown" (cut name), "values": [csv, TEM dies, aligned,
+rows, use]}],
 training_text (the footer), scheme_texts {scheme: its checkbox text}, curve {"running", "text", "k"}.
 D-31 / D-32 / D-30: main_feature (the TEM dataset's main feature when it is a candidate), keep_main,
 alpha_by ("scheme" | "rows"), enters {feature: "Enters as" text}, pool_groups {feature: group words},
@@ -90,12 +91,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from semlab.ui import rows as rows_words
 from semlab.ui import theme
 from semlab.ui.coefwords import COEF_BARS_TITLE, coef_bars_tip
-from semlab.ui.fitwords import fit_words
-from semlab.ui.project import carearea_text, group_tip, group_words, is_collection
+from semlab.ui.fitwords import FIT_LABEL, IDENTITY_LABEL, fit_words, join_words
+from semlab.ui.project import carearea_text, csv_label, group_tip, group_words, is_collection, wafer_label
 from semlab.ui.scope import rows as scope_rows
 from semlab.ui.tabs import model_jobs as mj
 from semlab.ui.tabs.base import TabBase
-from semlab.ui.widgets.card import Card, card_gap, grid_card
+from semlab.ui.widgets.card import Card, card_gap, card_pad, grid_card
+from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.onerender import title_of
 from semlab.ui.widgets.radius import draw_run_radius
 from semlab.ui.widgets.searchlist import SearchList
@@ -113,10 +115,14 @@ N_PERMUTATIONS = 200
 # px there is px(700)), so it starts folded at 1280 and open at 2048
 TRAIN_OPEN_HEIGHT = 700
 STABILITY_HEAT_MIN = 170    # px at 100 %: the Stability heat map's row (it draws from about 200 px at 125 %)
-TRAIN_WAFER_W, TRAIN_CSV_W = 96, 90     # Training dies: the Wafer and csv columns (px at 100 %)
+# Training dies: the Wafer and csv columns (px at 100 %); D-55: the Wafer column holds "LOT01 / LOT01_grid:W01" (it
+# was 96 px and cut it to "LOT01 / LOT01_grid:WC"), both always shown
+TRAIN_WAFER_W, TRAIN_CSV_W = 150, 90
 # the run's notes fold to the first one below this tab height (px at 100 %): at 1280x775 five notes took
 # the Result page's height and left the parity and the coefficients "Too small" (walk, W3-ui-flow)
 NOTES_OPEN_HEIGHT = 640
+READY_SLOTS = 3             # D-55: the readiness list's lines, one line each, whatever the data says
+NOTES_TALL_LINES = 4        # D-55: the notes' room on a tall tab, held before the first run
 RESULT_BODY_MIN = 200       # the pages' least height (px at 100 %) under the summary lines
 # the Result page's width (px at 100 %) from which the parity plot and the coefficient bars stand side by
 # side; below it a Parity | Features switch shows one at a time (rule R-49, walk10 of W3-ui-flow)
@@ -124,7 +130,20 @@ RESULT_TWO_MIN = 700
 PARITY_LEGEND_PX = 212       # the widest legend ScatterChart draws beside its plot (200 + gap), 100 % px
 PARITY_PLOT_MIN = 200        # below this plot width the legend folds to one line (walk5)
 IMG_NONE = "none"
-N_CURVE_DRAWS = 20        # draws of the training wafers per number of them (contracts 2.2 wafer_curve)
+# W8-ui-position-features (contracts 1.7): what an IMG_ name is, as its location group's tip says it
+IMG_KIND_WORDS = {"move": "an image feature: the structure's move from the csv's position (refined points, D-53)",
+                  "position": "an image feature at the positions (Images, Position features; D-50 part C)",
+                  "image_set": "an image feature of a saved image set (one value per site)"}
+
+
+def _img_kinds(features: Sequence[str]) -> Dict[str, str]:
+    """{IMG_ feature: 'move' | 'position' | 'image_set'} by `semlab.data.image_feature_kind` (the one call that
+    says what an IMG_ name is)."""
+    from semlab.data import image_feature_kind
+    return {str(f): image_feature_kind(f) for f in features if str(f).startswith("IMG_")}
+
+
+N_CURVE_DRAWS = 20       # draws of the training wafers per number of them (contracts 2.2 wafer_curve)
 CAREAREA_MISSING = "Choose one care area (a model is trained on one landing energy)"
 COMBO_NOTE = ("The best of %s combinations is chosen by the folds that score it, so its score is optimistic; "
               "Auto, Forward or Best subset select inside each fold.")
@@ -136,8 +155,11 @@ STR_COLOR, DIE_COLOR = "#2563eb", "#c2410c"
 
 
 def _note(label: Any, text: str) -> None:
-    """A note line that takes no room while it is empty (the 1280x775 window has none to spare)."""
+    """A note line that takes no room while it is empty (the 1280x775 window has none to spare); a CutLabel keeps
+    its room (D-55)."""
     label.configure(text=text)
+    if getattr(label, "keep_room", False):
+        return
     if text:
         label.grid()
     else:
@@ -281,10 +303,11 @@ class Tab(TabBase):
         self.level_seg = Segmented(c.actions, [("STR", "STR"), ("DIE", "DIE"), ("Compare", "Compare")],
                                    value=self.setup["level"], on_change=lambda v: self.act_set_level(v))
         self.level_seg.pack(side="left")
-        self.level_note = ttk.Label(b, text="", style="CardMuted.TLabel", justify="left")
-        self.level_note.grid(row=1, column=0, sticky="ew")
-        _wrap(self.level_note)
-        self.level_note.grid_remove()
+        # D-55 (W7-ui-layout-stable, item 11): the level's notes follow the data (the facts); in the card's title line,
+        # cut after a whole word (the whole in the tooltip), they take no row: as a line of the body they moved every
+        # card under them by one to three lines
+        self.level_note = CutLabel(c.head, text="", style="CardMuted.TLabel")
+        self.level_note.pack(side="left", fill="x", expand=True, padx=(P(8), P(6)))
         self.die_frame = ttk.Frame(b)
         self.die_frame.grid(row=2, column=0, sticky="ew")
         ttk.Label(self.die_frame, text="Average features over").pack(side="left", padx=(0, P(6)))
@@ -303,13 +326,15 @@ class Tab(TabBase):
                                      ("tem", "TEM dies", 70, "e"), ("aligned", "Aligned", 66, "e"), ("rows", "Rows", 48, "e"),
                                      ("use", "Use", 36, "center")):
             self.train_tree.heading(col, text=text, anchor=anchor)
-            # the Wafer column takes free room too: its cell is the one read first (_fit_train_columns)
+            # the Wafer column takes free room too: its cell is the one read first
             self.train_tree.column(col, width=P(w), anchor=anchor, stretch=col in ("#0", "csv"))
         self.train_tree.grid(row=0, column=0, sticky="ew")
         tsb = self.train_sb = ttk.Scrollbar(td, orient="vertical", command=self.train_tree.yview)
         tsb.grid(row=0, column=1, sticky="ns")
         self.train_tree.configure(yscrollcommand=tsb.set)
         self.train_tree.bind("<Button-1>", self._train_clicked, add="+")
+        self._train_whole = {}           # type: Dict[str, Any]
+        self.train_tip = Tooltip(self.train_tree, self._train_tip)
         # its count line and Show wafers stand on the Rows line (W4-ui-budgets: one line less in the Level card,
         # so the feature table shows 4 rows or more at 1280x775): Rows ... | dies ... | Change... | Show wafers
         ttk.Frame(td, height=1).grid(row=1, column=0, columnspan=2, sticky="ew")    # one slave stays (folded table)
@@ -380,10 +405,9 @@ class Tab(TabBase):
         cb.pack(side="left")
         cb.bind("<<ComboboxSelected>>", lambda e: self.act_set_site_scope(
             {t: k for k, t in self._scope_labels()}[self.scope_var.get()]))
-        self.coincide_label = ttk.Label(va, text="", style="Muted.TLabel", justify="left")
-        self.coincide_label.grid(row=3, column=0, sticky="ew")
-        _wrap(self.coincide_label)
-        self.coincide_label.grid_remove()
+        # D-55 (item 11): the run's scheme note in the card's title line, as the level's notes
+        self.coincide_label = CutLabel(self.cards["validation"].head, text="", style="CardMuted.TLabel")
+        self.coincide_label.pack(side="left", fill="x", expand=True, padx=(P(8), P(6)))
         se = ttk.Frame(va)
         se.grid(row=4, column=0, sticky="ew", pady=(P(4), 0))
         ttk.Label(se, text="Selection").grid(row=0, column=0, sticky="w")
@@ -460,27 +484,21 @@ class Tab(TabBase):
         rc.body.columnconfigure(0, weight=1)
         bt = ttk.Frame(rc.body)
         bt.grid(row=0, column=0, sticky="ew")
-        bt.columnconfigure(3, weight=1)
+        bt.columnconfigure(4, weight=1)
         self.run_btn = ttk.Button(bt, text="Run  Ctrl+R", style="Accent.TButton", command=self.act_run)
         self.run_btn.grid(row=0, column=0, sticky="w")
         self.cancel_btn = ttk.Button(bt, text="Cancel", width=-4, command=self.act_cancel)
         self.cancel_btn.grid(row=0, column=1, sticky="w", padx=(P(4), 0))
         ttk.Button(bt, text="Combinations...", width=-4, command=lambda: self.act_set_page("combinations")).grid(
             row=0, column=2, sticky="w", padx=(P(4), 0))
-        self.run_bar = ttk.Progressbar(bt, mode="determinate", maximum=1.0, length=P(30))
+        self.run_bar = ttk.Progressbar(bt, mode="determinate", maximum=1.0, length=P(90))
         self.run_bar.grid(row=0, column=3, sticky="ew", padx=(P(8), 0))
-        # the progress words under the pinned row, shown only while they say something (the window is short).
-        # They ask for no width (width=1) and wrap at the row's own width: the pinned row is outside the canvas, and a
-        # long unwrapped line widened the setup pane to 5,369 px (test_long_progress_words_keep_the_setup_column)
-        self.run_label = ttk.Label(rc.body, text="", style="CardMuted.TLabel", anchor="w", justify="left", width=1)
-        self.run_label.grid(row=1, column=0, sticky="ew", pady=(P(2), 0))
-        self.run_label.grid_remove()
-
-        def wrap_run_label(e: Any) -> None:
-            w = max(P(80), int(e.width))
-            if abs(int(float(str(self.run_label.cget("wraplength")) or 0)) - w) > 4:
-                self.run_label.configure(wraplength=w)
-        rc.body.bind("<Configure>", wrap_run_label, add="+")
+        # the progress words beside the bar, one line cut to the room the row leaves (the whole in the tooltip). They
+        # ask for no width: the pinned row is outside the canvas, and a long unwrapped line widened the setup pane to
+        # 5,369 px (test_long_progress_words_keep_the_setup_column). D-55: under the row, shown only while they said
+        # something, they made the row 29 px higher during a run and the setup column above it shorter.
+        self.run_label = CutLabel(bt, text="", style="CardMuted.TLabel", anchor="w")
+        self.run_label.grid(row=0, column=4, sticky="ew", padx=(P(8), 0))
         # a card that opens or folds a part (Show wafers, the Rows list, a job's lines) changes the column's request
         # while the canvas holds its size: no <Configure> comes from the column, but the squeezed cards send one
         # (walk6 of W4-ui-budgets: the feature table squeezed to its header with no scrollbar)
@@ -603,44 +621,53 @@ class Tab(TabBase):
 
     def _build_results(self, f: Any) -> None:
         P = theme.px
-        c = self.cards["results"] = Card(f, "Results")
+        # D-55: the page bar is the card's title line (as the Features views): beside the word "Results" the seven pages
+        # took three rows at 1280x775 and 120 dpi, 100 px of the chart's height
+        c = self.cards["results"] = Card(f, "")
         c.grid(row=0, column=1, sticky="nsew")
-        self.page_seg = Segmented(c.actions, PAGES, value=self.page, on_change=lambda v: self.act_set_page(v))
+        self.page_seg = Segmented(c.head, PAGES, value=self.page, on_change=lambda v: self.act_set_page(v))
         self.page_seg.pack(side="left")
+        c.head.grid(row=0, column=0, sticky="ew", pady=(0, P(theme.CARD_PAD) // 2))
         # seven pages do not fit one row of a 1280 window: the bar takes a second row when it must
+        # D-55 item 6: the card's padding on both sides is not the bar's ("Folds" and "Stability" ran into the edge). The
+        # bar's rows follow the card's width only; the busy words are placed (card._place_busy), over the line's end
+        # while a chart updates: a room kept for them made the bar three rows at 1280x775 and 120 dpi
         c.bind("<Configure>", lambda e, c=c: self.page_seg.reflow(
-            e.width - c.title_label.winfo_reqwidth() - P(40)), add="+")
-        c.set_title("Results")
+            e.width - 2 * card_pad() - c.actions.winfo_reqwidth() - P(8)), add="+")
         rs = c.body
         rs.columnconfigure(0, weight=1)
         rs.rowconfigure(6, weight=1, minsize=P(RESULT_BODY_MIN))
         self.results_frame = rs
         self._body_min()
+        # D-55 (W7-ui-layout-stable, item 12): the run buttons, the summary (two lines), the baselines, the cross line
+        # and the reference row have their rooms before the first run; they came with it and the chart under them
+        # moved down (at 2048 the notes under the chart took 180 px from it)
+        probe = ttk.Button(rs, text="#1", style="Seg.TButton")
+        rs.rowconfigure(0, minsize=probe.winfo_reqheight())
         self.runs_host = ttk.Frame(rs)
-        self.runs_host.grid(row=0, column=0, sticky="w")
+        self.runs_host.grid(row=0, column=0, sticky="nsew")
         self.runs_seg = None        # type: Any
-        self.summary_label = ttk.Label(rs, text="", justify="left")
+        self.summary_label = CutLabel(rs, text="", lines=2)
         self.summary_label.grid(row=1, column=0, sticky="ew", pady=(P(2), 0))
-        _wrap(self.summary_label)
-        self.base_label = ttk.Label(rs, text="", style="Muted.TLabel", justify="left")
+        self.base_label = CutLabel(rs, text="", style="Muted.TLabel")
         self.base_label.grid(row=2, column=0, sticky="ew")
-        _wrap(self.base_label)
-        self.cross_label = ttk.Label(rs, text="", style="Muted.TLabel", justify="left")
-        self.cross_label.grid(row=3, column=0, sticky="ew")
-        _wrap(self.cross_label)
-        for lab in (self.summary_label, self.base_label, self.cross_label):
-            lab.grid_remove()
-        # D-36 (E-194): the selected model does not beat one feature alone: the two numbers and the action
+        # D-36 (E-194): the selected model does not beat one feature alone: the two numbers and the action. D-55: in
+        # the cross line's room (one line as tall as the action), over it while it says something (the cross note is
+        # then in its tooltip): two rooms kept empty took the parity plot's height at 1280x775
         self.ref_row = ttk.Frame(rs)
-        self.ref_row.grid(row=4, column=0, sticky="ew", pady=(P(2), 0))
+        self.ref_row.grid(row=3, column=0, sticky="ew")
         self.ref_row.columnconfigure(0, weight=1)
-        self.ref_label = ttk.Label(self.ref_row, text="", style="CardError.TLabel", justify="left")
+        self.cross_label = CutLabel(self.ref_row, text="", style="Muted.TLabel")
+        self.cross_label.grid(row=0, column=0, sticky="ew")
+        self.ref_label = CutLabel(self.ref_row, text="", style="CardError.TLabel")
         self.ref_label.grid(row=0, column=0, sticky="ew")
-        _wrap(self.ref_label)
+        self.ref_label.lower(self.cross_label)
         self.ref_btn = ttk.Button(self.ref_row, text="Use the main feature alone", style="Small.TButton",
                                   command=lambda: self.act_use_reference())
         self.ref_btn.grid(row=0, column=1, sticky="e", padx=(P(6), 0))
-        self.ref_row.grid_remove()
+        self.ref_row.rowconfigure(0, minsize=self.ref_btn.winfo_reqheight())
+        self.ref_btn.grid_remove()
+        probe.destroy()
         self.compare_frame = ttk.Frame(rs)
         self.compare_frame.grid(row=5, column=0, sticky="ew", pady=(P(4), 0))
         self.compare_frame.grid_remove()
@@ -662,22 +689,28 @@ class Tab(TabBase):
         nr = self.notes_row = ttk.Frame(rs)
         nr.grid(row=7, column=0, sticky="ew")
         nr.columnconfigure(0, weight=1)
-        self.warn_label = ttk.Label(nr, text="", style="Muted.TLabel", justify="left")
+        # D-55: one line on the short window, NOTES_TALL_LINES on a tall one, from the start (the whole notes in the
+        # tooltip, all of them on "All N notes")
+        self.warn_label = CutLabel(nr, text="", style="Muted.TLabel")
         self.warn_label.grid(row=0, column=0, sticky="ew", pady=(P(4), 0))
-        _wrap(self.warn_label)
         self.notes = []             # type: List[str]
         self.notes_open = None      # type: Optional[bool]   None: by the tab's height
         self._notes_full = None     # type: Optional[bool]
         self.notes_btn = ttk.Button(nr, text="", style="Small.TButton", width=-4,
                                     command=lambda: self.act_show_notes(not self._notes_shown()))
-        self.notes_btn.grid(row=1, column=0, sticky="w", pady=(P(2), 0))
+        # D-55: the button sits beside the notes, in a row as tall as it from the start
+        self.notes_btn.grid(row=0, column=1, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
+        nr.rowconfigure(0, minsize=self.notes_btn.winfo_reqheight() + P(4))
+        btn_w = 0                   # its column as wide as its widest words: the notes' line keeps its width
+        for words in ("All 99 notes", "Fewer notes"):
+            self.notes_btn.configure(text=words)
+            btn_w = max(btn_w, self.notes_btn.winfo_reqwidth())
+        nr.columnconfigure(1, minsize=btn_w + P(6) + 2)
+        self.notes_btn.configure(text="")
         self.notes_btn.grid_remove()
         # On a short tab the baselines and the first note are one line each, cut in the middle (the
         # tooltip has the whole text): at 1280x775 they took five lines and left the parity plot 100 px
         self._line_full = {}        # type: Dict[str, str]
-        for lab in (self.base_label, self.cross_label, self.warn_label):
-            lab.bind("<Configure>", lambda e, lab=lab: self._fit_line(lab), add="+")
-            Tooltip(lab, lambda e, lab=lab: self._line_tip(lab))
         f.bind("<Configure>", lambda e: self._fit_notes(), add="+")
 
     def _build_combo_controls(self, pg: Any) -> None:
@@ -799,8 +832,8 @@ class Tab(TabBase):
         rp = self.pages["radius"]
         rp.columnconfigure(0, weight=1)
         rp.rowconfigure(0, weight=1)
-        from semlab.ui.widgets.radius import RUN_Y_TITLE, X_TITLE, radius_chart_class
-        self.charts["radius"] = radius_chart_class()(rp, width=P(320), height=P(240))
+        from semlab.ui.widgets.radius import RUN_Y_TITLE, X_TITLE, make_chart
+        self.charts["radius"] = make_chart(rp, width=P(320), height=P(240))
         self.charts["radius"].grid(row=0, column=0, sticky="nsew")
         self.charts["radius"].set_axis_labels(X_TITLE, RUN_Y_TITLE)
         self.charts["radius"].set_empty_message("Run to see each die's prediction against the wafer radius")
@@ -1084,7 +1117,9 @@ class Tab(TabBase):
         fg = next((x for x in (self.facts or {}).get("groups") or [] if x.get("key") == g.key), None)
         tip = group_tip(g, self.prep, None if fg is None else (fg["label"] if fg["aligned"] else ""))
         how = getattr(self, "_enters_tips", {}).get(feature)
-        return "%s\n%s %s" % (tip, feature, how) if how and tip else tip
+        tip = "%s\n%s %s" % (tip, feature, how) if how and tip else tip
+        kind = IMG_KIND_WORDS.get(_img_kinds([feature]).get(feature, ""))
+        return "%s\n%s" % (tip, kind) if kind and tip else tip
 
     def _fill_pool(self) -> None:
         cands = self._candidates()
@@ -1305,6 +1340,22 @@ class Tab(TabBase):
         g["wafers_with_tem"] = len(keep)
         return g
 
+    def _train_tip(self, e: Any = None) -> Optional[str]:
+        """A Training dies row: its wafer and csv whole when cut, and what a display name stands for (D-49)."""
+        if e is None:
+            return None
+        iid = self.train_tree.identify_row(e.y)
+        hit = self._train_whole.get(iid) if iid else None
+        if hit is None:
+            return None
+        from semlab.ui.project import wafer_tip
+        w, name, src = hit
+        more = wafer_tip(*w)
+        if more:
+            return more
+        cut = self.train_tree.item(iid, "text") != name or str(self.train_tree.set(iid, "csv")) != str(src or "")
+        return ("%s (csv %s)" % (name, src) if src else name) if cut else None
+
     def _fill_train(self) -> None:
         t = self.train_tree
         t.delete(*t.get_children())
@@ -1312,14 +1363,22 @@ class Tab(TabBase):
         ex = set(self._excluded())
         level = self.setup["level"]
         n_d = n_w = n_r = n_pred = 0
+        self._train_whole = {}           # type: Dict[str, Any]   iid -> (wafer, its name, its csv's name), whole
+        wafer_room = max(theme.px(40), int(t.column("#0", "width")) - theme.px(24))     # less the tree's indent
+        csv_room = max(theme.px(30), int(t.column("csv", "width")) - theme.px(8))
         for i, r in enumerate(rows):
             w = tuple(r["wafer"])
             ready = r["dies_tem"] > 0 and (r["aligned"] or level == "DIE")
             use = ready and w not in ex
             aligned = r["dies_tem"] if ready else 0
             nrows = (r["rows_die"] if level == "DIE" else r["rows_str"]) if use else 0
-            t.insert("", "end", iid=str(i), text="%s / %s" % w if w[0] else w[1],
-                     values=(r["source"], r["dies_tem"], aligned, nrows,
+            # D-49: the wafer and its csv by their display names (project.wafer_label / csv_label), cut with " …" to
+            # their columns, the whole in the table's tooltip (_train_tip)
+            name = wafer_label(*w)
+            src = csv_label(name=r["source"]) if r["source"] else r["source"]
+            self._train_whole[str(i)] = (w, name, src)
+            t.insert("", "end", iid=str(i), text=ellipsize_words(name, wafer_room, more=" …"),
+                     values=(ellipsize_words(str(src or ""), csv_room, more=" …"), r["dies_tem"], aligned, nrows,
                              (OK_MARK if use else "") if ready else "-"))
             if use:
                 n_d += r["dies_tem"]
@@ -1334,10 +1393,10 @@ class Tab(TabBase):
             self._hold_rows_line()
             self.train_label.configure(text="")
             return
-        h = max(1, min(3, len(rows)))
-        if int(t.cget("height")) != h:
-            t.configure(height=h)
-        self._fit_train_columns(rows)
+        # D-55 item 10: three rows high and the same columns whatever the data (they scroll); the height followed the
+        # rows (1 to 3) and the csv column came and went with the names
+        if int(t.cget("height")) != 3:
+            t.configure(height=3)
         txt = "%d dies on %d wafer%s, %d rows" % (n_d, n_w, "" if n_w == 1 else "s", n_r)
         if n_pred:
             txt += "; %d wafer%s no TEM (prediction only)" % (n_pred, " has" if n_pred == 1 else "s have")
@@ -1346,22 +1405,6 @@ class Tab(TabBase):
                 tuple(r["wafer"]) == w for r in rows)])
         self.train_label.configure(text=txt)
         self._hold_rows_line()
-
-    def _fit_train_columns(self, rows: Sequence[Dict[str, Any]]) -> None:
-        """The Wafer cell is read first, so it is shown whole. Where every wafer of the table is the csv of the
-        same name (Each csv, D-41), the csv column says nothing more: it goes and the Wafer column takes its
-        width (main's capture of W5-ui-meta-filter: "LOT01 / W01." cut beside "W01_LE"). The widths add up to
-        what they were, so the setup column asks for no more width at 1280."""
-        P = theme.px
-        t = self.train_tree
-        same = bool(rows) and all(str(r["wafer"][1]) == str(r["source"]) for r in rows)
-        disp = ("tem", "aligned", "rows", "use") if same else ("csv", "tem", "aligned", "rows", "use")
-        if tuple(t.cget("displaycolumns")) != disp:
-            t.configure(displaycolumns=disp)
-        w0 = P(TRAIN_WAFER_W + TRAIN_CSV_W) if same else P(TRAIN_WAFER_W)
-        if int(t.column("#0", "width")) != w0:
-            t.column("#0", width=w0, stretch=True)
-            t.column("csv", width=P(TRAIN_CSV_W) if not same else 0)
 
     def _train_shown(self) -> bool:
         if self.train_open is not None:
@@ -1452,8 +1495,16 @@ class Tab(TabBase):
         self._ready_lines = lines
         good = [l["text"] for l in lines if l["ok"] and not l["text"].endswith(" picked")]
         shown = [l for l in lines if not l["ok"]]
-        if good:                         # what is in place: one wrapped line; what is missing: a line each
+        if good:                         # what is in place: one line; what is missing: a line each
             shown.insert(0, {"text": "; ".join(good), "ok": True, "fix": None})
+        # D-55 (W7-ui-layout-rest): READY_SLOTS lines of one line each, whatever the data says; what does not fit
+        # stands in the last line's "more..." (the whole of each line in its tooltip when it is cut)
+        if len(shown) > READY_SLOTS:
+            rest = shown[READY_SLOTS - 1:]
+            shown = shown[:READY_SLOTS - 1] + [{
+                "text": "%d more to do: %s" % (len(rest), "; ".join(l["text"] for l in rest)), "ok": False, "fix": None,
+                "tip": "\n".join(l["text"] for l in rest)}]
+        self._size_ready()
         # W6-ui-after-scope: the rows are kept and only their words change where their buttons stay the same. Every
         # row destroyed and made again (each new label first laid out unwrapped, as wide as its words) re-laid the
         # whole setup column out twice per context change: 55-65 ms of Tk each time, 120 ms with a collection
@@ -1464,7 +1515,7 @@ class Tab(TabBase):
             style = "Card.TLabel" if line["ok"] else "CardError.TLabel"
             if i < len(self.ready_rows) and i < len(old) and _ready_parts(old[i]) == _ready_parts(line):
                 lab = labels[i]
-                if str(lab.cget("text")) != words:
+                if lab.whole_text != words:
                     lab.configure(text=words)
                 if str(lab.cget("style")) != style:
                     lab.configure(style=style)
@@ -1504,30 +1555,47 @@ class Tab(TabBase):
             for i in range(len(held)):
                 f.rowconfigure(i, minsize=0)
 
+    def _size_ready(self) -> None:
+        """D-55: the readiness list is READY_SLOTS lines high from the start, each as high as a small button (the
+        tallest a line holds), so the Run card never moves with what the list says (it took one to five lines)."""
+        import tkinter.font as tkfont
+        P = theme.px
+        key = (tkfont.nametofont("TkDefaultFont").metrics("linespace"), P(100))
+        if self.__dict__.get("_ready_size_key") == key:
+            return
+        self._ready_size_key = key
+        probe = ttk.Button(self.ready_frame, text="Open Alignment", style="Small.TButton")
+        line_h = max(probe.winfo_reqheight(), key[0] + P(4))
+        probe.destroy()
+        self.ready_frame.configure(height=READY_SLOTS * line_h)
+        self.ready_frame.grid_propagate(False)
+
     def _ready_row(self, i: int, line: Dict[str, Any], words: str, style: str, wrap: int) -> Tuple[Any, Any]:
-        """One line of the readiness list: its words (wrapped at `wrap` from the start when known), "more..." with
-        the whole note, and the line's buttons."""
+        """One line of the readiness list: its words on one line, cut after a whole word (the whole in its tooltip),
+        "more..." beside them with the whole note, and the line's buttons. `wrap` is not used since D-55."""
         P = theme.px
         row = ttk.Frame(self.ready_frame)
         row.grid(row=i, column=0, sticky="ew")
         row.columnconfigure(0, weight=1)
-        lab = ttk.Label(row, text=words, style=style, justify="left", wraplength=max(0, wrap))
+        lab = CutLabel(row, text=words, style=style)
         lab.grid(row=0, column=0, sticky="ew")
-        _wrap(lab)
+        col = 1
         if line.get("tip"):          # the whole note behind "more..." (the layouts note, W6-ui-scope-rows)
             more = ttk.Label(row, text="more...", style="CardMuted.TLabel", cursor="hand2")
-            more.grid(row=1, column=0, sticky="w")
+            more.grid(row=0, column=col, sticky="w", padx=(P(4), 0))
+            col += 1
             Tooltip(more, lambda e=None, t=line["tip"]: t)
-            more.bind("<Button-1>", lambda e=None, t=line["fix"]: self.app.select_tab(t), add="+")
+            if line.get("fix"):
+                more.bind("<Button-1>", lambda e=None, t=line["fix"]: self.app.select_tab(t), add="+")
         if not line["ok"] and line["fix"] == "rows":        # D-44: the list under the Rows line
             ttk.Button(row, text="Change rows...", style="Small.TButton",
-                       command=lambda: self.act_open_rows(True)).grid(row=0, column=1, padx=(P(4), 0))
+                       command=lambda: self.act_open_rows(True)).grid(row=0, column=col, padx=(P(4), 0))
             # E31 (W6-ui-after-scope): "Every row" too, as in the Features and Alignment notes
             ttk.Button(row, text="Every row", style="Small.TButton", width=-4,
-                       command=lambda: self.app.scope.act_apply({})).grid(row=0, column=2, padx=(P(4), 0))
+                       command=lambda: self.app.scope.act_apply({})).grid(row=0, column=col + 1, padx=(P(4), 0))
         elif not line["ok"] and line["fix"]:
             ttk.Button(row, text="Open %s" % line["fix"].title(), style="Small.TButton",
-                       command=lambda t=line["fix"]: self.app.select_tab(t)).grid(row=0, column=1, padx=(P(4), 0))
+                       command=lambda t=line["fix"]: self.app.select_tab(t)).grid(row=0, column=col, padx=(P(4), 0))
         return row, lab
 
     # ================================================================== the run
@@ -1777,12 +1845,7 @@ class Tab(TabBase):
 
     def _progress(self, fraction: Optional[float], text: str) -> None:
         self.progress_text = text
-        self.run_label.configure(text=text)
-        if bool(text) != bool(self.run_label.winfo_manager()):
-            if text:
-                self.run_label.grid()
-            else:
-                self.run_label.grid_remove()
+        self.run_label.configure(text=text)          # its room is kept, empty or not (D-55)
         if fraction is None:
             self.run_bar.configure(mode="indeterminate")
         else:
@@ -1809,6 +1872,27 @@ class Tab(TabBase):
             return None
         return self.runs[self.shown]
 
+    def relabel(self) -> None:
+        """D-49: the Training dies table and the runs held named by the display names of now. The runs' wafer and
+        die names are made again from their results (`model_jobs.relabel_views`, a thread job on what the tab holds;
+        no table is read, no run starts), then the summary and the page shown are drawn again."""
+        if hasattr(self, "train_tree"):
+            self._fill_train()
+        runs = list(self.runs)
+        if not runs:
+            return
+
+        def done(news: List[Any]) -> None:
+            if [id(p) for p in self.runs[:len(runs)]] != [id(p) for p in runs]:
+                return                       # another context's runs since: nothing of these is shown
+            for p, new in zip(runs, news):
+                if new:
+                    p["view"].update(new)
+            self.__dict__["_drawn"] = {}     # every page is drawn again when shown
+            self._show_results()
+        self.submit(mj.relabel_views, [p.get("result") for p in runs], name="Naming the wafers again",
+                    view="relabel", on_done=done)
+
     def _show_results(self) -> None:
         if not self.built:
             return
@@ -1819,15 +1903,19 @@ class Tab(TabBase):
         self._draw_run_buttons()
         run = self._current()
         v = run["view"] if run else None
-        _note(self.summary_label, v["summary"] if v else "")
+        self._set_line(self.summary_label, v["summary"] if v else "")
         self._set_line(self.base_label, v["baselines"] if v else "")
         self._set_line(self.cross_label, v["cross_note"] if v else "")
         self.reference = mj.reference_words(v.get("reference") if v else None)    # D-36 (E-194)
         if self.reference:
             self.ref_label.configure(text=self.reference[0])
             self.ref_btn.configure(text=self.reference[1])
+            self.ref_btn.grid()
+            self.ref_label.lift(self.cross_label)
         else:
             self.ref_label.configure(text="")
+            self.ref_btn.grid_remove()
+            self.ref_label.lower(self.cross_label)
         self.notes = self._warn_list(v)
         self._fill_notes()
         self._draw_compare()
@@ -1856,6 +1944,12 @@ class Tab(TabBase):
 
     # ------------------------------------------------------------------ the run's notes (fold at 1280)
 
+    def _train_columns_shown(self) -> List[str]:
+        """The Training dies table's columns shown (all of them always since D-55: "#all" names them)."""
+        tv = self.train_tree
+        shown = [str(c) for c in self.app.root.tk.splitlist(tv.cget("displaycolumns"))]
+        return [str(c) for c in self.app.root.tk.splitlist(tv.cget("columns"))] if shown == ["#all"] else shown
+
     def _notes_shown(self) -> bool:
         if self.notes_open is not None:
             return self.notes_open
@@ -1865,6 +1959,14 @@ class Tab(TabBase):
         full = self._notes_shown()
         self._notes_full = full
         notes = self.notes if full else self.notes[:1]
+        # D-55 (item 12): the notes' room follows the window, never the run: one line on a short tab, NOTES_TALL_LINES
+        # on a tall one (padded while fewer); all of them only when the user opened them
+        if self.notes_open:
+            self.warn_label.set_lines(999, pad=False)
+        elif full:
+            self.warn_label.set_lines(NOTES_TALL_LINES)
+        else:
+            self.warn_label.set_lines(1)
         self._set_line(self.warn_label, "\n".join("- " + w for w in notes))
         if self.page == "combinations":         # the combinations belong to the pool, not to one run
             self.warn_label.grid_remove()
@@ -1891,40 +1993,27 @@ class Tab(TabBase):
             self._fit_notes()
 
     def _set_line(self, label: Any, text: str) -> None:
+        """D-55: a results line keeps its room whether it has words or not; a CutLabel cuts them after whole
+        words with "... more" (W3-ui-tabs-f) and shows them all in its tooltip."""
         self._line_full[str(label)] = text
-        _note(label, text)
         self._fit_line(label)
 
     def _fit_line(self, label: Any) -> None:
-        """One line cut in the middle on a short tab (the notes folded); the whole, wrapped text otherwise."""
         full = self._line_full.get(str(label), "")
-        text = full
-        width = label.winfo_width()
-        one = self._short_tab() and (label is not self.warn_label or not self._notes_full)
-        if full and one and width > 1:
-            # first words whole and "... more" (the tooltip and "All notes" have the rest), never a cut
-            # in the middle that drops the numbers (W3-ui-tabs-f)
-            text = ellipsize_words(full.replace("\n", " "), width - theme.px(4))
-        if str(label.cget("text")) != text:
-            label.configure(text=text)
-
-    def _line_tip(self, label: Any) -> Optional[str]:
-        full = self._line_full.get(str(label), "")
-        return full if full and str(label.cget("text")) != full else None
+        if getattr(label, "n_lines", 1) == 1:         # one line: the breaks become spaces, the cut comes after words
+            full = full.replace("\n", " ")
+        if label.whole_text != full:
+            label.configure(text=full)
 
     def _place_notes_btn(self) -> None:
         if len(self.notes) > 1 and self.page != "combinations":
             self.notes_btn.configure(text="Fewer notes" if self._notes_full else "All %d notes" % len(self.notes))
-            P = theme.px
-            if self._notes_full:
-                self.notes_btn.grid(row=1, column=0, sticky="w", padx=0, pady=(P(2), 0))
-            else:                   # one note line: the button beside it
-                self.notes_btn.grid(row=0, column=1, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
+            self.notes_btn.grid()
         else:
             self.notes_btn.grid_remove()
 
     def _fit_notes(self) -> None:
-        if self.notes and self._notes_shown() != self._notes_full:
+        if self._notes_shown() != self._notes_full:     # D-55: the notes' room by the height, before any run too
             self._fill_notes()
         else:
             self._fit_line(self.warn_label)
@@ -2041,15 +2130,12 @@ class Tab(TabBase):
     def _show_page(self) -> None:
         self.page_seg.set(self.page)
         own = self.page != "combinations"          # the combinations belong to the pool, not to one run
-        for lab in (self.summary_label, self.base_label, self.cross_label, self.warn_label):
-            if own and lab.cget("text"):
+        # D-55 (item 12): on a run's page the lines keep their rooms, empty or not (a page change is the user's)
+        for lab in (self.summary_label, self.base_label, self.warn_label, self.ref_row):
+            if own:
                 lab.grid()
             else:
                 lab.grid_remove()
-        if own and self.ref_label.cget("text"):
-            self.ref_row.grid()
-        else:
-            self.ref_row.grid_remove()
         self._place_notes_btn()
         if own:
             self.runs_host.grid()
@@ -2140,7 +2226,8 @@ class Tab(TabBase):
                     # W7: one fit over both models' points (the brief: one line over all the points shown)
                     self.parity_caption = fit_words(y, yp)
                     ch.set_data(y, yp, groups=groups, labels=a["labels"] + b["labels"], identity=True, fit=True,
-                                annotation=self.parity_caption)
+                                annotation=self.parity_caption or None, fit_label=FIT_LABEL,
+                                identity_label=IDENTITY_LABEL)
                     ch.set_axis_labels("TEM", "Predicted")
                     ch.set_title("Scored on %s: STR-trained and DIE-trained" % (
                         "structures" if ev == "STR" else "die means"))
@@ -2151,10 +2238,9 @@ class Tab(TabBase):
         # E-376: the result line right above the chart says R2, RMSE and n of the run: no caption repeats it
         # under the plot. A compare cell's parity (other rows) says its own n. W7 (owner, 2026-12-16): the
         # fitted line beside y = x, and the caption says which is which with the fit's slope and intercept
-        ann = fit_words(p["y"], p["y_pred"])
-        if p is not v["parity"]:
-            ann += "   n = %d" % p["n"]
+        ann = join_words(fit_words(p["y"], p["y_pred"]), "n = %d" % p["n"] if p is not v["parity"] else "")
         self.parity_caption = ann
+        ann = ann or None
         groups = p["groups"]
         n_groups = len(set(groups)) if groups is not None else 0
         folded = self._parity_legend_folds(n_groups)
@@ -2172,10 +2258,10 @@ class Tab(TabBase):
             # that looks cut; the words cut anywhere still read whole
             title += "; one colour each %s" % noun
             ch.set_data(p["y"], p["y_pred"], color=[cols[int(c)] for c in code], labels=p["labels"],
-                        identity=True, fit=True, annotation=ann)
+                        identity=True, fit=True, annotation=ann, fit_label=FIT_LABEL, identity_label=IDENTITY_LABEL)
         else:
             ch.set_data(p["y"], p["y_pred"], groups=groups, labels=p["labels"], identity=True, fit=True,
-                        annotation=ann)
+                        annotation=ann, fit_label=FIT_LABEL, identity_label=IDENTITY_LABEL)
         ch.set_axis_labels("TEM", "Predicted")
         ch.set_title(title)
 
@@ -3010,6 +3096,7 @@ class Tab(TabBase):
             "pool": self._pool(),
             "pool_text": self.pool_label.cget("text"),
             "candidates": self._candidates(),
+            "img_kinds": _img_kinds([f for f, _g in self._candidates()]),
             "schemes": list(self.setup["schemes"]),
             "site_scope": self.setup["site_scope"],
             "coincide": self.coincide,
@@ -3042,8 +3129,7 @@ class Tab(TabBase):
                        # W7: the caption under the plot: the fitted line and y = x named, the fit's numbers
                        "caption": getattr(self, "parity_caption", ""),
                        "left_out": list(self.charts["parity"].shown.left_out) if self.charts else []},
-            "radius": dict(getattr(self, "radius_drawn", None) or {"title": "", "n": 0, "message": ""},
-                           shown=self.charts["radius"].points_shown() if self.charts else None,
+            "radius": dict(getattr(self, "radius_drawn", None) or {"title": "", "n": 0, "message": "", "shown": None},
                            what=self.charts["radius"].shown.what if self.charts else ""),
             "image_set": ({"id": self.img_set["id"], "name": self.img_set["name"], "columns": list(self.img_set["columns"]),
                            "dies_with": self.img_set["dies_with"], "dies_tem": self.img_set["dies_tem"]}
@@ -3068,20 +3154,23 @@ class Tab(TabBase):
                              "run_id": self.combo["run_id"] if self.combo else None, "error": self.combo_error},
             "permutation": self._perm_state(run),
             "message": self.message,
-            "training_dies": [{"wafer": self.train_tree.item(i, "text"),
+            # D-49: "wafer" is the whole name (the row may show it cut), "key" the wafer's own (lot, wafer)
+            "training_dies": [{"wafer": (self._train_whole.get(str(i)) or (None, self.train_tree.item(i, "text")))[1],
+                               "key": list((self._train_whole.get(str(i)) or ((),))[0]),
+                               "shown": self.train_tree.item(i, "text"),
                                "values": list(self.train_tree.item(i, "values"))} for i in self.train_tree.get_children()],
             "training_text": self.train_label.cget("text"),
             # W4-ui-budgets: what the setup column shows (rows wholly in view) and the Training dies columns
             "training_shown": bool(self.train_tree.winfo_manager()),
-            "training_columns": [str(c) for c in self.train_tree.cget("displaycolumns")],
+            "training_columns": self._train_columns_shown(),
             "pool_rows_in_view": _rows_in_view(self.pool_list.tree),
             "scheme_texts": {sc: self.scheme_checks[sc].cget("text") for sc in self.scheme_checks},
             "curve": {"running": self.curve_running is not None, "text": self.curve_label.cget("text"),
                       "k": list((self.curves.get(run["exp_id"]) or {}).get("k", [])) if run else []},
             "main_feature": self._main(), "keep_main": self.setup["keep_main"], "prune": self.setup["prune"],
             "nested_rank": bool(self.setup.get("nested_rank", True)),
-            "reference": {"text": str(self.ref_label.cget("text")), "action": str(self.ref_btn.cget("text")),
-                          "shown": bool(self.ref_row.winfo_manager())},
+            "reference": {"text": self.ref_label.whole_text, "action": str(self.ref_btn.cget("text")),
+                          "shown": bool(self.ref_btn.winfo_manager())},
             "prune_beside": self._prune_beside, "alpha_by": self.setup["alpha_by"],
             "enters": {k: self.pool_list.extra2(k) for k, _, _ in self.pool_list._items},
             "pool_groups": {k: x for k, _, x in self.pool_list._items},

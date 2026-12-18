@@ -55,6 +55,7 @@ class ImagePattern:
 # is the digits right after 'site' (separators _ - . and blanks allowed); other digits are ignored. SE is
 # tried first, so a name with both words is SE (the scan warns).
 _SEP = r"[\s_.\-]*"
+SUM_EXTERNAL = "sumExternal"                              # the owner's name for it
 DEFAULT_IMAGE_PATTERNS = (
     ImagePattern(r"(?=.*?topography" + _SEP + r"(?P<k>\d+))(?=.*?site" + _SEP + r"(?P<site>\d+)).*",
                  "topo{k}", True, "SE"),
@@ -108,6 +109,7 @@ def both_detector_words(filename: str) -> bool:
     """True when a name holds both 'internal' and 'topography<N>' (read as SE; the scan warns)."""
     low = os.path.basename(str(filename)).lower()
     return "internal" in low and re.search(r"topography" + _SEP + r"\d", low) is not None
+
 
 _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 _GROUP_RX = {"site": r"\d+", "k": r"\d+", "channel": r"[A-Za-z0-9.\-]+", "lot": r"[A-Za-z0-9.\-]+",
@@ -542,7 +544,7 @@ def image_pixel_size(path: str) -> PixelSize:
 
 # ------------------------------------------------------------- derived channels (D-50 answer 4, W8-data-placement)
 
-SUM_EXTERNAL = "sumExternal"                              # the owner's name for it
+# (SUM_EXTERNAL, the channel's name, stands above the built-in rules: a file of that channel wins over the mean)
 # the four channels it is the mean of: the built-in SE rule's Topography1..4 (D-50 answer 4 names them; the channel
 # names come from that rule, DEFAULT_IMAGE_PATTERNS[0], so semlab/data still spells no channel itself)
 SUM_EXTERNAL_OF = tuple(DEFAULT_IMAGE_PATTERNS[0].channel.replace("{k}", str(k)) for k in range(1, 5))

@@ -14,6 +14,7 @@ qa's timings decide whether a budget of the contract is shown and whether anothe
 - Headroom or a miss counts only from a run with no other role at work; measure again before filing or repeating it.
 - A timeout: rerun once and compare the mtimes under semlab/ with the run's start before calling it a product bug.
 - A skipped timing is a budget not shown, not a pass; the E26 large case is shown only by its own `SEMLAB_SLOW=1` run.
+- A stall budget: five or more quiet readings against the reference range; a probe or bench verdict only with its sample count and instance printed.
 
 ## Rules
 
@@ -64,6 +65,26 @@ A role's own check may skip a timing under load; the acceptance run may not coun
 Why: off-screen runs read 30 to 100 % slower than earlier on-screen runs (G4 200k scatter 29.5 to 66-77 ms, G1 startup 311 to 415 ms), and qa could not separate the window from builder-plot's code change made in the same hour; only a quiet, single-change measurement settles it.
 
 Example: W4-acceptance part 9 re-measures G1, G4 and G7 on a quiet machine with the cloaked window; E26's SLOW run of 2026-12-15 read 5.84 s and 230 MB with baseline CPU 12/12 % and lateness 15.0/15.1 ms.
+
+### Judge a stall budget on its spread over five or more quiet runs against the reference readings, never on a vote
+
+A stall budget (p99 and max of Tk lateness) varies from run to run more than a package timing. Take five or more quiet readings (alone, inside the owning role's check, plain probes), list every p99 and max with its baseline, and set their range beside the reference readings from before the change. The budget holds only when no quiet reading misses; a moved range is the finding even when most runs meet.
+
+Why: in W7-qa-stall-ab `StallWithRealJobsTest` (p99 < 50, max < 100 ms) met in 4 of 5 alone runs, but 4 of 13 quiet readings missed; the met ones read p99 26.8 to 37.8 and max 48 to 74 ms against 21.9 to 26.8 and 41.7 to 67.9 before the tab stack. A vote of five would have called a moved distribution met.
+
+Example: the request to builder-ui listed all 13 readings with CPU 1 to 14 % and idle Tk p95 about 6 ms, the reference range, and "done when: five alone runs plus one in checks/builder-ui.py all read [met]".
+
+Lessons: L-310
+
+### Make a bench line or a probe show what it read before its verdict is believed: a restart from the first job's own end state, a probe's sample count and instance
+
+An instrument that misreads gives a verdict as confident as a right one. A bench line that judges jobs counts a restart only when a job seen before the first switch did not end "done", never from a name seen twice. A probe prints how many samples it took and which instance it read, keeps its sampler alive with a try around each sample (errors counted and printed), and uses absolute paths; only then is its "nothing found" believed.
+
+Why: G3 failed once in a 453.9 s check with "restarted: Saving settings" on unchanged semlab/: "Saving settings" is a keyed job, and a second save after a finished one was counted as a restart. The first three stall probes of W7-qa-stall-ab had a sampler that died at its first sample (`os.path.relpath` across C: and E:) and read a StallMonitor that `idle_lateness` makes for itself, so their "0 slow ticks" meant nothing.
+
+Example: `tools/bench/scenarios.py` `g2_stall_during_work` keeps `unfinished = {h.name for h in before_h.values() if h.state != "done"}` and counts only those as restarted; a stall probe patches `StallMonitor.stop` to catch every instance and reads the one with the most samples.
+
+Lessons: L-275, L-309
 
 ## Before hand-back
 

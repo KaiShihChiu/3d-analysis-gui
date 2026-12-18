@@ -27,3 +27,24 @@
 - How to apply: quote headroom from the suite's own run (`test_E18_budgets_collection_and_training_table` prints the median of 3) taken with no other role at work (no other python process at start); measure again before filing or repeating a headroom request, and name the load if the machine was shared
 - Rule: Quote the headroom of a budget from a run of the suite itself with no other role at work, and measure it again before filing or repeating a request
 - Source: handoff-rule of run 20261215-043442-9c932b#a3ddf97679
+
+## L-275 — 2026-12-16 — [crew-qa] G3 failed once in the suite with "restarted: Saving settings" and pass
+- What: [crew-qa] G3 failed once in the suite with "restarted: Saving settings" and passed alone: the bench called a second, later save a restart of the first, which had finished => rule: a bench line that judges jobs counts a restart only from the first job's own end state, never from a name seen twice.
+- Why: "Saving settings" is a keyed job (`settings:<path>`); a tab switch may save again after an earlier save finished. The check run of 453.9 s failed G3 with "restarted: Saving settings" on unchanged semlab/, the test alone passed in 50.7 s, and a product defect would have been filed for a bench miscount.
+- How to apply: in a bench line that judges jobs (`tools/bench/scenarios.py` `g2_stall_during_work`), count a name as restarted only when a job of that name seen before the first switch did not end "done" (`unfinished = {h.name for h in before_h.values() if h.state != "done"}`); a later job of the same name after a finished one is a new job.
+- Rule: Make a bench line or a probe show what it read before its verdict is believed: count a restart only from the first job's own end state, and print a probe's sample count and the instance it read, its sampler kept alive
+- Source: handoff-rule of run 20261216-092359-54d6fb#ff56ca8a90
+
+## L-309 — 2026-12-16 — [crew-qa] My first stall probe's sampler thread died at its first sample, becaus
+- What: [crew-qa] My first stall probe's sampler thread died at its first sample, because `os.path.relpath` raised across drives (fixture on C:, repo on E:), and it reported "0 slow ticks" from the wrong StallMonitor => rule: a probe prints how many samples it took and which instance it read, and keeps its sampler alive with a try around each sample, before its "nothing found" is believed.
+- Why: the first three probe runs of W7-qa-stall-ab had a sampler that died at its first sample (`os.path.relpath` across C: and E:) and read a StallMonitor that `idle_lateness` makes for itself, so "0 slow ticks" was a probe failure, not a finding.
+- How to apply: a probe prints the number of samples it took and the instance it read (patch `StallMonitor.stop` to catch every instance, take the one with the most samples), wraps each sample in try/except that counts and prints the errors, and uses absolute paths, never `relpath` across drives.
+- Rule: Make a bench line or a probe show what it read before its verdict is believed: count a restart only from the first job's own end state, and print a probe's sample count and the instance it read, its sampler kept alive
+- Source: handoff-rule of run 20261216-230818-39e6f0#263a8db068
+
+## L-310 — 2026-12-16 — [crew-qa] One alone run of the stall test missed and four met, but more quiet ru
+- What: [crew-qa] One alone run of the stall test missed and four met, but more quiet runs (the check, the probes) missed three more times => rule: judge a stall budget on its spread over five or more quiet runs, compared with the reference spread, not on the vote of the five.
+- Why: `StallWithRealJobsTest` (p99 < 50, max < 100 ms) met in 4 of 5 alone runs, but 4 of 13 quiet readings missed; met runs read p99 26.8-37.8, max 48-74 ms against 21.9-26.8 and 41.7-67.9 before the tab stack, so the distribution had moved up and a vote of five would have called it met.
+- How to apply: for a stall budget take five or more quiet runs (alone, in the role's check, plain probes), list every p99 and max with its baseline, compare the range with the reference readings, and call the budget held only when no quiet reading misses.
+- Rule: Judge a stall budget on its spread over five or more quiet runs against the reference readings, never on a vote of the runs
+- Source: handoff-rule of run 20261216-230818-39e6f0#8583a5cb72

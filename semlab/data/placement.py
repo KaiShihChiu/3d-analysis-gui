@@ -48,7 +48,9 @@ class Placement:
     image (the viewer's buttons give multiples of 90, the two-point fit any angle); flip: 'none', 'x' (the image's
     columns mirrored) or 'y' (its rows mirrored), applied before the turn; offset_x, offset_y: pixels from the image's
     centre to the site's reference point (`site_centre`); set_by, set_at: who stored it (free text, 'user' by default)
-    and when (ISO time), '' on a placement not stored."""
+    and when (ISO time), '' on a placement not stored; unit_nm (W8-data-pos-features): nanometres per csv unit (1000
+    for um, 1e6 for mm; `NM_PER_UNIT`), None when not known. The unit is not part of the arithmetic (pixels per csv
+    unit are), so a change of it alone makes nothing placed stale; the ROIs in nm read it."""
     scale_x: float
     scale_y: float
     rotation: float = 0.0
@@ -57,6 +59,15 @@ class Placement:
     offset_y: float = 0.0
     set_by: str = ""
     set_at: str = ""
+    unit_nm: Optional[float] = None
+
+    @property
+    def unit(self) -> str:
+        """'um' or 'mm' when unit_nm is one of NM_PER_UNIT, '' otherwise."""
+        for u, v in NM_PER_UNIT.items():
+            if self.unit_nm is not None and float(self.unit_nm) == v:
+                return u
+        return ""
 
     def matrix(self) -> np.ndarray:
         """A, 2 x 2: A @ (p - c) is the pixel step from the reference point (see the module's text)."""
@@ -74,18 +85,43 @@ class Placement:
                 raise DataError("A placement's %s is a number, not %r." % (name, v))
         if self.flip not in FLIPS:
             raise DataError("A placement's flip is one of %s, not %r." % (", ".join(FLIPS), self.flip))
+        if self.unit_nm is not None:
+            unit_nm_of(self.unit_nm)
         return self
 
     def to_dict(self) -> dict:
         return {"scale_x": float(self.scale_x), "scale_y": float(self.scale_y), "rotation": float(self.rotation),
                 "flip": str(self.flip), "offset_x": float(self.offset_x), "offset_y": float(self.offset_y),
-                "set_by": str(self.set_by), "set_at": str(self.set_at)}
+                "set_by": str(self.set_by), "set_at": str(self.set_at),
+                "unit_nm": None if self.unit_nm is None else float(self.unit_nm)}
 
     @staticmethod
     def from_dict(d: dict) -> "Placement":
+        u = d.get("unit_nm")
         return Placement(float(d["scale_x"]), float(d["scale_y"]), float(d.get("rotation", 0.0)),
                          str(d.get("flip", "none")), float(d.get("offset_x", 0.0)), float(d.get("offset_y", 0.0)),
-                         str(d.get("set_by", "") or ""), str(d.get("set_at", "") or ""))
+                         str(d.get("set_by", "") or ""), str(d.get("set_at", "") or ""),
+                         None if u is None else float(u))
+
+
+def unit_nm_of(unit) -> float:
+    """Nanometres per csv unit of `unit`: 'um', 'mm' (NM_PER_UNIT) or a positive number of nanometres; DataError
+    otherwise."""
+    if isinstance(unit, str):
+        u = unit.strip().lower().replace("µm", "um").replace("μm", "um")
+        if u in NM_PER_UNIT:
+            return float(NM_PER_UNIT[u])
+        try:
+            unit = float(u)
+        except ValueError:
+            raise DataError("A csv unit is one of %s or nanometres per unit, not %r." % (", ".join(UNITS), unit))
+    try:
+        v = float(unit)
+    except (TypeError, ValueError):
+        raise DataError("A csv unit is one of %s or nanometres per unit, not %r." % (", ".join(UNITS), unit))
+    if not (math.isfinite(v) and v > 0):
+        raise DataError("Nanometres per csv unit is a positive number (1000 for um, 1e6 for mm), not %r." % (unit,))
+    return v
 
 
 def _turn(rotation: float) -> Tuple[float, float]:
@@ -328,7 +364,8 @@ def scale_candidates(positions, image_size: Sequence[float], pixel_size: Optiona
             kept = one_choice or not why
             if why and one_choice:
                 words += " (%s)" % why
-            out.append(ScaleCandidate(u, (nx, ny), src, Placement(sx, sy), (ex, ey), pp, float(fill), bool(fits),
+            pl = Placement(sx, sy, unit_nm=float(NM_PER_UNIT[u]))       # the unit travels with the scale
+            out.append(ScaleCandidate(u, (nx, ny), src, pl, (ex, ey), pp, float(fill), bool(fits),
                                       too_fine, bool(kept), words, why))
     kept = sorted([c for c in out if c.kept], key=lambda c: -c.fill)
     dropped = [c for c in out if not c.kept]

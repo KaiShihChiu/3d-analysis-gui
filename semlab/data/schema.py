@@ -37,6 +37,52 @@ SRCROW = "SRCROW"  # the 0-based data row of the file a SemTable row came from (
 DATASET = "DATASET"          # TEM long form: the SEM csv dataset a row names ('' for none; contracts 1.4, D-42)
 WAFERID_CSV = "WAFERID_CSV"  # a collection by dataset: the csv's own wafer cell (contracts 1.8, D-41, D-45)
 WAFER_BY = ("dataset", "ids")  # what a wafer of a collection is (D-41, D-45); the first is the default
+# D-53 (W8-data-refined-store): the move of a position's refined point from the csv's position, in the csv's units,
+# offered as csv-like features. They ride on the location group of the positions they were found at
+# (features.MOVE_FEATURES): never a group's key, never its rows
+IMG_DX = "IMG_DX"
+IMG_DY = "IMG_DY"
+MOVE_FEATURES = (IMG_DX, IMG_DY)
+# D-50 part C (W8-data-pos-features): the image features at the positions (semlab.ml.posfeat's names), kept per csv
+# and care area by the workspace and offered as csv features that ride on the group of their positions as the moves
+# do. `IMG_<channel>_<roi>_<stat>`, `IMG_<channel>_<a>_minus_<b>`, `IMG_<channel>_<a>_over_<b>`: a channel and an ROI
+# name are a letter, then letters or digits (posfeat's CHANNEL_RE, NAME_RE). A whole-image feature of an image set
+# (semlab.ml.imgfeat, `IMG_<channel>_<stat>`, joined by site) is never one: posfeat refuses an ROI name that would
+# spell one (`<roi>_<stat>` among WHOLE_IMAGE_STATS, e.g. grad_mean), and so does the rule here.
+POSITION_STATS = ("mean", "std", "median", "p10", "p90")
+# semlab.ml.imgfeat.STAT_NAMES as of W8 (semlab.data does not import semlab.ml; tests/data/test_pos_features compares)
+WHOLE_IMAGE_STATS = ("mean", "std", "skew", "kurtosis", "p05", "p50", "p95", "entropy", "grad_mean", "grad_std",
+                     "lap_var", "fft_b0", "fft_b1", "fft_b2", "fft_b3", "fft_b4", "fft_b5", "fft_b6", "fft_b7",
+                     "glcm_contrast", "glcm_homogeneity", "glcm_energy", "glcm_correlation")
+_POSITION_NAME = re.compile(r"^IMG_([A-Za-z][A-Za-z0-9]{0,31})_(?:([A-Za-z][A-Za-z0-9]{0,23})_(mean|std|median|p10|p90)"
+                            r"|([A-Za-z][A-Za-z0-9]{0,23})_(minus|over)_([A-Za-z][A-Za-z0-9]{0,23}))$")
+IMAGE_FEATURE_KINDS = ("move", "position", "image_set")
+
+
+def is_position_feature(name: str) -> bool:
+    """True for a name of an image feature at the positions (D-50 part C): see POSITION_STATS above."""
+    m = _POSITION_NAME.match(str(name))
+    if m is None:
+        return False
+    if m.group(2) is not None and ("%s_%s" % (m.group(2), m.group(3))).lower() in WHOLE_IMAGE_STATS:
+        return False
+    return True
+
+
+def image_feature_kind(name: str) -> str:
+    """What an `IMG_` feature is: 'move' (IMG_DX, IMG_DY: the moves of the refined points, csv features of the load,
+    D-53), 'position' (an image feature at the positions, a csv feature of the load where the workspace keeps a table
+    of it, D-50 part C), 'image_set' (any other `IMG_<channel>_<feature>`: a whole-image feature of an image feature
+    set, joined by site at the model, contracts 2.4); '' for a name not starting `IMG_`. By the name alone: a csv
+    column of its own spelled as a move or a position feature reads as one."""
+    n = str(name)
+    if not n.startswith("IMG_"):
+        return ""
+    if n in MOVE_FEATURES:
+        return "move"
+    if is_position_feature(n):
+        return "position"
+    return "image_set"
 
 DIE_KEYS = [LOTID, WAFERID, XINDEX, YINDEX]
 WAFER_KEYS = [LOTID, WAFERID]

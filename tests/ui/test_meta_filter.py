@@ -65,12 +65,12 @@ class MetaFilterApp(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from tools.synth.generate import make_fixtures
+        from tests.ui.fixtures import by_dataset
         cls.tmp = tempfile.mkdtemp(prefix="semlab-meta-filter-")
         cls._old_home = os.environ.get("SEMLAB_HOME")
         os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
         cls.data = os.path.join(cls.tmp, "data")
-        make_fixtures(cls.data, preset="by_dataset", seed=7)
+        by_dataset(cls.data)          # generated once per process (E-503)
         from semlab.ui.app import App
         cls.app = app = App(workspace=os.path.join(cls.tmp, "ws"), test_mode=True)
         assert app.wait_idle(60), "the project did not open"
@@ -175,9 +175,9 @@ class MetaFilterApp(unittest.TestCase):
         self.idle(600)
         before = m.test_state()["runs"][-1]
         # E-376: the result line above the parity plot says R2, RMSE and n; the plot has no caption repeating it.
-        # W7-ui-fit-and-radius: the caption names the two lines (the fit's slope and intercept, and y = x) only
+        # W7-ui-fit-and-radius: the caption gives the fit's slope and intercept only (E-493: the legend names the lines)
         cap = m.charts["parity"]._caption_text()
-        self.assertTrue(cap.startswith("fit: slope ") and cap.endswith("y = x (dashed)"), cap)
+        self.assertTrue(cap.startswith("fit: slope ") and "intercept" in cap, cap)
         self.assertNotIn("R2", cap)
         self.assertNotIn("RMSE", cap)
         self.assertTrue(m.test_action("rows_apply", where={"RECIPE": ["A"]}) is None)
@@ -466,10 +466,13 @@ class MetaFilterApp(unittest.TestCase):
         self.idle()
         st = m.test_state()
         self.assertEqual(len(st["training_dies"]), 6)
-        self.assertEqual(st["training_columns"], ["tem", "aligned", "rows", "use"])
+        # D-55 (W7-ui-layout-stable): the same columns whatever the names (the csv column came and went with them);
+        # the Wafer column is wide enough for the wafer whole
+        self.assertEqual(st["training_columns"], ["csv", "tem", "aligned", "rows", "use"])
         t = m.train_tree
         w0 = int(t.column("#0", "width"))
-        self.assertGreaterEqual(w0, theme.px(TRAIN_WAFER_W + TRAIN_CSV_W))      # and free room (it stretches)
+        self.assertGreaterEqual(w0, theme.px(TRAIN_WAFER_W))      # and free room (it stretches)
+        self.assertGreaterEqual(int(t.column("csv", "width")), theme.px(TRAIN_CSV_W) - 1)
         font = tkfont.nametofont("TkDefaultFont")
         for row in st["training_dies"]:
             self.assertEqual(row["wafer"].split(" / ")[-1], row["values"][0])     # the wafer is its csv

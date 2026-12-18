@@ -97,7 +97,8 @@ def ellipsis_faults(c, titles=()):
     a cut inside a parenthesis ("die 7 (cu..."), and a title (one of `titles`) cut inside a word
     ("standardi..."). A heat map's column names are cut in the middle on purpose (R-30): a middle
     ellipsis there is allowed when both of its ends belong to one column name."""
-    cols = [str(s) for s in getattr(c, "_cols", [])]
+    # heat map column names and legend names (E-483) may be cut in the middle
+    cols = [str(s) for s in getattr(c, "_cols", [])] + [str(e[0]) for e in c._legend_all()]
     faults = []
     for i in text_items(c):
         for line in c.itemcget(i, "text").split("\n"):

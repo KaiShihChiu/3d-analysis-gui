@@ -40,8 +40,16 @@ PRESETS = {
     "by_dataset": {"kind": "by_dataset", "image_size": None, "image_bits": None},
     # images that match their csv under a known placement (tools/synth/placed.py; D-50 part D, D-51), alone
     "placed": {"kind": "placed", "image_size": None, "image_bits": None},
-    # sample_data: `real` value for value, plus `placed/` (W8-qa-image-fixture); the tests read `real`
-    "sample": {"kind": "real", "image_size": 256, "image_bits": 16, "placed": True},
+    # images whose csv is only approximate (tools/synth/placed_approx.py; D-53, W8-qa-fixture-approx), alone
+    "placed_approx": {"kind": "placed_approx", "image_size": None, "image_bits": None},
+    # lines between bars, the owner's FSW structure (tools/synth/fsw.py; D-57, W10-qa-fsw-fixture), alone
+    "fsw": {"kind": "fsw", "image_size": None, "image_bits": None},
+    # the image recipe's fixture (tools/synth/fsw_recipe.py; D-58, W11-qa-recipe-fixture): 8 wafers, TEM, five cases, alone
+    "fsw_recipe": {"kind": "fsw_recipe", "image_size": None, "image_bits": None},
+    # sample_data: `real` value for value, plus `placed/` (W8-qa-image-fixture), `placed_approx/`
+    # (W8-qa-fixture-approx) and `fsw/` (W10-qa-fsw-fixture); the tests read `real`
+    "sample": {"kind": "real", "image_size": 256, "image_bits": 16, "placed": True, "placed_approx": True,
+               "fsw": True, "fsw_recipe": True},
 }
 
 
@@ -628,6 +636,15 @@ def make_fixtures(out, preset="small", seed=7):
     if cfg["kind"] == "placed":
         from tools.synth import placed
         return placed.make(out, seed=seed)
+    if cfg["kind"] == "placed_approx":
+        from tools.synth import placed_approx
+        return placed_approx.make(out, seed=seed)
+    if cfg["kind"] == "fsw":
+        from tools.synth import fsw
+        return fsw.make(out, seed=seed)
+    if cfg["kind"] == "fsw_recipe":
+        from tools.synth import fsw_recipe
+        return fsw_recipe.make(out, seed=seed)
     rng = np.random.RandomState(seed)
     out = os.path.abspath(out)
     for sub in ("sem", "tem", "images", "awkward") + (("line",) if cfg["kind"] == "real" else ()):
@@ -715,6 +732,18 @@ def make_fixtures(out, preset="small", seed=7):
         from tools.synth import placed
         placed_truth = placed.write(out, seed, record)
         placed_truth["owner_table"] = placed.owner_table(placed_truth)
+    approx_truth = None
+    if cfg.get("placed_approx"):     # its own streams (one per wafer), after placed/: nothing before it moves
+        from tools.synth import placed_approx
+        approx_truth = placed_approx.write(out, seed, record)
+    fsw_truth = None
+    if cfg.get("fsw"):     # its own streams (one per site), after placed_approx/: nothing before it moves
+        from tools.synth import fsw
+        fsw_truth = fsw.write(out, seed, record)
+    recipe_truth = None
+    if cfg.get("fsw_recipe"):     # its own streams (per wafer and site), after fsw/: nothing before it moves
+        from tools.synth import fsw_recipe
+        recipe_truth = fsw_recipe.write(out, seed, record)
     small_geom = small_geometry()
     csv_names = {}
     if "former" in built:
@@ -753,6 +782,12 @@ def make_fixtures(out, preset="small", seed=7):
     }
     if placed_truth is not None:
         truth["placed"] = placed_truth
+    if approx_truth is not None:
+        truth["placed_approx"] = approx_truth
+    if fsw_truth is not None:
+        truth["fsw"] = fsw_truth
+    if recipe_truth is not None:
+        truth["fsw_recipe"] = recipe_truth
     if "former" in built:
         truth["one_wafer_per_csv"] = True
         truth["csv"] = csv_names

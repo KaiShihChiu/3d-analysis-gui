@@ -26,7 +26,8 @@ class JobIndicator(ttk.Frame):
     def __init__(self, master: Any, jobs: Any, on_toggle: Any, **kw: Any) -> None:
         super(JobIndicator, self).__init__(master, style="Bar.TFrame", **kw)
         self.jobs = jobs
-        self.label = ttk.Label(self, text="", style="Bar.TLabel")
+        # D-55: a room of its own ("No jobs", "12 jobs"): the words do not move the bar and the slot beside them
+        self.label = ttk.Label(self, text="", style="Bar.TLabel", width=8, anchor="e")
         self.label.grid(row=0, column=0, padx=(0, theme.px(8)))
         self.bar = ttk.Progressbar(self, length=theme.px(120), mode="determinate", maximum=1.0)
         self.bar.grid(row=0, column=1)

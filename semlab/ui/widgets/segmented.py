@@ -52,8 +52,19 @@ class Segmented(ttk.Frame):
             col += 1
         if getattr(self, "_places", None) != [(r, c) for _, r, c in places]:
             self._places = [(r, c) for _, r, c in places]
+            # D-55 (W7-ui-layout-stable): each row in a frame of its own; in one grid the rows shared their columns'
+            # widths, so a row of short buttons over a row of long ones ran past the card ("Stability" at 1280)
+            frames = self.__dict__.setdefault("_row_frames", [])
+            while len(frames) < rows:
+                frames.append(ttk.Frame(self))
+            for r, fr in enumerate(frames):
+                if r < rows:
+                    fr.grid(row=r, column=0, columnspan=len(buttons) + 1, sticky="w", pady=(0 if r == 0 else 1, 0))
+                    fr.lower()                 # under the buttons it holds (they are the Segmented's children)
+                else:
+                    fr.grid_forget()
             for b, r, c in places:
-                b.grid(row=r, column=c, padx=(0 if c == 0 else 1, 0), pady=(0 if r == 0 else 1, 0), sticky="ew")
+                b.grid(in_=frames[r], row=0, column=c, padx=(0 if c == 0 else 1, 0), pady=0, sticky="ew")
         return rows
 
     def set_enabled(self, value: str, enabled: bool) -> None:

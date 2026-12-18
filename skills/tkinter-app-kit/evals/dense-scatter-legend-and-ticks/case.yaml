@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: dense-scatter-legend-and-ticks
+expected_outcome: |
+  scatter_demo.py shows 50,000 points in 12 groups with a fitted line using the kit's ScatterChart
+  on a Canvas. The legend is outside the plot (right or bottom, with the reason given), tick and
+  legend text sizes come from the chart style tokens in points and are stated in the answer with
+  their pixel sizes at 100 % and 125 %, the points are drawn as one image, the chart rule check
+  returns no violation, and the draw time on the Tk thread is measured and reported. Nothing was
+  shown on screen while it was tried.

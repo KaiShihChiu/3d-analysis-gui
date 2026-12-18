@@ -30,7 +30,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   (`[E17]`), `test_scale.SelectionRecordScaleTest` (`[scale k]`, `[scale record]` overhead < 5 %).
 - Combination numbers must equal `run_validation` with selection none to 1e-8: `_check_rows` in
   test_combos reruns rows; keep missing values and fold-constant columns in those tests.
-- The tests in the check take about 225-230 s of their 300 s limit (`checks/_common.run(test_seconds=300)`).
+- The tests in the check: 331 tests in 359 s on a shared machine (2026-12-18; 262 s before test_recipe's 40 s) of the 420 s that `checks/builder-ml.py` still says (`test_seconds=420`; the main said 900): say it when a run nears it.
   A new slow test goes behind SEMLAB_SLOW. Time the modules before hand-back.
 - Every time budget goes through `tests/_timing.py` (E-132): `timed(...)` or one `quiet_baseline()`
   pair per test (each costs 1 s), `check_budget` / `tests/ml/_budgets.check_budgets` (several budgets) as
@@ -44,6 +44,19 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - D-52/D-53 placement by profiles: `tests/ml/test_profiles.py` (about 8 s) on qa's `placed` preset, made once a
   process with `tools.synth.make_fixtures(root, preset="placed")` in a temp folder; prints `[profiles scale]`,
   `[profiles pin]`, `[profiles sites]`, `[profiles turn]`, `[profiles approximate]`, `[profiles timing]`.
+- D-53 level 3 and the turn by counts: `tests/ml/test_refine.py` (about 12 s) on qa's `placed_approx` preset (E-470's
+  lines a to g, 4257 whole structures); prints `[refine whole]`, `[refine wiped]`, `[refine far row]`, `[refine flip]`,
+  `[refine blank]`, `[refine turn]`, `[refine best point]`, `[refine moves]`, `[refine timing]` (2048 px, budget 2 s).
+- D-51 placement score: `tests/ml/test_placescore.py` (about 20 s; uses test_profiles' and test_refine's fixtures and chains);
+  prints `[score truth]`, `[score wrong]`, `[map peak]`, `[map smooth]`, `[map null]`, `[map flip]`, `[score sites]`,
+  `[score approx]`, `[score mean structure]`, `[score timing]`; `[score scale]` (30,000 positions) only with SEMLAB_SLOW=1.
+- D-50 part C position features: `tests/ml/test_posfeat.py` (about 10 s; uses test_placescore's `areas()` and test_refine's
+  chains); prints `[posfeat driver]`, `[posfeat offset]`, `[posfeat jump]`, `[posfeat approx]`, `[posfeat timing]`
+  (budgets 2 s / 1 s); `[posfeat scale]` (30,000 positions) only with SEMLAB_SLOW=1.
+- The pin's scale (E-521): `tests/ml/test_pinscale.py` (about 7 s) prints `[pin scale approx]`, `[pin scale disturbed]`,
+  `[pin scale far row]`, `[pin scale off candidate]`, `[pin scale words]`, `[pin scale timing]`.
+- D-58 image recipe: `tests/ml/test_recipe.py` (about 40 s; qa's `fsw_recipe` made once a process, seed `SEMLAB_RECIPE_SEED` default 11): the per-csv job `csvjob.apply_to_csv`, the gate (`gate.py`), the model record and the check at prediction (`recipe.py`), A/B/C (`compare.py`). `SEMLAB_SLOW=1` adds the false-skip rate over five more seeds (about 170 s). Prints `[recipe csv]`, `[recipe gate truth]`, `[recipe cases]`, `[recipe compare fsw]`, `[recipe scale]`, `[recipe false skip]`.
+- The image feature that works is a difference: the strip across a line minus a ground ROI beside it (`IMG_x_strip3_minus_dn` r 0.76 with TEM); the plain strip mean follows the file's gain and trend (r 0.40) and loses to the csv's own feature.
 
 ## Conventions
 - Every fact computed from data (median, mean/std, selection, alpha) comes from the training rows of a
@@ -117,6 +130,15 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   so every pixel reported is the data layer's; tests import semlab.data to pass it.
 - A profile's maximum is not a structure's centre when the structure is asymmetric (qa's pads: 0.8 px off along x
   from a dot on the rim); the middle of the bump's extent at 0.15 of its height is (`profiles.EDGE_LEVEL`).
+- An approximate csv (D-53, rows up to half a pitch out) cannot tell its own gaps: a spacing of 1.8 pitches is a gap
+  or two rows 0.4 out. Steps are read on the image's peak lines by order with one scale for both axes
+  (`profiles._fit_scale`, `_order_lines`); `CsvAxis.steps` from the csv alone is only a first reading.
+- Never fit pixels on csv coordinates: the csv is the noisy side. `profiles.one_scale` fits the csv on the lines, and
+  even that is 1-4 % off on 6-12 approximate rows; the owner's pixel size is taken within 3 standard errors.
+- numpy's cumsum down the rows (axis 0) of a C-ordered 2048 px image takes 60 ms, along them 13: a summed-area table
+  sums along, then adds row to row (`placescore._sat`).
+- A search's best |r| (the offset map: 8 ways x 1089 offsets) is judged against the same search on shuffled values
+  (`OffsetMap.map_chance`, about 0.45 on 96 positions), never one placement's chance (about 0.2).
 - Fold notes are counted into warnings by exact text: a note carrying numbers (the alpha-end note,
   prefix `validate._EDGE_NOTE`) is skipped there and summarised per end by `_edge_warnings`.
 

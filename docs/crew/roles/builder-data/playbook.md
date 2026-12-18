@@ -1,5 +1,4 @@
 # crew-builder-data playbook
-
 Curated by the role, approved by the main. Keep it under 150 lines: only what every run needs at its start. Where a feature lives goes under the handoff's `## Discovered`, and the steward folds it into the role's feature skill.
 
 ## Area
@@ -10,10 +9,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 ## How to verify
 - Whole area: `.venv/Scripts/python.exe checks/builder-data.py` (static scan for Python 3.8 and
   allowed imports, then `unittest discover -s tests/data -t .`). Must end `OK (builder-data)`.
-- One module while working: `.venv/Scripts/python.exe -B -m unittest tests.data.test_align`
-  (also test_semcsv, test_features, test_tem, test_dataset, test_images, test_cache, test_store,
-  test_pipeline, test_scale, test_project, test_levels, test_names, test_wafer_by: W5's `[wafer_by ...]` lines, test_meta_filter: `[where]`,
-  test_scope_rows: `[scope ...]`, D-48; test_image_link `[W8 site]`, test_placement `[W8 ...]` on qa's `placed`).
+- One module while working: `.venv/Scripts/python.exe -B -m unittest tests.data.test_align` (also test_semcsv,
+  test_features, test_tem, test_dataset, test_images, test_cache, test_store, test_pipeline, test_scale, test_project,
+  test_levels, test_names, test_wafer_by `[wafer_by ...]`, test_meta_filter `[where]`, test_scope_rows `[scope ...]`,
+  test_image_link `[W8 site]`, test_placement `[W8 ...]` (`placed`), test_refined / test_proof / test_pos_features `[W8 ...]` (`placed_approx`)).
 - Names (D-15, D-16): test_names `[names]` (5,000 files, 1 s); `synth.renamed_sem` / `renamed_name_map()`: `renamed/`.
 - Project alignment and chance level (D-9, D-10): `tests/data/test_project.py` prints `[W2c only=]`
   (full vs one-row search) and `[W2c reuse]` (LOT03 own best vs inherited row 7); `synth.project_csvs()`
@@ -28,13 +27,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Scale (D-8: 600 x 50 dies): test_scale `[scale] ...` (search per TEM case, frame steps, table, no-relation R2);
   budgets search 0.5 s, 600 vs 600 2 s, table 3 s. Quote those lines in the handoff.
 - Speed: the check prints `[speed] ...` (`SEMLAB_ASSERT_SPEED=1` asserts). Warnings: `python -B -W always -m unittest discover -s tests/data -t .`, grep "Warning": keep zero.
-- Alignment truth: `tests/data/synth.py` builds frames after data-formats.md section 4 (pitch 10 x 12,
-  groups A 2x6 / B column of 4 / C one point, a shaped TEM profile); `tem_variant(tem, kind)` gives the
-  forward / reversed / short (+1) / long (-1) cases; `make_data(sites="die"|"multi"|"group")`.
-  `synth.Real("grid"|"line", relation=..., jitter=...)` is the `real` preset (66,050 rows, built with
-  numpy in < 0.1 s); grid 30 rows x 20 cols (D-13, `synth.GRID_ROWS/GRID_COLS`); `Real.case(name)`
-  gives the TEM cases of data-formats "The real preset" (grid_row +2, grid_col +3, grid_long -2,
-  grid_row_2dies, grid_row_full, per_die, line_*) with their expected spec.
+- Alignment truth: `tests/data/synth.py` builds frames after data-formats.md section 4 (pitch 10 x 12, groups A 2x6 /
+  B column of 4 / C one point, a shaped TEM profile); `tem_variant(tem, kind)` gives the forward / reversed / short
+  (+1) / long (-1) cases; `make_data(sites="die"|"multi"|"group")`. `synth.Real("grid"|"line", relation=, jitter=)`
+  is the `real` preset (66,050 rows, numpy, < 0.1 s); grid 30 x 20 (D-13); `Real.case(name)` gives the TEM cases of
+  data-formats "The real preset" (grid_row +2, grid_col +3, grid_long -2, ..., line_*) with their expected spec.
 
 ## Conventions
 - Canonical column names come from `semlab/data/schema.py`; never spell new ones.
@@ -87,9 +84,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   Its SOURCE, LOTID, WAFERID, CAREAREA are categorical: every groupby and pivot_table in semlab/data
   passes `observed=True` (all 32 since W3-data-observed); `tests/data/test_observed.py` compares each
   aggregating function on categorical vs text keys and must be run under `.venv` to mean anything.
-- Two pandas: `py -3.12` has pandas 3 (copy-on-write: `to_numpy()` can be read-only; categorical
-  groupby observed by default); the target `.venv` (Python 3.8) has pandas 2.0.3. Run a new frame
-  shape under `.venv` too: pandas 2.0.3 adds unobserved categorical combinations as size-0 groups.
+- Two pandas: `py -3.12` has pandas 3 (copy-on-write: `to_numpy()` can be read-only; categorical groupby observed by
+  default); `.venv` (3.8) pandas 2.0.3 adds unobserved categorical combinations as size-0 groups: run both.
+- Refined points (D-53, `refined.py`) and position features (D-50 C, `posfeat.py`, schema 13): IMG_DX/IMG_DY and every
+  `schema.is_position_feature` name are riders BY NAME (a csv's own such column too); key `<key>.img<sig>` (`_image_state`);
+  joined in `_load_sem_keyed` only when the care area's proof holds (D-51, `placement_accepted`; else a warning).
 - Feature or column of the file (D-33): `load_sem_csv(roles=None)` proposes from 500 rows and decides over
   the whole file: feature when numbers >= text among filled cells (`schema.text_cells`; -999, blank, NA
   words are not filled; booleans are text); a feature's text cells are NaN with one "Feature X: n cells

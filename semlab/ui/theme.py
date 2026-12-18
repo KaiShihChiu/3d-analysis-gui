@@ -78,6 +78,77 @@ def font_family() -> str:
     return "Segoe UI" if sys.platform == "win32" else tkfont.nametofont("TkDefaultFont").actual("family")
 
 
+# W7-ui-layout-rest (D-55 leftovers): Tk 8.6 places a combobox's drop-down list as wide as the box
+# (ttk::combobox::PlacePopdown, `set w [winfo width $cb]`), so a box narrower than its names cut them in the list
+# too. After Tk's own placement the list is widened to its longest value (scrollbar and borders added), and moved
+# left only by what would run past the screen's right edge. The box itself keeps its width (the layout does not
+# move); only the list, a window of its own, grows.
+# Tk's own placement (8.6.12) with the width taken to the longest value; the placement is kept in
+# ttk::combobox::semlab_placed($popdown) too (`wm geometry` of a withdrawn window reads its old size, so a test
+# reads the placement there without showing the list).
+_POPDOWN_TCL = """
+proc ttk::combobox::PlacePopdown {cb popdown} {
+    set x [winfo rootx $cb]
+    set y [winfo rooty $cb]
+    set w [winfo width $cb]
+    set h [winfo height $cb]
+    set style [$cb cget -style]
+    if {$style eq {}} { set style TCombobox }
+    set postoffset [ttk::style lookup $style -postoffset {} {0 0 0 0}]
+    foreach var {x y w h} delta $postoffset { incr $var $delta }
+    set H [winfo reqheight $popdown]
+    if {$y + $h + $H > [winfo screenheight $popdown]} {
+        set Y [expr {$y - $H}]
+    } else {
+        set Y [expr {$y + $h}]
+    }
+    set lb $popdown.f.l
+    if {[winfo exists $lb]} {
+        set font [$lb cget -font]
+        set need 0
+        foreach v [$cb cget -values] {
+            set m [font measure $font $v]
+            if {$m > $need} { set need $m }
+        }
+        set sb 0
+        if {[winfo exists $popdown.f.sb]} { set sb [winfo reqwidth $popdown.f.sb] }
+        set need [expr {$need + $sb + 2 * [$lb cget -borderwidth] + 2 * [$lb cget -highlightthickness] + 12}]
+        if {$need > $w} {
+            set sw [winfo screenwidth $popdown]
+            if {$x < $sw && $x + $need > $sw} {
+                set x [expr {max($x + $w - $need, $sw - $need)}]
+            }
+            set w $need
+        }
+    }
+    set ::ttk::combobox::semlab_placed($popdown) ${w}x${H}+${x}+${Y}
+    wm geometry $popdown ${w}x${H}+${x}+${Y}
+}
+"""
+
+
+def popdown_placed(cb: tk.Misc) -> str:
+    """The geometry the combobox's drop-down list was last placed at ("" before it was)."""
+    try:
+        pop = cb.tk.call("ttk::combobox::PopdownWindow", str(cb))
+        return str(cb.tk.eval("set ::ttk::combobox::semlab_placed(%s)" % pop))
+    except tk.TclError:
+        return ""
+
+
+def wide_popdowns(root: tk.Misc) -> None:
+    """Every combobox's drop-down list as wide as its longest value (once per interpreter)."""
+    try:
+        if root.tk.eval("info procs ::ttk::combobox::PlacePopdown_semlab"):
+            return
+        if not root.tk.eval("info procs ::ttk::combobox::PlacePopdown"):
+            return
+        root.tk.eval("rename ::ttk::combobox::PlacePopdown ::ttk::combobox::PlacePopdown_semlab")
+        root.tk.eval(_POPDOWN_TCL)
+    except tk.TclError:
+        pass
+
+
 def apply(root: tk.Tk, ui: float = None) -> Dict[str, str]:
     """Restyle `root` and every ttk widget; returns COLORS. `ui` is the interface size (UI_STEPS; None
     keeps the current one). Called again with a new size it restyles at once: the named fonts change
@@ -111,6 +182,7 @@ def apply(root: tk.Tk, ui: float = None) -> Dict[str, str]:
     root.option_add("*TCombobox*Listbox.selectBackground", c["accent"])
     root.option_add("*Menu.activeBackground", c["select"])
     root.option_add("*Menu.activeForeground", c["text"])
+    wide_popdowns(root)
 
     s = ttk.Style(root)
     s.theme_use("clam")

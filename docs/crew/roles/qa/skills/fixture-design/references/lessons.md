@@ -55,3 +55,45 @@
 - How to apply: when a fixture splits a csv into one csv per wafer, give every scenario and test that used the old csv a collection of the new ones (`S.former_files(truth, "LOT01_grid")`, truth.json `former`), never the first new csv, so the wafer count it relied on stays
 - Rule: When a fixture's shape changes, walk the default flow on it in the window and move every scenario of an old csv to a collection of the new ones
 - Source: handoff-rule of run 20261216-072931-743d9a#a7cfe04f14
+
+## L-300 — 2026-12-16 — [crew-qa] The smooth feature's "same score one pitch off" failed (r 0.02 to 0.39
+- What: [crew-qa] The smooth feature's "same score one pitch off" failed (r 0.02 to 0.39), because with a 6 x 4 grid a quarter of the shifted ROIs fell on background => rule: when a fixture's check moves positions by a pitch, draw the pattern on past the measured positions, or count the share of moved positions that leave it, before setting a bar.
+- Why: on the `placed` preset's 6 x 4 LE500 grid a shift of one pitch moves a quarter of the ROIs onto background, so the score one pitch off measured the edge, not the feature; real patterns go on past the measured positions.
+- How to apply: `tools/synth/placed.py` `_ring(layout)` draws one ring of unmeasured pads around each grid (truth `unmeasured_pads`, `n_unmeasured_pads`); for any new check that moves positions by a pitch, draw such a ring or count the share of moved positions that leave the pattern before setting the bar.
+- Rule: Before building or accepting a threshold, statistical rule or designed fixture from the contract, compute its statistic in a short numpy study on the real-scale fixture over every shape, series kind and length the contract lists, and quote the numbers
+- Source: handoff-rule of run 20261216-213833-e4fc9f#d95cc81e4a
+
+## L-301 — 2026-12-16 — [crew-qa] builder-ui ran full tests/ui against sample_data while I had to regene
+- What: [crew-qa] builder-ui ran full tests/ui against sample_data while I had to regenerate it => rule: regenerate a shared fixture folder in scratch, check every old file byte for byte, then add the new files and os.replace truth.json; never move the folder away under another role's run.
+- Why: other roles' checks (tests/ui, tests/data) read sample_data while they run; deleting or moving the folder to regenerate it would have failed their runs for a reason not theirs. W8-qa-image-fixture added `placed/` (140 images, 4 csv) while builder-ui ran full tests/ui.
+- How to apply: run `python -m tools.synth.make_fixtures --out <scratch>/... --preset sample` in the run's scratch folder, compare every file the old sample_data has by sha1 (416 byte-identical there), copy in only the new files, and `os.replace` truth.json last; keep the old folder in scratch until main says otherwise.
+- Rule: Regenerate a shared fixture folder in scratch, compare every old file by hash, then add the new files and os.replace truth.json; never move the folder away under another role's run
+- Source: handoff-rule of run 20261216-213833-e4fc9f#0c756b9b6e
+
+## L-315 — 2026-12-17 — [crew-qa] My own test counted the y profile as the x profile, because `im.mean(a
+- What: [crew-qa] My own test counted the y profile as the x profile, because `im.mean(axis=1)` is the profile down the rows; the first run read (11, 8) against the truth's (8, 11) => rule: name a profile by the axis it runs along (x profile = mean over axis 0), and check it against one count the truth states before using it in a verdict.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-005648-b299bf#3f358b7754
+
+## L-316 — 2026-12-17 — [crew-qa] With integer pitches and integer offsets every true centre fell on a .
+- What: [crew-qa] With integer pitches and integer offsets every true centre fell on a .0 or .5 pixel, which a 0.5 px refinement bar would meet by rounding alone => rule: give a fixture's true positions fractional pixel offsets whenever a sub-pixel bar is set on them.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-005648-b299bf#2d9d63befb
+
+## L-317 — 2026-12-17 — [crew-qa] The flip test first compared the image's row order with the csv's own
+- What: [crew-qa] The flip test first compared the image's row order with the csv's own order and failed, because y up the image mirrors the rows with no flip => rule: test a flip by enumerating every turn and flip and requiring one matrix to fit, never by comparing with an assumed "unflipped" order.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-005648-b299bf#53a3d6991b
+
+## L-359 — 2026-12-17 — [crew-qa] I first asserted the csv's markers against csv_px on placed_approx and
+- What: [crew-qa] I first asserted the csv's markers against csv_px on placed_approx and got 8 to 9 px. The cause was the pin's scale (errors in variables), not the order or the reference => rule: on a fixture with input error, assert each level (scale, level-2 grid, refined point, offset at the centre) against its own truth before naming a product fault.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-090139-91e9fa#01f114328b

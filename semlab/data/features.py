@@ -7,8 +7,9 @@ import numpy as np
 import pandas as pd
 
 from .errors import AlignmentError, DataError
-from .schema import (CAREAREA, COL, DIE_KEYS, LOTID, ROW, SITE, SOURCE, SOURCEID, SRCROW, WAFERID, WAFERXREL,
-                     WAFERYREL, XINDEX, XLOCAL, YINDEX, YLOCAL, map_text, normalize_carearea, sort_careareas)
+from .schema import (CAREAREA, COL, DIE_KEYS, LOTID, MOVE_FEATURES, ROW, SITE, SOURCE, SOURCEID, SRCROW, WAFERID,
+                     WAFERXREL, WAFERYREL, XINDEX, XLOCAL, YINDEX, YLOCAL, is_position_feature, map_text,
+                     normalize_carearea, sort_careareas)
 
 AGG_HOWS = ("mean", "median", "std", "min", "max", "count")
 
@@ -762,14 +763,77 @@ def label_groups(groups: Sequence["LocationGroup"], alignments=None, wafer_align
     return list(groups)
 
 
+def is_rider(feature: str) -> bool:
+    """D-53: a move feature (IMG_DX, IMG_DY), and D-50 part C: an image feature at the positions
+    (`schema.is_position_feature`): it rides on the group of the positions it was read at."""
+    f = str(feature)
+    return f in MOVE_FEATURES or (f.startswith("IMG_") and is_position_feature(f))
+
+
+def own_features(features: Sequence[str]) -> List[str]:
+    """`features` without the riders (all of them when every one is a rider): what names a group and gives its
+    rows."""
+    own = [f for f in features if not is_rider(f)]
+    return own if own else list(features)
+
+
 def group_key(features: Sequence[str]) -> str:
-    return "G" + hashlib.sha1("\n".join(sorted(features)).encode("utf-8")).hexdigest()[:10]
+    """A group's key: of its features' names, the riders (D-53 moves) left out, so a group keeps its key, and its
+    stored alignments, when refined points are stored or cleared."""
+    return "G" + hashlib.sha1("\n".join(sorted(own_features(features))).encode("utf-8")).hexdigest()[:10]
 
 
 GROUP_SHARE = 0.9   # D-35: a feature filled on at least this share of a group's rows (and inside them) is a member
 
 
-def _member_labels(mask: np.ndarray) -> List[Optional[int]]:
+def rider_flags(features: Sequence[str]) -> Optional[np.ndarray]:
+    """A bool per feature, True for a rider; None when none is (the labels are then made as before D-53)."""
+    flags = np.array([is_rider(f) for f in features], dtype=bool)
+    return flags if flags.any() else None
+
+
+def _member_labels(mask: np.ndarray, riders: Optional[np.ndarray] = None) -> List[Optional[int]]:
+    """`_plain_labels` of the features that are not riders; then each rider (D-53: IMG_DX, IMG_DY, the moves of
+    refined points, filled at the refined positions only) takes the label of the group whose rows hold all of its
+    rows (the one with the fewest rows when several do), so it never changes a group's rows, key or grid; a rider
+    whose rows no group holds is a group of its own (riders of one mask together)."""
+    if riders is None or not np.any(riders):
+        return _plain_labels(mask)
+    riders = np.asarray(riders, dtype=bool)
+    base = np.flatnonzero(~riders)
+    labels = [None] * mask.shape[1]     # type: List[Optional[int]]
+    for k, j in zip(base, _plain_labels(mask[:, base])):
+        labels[int(k)] = j
+    unions = {}
+    for j in base:
+        if labels[j] is not None:
+            u = unions.get(labels[j])
+            unions[labels[j]] = mask[:, j].copy() if u is None else (u | mask[:, j])
+    sizes = {g: int(np.count_nonzero(u)) for g, u in unions.items()}
+    nxt = (max(unions) + 1) if unions else 0
+    own = {}
+    outside = {g: ~u for g, u in unions.items()}
+    by_size = sorted(unions, key=lambda g: (sizes[g], g))
+    for j in np.flatnonzero(riders):                  # a loop over the riders (two moves, the position features)
+        mj = mask[:, j]
+        if not mj.any():
+            continue
+        host = None
+        for g in by_size:
+            if not np.any(mj & outside[g]):
+                host = g
+                break
+        if host is None:
+            k = np.packbits(mj).tobytes()
+            if k not in own:
+                own[k] = nxt
+                nxt += 1
+            host = own[k]
+        labels[j] = host
+    return labels
+
+
+def _plain_labels(mask: np.ndarray) -> List[Optional[int]]:
     """Location groups inside one csv (D-35): a label per feature column of `mask` (rows of that csv), None
     for a feature without a value there. Features filled on exactly the same rows are one bucket; buckets
     are taken from the largest down, and one joins the first group whose rows (the union of its members')
@@ -853,10 +917,13 @@ def _source_buckets(src: np.ndarray, mask: np.ndarray, feats: List[str]) -> List
         order = np.argsort(codes, kind="stable")
         bounds = np.searchsorted(codes[order], np.arange(len(uniq) + 1))
         rows = [order[bounds[k]:bounds[k + 1]] for k in range(len(uniq))]
-    per = [_member_labels(mask[r]) for r in rows]
+    riders = rider_flags(feats)
+    per = [_member_labels(mask[r], riders) for r in rows]
     out = []
     for idx in _combine_members(per, len(feats)):
-        m = mask[:, idx[0]] if len(idx) == 1 else mask[:, idx].any(axis=1)
+        # D-53: a group's rows are its own features' (a rider's rows are inside them, or it is a group of its own)
+        own = [j for j in idx if riders is None or not riders[j]] or idx
+        m = mask[:, own[0]] if len(own) == 1 else mask[:, own].any(axis=1)
         out.append((m, idx))
     return out
 
@@ -929,17 +996,21 @@ def _location_groups(df: pd.DataFrame, features: Sequence[str], grids: Optional[
     multi = SOURCEID in df.columns and df[SOURCEID].nunique() > 1
     src = df[SOURCEID].to_numpy() if multi else None
     raw = _source_buckets(src if multi else np.zeros(len(df), dtype=np.int64), mask, feats)
+    riders = rider_flags(feats)
     found = []
     for m, idx in raw:
         # one csv: the features in their order; a collection: the widest first (as before D-35), width being
-        # the group's rows in the members that hold the feature, so a few holes do not reorder the features
+        # the group's rows in the members that hold the feature, so a few holes do not reorder the features;
+        # D-53: the riders after the group's own features, and no hole note of theirs (a position not refined
+        # has no move by design)
         if multi:
             sm = src[m]
             width = {j: int(np.count_nonzero(np.isin(sm, pd.unique(src[mask[:, j]])))) for j in idx}
-            idx = sorted(idx, key=lambda j: (-width[j], j))
+            idx = sorted(idx, key=lambda j: (riders is not None and bool(riders[j]), -width[j], j))
         else:
-            idx = sorted(idx)
-        found.append((m, [feats[j] for j in idx], _hole_notes(df, mask, src, m, idx, feats)))
+            idx = sorted(idx, key=lambda j: (riders is not None and bool(riders[j]), j))
+        own = [j for j in idx if riders is None or not riders[j]] or idx
+        found.append((m, [feats[j] for j in idx], _hole_notes(df, mask, src, m, own, feats)))
     if XLOCAL in df.columns and YLOCAL in df.columns:
         local = df
     else:
@@ -1010,7 +1081,7 @@ def _location_groups(df: pd.DataFrame, features: Sequence[str], grids: Optional[
                                     positions_per_die=ppd, kind="series" if ppd >= 2 else "single",
                                     layout=layout, label=LABEL_SITE if layout == "site" else LABEL_OTHER,
                                     notes=notes))
-    groups.sort(key=lambda g: (-len(g.features), -g.n_rows, g.key))
+    groups.sort(key=lambda g: (-len(own_features(g.features)), -g.n_rows, g.key))   # D-53: riders not counted
     for i, g in enumerate(groups):
         g.name = "G%d" % (i + 1)
     return groups

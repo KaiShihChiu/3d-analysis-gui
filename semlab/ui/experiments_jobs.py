@@ -53,13 +53,16 @@ def _mtime(t: Any) -> str:
 
 
 def wafer_text(w: Any) -> str:
-    """A stored wafer as the user reads it, "LOT01 / W02", whatever form the record kept it in."""
+    """A stored wafer as the user reads it, "LOT01 / W02" or its csv's display name (D-49, `project.wafer_label`),
+    whatever form the record kept it in."""
+    from semlab.ui.project import wafer_label
     if isinstance(w, dict):
         lot, waf = w.get("lot") or w.get("LOTID") or "", w.get("wafer") or w.get("WAFERID") or ""
-        return ("%s / %s" % (lot, waf)) if lot else str(waf or w)
+        return wafer_label(lot, waf) if (lot or waf) else str(w)
     if isinstance(w, (list, tuple)) and len(w) >= 2:
-        return "%s / %s" % (w[0], w[1])
-    return str(w).replace("|", " / ")
+        return wafer_label(w[0], w[1])
+    parts = str(w).split("|")
+    return wafer_label(parts[0], parts[1]) if len(parts) == 2 else str(w).replace("|", " / ")
 
 
 def _sem_names(data: Dict[str, Any]) -> List[str]:
@@ -229,16 +232,22 @@ def _settings_lines(config: Dict[str, Any], data: Dict[str, Any]) -> List[str]:
 
 def _data_lines(data: Dict[str, Any], tem_name: str, model: Dict[str, Any]) -> List[str]:
     from semlab.data import AlignmentSpec
+    from semlab.ui.project import csv_label
+
+    def today(name: Any) -> str:
+        # D-49: the record keeps the csv's own name; its display name of today stands beside it
+        shown = csv_label(name=name) if name else ""
+        return "%s (shown as %s)" % (name, shown) if shown and shown != str(name) else str(name)
     lines = []
     c = data.get("sem_collection")
     if c:
         lines.append("SEM data: the collection %s, %d csv:" % (c.get("name"), len(data.get("sem_members") or [])))
         for m in data.get("sem_members") or []:
-            lines.append("   %s   %s   %s%s" % (m.get("name"), _size(m.get("size")), _mtime(m.get("mtime")),
+            lines.append("   %s   %s   %s%s" % (today(m.get("name")), _size(m.get("size")), _mtime(m.get("mtime")),
                                                 ("   (%s / %s)" % (m["lot"], m["wafer"])) if m.get("lot") else ""))
     s = data.get("sem_dataset")
     if s:
-        lines.append("SEM data: %s   %s   %s" % (s.get("name"), _size(s.get("size")), _mtime(s.get("mtime"))))
+        lines.append("SEM data: %s   %s   %s" % (today(s.get("name")), _size(s.get("size")), _mtime(s.get("mtime"))))
         if s.get("path"):
             lines.append("   %s" % s["path"])
     # D-41, D-45: what a wafer was for this run (a record made before W5 says nothing: lot + wafer id then)

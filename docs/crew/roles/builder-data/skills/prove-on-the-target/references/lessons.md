@@ -111,3 +111,31 @@
 - How to apply: in a shell call write every scratch path out in full, or Write the steps into a .sh file in scratch (paths spelled out there) and run `bash <that file>` in a call of its own; read its logs with Read.
 - Rule: Edit files with Write/Edit; put multi-step shell work in a script written to a literal scratch path, run it alone and confirm the edit landed (no heredoc edits, no $VAR output paths)
 - Source: handoff-rule of run 20261216-095459-0e31e7#1f0ad297ab
+
+## L-290 — 2026-12-16 — [crew-builder-data] The full UI check failed 2 stall budgets (max 130 ms against
+- What: [crew-builder-data] The full UI check failed 2 stall budgets (max 130 ms against 100), and those classes passed alone at once (max 68 ms) => rule: when another role's check fails only on a timing budget after my change, rerun the failing classes alone before calling it mine or noise, and quote both runs.
+- Why: in W6-data-where-tidy `checks/builder-ui.py` ran 237 tests in 881 s and failed 2 stall budgets (`ScopeRowsApp.test_6`, max 130 ms against 100; `StallWithRealJobsTest`, p99/max) with no error raised, while other roles' checks loaded the machine; the same two classes run alone at once passed ("Ran 9 tests, OK", max 68 ms and 62.5 ms). Calling it mine would have sent a fix after noise, calling it noise unproved would have hidden a real stall.
+- How to apply: when another role's check fails only on a timing budget after a change in semlab/data, rerun just the failing classes alone (`python -m unittest <module>.<Class>`), on a quiet machine, and quote both runs (the full check's numbers and the alone run's) in the handoff; only a class that fails alone too is yours to look into.
+- Rule: When another role's check fails only on a timing budget after your change, rerun the failing classes alone before calling it yours or noise, and quote both runs
+- Source: handoff-rule of run 20261216-170101-56ef4e#657743513a
+
+## L-291 — 2026-12-16 — [crew-builder-data] I edited `semlab/data/rows.py` once (a robustness tweak, `sa
+- What: [crew-builder-data] I edited `semlab/data/rows.py` once (a robustness tweak, `same_where`) while builder-ui's check was importing semlab in the background, which is the shape of L-282 => rule: once others' checks are started on my tree, change no file under semlab/ until they end; a tweak waits, or the checks are started again after it.
+- Why: builder-ui's check imports semlab from the shared tree when each test module loads; a file changed while it runs makes some modules read the old code and some the new, so its result proves neither (the shape of L-282). The `same_where` tweak in `semlab/data/rows.py` landed while that check was importing, so its pass could not be quoted for the final code without a rerun.
+- How to apply: start other roles' checks only after the last edit under semlab/; a tweak found while they run waits until they end, or the checks are started again after it and only the second run is quoted.
+- Rule: Once other roles' checks run on your tree, change no file under semlab/ until they end, or start them again after the change
+- Source: handoff-rule of run 20261216-170101-56ef4e#f91f8d7ec4
+
+## L-299 — 2026-12-16 — [crew-builder-data] The brief's "20 csv set" budget is about a single csv, since
+- What: [crew-builder-data] The brief's "20 csv set" budget is about a single csv, since `site_positions` of one csv reads no other csv => rule: when a budget names a data set, first say which of its parts the call reads, and bench that part at full scale, not the whole set.
+- Why: in W8-image-positions the brief set a budget "on the 20 csv set" for `site_positions` and `folder_coverage`; one csv's call reads no other csv, so a bench over the whole set measures nothing the call does, while the scale that matters is the largest single csv (many_large: 237,780 rows, `site_positions` 0.530 s first call, 0.0057 s warm worst).
+- How to apply: before benching a budget that names a data set, say which part of it the call reads (one csv, one member, one care area, all members) and bench that part at its largest real size; quote the part and its size beside the time.
+- Rule: When a budget names a data set, say which part of it the call reads and bench that part at its full real size
+- Source: handoff-rule of run 20261216-211236-d8da90#25a8501239
+
+## L-331 — 2026-12-17 — [crew-builder-data] `cp` with a repo source path was refused by the owned-path g
+- What: [crew-builder-data] `cp` with a repo source path was refused by the owned-path guard, which read the source as a target => rule: copy the tree for an old-vs-new comparison with a Python script in the scratch folder, with the paths as literals.
+- Why: the owned-path guard reads the arguments of `cp` as write targets, so `cp -r semlab <scratch>/old` was refused as a write into semlab/; the copy of the old code an old-vs-new or warm-over-old proof needs cost a call and a detour.
+- How to apply: Write a small Python script into the run's scratch folder that copies the tree (`shutil.copytree` from `git show`/the work tree to `<scratch>/old`), with both paths as literals, and run it by its path in a call of its own.
+- Rule: Copy the tree for an old-vs-new comparison with a Python script in the scratch folder, its paths as literals, never with cp
+- Source: handoff-rule of run 20261217-024025-1aed6c#aac36d8412

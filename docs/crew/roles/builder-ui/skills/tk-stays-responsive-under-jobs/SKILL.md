@@ -11,7 +11,7 @@ The Tk thread shares the GIL with every thread job. Code that is fast when idle 
 
 - Plain worker loops, heavy numbers in the pool, incremental redraws; `test_state` fields O(1).
 - Draw only the shown, sized page, one chart draw per Tk pass (`draw_turn`); busy words placed, line heights held.
-- Stall fix: A/B a probe; `check_budget` with `SEMLAB_BUDGET_LOG`; a quiet miss counts; suite-only: gc and live Apps.
+- Stall fix: coarse A/B first, ask after one round; `check_budget` + `SEMLAB_BUDGET_LOG`; a quiet miss counts.
 
 ## Rules
 
@@ -75,6 +75,16 @@ Example: a scratch `probe_gaps.py` that wraps each `after` callback in a timer b
 
 Lessons: L-161, L-167
 
+### Before a switch or stall fix, A/B the coarse premise first (cost per mapped widget, unmapped against mapped), and after one A/B round with no single cause report and ask
+
+Before you change a tab for a switch or stall cost, measure the coarse premise in a scratch probe: the cost per widget (a bare frame with N children, mapped and mapped again) and the whole hidden tabs unmapped against mapped. Only when the coarse A/B moves the number, narrow it one widget kind at a time (charts, tables, canvases). If the first A/B round finds no single variant that explains the miss, write the readings (p95 / p99 / max per variant) to the main and ask whether the miss is worth more time before you start more variants.
+
+Why: in W7-ui-fit-and-radius hiding canvases and no-op'ing Configure handlers left the Alignment switch at 36 ms; a micro-probe showed Tk 8.6 pays about 0.47 ms per mapped descendant on every notebook remap (70 widgets), and the fix was to stop remapping (`App.tab_stack`, a raised frame, 36 -> 9 ms). In W7-ui-stall-stack the narrow gates (`gate`, `gatechart`, `gatetable`) left p95 at 17-25 ms while unmapping the hidden tabs brought it to 13.6-15.5; then eight more variants over two hours found no single cause, the owner changed the rule (median + 5 sd), and the product code stayed as it was.
+
+Example: `semlab/ui/app.py` `tab_stack`, `park_hidden_tabs()` and `shows(widget)` came from the per-widget probe. A probe that builds `ttk.Frame` with 10, 100 and 1000 `ttk.Label` children in a background root and times `select` plus `update_idletasks` gives the per-widget cost in one run; write it again each run.
+
+Lessons: L-303, L-312, L-311
+
 ### Judge a timing only from a quiet baseline with check_budget, keep every verdict in the budget log, and count a quiet miss as a miss
 
 Take an idle baseline around the measurement and pass it to `check_budget`. It fails on a quiet machine and skips under load. Keep the measured time at or under half the budget, and say in the handoff whether the machine was quiet. A miss while the baseline was quiet counts as a miss, even if probes do not reproduce it: report it with its numbers, probe for the cause, and start the five-in-a-row again from zero. Only a run whose baseline shows load is set aside. For a proof over several checks, set `SEMLAB_BUDGET_LOG` to one file per run in the scratch folder before `checks/builder-ui.py`, and quote p99 and max of each timing test from those files: a passing test leaves no number anywhere else.
@@ -106,6 +116,16 @@ Why: a full collection walks every tracked object and holds the GIL from whateve
 Example: `semlab/ui/app.py` `App._drop_tcl_commands` replaces every tkinter command (a name starting with a digit) with `_dropped_command` after destroy, and `App._freeze_heap` runs `gc.freeze` once every tab is built; after both and the tearDownClass fix, the heap stayed at about 135-152k objects and a full collection took 23-36 ms. Write the gc probe again each run.
 
 Lessons: L-294
+
+### Profile settle and wait_idle time first when a UI test class is slow and wait on the thing itself, never a fixed sleep; keep a timing class's quiet setup and rerun the module's timing tests alone three times after a setup change
+
+When a tests/ui class is slow, first profile the time spent in `settle` and `wait_idle`, and wait on the thing itself (timers, jobs), not on a fixed sleep. A timing test's class keeps the setup that leaves the machine quiet: after any change to its setup, rerun every timing test of the module alone three times, because a setup that is busy makes `check_budget` skip.
+
+Why: fixed sleeps in settle loops were 55 s of a 124 s class. Copying a ready workspace made a timing test's idle baseline read 30 % CPU (the new App's pool still spawning), and the test skipped three times in three.
+
+Example: wait with `app.wait_idle` on the held keys instead of `time.sleep(0.5)` in a settle loop; after changing a class's `setUpClass`, run the module's timing tests alone with the check's runner three times and read each `[budget met]` or `[budget not shown]` line.
+
+Lessons: L-348, L-349
 
 ### Keep a card's size while it is busy or reloading: place busy words, and hold a changing line's height until its new words come
 

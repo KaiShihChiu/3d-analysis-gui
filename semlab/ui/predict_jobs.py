@@ -90,7 +90,10 @@ def model_info(ctx: Any, store: Any, exp_id: int) -> Dict[str, Any]:
     # ui.md 7: a model with image features needs its set's values at the sites it predicts
     im = data.get("image_feature_set") if isinstance(data.get("image_feature_set"), dict) else None
     img_frame = None
-    if im and any(str(f).startswith("IMG_") for f in model.get("features") or []):
+    # contracts 1.7: only an image set's IMG_ names need the saved set; IMG_DX / IMG_DY and the features at the
+    # positions ride in the csv's own load (`image_feature_kind`)
+    from semlab.data import image_feature_kind
+    if im and any(image_feature_kind(f) == "image_set" for f in model.get("features") or []):
         try:
             img_frame = store.load_image_features(int(im["id"]))
         except Exception:  # noqa: BLE001 - the set was deleted: predict_job refuses, naming it
@@ -809,7 +812,18 @@ def predict_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, info: Dict[str, 
     if ca not in (None, "") and str(base.area) != str(ca):
         raise Refused("%s has no rows in the model's care area %s (it has %s): a model is applied only to "
                       "the care area it was trained on (D-27)." % (base.name, carearea_text(ca), carearea_text(base.area)))
-    img_feats = [f for f in model.features if str(f).startswith("IMG_") and f not in base.features]
+    from semlab.data import image_feature_kind
+    # the moves and the features at the positions are csv features of the load (contracts 1.7): one the load does not
+    # offer now (no accepted proof, a stale table) is refused with what the load says, never sought in an image set
+    pos_gone = [f for f in model.features if image_feature_kind(f) in ("move", "position") and f not in base.features]
+    if pos_gone:
+        warn = [str(w) for w in (getattr(base, "warnings", None) or []) if "IMG_" in str(w) or "Image features"
+                in str(w)]
+        raise Refused("The model uses image features at the positions (%s) that %s does not offer now%s" % (
+            ", ".join(pos_gone[:3]) + (", ..." if len(pos_gone) > 3 else ""), base.name,
+            (": " + warn[0]) if warn else ": accept the placement and compute them again (Images, Place and "
+            "Position features)."), csv="")
+    img_feats = [f for f in model.features if image_feature_kind(f) == "image_set" and f not in base.features]
     site_img = None
     set_name = (info.get("image_set") or {}).get("name", "?")
     if img_feats:

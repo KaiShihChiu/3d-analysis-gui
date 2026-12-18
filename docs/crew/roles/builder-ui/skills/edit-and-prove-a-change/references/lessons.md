@@ -132,3 +132,66 @@
 - How to apply: for every empty state (no row kept, no alignment, no data), read the capture of each pane around and behind the note, titles and chart captions included, and clear each of them in the code that shows the note; a test can say the note is shown, only the capture shows what stayed beside it.
 - Rule: For every empty state read the capture of each pane behind the note, not only the state dict
 - Source: handoff-rule of run 20261216-151353-0538b2#b9e3d4817d
+
+## L-306 — 2026-12-16 — [crew-builder-ui] I waited twice on a wrong task id and left 30-minute waiters =
+- What: [crew-builder-ui] I waited twice on a wrong task id and left 30-minute waiters => rule: wait on the id the background call returned, copied from that result, never typed.
+- Why: a typed task id matched nothing, so the wait ran to its 30-minute limit twice while the check it was meant for had ended long before; the waiters stayed behind the run (run 20261216-210834-3eeb71).
+- How to apply: after a background call (a check or a suite started with run_in_background), copy the task id from that call's result into the wait or output call; never type it or take it from an earlier task.
+- Rule: Wait on the task id a background call returned, copied from its result, never typed
+- Source: handoff-rule of run 20261216-210834-3eeb71#e9948b84a3
+
+## L-328 — 2026-12-17 — [crew-builder-ui] A first check run counted a 3x3 window from another agent's wa
+- What: [crew-builder-ui] A first check run counted a 3x3 window from another agent's watcher probe (skills/) as my violation => rule: when the check names a window, look up its title in the repo and its pid before changing code; a window that is not from tests/ui is reported and the check is rerun.
+- Why: the check's window poller counted 'tkkit watcher probe (shown)', pid 46740, as a violation of builder-ui; the window came from the skills/tkinter-app-kit watcher (main's work), not tests/ui, and the rerun had 0 (run 20261217-005115-5e7748; the same window, pid 45432, came back in run 20261217-025230-6f3b81).
+- How to apply: when `checks/builder-ui.py` names a window, grep the repo for its title and read the pid's CreationDate and ParentProcessId (`Get-CimInstance Win32_Process -Filter "ProcessId=<pid>"`) before changing code; a window that is not made under tests/ui is reported in the handoff and the check is rerun.
+- Rule: When a check or the watcher goes red mid-run, find out whose it is (other roles' package mtimes and Requests, the flagged process's start time and parent) before reading your own code
+- Source: handoff-rule of run 20261217-005115-5e7748#03053a0ea0
+
+## L-339 — 2026-12-17 — [crew-builder-ui] I fixed a test name in a new test file with sed and made no ba
+- What: [crew-builder-ui] I fixed a test name in a new test file with sed and made no backup copy first => rule: copy every file to S/bak before any scripted edit, even a file I made this run.
+- Why: the rule to copy before a scripted edit (L-87, L-150) was already taught and was skipped for a test file made in the same run, on the reading that a new file needs no copy; a wrong sed on it would have had nothing to restore from (run 20261217-025230-6f3b81). Third time the rule recurs: a guard is the remedy, not more text.
+- How to apply: before any sed, script or multi-place edit, copy each file it touches to `<scratch>/bak/`, also a file made in this run; for a one-place change use the Edit tool.
+- Rule: Copy a file to the run's scratch folder before any scripted or multi-place edit; otherwise edit with the Edit tool one place at a time, never by shell string replacement
+- Source: handoff-rule of run 20261217-025230-6f3b81#7b5c6be850
+
+## L-350 — 2026-12-17 — [crew-builder-ui] My last handoff said combobox lists show whole names, but they
+- What: [crew-builder-ui] My last handoff said combobox lists show whole names, but they held the cut labels => rule: before writing a claim about the UI into the handoff, read it from the widget or a capture.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-052341-47bf0a#fb262ccc39
+
+## L-353 — 2026-12-17 — [crew-builder-ui] qa ruled out the table cache because `clear()` did not help, a
+- What: [crew-builder-ui] qa ruled out the table cache because `clear()` did not help, and the brief said the copy was in the window. A 60-line probe with a fresh TableCache against `app.tables` found the cache in one run => rule: when a stale view is reported, probe each holder against a fresh one before trusting an earlier elimination.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-073432-c47ba9#80c4903c8e
+
+## L-357 — 2026-12-17 — [crew-builder-ui] Refine ran a fit that took the sites' offsets on screen, so th
+- What: [crew-builder-ui] Refine ran a fit that took the sites' offsets on screen, so the page stayed "not stored" after Use. It showed only in a capture => rule: a step that runs another step for its inputs must not change what the user stores.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-080324-1874eb#7e1d11222b
+
+## L-363 — 2026-12-17 — [crew-builder-ui] I made scripted edits to the new posfeat_jobs.py before taking
+- What: [crew-builder-ui] I made scripted edits to the new posfeat_jobs.py before taking any copy of it => rule: copy a file to S/bak before its first scripted edit, even a file made in this run.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-090123-faa8e4#5d8c08497c
+
+## L-364 — 2026-12-17 — [crew-builder-ui] The correlation table paired image features with themselves (r
+- What: [crew-builder-ui] The correlation table paired image features with themselves (r 1.000). Only a capture showed it, because the kept features ride in the csv's feature list => rule: after adding a derived feature kind, filter it out of every "csv features" list and assert that in the test.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-090123-faa8e4#a03cc9a86c
+
+## L-365 — 2026-12-17 — [crew-builder-ui] My walk captured right after a resize and showed half-drawn ch
+- What: [crew-builder-ui] My walk captured right after a resize and showed half-drawn charts that looked like a defect => rule: let the charts' resize debounce run out (wait about 0.6 s with updates) before a capture.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-090123-faa8e4#2f1d02c28a

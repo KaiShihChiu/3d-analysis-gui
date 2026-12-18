@@ -46,6 +46,19 @@
           ]
         },
         {
+          "rule": "Compare cached objects attribute by attribute, never by pickled bytes, and count the entries built per kind and side before calling a comparison equal",
+          "lessons": [
+            "L-292",
+            "L-322"
+          ]
+        },
+        {
+          "rule": "A column the workspace adds to a csv's table rides on an existing group, and old and new tables are proved equal on every fixture first",
+          "lessons": [
+            "L-323"
+          ]
+        },
+        {
           "rule": "A same-as-the-csv-alone comparison gives both sides the same alignments and sorts a difference before calling it a fault",
           "lessons": [
             "L-114"
@@ -90,11 +103,19 @@
           ]
         },
         {
-          "rule": "Judge a timing only on a quiet machine with a 2x margin, check the budget as a test's last statement, and remeasure a reported slow budget split by step",
+          "rule": "Judge a timing only on a quiet machine with a 2x margin, bench the part of a data set the call reads at full size, check the budget as a test's last statement, and remeasure a reported slow budget split by step",
           "lessons": [
             "L-8",
             "L-175",
-            "L-213"
+            "L-213",
+            "L-299"
+          ]
+        },
+        {
+          "rule": "While other roles' checks run on your change, edit nothing under semlab/, and rerun a timing-only failure's classes alone before calling it yours or noise",
+          "lessons": [
+            "L-290",
+            "L-291"
           ]
         },
         {
@@ -120,10 +141,11 @@
           ]
         },
         {
-          "rule": "Edit with Write/Edit and run multi-step shell work as a script at a literal scratch path, never a $VAR output path",
+          "rule": "Edit with Write/Edit, run multi-step shell work as a script at a literal scratch path, and copy the old tree with a Python script there, never cp",
           "lessons": [
             "L-27",
-            "L-278"
+            "L-278",
+            "L-331"
           ]
         }
       ],
@@ -147,10 +169,11 @@
           ]
         },
         {
-          "rule": "Before renaming keys, list every consumer that joins on them outside semlab/data under Requests, and route test inputs through the product's matcher",
+          "rule": "Before renaming keys, list every consumer that joins on them outside semlab/data under Requests, and fold test names through the product's matcher, asserting which csv a rewrite reached",
           "lessons": [
             "L-239",
-            "L-240"
+            "L-240",
+            "L-293"
           ]
         },
         {
@@ -160,10 +183,11 @@
           ]
         },
         {
-          "rule": "Bump a cache's own version in the same edit that changes its layout, and prove the first warm load over old files",
+          "rule": "Bump a cache's own version in the same edit that changes its layout, and prove the first warm load over old files on a tree generated into scratch",
           "lessons": [
             "L-43",
-            "L-173"
+            "L-173",
+            "L-332"
           ]
         },
         {
@@ -187,7 +211,7 @@
     },
     {
       "topic": "what-a-load-decides",
-      "when": "Use when you change how a load reads text as numbers or decides a column's role, resolve a default from stored state, or replace a read by a call that reads no row; open it before the edit: it names the reader and each case's test.",
+      "when": "Use when you change how a load reads text, a column's role, a channel name or an image file, or resolve a default from stored state; open it before the edit: each rule names the reader that misread before and the test to add.",
       "paths": [
         "tests/data/test_text_columns.py"
       ],
@@ -209,7 +233,12 @@
         "_project_carearea",
         "detect_roles",
         "sem_roles",
-        "no row read"
+        "no row read",
+        "SUM_EXTERNAL_OF",
+        "DEFAULT_IMAGE_PATTERNS",
+        "NothingNamesAChannel",
+        "Image.open",
+        "tiff"
       ],
       "rules": [
         {
@@ -260,6 +289,18 @@
           "rule": "Attribute a rule to the decision that set it, and raise a Request when it removes real data",
           "lessons": [
             "L-105"
+          ]
+        },
+        {
+          "rule": "Build a channel or feature name from the pattern or constant that owns it, and run test_names with the first module batch",
+          "lessons": [
+            "L-307"
+          ]
+        },
+        {
+          "rule": "Drop a Pillow Image before writing over the file it was read from",
+          "lessons": [
+            "L-308"
           ]
         }
       ],
@@ -326,7 +367,7 @@
     },
     {
       "topic": "contract-statistics",
-      "when": "Use when you code, test or fix a tolerance, gap rule, cut-off, scored search or chance level, or a grid defect is reported on one frame; open it first: such rules broke on the 600-line, and scripts/chance_bound.py gives the count.",
+      "when": "Use when you code, test or fix a tolerance, gap rule, cut-off, scored search or chance level, or a grid defect seen on one frame; open it before choosing a number: such rules broke on the 600-line, and scripts/chance_bound.py counts.",
       "paths": [
         "tests/data/test_align.py",
         "tests/data/test_scale.py"
@@ -378,10 +419,8 @@
     },
     {
       "topic": "new-fixture-or-csv-layout",
-      "when": "Use when you add a fixture, a csv layout or a test that writes a generated tree: open it first, since a fixture that sniffs as another kind or is written per test sends tests down the wrong path or past the check's time.",
-      "paths": [
-        "tests/data/synth.py"
-      ],
+      "when": "Use when you add a fixture, a csv layout or a heavy test over a generated tree: open it before the first assert, since a fixture that sniffs as another kind tests the wrong path and one written per test overruns the check.",
+      "paths": [],
       "tools": [],
       "keywords": [
         "_dies_repeat",
@@ -389,9 +428,9 @@
         "new csv layout",
         "file kind",
         "sniffs as",
+        "sniff_csv",
         "seeded jitter",
-        "fixture_tree",
-        "make_fixtures"
+        "fixture_tree"
       ],
       "rules": [
         {

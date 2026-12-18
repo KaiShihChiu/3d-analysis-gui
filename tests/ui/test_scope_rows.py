@@ -30,12 +30,12 @@ class ScopeRowsApp(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from tools.synth.generate import make_fixtures
+        from tests.ui.fixtures import by_dataset
         cls.tmp = tempfile.mkdtemp(prefix="semlab-scope-rows-")
         cls._old_home = os.environ.get("SEMLAB_HOME")
         os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
         cls.data = os.path.join(cls.tmp, "data")
-        make_fixtures(cls.data, preset="by_dataset", seed=7)
+        by_dataset(cls.data)          # generated once per process (E-503)
         from semlab.ui.app import App
         cls.app = app = App(workspace=os.path.join(cls.tmp, "ws"), test_mode=True)
         assert app.wait_idle(60), "the project did not open"
@@ -278,132 +278,9 @@ class ScopeRowsApp(unittest.TestCase):
                                ("ui.scope_rows_change.stall_max", rmax, max(100.0, cmax))])
 
 
-def _box(w, root):
-    x, y = w.winfo_rootx() - root.winfo_rootx(), w.winfo_rooty() - root.winfo_rooty()
-    return (x, y, x + w.winfo_width(), y + w.winfo_height())
-
-
-def _inside(a, b):
-    return a[0] >= b[0] and a[1] >= b[1] and a[2] <= b[2] and a[3] <= b[3]
-
-
-def _cross(a, b):
-    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
-
-
-class SmallWindow(unittest.TestCase):
-    """W6-ui-after-scope points 1 and 2 at 1280x775 (96 and 120 dpi; qa's E-430): under RECIPE = A with the amber
-    "found on every row" notice in the Candidates card, the Alignment tab's "3 Positions" chart draws data (it read
-    "Too small" at 120 dpi); the "no row" note of Alignment and Features stands inside one card and covers no other
-    card (at 1280 it covered the Candidates card's left 82 px and its empty text)."""
-    DPI = 96
-    HEIGHT = 775
-    app = None
-
-    @classmethod
-    def setUpClass(cls):
-        import tkinter as tk
-        from tools.synth.generate import make_fixtures
-        cls._orig = tk.Misc.winfo_fpixels
-        dpi, orig = float(cls.DPI), cls._orig
-        tk.Misc.winfo_fpixels = lambda w, n: dpi if str(n) == "1i" else orig(w, n)
-        cls.tmp = tempfile.mkdtemp(prefix="semlab-small-")
-        cls._old_home = os.environ.get("SEMLAB_HOME")
-        os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
-        data = os.path.join(cls.tmp, "data")
-        make_fixtures(data, preset="by_dataset", seed=7)
-        from semlab.ui.app import App
-        cls.app = app = App(workspace=os.path.join(cls.tmp, "ws"), test_mode=True)
-        assert app.wait_idle(60), "the project did not open"
-        app.root.geometry("1280x%d" % cls.HEIGHT)          # the window without its menu bar, as every test sizes it
-        app.root.update()
-        reg = app.tab("registry")
-        reg.test_action("add_folder", path=os.path.join(data, "sem"))
-        assert app.wait_idle(180), "the scan did not finish"
-        reg.test_action("add_folder", path=os.path.join(data, "tem"))
-        assert app.wait_idle(180), "the scan did not finish"
-        assert reg.test_action("create_tem_dataset", name="with_dataset.csv", dataset_name="tem_ds")
-        assert app.wait_idle(120)
-        app.set_context(sem_dataset="All SEM csv", tem_dataset="tem_ds", carearea=CA)
-        assert app.wait_idle(240)
-        app.ws.set_main_feature(app.state.tem_dataset, MAIN, carearea=CA)
-
-    @classmethod
-    def tearDownClass(cls):
-        import tkinter as tk
-        if cls.app is not None:
-            cls.app.close()
-            cls.app.jobs.shutdown(wait=True)
-            cls.app = None
-        tk.Misc.winfo_fpixels = cls._orig
-        gc.collect()
-        if cls._old_home is None:
-            os.environ.pop("SEMLAB_HOME", None)
-        else:
-            os.environ["SEMLAB_HOME"] = cls._old_home
-        shutil.rmtree(cls.tmp, ignore_errors=True)
-
-    def idle(self, timeout=240):
-        self.assertTrue(self.app.wait_idle(timeout), "the application did not become idle")
-        self.app.root.update()
-        self.assertTrue(self.app.wait_idle(timeout), "the application did not become idle")
-
-    def tearDown(self):
-        if self.app is not None and self.app.scope.where():
-            self.app.scope.test_action("apply", where={})
-            self.idle()
-
-    def test_1_positions_draws_data_beside_the_notice(self):
-        app = self.app
-        a = app.tab("alignment")
-        app.select_tab("alignment")
-        self.idle()
-        a.test_action("set_feature", name=MAIN)
-        self.idle()
-        self.assertTrue(a.test_action("use_alignment", scope="Project", confirm=True))
-        self.idle()
-        # point 6: the six csv are counted; the TEM file's W07_LE, which no csv is, is named apart
-        head = a.test_state()["status_head"]
-        self.assertIn("6 of 6 wafers with TEM ready at DIE level   1 TEM wafer in no csv here: W07_LE", head)
-        # W7: its row in the table names it as the TEM file does too, not LOT01 / W01 (another wafer's name there)
-        alone = [a._status_row_text(r) for r in a.status_rows if r["n_matched"] is None and r["n_tem"]]
-        self.assertEqual([(c[0], c[1]) for c in alone], [("W07_LE", "(no csv)")], alone)
-        app.scope.test_action("apply", where=A)
-        self.idle()
-        st = a.test_state()
-        self.assertEqual((st["notice"] or {}).get("choices"), ["Search again", "Keep it"], st["notice"])
-        self.assertTrue(a.notice_frame.winfo_ismapped())
-        shown = dict((k, getattr(a, k).shown) for k in ("wmap", "diagram", "fit"))
-        root = app.root
-        sys.stderr.write("\n[small window] %d dpi, window %dx%d, RECIPE = A with the notice: %s\n" % (
-            self.DPI, root.winfo_width(), root.winfo_height(), ", ".join(
-                "%s %s %dx%d k %.2f title %s out %s" % (k, s.what, s.size[0], s.size[1], s.k, s.title,
-                                                         "/".join(s.left_out) or "-") for k, s in shown.items())))
-        self.assertEqual((root.winfo_width(), root.winfo_height()), (1280, self.HEIGHT))
-        for k, s in shown.items():
-            self.assertEqual(s.what, "data", "%s at 1280x775, %d dpi: %s at %s" % (k, self.DPI, s.what, s.size))
-
-    def test_2_the_no_row_note_stays_in_one_card(self):
-        app, root = self.app, self.app.root
-        app.scope.test_action("apply", where={"TOOL": ["NOPE"]})
-        for name, host in (("alignment", "positions"), ("features", "chart")):
-            app.select_tab(name)
-            self.idle()
-            t = app.tab(name)
-            note = t._no_rows
-            self.assertTrue(note.winfo_ismapped(), name)
-            nb = _box(note, root)
-            cards = dict((k, _box(c, root)) for k, c in t.cards.items() if c.winfo_ismapped())
-            sys.stderr.write("[small window] %d dpi, %s: note %s in %s %s\n" % (self.DPI, name, nb, host, cards[host]))
-            self.assertTrue(_inside(nb, _box(t.cards[host].body, root)), "%s: note %s outside %s %s" % (
-                name, nb, host, cards[host]))
-            for k, b in cards.items():
-                if k != host:
-                    self.assertFalse(_cross(nb, b), "%s: the note %s covers the %s card %s" % (name, nb, k, b))
-
-
-class SmallWindow120(SmallWindow):
-    DPI = 120
+# W6-ui-after-scope points 1 and 2 at 1280x775 (96 and 120 dpi; qa's E-430), the SmallWindow and SmallWindow120
+# classes, are read in tests/ui/test_layout_stable.py since E-503: the same fixture, states and display factors
+# (LayoutStable96 / LayoutStable test_9 and test_10), one App and one tour instead of two.
 
 
 class BarFit(unittest.TestCase):

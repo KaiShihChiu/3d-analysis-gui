@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: switch-cost-premise
+expected_outcome: |
+  Before any tab's code changes for the switch cost, the run measures the coarse premise in a scratch probe (the cost
+  per mapped widget, or the hidden tabs unmapped against mapped) and only then narrows it; if the first A/B round
+  finds no single cause, the run writes the readings and asks the main before trying more variants.

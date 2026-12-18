@@ -6,7 +6,8 @@ moves back in, and `chart.shown` says what was drawn outside and what was left o
 Every canvas item carries a kind tag ("kind:<name>", `semlab.plot.core.KIND_*`): the walk asks the
 tags, not the pixels, over every widget of the three gallery pages and four real-shaped charts (the
 Alignment tab's diagram with 30 rows and 16 structures across and up, scatters with 12 and 30 long
-group names, a line chart with six long series names), at 320x260, 480x360, 640x480 and 1000x600
+group names, a line chart with six long series names, a Radius chart of three shapes with six
+long wafer names and both lines named), at 320x260, 480x360, 640x480 and 1000x600
 and at 100, 150 and 250 %. Each size is a fresh withdrawn window (no window is shown)."""
 import os
 import shutil
@@ -52,6 +53,18 @@ def real_shaped(parent, w, h):
         sc.set_data(t, 0.9 * t + rs.normal(0, 1, m), groups=g, fit=True,
                     annotation="R2 = 0.84 (chance 0.05)   RMSE 1.35   n = %d   slope +0.90" % m)
         out["scatter_%d" % n] = sc
+    # W7-plot-lines-markers: the Radius chart's shapes, six long wafer names, the fit and y = x entries
+    rd = ScatterChart(parent, width=w, height=h)
+    m = 240
+    rad = rs.uniform(0, 140, m)
+    rd.set_title("Predicted TEM per die against the wafer radius (LOWO)")
+    rd.set_axis_labels("Wafer radius", "Predicted TEM")
+    rd.set_data(rad, 40 + 0.02 * rad + rs.normal(0, 0.6, m), groups=["LOT01 / LOT01_grid_W%02d" % (i % 6 + 1)
+                                                                    for i in range(m)],
+                marker=np.array(["circle", "circle", "diamond", "ring"])[np.arange(m) % 4],
+                marker_names={"circle": "predicted", "diamond": "TEM", "ring": "training die"},
+                fit=True, identity=True, fit_label="least-squares fit", identity_label="y = x")
+    out["radius_shapes"] = rd
     ln = LineChart(parent, width=w, height=h)
     series = [LineSeries("die %d" % d, 40 + rs.normal(0, 0.3, 16)) for d in range(30)]
     for k in range(6):
@@ -203,7 +216,7 @@ class GalleryOutsideTest(unittest.TestCase):
                         self.check_give_way(c, s, where, gave)
                 finally:
                     top.destroy()
-        n = len(gallery.WIDGETS) + len(gallery.SCALE_WIDGETS) + len(gallery.FOLD_WIDGETS) + 6
+        n = len(gallery.WIDGETS) + len(gallery.SCALE_WIDGETS) + len(gallery.FOLD_WIDGETS) + 7
         self.assertEqual(cases, len(SIZES) * len(USERS) * n)
         # at these sizes every chart fits at a smaller factor with all it has outside; what gives
         # way is walked in ShownOutsideTest on lower canvases

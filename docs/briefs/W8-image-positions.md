@@ -288,7 +288,10 @@ for the refusal). The other three have LE500 sites 1 to 4 and LE1000 sites 101 t
   and care area scores at least 0.70 pooled and 0.55 per site, above the shuffled chance (0.21 to
   0.31); |r| at most 0.35 one pitch off, flipped, turned and at the other scale; the offset map has
   one peak at the truth's offset for GLR_FSW_L0, and for GLR_TCD_L0 peaks one pitch apart within
-  0.2 of each other, said as "cannot tell neighbours apart"; GLR_HGT_L0 never above 0.35; the
+  0.2 of each other, said as "cannot tell neighbours apart"; GLR_HGT_L0 (not an image feature) at most 0.35 at the truth and at every wrong placement tried
+  (measured: 0.254 at most), and across the offset map never above the map's own chance (measured:
+  0.36 to 0.44 by search on noise against a chance of 0.44 to 0.48; a fixed 0.35 does not hold over
+  a search of that many offsets); the
   per-site shift finds the four shifted sites within 1 px and no other; the mean structure shows
   the two dots toward +x and +y.
 - **builder-ui, the viewer, done when**: with the table's placement typed in, the markers sit on

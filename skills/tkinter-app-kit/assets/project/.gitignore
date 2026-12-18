@@ -1,0 +1,17 @@
+# caches and the local environment
+__pycache__/
+*.py[cod]
+.venv/
+
+# what a check or a walk writes
+report/
+
+# generated data (python tools/synth/make_dataset.py --out sample_data)
+sample_data/
+
+# the timing history of this machine, and the files it is written through
+.budget_history.json
+.budget_history.json.*.tmp
+
+# held while a check runs
+.check.lock

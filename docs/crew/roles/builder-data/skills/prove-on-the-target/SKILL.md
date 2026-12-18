@@ -11,7 +11,7 @@ A change proved under `py -3.12` alone, timed beside four other roles, claimed f
 
 - Run tests/data under `.venv\Scripts\python.exe` too; `observed=True` on every groupby; no pandas "nan" literal.
 - "Were shipped numbers wrong?": the new test on a scratch copy of the old code. A second brief item with open questions: hand back after the first.
-- Times from a quiet machine at half the budget, `check_budget` last; split by step (each call timed itself) before a speed change.
+- Times: quiet machine, half the budget, `check_budget` last, split by step first; no semlab/ edit while others' checks run.
 
 ## Rules
 
@@ -35,15 +35,25 @@ Example: run 20261215-103116-bc5bf2 ran the two new `dies=` guard tests on a scr
 
 Lessons: L-92
 
-### Judge a timing only on a quiet machine with a 2x margin, check the budget as a test's last statement, and remeasure a reported slow budget split by step
+### Judge a timing only on a quiet machine with a 2x margin, bench the part of a data set the call reads at full size, check the budget as a test's last statement, and remeasure a reported slow budget split by step
 
-Take an idle baseline first (CPU % beside the run), keep the measured time at or under half the budget, and say in the handoff whether the machine was quiet. In a timed test, take `quiet_baseline` just before and after the timed call, run every correctness assert, and call `check_budget(self, seconds, budget, what, [before, after])` (tests/_timing.py) as the last statement: it skips under load instead of failing. When a budget is reported slow, run that one test alone on a quiet machine and profile it by step before touching code; act only on a step that is slow there, and answer the report with the quiet numbers.
+Take an idle baseline first (CPU % beside the run), keep the measured time at or under half the budget, and say in the handoff whether the machine was quiet. When a budget names a data set ("the 20 csv set"), first say which part of it the call reads (one csv, one member, one care area, every member) and bench that part at its largest real size. In a timed test, take `quiet_baseline` just before and after the timed call, run every correctness assert, and call `check_budget(self, seconds, budget, what, [before, after])` (tests/_timing.py) as the last statement: it skips under load instead of failing. When a budget is reported slow, run that one test alone on a quiet machine and profile it by step before touching code; act only on a step that is slow there, and answer the report with the quiet numbers.
 
-Why: a search took 1.95 s against a 2 s budget while other agents loaded the machine (0.57 s after the real fix). E-244 reported the E18 STR table at 0.96 s, half of it location_groups; quiet, it ran 0.54 s and location_groups was 0.13 s, so a change to location_groups would have optimised a step that was not slow. A `check_budget` placed before the value asserts would skip them too on a loaded machine, and the test would read as skipped, not failed.
+Why: a search took 1.95 s against a 2 s budget while other agents loaded the machine (0.57 s after the real fix). E-244 reported the E18 STR table at 0.96 s, half of it location_groups; quiet, it ran 0.54 s and location_groups was 0.13 s, so a change to location_groups would have optimised a step that was not slow. A `check_budget` placed before the value asserts would skip them too on a loaded machine, and the test would read as skipped, not failed. W8-image-positions' budget named the 20 csv set, but `site_positions` of one csv reads no other csv: a bench over the set would have measured nothing the call does.
 
-Example: run 20261215-094742-ad9051, part 3: "STR training table of 21 dies (median of 3): 0.54 s (budget 1.00 s); baseline CPU 15/16/17/19/28/15 %", and scratch `prof_e18.py` gave the split; no code changed. W4-budgets-data moved nine tests/data files to one baseline pair per test, checked last; test_scale's `check_time()` is the last line of each search test.
+Example: run 20261215-094742-ad9051, part 3: "STR training table of 21 dies (median of 3): 0.54 s (budget 1.00 s); baseline CPU 15/16/17/19/28/15 %", and scratch `prof_e18.py` gave the split; no code changed. W4-budgets-data moved nine tests/data files to one baseline pair per test, checked last; test_scale's `check_time()` is the last line of each search test. Run 20261216-211236-d8da90 benched `site_positions` on one many_large csv of 237,780 rows (0.530 s first call, warm worst 0.0057 s) and said why that is the set's part.
 
-Lessons: L-8, L-175, L-213
+Lessons: L-8, L-175, L-213, L-299
+
+### While other roles' checks run on your change, edit nothing under semlab/, and rerun a timing-only failure's classes alone before calling it yours or noise
+
+Start other roles' checks after your last edit under semlab/; a tweak found while they run waits until they end, or they are started again after it and only the second run is quoted. When such a check fails only on a timing budget (a stall, a p99) with no error raised, rerun just the failing classes alone on a quiet machine and quote both runs; only a class that fails alone too is yours to look into.
+
+Why: a check imports semlab from the shared tree module by module, so a file changed mid-run gives a result of half old, half new code that proves neither. In W6-data-where-tidy `checks/builder-ui.py` failed 2 stall budgets (max 130 ms against 100) beside other roles' runs, and the same classes alone passed at once (max 68 ms); without the rerun it would have been called a fault of the refusal or waved off unproved. The same run edited `semlab/data/rows.py` while that check was importing.
+
+Example: run 20261216-170101-56ef4e quoted "Ran 237 tests in 881.433s, FAILED (failures=2)" and the rerun of `ScopeRowsApp` and `StallWithRealJobsTest` alone, "Ran 9 tests, OK", max 68 ms and 62.5 ms.
+
+Lessons: L-290, L-291
 
 ### Before a speed change, split the slow path by timing each call itself, list what each step and the next call recompute, and say what the change removes
 
@@ -65,15 +75,15 @@ Example: the handoff of run 20261215-094742-ad9051 gives the warm split "unpickl
 
 Lessons: L-174, L-228
 
-### Edit with Write/Edit and run multi-step shell work as a script at a literal scratch path, never a $VAR output path
+### Edit with Write/Edit, run multi-step shell work as a script at a literal scratch path, and copy the old tree with a Python script there, never cp
 
-Use the Edit and Write tools for every file change. Put a loop or a multi-step job (a bench, an unfix copy, an old-against-new compare) in a script written to the scratch folder by its full path, run it in a call of its own (`bash <that file>`), and confirm the result with Grep. In a shell call typed directly, spell every scratch path out in full: a redirect to `"$S/..."` is refused.
+Use the Edit and Write tools for every file change. Put a loop or a multi-step job (a bench, an unfix copy, an old-against-new compare) in a script written to the scratch folder by its full path, run it in a call of its own (`bash <that file>`), and confirm the result with Grep. In a shell call typed directly, spell every scratch path out in full: a redirect to `"$S/..."` is refused. Copy the old code for a comparison with a Python script in scratch (`shutil.copytree`, both paths as literals), not with `cp`.
 
-Why: a Bash call holding a heredoc edit plus a grep was refused whole by the no-secrets hook, so nothing ran. The owned-path guard reads the text of a call, not the value of a variable, so `> "$S/x.log"` reads as a write outside builder-data's paths; this rule already said so, and run 20261216-095459-0e31e7 still lost a call to it.
+Why: a Bash call holding a heredoc edit plus a grep was refused whole by the no-secrets hook, so nothing ran. The owned-path guard reads the text of a call, not the value of a variable, so `> "$S/x.log"` reads as a write outside builder-data's paths; this rule already said so, and run 20261216-095459-0e31e7 still lost a call to it. The same guard reads every path of a `cp` as a target, so `cp` with a repo source was refused as a write into semlab/ (run 20261217-024025-1aed6c).
 
-Example: `same_harness.py`, `bench_scope.py` and `warm_over_old.sh` lived in the run's scratch folder (written as `<scratch>` in a handoff) and ran as `.venv/Scripts/python.exe <scratch>/same_harness.py` or `bash <scratch>/warm_over_old.sh`, with the full path typed out; a scratch script is written again each run, never cited as if it lasted.
+Example: `same_harness.py`, `bench_scope.py` and `warm_over_old.sh` lived in the run's scratch folder (written as `<scratch>` in a handoff) and ran as `.venv/Scripts/python.exe <scratch>/same_harness.py` or `bash <scratch>/warm_over_old.sh`, with the full path typed out; a scratch script is written again each run, never cited as if it lasted. The old tree is copied by a short Python script in scratch, written again each run.
 
-Lessons: L-27, L-278
+Lessons: L-27, L-278, L-331
 
 ### Before a second plan item in one run, list its open design questions, and hand back after the first if any is open
 

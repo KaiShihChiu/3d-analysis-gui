@@ -316,6 +316,56 @@ Numbered scope (the owner's numbering skips 4):
   result and with an error; room for what comes later is kept from the start; a text that
   changes with the data is given its room or is cut with its whole form in a tooltip, and never
   pushes its neighbours. A reviewer's list of crowded and moving layouts is the first input.
+- **The pixel size is almost always 1 or 0.5 nm/px; typing it is an option** (owner, 2026-12-17,
+  asked whether the real images are exactly 1 or 0.5 nm/px, since the placing scale fitted from
+  an approximate csv alone is only good to 2 to 3 %): "Almost always; letting the user type it
+  in is also an option." So decision D-56 stands as the main session wrote it: the scale is the
+  csv fitted on the peaks, taken as the known pixel size's scale when the fit cannot tell them
+  apart; the known sizes are 1 and 0.5 nm/px, the tiff's own when it says one, or the one the
+  user types; the screen says which scale was taken. A typed pixel size is therefore a field of
+  the placing screen that is always there, not a hidden fallback.
+- **Token use: the lean way** (owner, 2026-12-17, told where the tokens of the role agents went):
+  "Switch to the lean way; small fixes use sonnet." Small fixes are dispatched on sonnet, small
+  items of one role go in one dispatch, a follow-up goes to the agent that just handed back, and
+  the skill's evals are not run unless asked.
+- **A real structure, drawn by the owner: lines between bars (the "FSW" case)** (owner,
+  2026-12-17, sketchpad case 20261217-104735, `docs/owner-sketches/log.md`; the drawing is a
+  schematic, the numbers are the owner's):
+  - Long bright bars along y; in the gap between two bars thin lines cross from bar to bar. FSW
+    and FSH name the same lines. One csv row is one line (the place near its peak).
+  - Seen as the gray projection along y of a strip in the gap, the lines are peaks, two to a
+    pitch at unequal spacing, skewed, of unequal height, on a baseline that may trend along y.
+    The thing to find is the top of a line's peak.
+  - The strip: "for x, first work out the midline of the left and right bars, then take a few
+    pixels to each side as the ROI width."
+  - 1 nm/px, pitch 49 nm, lines to bars about 1 : 5 in brightness (so the lines are very dark).
+  - The owner's order for finding the best point: "csv physical position + template matching,
+    then fine tuning."
+  - The image made from numbers (`sketchpad/fsw.py`, second answer): "The image counts as
+    similar; the algorithm can be tried on it. It can find the peak centre and the geometric
+    centre, two kinds, so that the user can compare them." (owner, 2026-12-17; decision D-57,
+    `docs/briefs/W10-fsw-lines.md`.) So the generator's guessed numbers (bar 25 nm, gap 34 nm,
+    the two lines of a pair 20.6 nm apart, 1 : 5 above the ground, the csv off by under half a
+    pitch) stand until a real image says otherwise, and the best point is not one of the two:
+    both are found and shown side by side.
+  - The direction (owner, 2026-12-17): "One more worry about placing the csv on the image:
+    might the csv's physical positions map onto the image in the opposite direction, because of
+    the coordinates?" And: "The csv holds the measured mean gray level of FSW, so that too can
+    be a ground for the placing. I looked at a real image: at the side there is an anchor
+    pattern, a structure that has nothing to do with FSW. Does that information help?" So the
+    flip is decided openly (brief W10-fsw-lines part B), the csv's FSW gray level is a ground
+    for it (the D-51 score), and a real image holds an anchor pattern beside the lines (where,
+    and whether in every image: asked).
+  - Not yet said by the owner: how many columns and rows a real image holds, whether bars run
+    through the image, how far the real csv is usually off.
+- **The window size that counts** (owner, 2026-12-17, shown the Lines page crowded at
+  1280 x 775): "Hardly ever used; do it for the large screen first; at least 1920 x 1080 must be
+  right." New screens are judged at 1920 x 1080 and at the owner's 2048 x 1152 (125 %);
+  1280 x 775 is not a gate for them.
+- **The sketchpad is not part of the product** (owner, 2026-12-17): "this need not be tkinter
+  based; it has nothing to do with the tkinter subject; it is a reference I give you for the SEM
+  simulation, so we can develop the placing algorithm together"; later: browser based, for free
+  drawing. It lives in `sketchpad/` with its own tests and is not bound by the hard limits below.
 
 ## 3. Hard limits
 

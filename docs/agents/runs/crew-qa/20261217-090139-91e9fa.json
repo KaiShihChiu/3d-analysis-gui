@@ -1,0 +1,362 @@
+{
+  "schema": 1,
+  "run_id": "20261217-090139-91e9fa",
+  "agent_id": "ada7852a769072d2b",
+  "role": "qa",
+  "since": null,
+  "started": "2026-12-17T01:01:38.847000+00:00",
+  "ended": "2026-12-17T01:38:53.845000+00:00",
+  "duration_s": 2234,
+  "messages": 104,
+  "tools": {
+    "Read": 42,
+    "Grep": 29,
+    "Bash": 34,
+    "Glob": 2,
+    "Write": 7,
+    "Edit": 41,
+    "PowerShell": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 208,
+    "output": 113849,
+    "cache_read": 22592804,
+    "cache_create": 336442,
+    "total": 23043303
+  },
+  "peak_context": 345398,
+  "start_context": 18443,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 326955,
+  "model_s": 1021.5,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.5,
+    "test": 9.4,
+    "build": 0.0,
+    "read": 27.0,
+    "edit": 9.7,
+    "wait": 872.4,
+    "shell": 294.5,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 2,
+    "test": 2,
+    "build": 0,
+    "read": 77,
+    "edit": 48,
+    "wait": 4,
+    "shell": 23,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "test",
+    "count": 1,
+    "seconds": 4.9,
+    "label": "python.exe -B -m unittest"
+  },
+  "growth_by_kind": {
+    "read": 173646,
+    "check": 1822,
+    "tool": 33668,
+    "model": 109799,
+    "prompt": 8020,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.36,
+  "rereads": {
+    "count": 16,
+    "tokens": 53963
+  },
+  "largest_result": {
+    "tokens": 16053,
+    "chars": 37936,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 1604,
+  "tool_calls": {
+    "Read": 42,
+    "Grep": 29,
+    "Bash": 34,
+    "Glob": 2,
+    "Write": 7,
+    "Edit": 41,
+    "PowerShell": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/qa/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 177,
+    "model_s": 161.5,
+    "requests": 31,
+    "searches": 15,
+    "reads": 30,
+    "read_files": 20,
+    "tokens_in": {
+      "total": 151990,
+      "read_search": 127579,
+      "reads": 119379,
+      "searches": 8200
+    },
+    "path": "tools/synth/placed_approx.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "checks/_watch.py",
+        "first": 1,
+        "last": 60,
+        "delivered": 60,
+        "repeated": 0
+      },
+      {
+        "path": "docs/briefs/W8-image-positions.md",
+        "first": 1,
+        "last": 489,
+        "delivered": 489,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/inbox/E-488.md",
+        "first": 1,
+        "last": 14,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/escalations/E-488.md",
+        "first": 1,
+        "last": 14,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/handoff.md",
+        "first": 1,
+        "last": 37,
+        "delivered": 37,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/playbook.md",
+        "first": 1,
+        "last": 74,
+        "delivered": 74,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/acceptance-timing/SKILL.md",
+        "first": 1,
+        "last": 97,
+        "delivered": 97,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/fixture-design/SKILL.md",
+        "first": 1,
+        "last": 81,
+        "delivered": 81,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/running-the-suite-unseen/SKILL.md",
+        "first": 1,
+        "last": 76,
+        "delivered": 76,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/acceptance.md",
+        "first": 373,
+        "last": 420,
+        "delivered": 48,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/contracts.md",
+        "first": 1270,
+        "last": 1644,
+        "delivered": 65,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/ui.md",
+        "first": 676,
+        "last": 974,
+        "delivered": 154,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/profiles.py",
+        "first": 1040,
+        "last": 1169,
+        "delivered": 130,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/core.py",
+        "first": 2425,
+        "last": 2464,
+        "delivered": 40,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/wafermap.py",
+        "first": 300,
+        "last": 349,
+        "delivered": 50,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/placing_jobs.py",
+        "first": 1,
+        "last": 140,
+        "delivered": 140,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/tabs/images.py",
+        "first": 505,
+        "last": 1452,
+        "delivered": 438,
+        "repeated": 5,
+        "repeat_ranges": [
+          {
+            "first": 940,
+            "last": 944
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 5
+        }
+      },
+      {
+        "path": "semlab/ui/tabs/placing.py",
+        "first": 396,
+        "last": 1629,
+        "delivered": 1235,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/widgets/placeview.py",
+        "first": 37,
+        "last": 539,
+        "delivered": 495,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 370,
+            "last": 370
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/e2e/_support.py",
+        "first": 1,
+        "last": 236,
+        "delivered": 236,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_placed_approx_fixture.py",
+        "first": 1,
+        "last": 315,
+        "delivered": 250,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_w_csv_label.py",
+        "first": 1,
+        "last": 150,
+        "delivered": 150,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_w_place.py",
+        "first": 628,
+        "last": 864,
+        "delivered": 180,
+        "repeated": 0
+      },
+      {
+        "path": "tests/ui/test_placing.py",
+        "first": 1,
+        "last": 478,
+        "delivered": 478,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/placed_approx.py",
+        "first": 1,
+        "last": 590,
+        "delivered": 592,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 240,
+            "last": 240
+          },
+          {
+            "first": 539,
+            "last": 539
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 2
+        }
+      }
+    ],
+    "searches": 45,
+    "search_batches": 45,
+    "search_requests": 47,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 48,
+      "succeeded": 48,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797469383.883
+    },
+    "unknown": 50,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 50,
+    "output_lines": {
+      "examined": 7000,
+      "attributed": 5623
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 1,
+      "bytes": 10513,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

@@ -1,0 +1,191 @@
+{
+  "schema": 1,
+  "run_id": "20261217-164851-328cb2",
+  "agent_id": "a660f046c885fb91d",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-17T08:48:50.678000+00:00",
+  "ended": "2026-12-17T08:50:05.632000+00:00",
+  "duration_s": 74,
+  "messages": 14,
+  "tools": {
+    "Read": 6,
+    "Grep": 1,
+    "Edit": 13,
+    "Bash": 6,
+    "PowerShell": 1,
+    "Write": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 28,
+    "output": 9950,
+    "cache_read": 825058,
+    "cache_create": 88646,
+    "total": 923682
+  },
+  "peak_context": 88648,
+  "start_context": 18259,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 70389,
+  "model_s": 66.4,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 1.5,
+    "edit": 2.0,
+    "wait": 0.0,
+    "shell": 5.0,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 8,
+    "edit": 14,
+    "wait": 0,
+    "shell": 6,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 53271,
+    "check": 0,
+    "tool": 2363,
+    "model": 9054,
+    "prompt": 5701,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.54,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 21520,
+    "chars": 54574,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 106,
+  "tool_calls": {
+    "Read": 6,
+    "Grep": 1,
+    "Edit": 13,
+    "Bash": 6,
+    "PowerShell": 1,
+    "Write": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 15,
+    "model_s": 14.2,
+    "requests": 2,
+    "searches": 1,
+    "reads": 3,
+    "read_files": 3,
+    "tokens_in": {
+      "total": 36983,
+      "read_search": 30881,
+      "reads": 28236,
+      "searches": 2645
+    },
+    "path": "docs/crew/roles/builder-ui/skills/plan.json"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-ui/skills/edit-and-prove-a-change/SKILL.md",
+        "first": 1,
+        "last": 153,
+        "delivered": 153,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/layout-fits-1280/SKILL.md",
+        "first": 1,
+        "last": 144,
+        "delivered": 144,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 462,
+        "delivered": 462,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/plan.json",
+        "first": 1,
+        "last": 161,
+        "delivered": 161,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ui/skills/tk-stays-responsive-under-jobs/SKILL.md",
+        "first": 1,
+        "last": 149,
+        "delivered": 149,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      }
+    ],
+    "searches": 2,
+    "search_batches": 2,
+    "search_requests": 2,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 14,
+      "succeeded": 14,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797497345.379
+    },
+    "unknown": 2,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 2,
+    "output_lines": {
+      "examined": 1179,
+      "attributed": 1088
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

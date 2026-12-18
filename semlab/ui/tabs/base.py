@@ -44,10 +44,21 @@ class TabBase(object):
         self.built = True
         self.build_content()
         self.subscribe("context", lambda changed, state: self.tracker.changed(changed))
+        self.subscribe("labels", lambda **kw: self._labels_changed())
 
     def show(self) -> None:
         self.tracker.show()
         self.on_show()
+        if self.__dict__.pop("_relabel_wanted", False):
+            self.relabel()
+
+    def _labels_changed(self) -> None:
+        """D-49: a csv's display name changed. The visible tab names its csv and wafers again now, a hidden one when
+        it is shown; nothing is read again (`relabel`)."""
+        if self.visible:
+            self.relabel()
+        else:
+            self._relabel_wanted = True
 
     def hide(self) -> None:
         self.tracker.hide()
@@ -76,6 +87,10 @@ class TabBase(object):
 
     def on_hide(self) -> None:
         pass
+
+    def relabel(self) -> None:
+        """Name the csv and wafers shown again through `project.wafer_label` / `csv_label` (D-49), from what the
+        tab holds: no table is read again and nothing moves (D-55). A tab that names none does nothing."""
 
     def _refresh(self, changed: FrozenSet[str]) -> None:
         if self.built:

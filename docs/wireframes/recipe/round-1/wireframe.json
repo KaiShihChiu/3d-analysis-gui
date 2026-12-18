@@ -1,0 +1,825 @@
+{
+ "schema": 1,
+ "title": "3D analysis lab",
+ "sizes": [
+  "1920x1080",
+  "1280x775"
+ ],
+ "context_bar": "Scope: wafer set, csv, care area LE1 (every tab works on it)",
+ "status_bar": "message | jobs | progress",
+ "tabs": [
+  {
+   "id": "images-tab",
+   "title": "Images",
+   "main": "images-viewer",
+   "layout": {
+    "dir": "row",
+    "children": [
+     {
+      "id": "images-folders",
+      "title": "Folders and csv",
+      "kind": "list",
+      "size": "200px",
+      "controls": [
+       {
+        "label": "Add folder...",
+        "type": "button"
+       }
+      ],
+      "states": {
+       "empty": "No folder yet: Add folder... scans one and lists its csv.",
+       "loading": "Scanning: the rows already found stay, the count grows in the title line.",
+       "loaded": "Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.",
+       "error": "A folder that cannot be read is listed in red with the reason; the others stay usable."
+      }
+     },
+     {
+      "id": "images-viewer",
+      "title": "Image viewer",
+      "kind": "image",
+      "size": 3,
+      "controls": [
+       {
+        "label": "Channel",
+        "type": "dropdown",
+        "options": [
+         "BSE",
+         "SE 1",
+         "SumEx"
+        ]
+       }
+      ],
+      "states": {
+       "empty": "Choose a csv and a site.",
+       "loading": "Reading the image; the last one stays.",
+       "loaded": "The image of the site with its channel.",
+       "error": "The image cannot be read: the reason."
+      }
+     },
+     {
+      "id": "images-sets",
+      "title": "Feature sets",
+      "kind": "list",
+      "size": "300px",
+      "controls": [
+       {
+        "label": "Extract features",
+        "type": "button"
+       }
+      ],
+      "states": {
+       "empty": "No feature set yet.",
+       "loading": "Extracting: progress in the status bar.",
+       "loaded": "Feature sets with their statistics and PCA.",
+       "error": "Extraction failed: the reason."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "image-features",
+   "title": "Image features",
+   "steps": [
+    {
+     "id": "place",
+     "title": "Place",
+     "main": "place-image",
+     "layout": {
+      "dir": "row",
+      "children": [
+       {
+        "id": "place-folders",
+        "title": "Folders and csv",
+        "kind": "list",
+        "size": "200px",
+        "controls": [
+         {
+          "label": "Add folder...",
+          "type": "button"
+         }
+        ],
+        "states": {
+         "empty": "No folder yet: Add folder... scans one and lists its csv.",
+         "loading": "Scanning: the rows already found stay, the count grows in the title line.",
+         "loaded": "Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.",
+         "error": "A folder that cannot be read is listed in red with the reason; the others stay usable."
+        }
+       },
+       {
+        "dir": "col",
+        "children": [
+         {
+          "id": "place-image",
+          "title": "Image with ROI and placement",
+          "kind": "image",
+          "size": 3,
+          "controls": [
+           {
+            "label": "Draw ROI",
+            "type": "button"
+           }
+          ],
+          "states": {
+           "empty": "Choose a csv: its image shows here with no ROI.",
+           "loading": "Proposing a placement: the image stays, the busy words are in the title line.",
+           "loaded": "Image with the ROI and the proposed line positions; profiles beside it.",
+           "error": "No image for this site, or another image size: the sentence says which."
+          }
+         },
+         {
+          "id": "place-profiles",
+          "title": "Profiles",
+          "kind": "chart",
+          "size": "120px",
+          "states": {
+           "empty": "No profile yet.",
+           "loading": "Profiles of the last placement stay, marked stale.",
+           "loaded": "Row and column profiles with the found positions.",
+           "error": "Profiles cannot be drawn: the reason."
+          }
+         }
+        ],
+        "size": 1
+       },
+       {
+        "id": "place-pane",
+        "title": "Place: this step's controls",
+        "kind": "controls",
+        "size": "300px",
+        "controls": [
+         {
+          "label": "Kind",
+          "type": "segmented",
+          "options": [
+           "Lines between bars",
+           "Grid"
+          ]
+         },
+         {
+          "label": "Direction csv y",
+          "type": "segmented",
+          "options": [
+           "Same",
+           "Opposite"
+          ]
+         },
+         {
+          "label": "Direction csv x",
+          "type": "segmented",
+          "options": [
+           "Same",
+           "Opposite"
+          ]
+         },
+         {
+          "label": "Pixel size",
+          "type": "dropdown"
+         },
+         {
+          "label": "Bright / Dark (projection)",
+          "type": "segmented",
+          "options": [
+           "Bright",
+           "Dark"
+          ]
+         },
+         {
+          "label": "Propose",
+          "type": "primary"
+         },
+         {
+          "label": "Adjust by hand",
+          "type": "check"
+         },
+         {
+          "label": "Next: Refine",
+          "type": "button"
+         }
+        ],
+        "states": {
+         "empty": "Controls disabled until a csv is chosen; the reason is in the tooltip.",
+         "loading": "Controls stay; Propose shows its busy words.",
+         "loaded": "Summary line of what was decided above the controls; click to come back to it.",
+         "error": "The refusal in words, in the notice slot of the pane."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "refine",
+     "title": "Refine",
+     "main": "refine-image",
+     "layout": {
+      "dir": "row",
+      "children": [
+       {
+        "id": "refine-folders",
+        "title": "Folders and csv",
+        "kind": "list",
+        "size": "200px",
+        "controls": [
+         {
+          "label": "Add folder...",
+          "type": "button"
+         }
+        ],
+        "states": {
+         "empty": "No folder yet: Add folder... scans one and lists its csv.",
+         "loading": "Scanning: the rows already found stay, the count grows in the title line.",
+         "loaded": "Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.",
+         "error": "A folder that cannot be read is listed in red with the reason; the others stay usable."
+        }
+       },
+       {
+        "dir": "col",
+        "children": [
+         {
+          "id": "refine-image",
+          "title": "Image with refined points",
+          "kind": "image",
+          "size": 3,
+          "controls": [
+           {
+            "label": "Show refined point",
+            "type": "check"
+           }
+          ],
+          "states": {
+           "empty": "Place first: this step is disabled until a placement is stored.",
+           "loading": "Refining: the last points stay, marked stale.",
+           "loaded": "Image with each line's refined point (peak top / centre).",
+           "error": "Refine failed for a site: it is marked, the others show."
+          }
+         },
+         {
+          "id": "refine-lines",
+          "title": "Lines found",
+          "kind": "table",
+          "size": "140px",
+          "states": {
+           "empty": "No lines yet.",
+           "loading": "Table keeps its rows, marked stale.",
+           "loaded": "One row per line: site, found, match, height.",
+           "error": "The table's error in its slot."
+          }
+         }
+        ],
+        "size": 1
+       },
+       {
+        "id": "refine-pane",
+        "title": "Refine: this step's controls",
+        "kind": "controls",
+        "size": "300px",
+        "controls": [
+         {
+          "label": "Point in use",
+          "type": "dropdown",
+          "options": [
+           "Peak top",
+           "Geometric centre",
+           "Best point"
+          ]
+         },
+         {
+          "label": "Strip half width",
+          "type": "entry"
+         },
+         {
+          "label": "Least match",
+          "type": "entry"
+         },
+         {
+          "label": "Least height",
+          "type": "entry"
+         },
+         {
+          "label": "Smoothing",
+          "type": "slider"
+         },
+         {
+          "label": "Refine",
+          "type": "primary"
+         }
+        ],
+        "states": {
+         "empty": "Disabled with the reason.",
+         "loading": "Refine shows its busy words.",
+         "loaded": "Summary of the point in use and the strip width.",
+         "error": "The refusal in words."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "proof",
+     "title": "Proof",
+     "main": "proof-chart",
+     "layout": {
+      "dir": "row",
+      "children": [
+       {
+        "id": "proof-folders",
+        "title": "Folders and csv",
+        "kind": "list",
+        "size": "200px",
+        "controls": [
+         {
+          "label": "Add folder...",
+          "type": "button"
+         }
+        ],
+        "states": {
+         "empty": "No folder yet: Add folder... scans one and lists its csv.",
+         "loading": "Scanning: the rows already found stay, the count grows in the title line.",
+         "loaded": "Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.",
+         "error": "A folder that cannot be read is listed in red with the reason; the others stay usable."
+        }
+       },
+       {
+        "dir": "col",
+        "children": [
+         {
+          "id": "proof-chart",
+          "title": "Score against chance",
+          "kind": "chart",
+          "size": 3,
+          "states": {
+           "empty": "Refine first: disabled until the points are refined.",
+           "loading": "Proof running: last chart stays, marked stale.",
+           "loaded": "Score per site with the chance level; sites that fail are marked.",
+           "error": "The proof cannot be computed: the words say which input is missing."
+          }
+         },
+         {
+          "id": "proof-sites",
+          "title": "Sites and verdicts",
+          "kind": "table",
+          "size": "140px",
+          "states": {
+           "empty": "No sites yet.",
+           "loading": "Rows keep their place.",
+           "loaded": "Per site: score, chance, lines found of asked, verdict.",
+           "error": "The table's error in its slot."
+          }
+         }
+        ],
+        "size": 1
+       },
+       {
+        "id": "proof-pane",
+        "title": "Proof: this step's controls",
+        "kind": "controls",
+        "size": "300px",
+        "controls": [
+         {
+          "label": "Check feature",
+          "type": "dropdown"
+         },
+         {
+          "label": "Prove",
+          "type": "primary"
+         },
+         {
+          "label": "Next: Position features",
+          "type": "button"
+         }
+        ],
+        "states": {
+         "empty": "Disabled with the reason.",
+         "loading": "Prove shows its busy words.",
+         "loaded": "Verdict sentence in the normal text colour.",
+         "error": "The refusal in words."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "positions",
+     "title": "Position features",
+     "main": "positions-table",
+     "layout": {
+      "dir": "row",
+      "children": [
+       {
+        "id": "positions-folders",
+        "title": "Folders and csv",
+        "kind": "list",
+        "size": "200px",
+        "controls": [
+         {
+          "label": "Add folder...",
+          "type": "button"
+         }
+        ],
+        "states": {
+         "empty": "No folder yet: Add folder... scans one and lists its csv.",
+         "loading": "Scanning: the rows already found stay, the count grows in the title line.",
+         "loaded": "Folder tree with its csv; the chosen csv, care area and site are kept across steps and tabs.",
+         "error": "A folder that cannot be read is listed in red with the reason; the others stay usable."
+        }
+       },
+       {
+        "dir": "col",
+        "children": [
+         {
+          "id": "positions-table",
+          "title": "Against TEM and position features",
+          "kind": "table",
+          "size": 3,
+          "states": {
+           "empty": "Prove the placement first.",
+           "loading": "Computing: the old table stays, marked stale.",
+           "loaded": "Columns by content, numbers next to the names; IMG_ features with the screen r.",
+           "error": "Compute failed for a csv: the table says which."
+          }
+         },
+         {
+          "id": "positions-info",
+          "title": "Stored features",
+          "kind": "text",
+          "size": "120px",
+          "states": {
+           "empty": "Nothing stored for this csv.",
+           "loading": "Reading the stored table.",
+           "loaded": "Which features this csv holds and under which recipe digest.",
+           "error": "The store cannot be read."
+          }
+         }
+        ],
+        "size": 1
+       },
+       {
+        "id": "positions-pane",
+        "title": "Position features: controls",
+        "kind": "controls",
+        "size": "300px",
+        "controls": [
+         {
+          "label": "ROI set",
+          "type": "dropdown"
+         },
+         {
+          "label": "Norm",
+          "type": "dropdown"
+         },
+         {
+          "label": "Differences and ratios",
+          "type": "check"
+         },
+         {
+          "label": "Compute",
+          "type": "primary"
+         }
+        ],
+        "states": {
+         "empty": "Disabled with the reason.",
+         "loading": "Compute shows its busy words.",
+         "loaded": "Summary of the ROI set and the norm.",
+         "error": "The refusal in words."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "recipe-batch",
+     "title": "Recipe and batch",
+     "main": "batch-results",
+     "layout": {
+      "dir": "row",
+      "children": [
+       {
+        "dir": "col",
+        "children": [
+         {
+          "id": "recipe-list",
+          "title": "Recipes (care area LE1)",
+          "kind": "list",
+          "size": 1,
+          "controls": [
+           {
+            "label": "Keep as recipe...",
+            "type": "primary"
+           },
+           {
+            "label": "Rename",
+            "type": "button"
+           },
+           {
+            "label": "Delete",
+            "type": "button"
+           }
+          ],
+          "states": {
+           "empty": "No recipe yet. Keep as recipe... is offered once this csv has placement, refine and features.",
+           "loading": "Reading the recipe store; the list keeps its rows.",
+           "loaded": "Name, care area, date, the csv it came from, a short digest; models that use it are counted. Delete is off while a model or a stored table uses it.",
+           "error": "The recipe store cannot be read: the file is named; Retry."
+          }
+         },
+         {
+          "id": "recipe-detail",
+          "title": "What the recipe holds",
+          "kind": "text",
+          "size": "150px",
+          "states": {
+           "empty": "Choose a recipe to see what it holds.",
+           "loading": "Reading the recipe.",
+           "loaded": "Structure kind, channel, ROIs and polarities, pixel size rule, point in use, strip width, norm, difference and ratio switch. Offset, direction and proof are said to be found again per csv.",
+           "error": "The recipe file is damaged: which line, and the old one stays."
+          }
+         },
+         {
+          "id": "batch-setup",
+          "title": "Run a recipe on csv",
+          "kind": "form",
+          "size": "210px",
+          "controls": [
+           {
+            "label": "Recipe",
+            "type": "dropdown"
+           },
+           {
+            "label": "Choose csv...",
+            "type": "button"
+           },
+           {
+            "label": "Same care area only",
+            "type": "check"
+           },
+           {
+            "label": "Skip csv that already hold these features",
+            "type": "check"
+           },
+           {
+            "label": "Run",
+            "type": "primary"
+           },
+           {
+            "label": "Cancel",
+            "type": "button"
+           }
+          ],
+          "states": {
+           "empty": "Choose a recipe and at least one csv; Run stays disabled and its tooltip says which is missing.",
+           "loading": "A run is going: the form keeps its place, Run is off, Cancel is on.",
+           "loaded": "Recipe, the csv chosen (count and first names), the two switches.",
+           "error": "The csv chosen are of another care area: they are listed with the reason and left out."
+          }
+         }
+        ],
+        "size": "320px"
+       },
+       {
+        "dir": "col",
+        "children": [
+         {
+          "id": "batch-progress",
+          "title": "Progress",
+          "kind": "status",
+          "size": "44px",
+          "states": {
+           "empty": "No run yet.",
+           "loading": "csv 3 of 12, site 5 of 28, seconds so far; the bar has its place from the start. Cancel works between sites.",
+           "loaded": "Finished: 12 csv, 9 done, 2 refused, 1 cancelled; the time.",
+           "error": "The run stopped: the csv and the reason in words."
+          }
+         },
+         {
+          "id": "batch-results",
+          "title": "Result per csv",
+          "kind": "table",
+          "size": 2,
+          "controls": [
+           {
+            "label": "Open on Place page",
+            "type": "button"
+           },
+           {
+            "label": "Run refused csv again",
+            "type": "button"
+           }
+          ],
+          "states": {
+           "empty": "No result yet: the table shows its header and says what Run does.",
+           "loading": "Rows appear as csv finish; the running csv is the last row, marked.",
+           "loaded": "csv, state (done / refused / cancelled / already holds), sites done / skipped, score and chance, lines found of asked, worst site, seconds. A double click opens that csv on the Place page.",
+           "error": "A csv that failed shows state refused with its reason in words; the table stays."
+          }
+         },
+         {
+          "id": "batch-skipped",
+          "title": "Skipped sites of the chosen csv",
+          "kind": "table",
+          "size": 1,
+          "states": {
+           "empty": "Choose a csv row to see its skipped sites.",
+           "loading": "Reading the skipped sites.",
+           "loaded": "Site, reason in words (the score 0.09 is not above chance 0.07 / the csv has 30 rows, the image shows 29 lines / site 4 has no image / another image size). A double click opens the site.",
+           "error": "The reasons cannot be read: the csv row says so."
+          }
+         }
+        ],
+        "size": 1
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "model",
+   "title": "Model",
+   "pages": [
+    {
+     "id": "model-validate",
+     "title": "Train and validate",
+     "main": "validate-table",
+     "layout": {
+      "dir": "row",
+      "children": [
+       {
+        "id": "validate-setup",
+        "title": "Training setup",
+        "kind": "form",
+        "size": "300px",
+        "controls": [
+         {
+          "label": "Features",
+          "type": "dropdown"
+         },
+         {
+          "label": "Validation",
+          "type": "segmented",
+          "options": [
+           "LOFO",
+           "LODO",
+           "LOWO"
+          ]
+         },
+         {
+          "label": "Train",
+          "type": "primary"
+         }
+        ],
+        "states": {
+         "empty": "Choose features.",
+         "loading": "Training: the last result stays.",
+         "loaded": "Setup as chosen.",
+         "error": "Training failed: the reason."
+        }
+       },
+       {
+        "id": "validate-table",
+        "title": "Validation result",
+        "kind": "table",
+        "size": 1,
+        "states": {
+         "empty": "No result yet.",
+         "loading": "Running folds.",
+         "loaded": "RMSE and R2 per validation.",
+         "error": "The failing fold is named."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "id": "model-compare",
+     "title": "Compare with image features",
+     "main": "compare-table",
+     "layout": {
+      "dir": "row",
+      "children": [
+       {
+        "dir": "col",
+        "children": [
+         {
+          "id": "compare-setup",
+          "title": "Comparison setup",
+          "kind": "form",
+          "size": 1,
+          "controls": [
+           {
+            "label": "Validation",
+            "type": "segmented",
+            "options": [
+             "LODO",
+             "LOWO"
+            ]
+           },
+           {
+            "label": "csv features (A)",
+            "type": "dropdown"
+           },
+           {
+            "label": "Also run both (C)",
+            "type": "check"
+           },
+           {
+            "label": "Compare",
+            "type": "primary"
+           },
+           {
+            "label": "Cancel",
+            "type": "button"
+           }
+          ],
+          "states": {
+           "empty": "Choose the csv features to run as they are; Compare stays disabled and says what is missing.",
+           "loading": "Three runs go one after another: A, B, C; the form keeps its place, Cancel works.",
+           "loaded": "The choices as made; the validation is the one chosen here, no hidden default.",
+           "error": "A run failed: which variant and why; the finished ones are kept."
+          }
+         },
+         {
+          "id": "compare-pairs",
+          "title": "Pairs: csv feature to image feature",
+          "kind": "list",
+          "size": 1,
+          "controls": [
+           {
+            "label": "Image feature for the check feature",
+            "type": "dropdown"
+           },
+           {
+            "label": "Pair...",
+            "type": "button"
+           }
+          ],
+          "states": {
+           "empty": "No pair yet. The default pairs the check feature with the image feature of highest screen r.",
+           "loading": "Reading the screen r of the image features.",
+           "loaded": "Each csv feature that is replaced in B, with its image feature and the screen r.",
+           "error": "The screen r cannot be read: pairs can still be made by hand."
+          }
+         }
+        ],
+        "size": "240px"
+       },
+       {
+        "dir": "col",
+        "children": [
+         {
+          "dir": "row",
+          "children": [
+           {
+            "id": "compare-table",
+            "title": "Variants",
+            "kind": "table",
+            "size": 5,
+            "controls": [
+             {
+              "label": "Open experiments",
+              "type": "button"
+             }
+            ],
+            "states": {
+             "empty": "No comparison yet: the table shows its header and the three variant names.",
+             "loading": "Rows fill as the runs finish: A, then B, then C.",
+             "loaded": "Variant A / B / C, features, n (the same rows for all, said once), RMSE and R2 each with its interval; the three runs are kept as linked experiments.",
+             "error": "The failed variant's row says so; the others stay."
+            }
+           },
+           {
+            "id": "compare-folds",
+            "title": "B minus A per fold",
+            "kind": "chart",
+            "size": 2,
+            "states": {
+             "empty": "No folds yet.",
+             "loading": "Folds appear as the runs finish.",
+             "loaded": "One bar per fold, B minus A, with how many folds improved of how many.",
+             "error": "No folds could be compared: the reason."
+            }
+           }
+          ],
+          "size": 1
+         },
+         {
+          "id": "compare-sentence",
+          "title": "What it says",
+          "kind": "text",
+          "size": "90px",
+          "states": {
+           "empty": "Nothing to say before a comparison is run.",
+           "loading": "The sentence waits for all runs.",
+           "loaded": "One sentence: whether the difference is larger than the folds' spread, and when it is not, that it is not shown. When the recipe's ROIs were chosen after a TEM screen on these wafers, the sentence says the choice used the same TEM.",
+           "error": "The sentence is replaced by what failed."
+          }
+         }
+        ],
+        "size": 1
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

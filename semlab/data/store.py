@@ -11,6 +11,7 @@ import pickle
 import re
 import sqlite3
 import threading
+import warnings
 from collections import OrderedDict
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -19,19 +20,34 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 import pandas as pd
 
-from .align import AlignmentSpec
+from .align import AlignmentSpec, resolve_alignments
+from .tembyrow import TemRows, tem_on_rows
 from .cache import atomic_pickle, load_sem_cached, table_cache_key
 from .collfacts import COLLECTION_FACTS_VERSION, CollectionFacts, CollectionPlan, build_collection_facts
-from .errors import DataError, ProgressThrottle, WorkspaceError, check_cancel
+from PIL import Image
+
+from .errors import Cancelled, DataError, ProgressThrottle, WorkspaceError, check_cancel
 from .features import (FLAT_SHARE, GAP_RULE, GROUP_SHARE, LOCAL_FRAME, MEDIAN_RATIO, SPLIT_RATIO, WEAK_SPLIT_RATIO,
                        _combine_members, _member_labels, add_local_coords, features_in_carearea, is_layout_note,
-                       location_groups, position_grid)
+                       is_rider, location_groups, own_features, position_grid, rider_flags)
 from .images import (DERIVED_CHANNELS, IMAGE_EXTENSIONS, SUM_EXTERNAL, SUM_EXTERNAL_OF, ImagePattern,
                      _builtin_channel, _ChannelSpelling, both_detector_words, channel_order, check_image_pattern,
                      derived_key, guess_wafer_from_path, image_pixel_size, load_image_array, mean_of_images,
                      parse_image_name, path_parts)
-from .placement import Placement, ScaleProposal, place, position_pitch, scale_candidates, site_centre
-from .schema import (DATASET, WAFER_BY, WAFERID_CSV)
+from .placement import Placement, ScaleProposal, place, position_pitch, scale_candidates, site_centre, unit_nm_of
+from .recipe import canonical, fingerprint_digest, from_text, skipped_words
+from .recipestore import (IMAGE_RECIPE_TABLE, RECIPE_USE_TABLE, SITE_GATE_TABLE, RecipeMixin)
+from .posfeat import (BLOBS as PF_BLOBS, POSFEAT_STORE_VERSION, POSITION_SET_COLUMNS, ROI_SET_COLUMNS, RoiSetRecord,
+                      StoredPositionFeatures, features_request, held_words, pack as pf_pack, refused_words,
+                      roiset_digest, roiset_request, stale_words as pf_stale_words, table_digest, unpack as pf_unpack)
+from .refined import (BLOBS, LINES_ARGS, LINES_BLOBS, POINTS, REFINED_VERSION, RefinedPoints, RefinedSite, aligned, digest,
+                      lines_info, other_moves, pack, point_digest, refine_request, unpack)
+from .direction import DirectionRecord, direction_request, scores_of
+from .rois import (RoiProposal, RoiRecord, changed_words as roi_changed_words, held_words as roi_held_words, roi_from,
+                   roi_json, roi_of, size_of, text_of as text_of_roi)
+from .proof import (ACCEPTED_BY, PROOF_VERSION, PlacementProof, ProofStatus, accepted_words, changed_fields,
+                    none_words, proof_request, same_way, stale_words)
+from .schema import (DATASET, IMG_DX, IMG_DY, MOVE_FEATURES, WAFER_BY, WAFERID_CSV)
 from .rows import (WHERE_ATTR, cells_in, check_facts_where, filter_rows, where_json, where_key, where_of, where_sets,
                    where_words)
 from ._csvio import read_head
@@ -43,7 +59,35 @@ from .semcsv import SemTable, _check_roles, rename_features, sniff_csv
 from .errors import SemCsvError
 from .labels import CsvLabels, clean_label, label_clash
 
-SCHEMA_VERSION = "10"  # 10 (W8-data-placement, D-50 step 2): tables `placement` (per SEM csv and care area: scale x
+SCHEMA_VERSION = "16"  # 16 (W11-data-recipe, D-58): `position_feature` gains `fingerprint_json` / `fingerprint_digest` ('' on every
+#                       table kept before: "no fingerprint") and `skipped_json` ('{}'), added in place; tables `image_recipe`
+#                       (a named fingerprint per care area), `recipe_use` (models that use a digest) and `site_gate` (the
+#                       per-site verdicts of a csv and care area). Nothing older changes
+#                       15 (W10-data-rois, D-57, E-544): table `lines_roi` (the two placing ROIs per SEM csv and care area), one
+#                       new table, nothing older changes
+#                       14 (W10-data-two-points, D-57, E-541): `refine_set` gains `structure` ('grid' on every row stored
+#                       before), `point` (the point in use of the kind lines: 'peak' | 'centre', '' for a grid set) and
+#                       `lines_json` (the lines sentence and numbers); `refine_site` gains the blobs `peak_px`, `centre_px`,
+#                       `line_kind`, `amp`, `alt_move_px`, `alt_move_units` (empty on a grid site); table `lines_direction`
+#                       (per SEM csv and care area: the direction of the axes, decided once for every site). Columns added
+#                       in place (constant defaults), one new table: every older row and key is kept
+#                       13 (W8-data-pos-features, D-50 part C): tables `roi_set` (one ROI set per care area of the
+#                       project, its dict as builder-ml's RoiSet.to_dict() gives it and its digest) and
+#                       `position_feature` (per SEM csv and care area: the image features at the positions, float64
+#                       bytes, with what they stood on: signature, ROI set digest, channels, norm, refined set digest,
+#                       placement, site offsets, image file stamps per site and channel, the proof's time); column
+#                       `unit_nm` of `placement` (nm per csv unit, NULL: not known; added in place). Nothing else changes
+#                       12 (W8-data-placement-proof, D-51): table `placement_proof` (per SEM csv and care area: the
+#                       accepted proof of its placement: check feature, channel, r, chance, n, ROI, norm, the map's
+#                       flip and margin, who and when, and what it stood on: placement, site offsets, the csv's
+#                       and the scored images' stamps, the refined set read); a new table only (CREATE TABLE IF NOT
+#                       EXISTS on an older workspace, nothing else changes)
+#                       11 (W8-data-refined-store, D-53): tables `refine_set` (per SEM csv, care area and channel:
+#                       the best point, the placement the points stand on, who, when, the format version, the digest
+#                       of the arrays) and `refine_site` (per site: its positions' SRCROW, refined pixel, move in
+#                       pixels and csv units, match, found as bytes; the site's own offset and image file stamps);
+#                       new tables only (CREATE TABLE IF NOT EXISTS on an older workspace, nothing else changes)
+#                       10 (W8-data-placement, D-50 step 2): tables `placement` (per SEM csv and care area: scale x
 #                       and y in pixels per csv unit, rotation, flip, offset of the site's centre from the image's
 #                       centre, who and when) and `placement_site` (a site's own offset); new tables only (made by
 #                       CREATE TABLE IF NOT EXISTS on an older workspace, nothing else changes)
@@ -132,13 +176,87 @@ PLACEMENT_TABLE = """CREATE TABLE IF NOT EXISTS placement (
   scale_x REAL NOT NULL, scale_y REAL NOT NULL, rotation REAL NOT NULL DEFAULT 0,
   flip TEXT NOT NULL DEFAULT 'none' CHECK (flip IN ('none','x','y')),
   offset_x REAL NOT NULL DEFAULT 0, offset_y REAL NOT NULL DEFAULT 0,
-  set_by TEXT NOT NULL DEFAULT 'user', set_at TEXT NOT NULL, PRIMARY KEY (dataset_id, carearea))"""
+  set_by TEXT NOT NULL DEFAULT 'user', set_at TEXT NOT NULL, unit_nm REAL, PRIMARY KEY (dataset_id, carearea))"""
 PLACEMENT_SITE_TABLE = """CREATE TABLE IF NOT EXISTS placement_site (
   dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
   site INTEGER NOT NULL, offset_x REAL NOT NULL, offset_y REAL NOT NULL,
   set_by TEXT NOT NULL DEFAULT 'user', set_at TEXT NOT NULL, PRIMARY KEY (dataset_id, carearea, site))"""
-DERIVED_FOLDER = "derived"   # under the workspace's cache folder: derived channels (sumExternal), one .npy per site
+DERIVED_FOLDER = "derived"   # under the workspace's cache folder: derived channels (sumExternal); only the .npy of before (W11-data-sumex-size)
+SUMEX_FOLDER = "sumex"       # under DERIVED_FOLDER (W11): <key>/SumEx_Site_<N>.tiff, the mean as an image file too
+SUMEX_FILE = "SumEx_Site_%d.tiff"
+SUMEX_COMPRESSION = "tiff_lzw"   # lossless, float32 round trip tested; see Workspace._save_sumex
 PLACED_COLUMNS = ["image_x", "image_y"]   # placed_site's pixel columns (col, row of pixel centres)
+# schema 11 (D-53, W8-data-refined-store): the refined points of a csv's positions per csv, care area and channel
+# (semlab.data.refined): the set (the best point it was found with, the placement it stands on, who and when, the
+# digest of its arrays) and per site its arrays (bytes: float64 / int64 / one byte per `found`, to the last bit),
+# the site's own offset it stood on and its image files' stamps (path, size, mtime_ns)
+REFINE_SET_TABLE = """CREATE TABLE IF NOT EXISTS refine_set (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
+  channel TEXT NOT NULL, best_col REAL NOT NULL, best_row REAL NOT NULL, placement_json TEXT NOT NULL,
+  made_by TEXT NOT NULL DEFAULT '', version TEXT NOT NULL, set_at TEXT NOT NULL, digest TEXT NOT NULL,
+  info_json TEXT NOT NULL DEFAULT '{}', structure TEXT NOT NULL DEFAULT 'grid', point TEXT NOT NULL DEFAULT '',
+  lines_json TEXT NOT NULL DEFAULT '{}', UNIQUE (dataset_id, carearea, channel))"""
+REFINE_SITE_TABLE = """CREATE TABLE IF NOT EXISTS refine_site (
+  set_id INTEGER NOT NULL REFERENCES refine_set(id) ON DELETE CASCADE, site INTEGER NOT NULL, n INTEGER NOT NULL,
+  offset_x REAL NOT NULL, offset_y REAL NOT NULL, files_json TEXT NOT NULL,
+  srcrow BLOB NOT NULL, refined_px BLOB NOT NULL, move_px BLOB NOT NULL, move_units BLOB NOT NULL,
+  match BLOB NOT NULL, found BLOB NOT NULL, peak_px BLOB NOT NULL DEFAULT x'', centre_px BLOB NOT NULL DEFAULT x'',
+  line_kind BLOB NOT NULL DEFAULT x'', amp BLOB NOT NULL DEFAULT x'', alt_move_px BLOB NOT NULL DEFAULT x'',
+  alt_move_units BLOB NOT NULL DEFAULT x'', PRIMARY KEY (set_id, site))"""
+# schema 14 (D-57, W10-data-two-points): the direction of a csv's axes against its image, one per SEM csv and care area
+# (semlab.data.direction); scores_json [[sign_y, sign_x, |r|, chance]]
+LINES_DIRECTION_TABLE = """CREATE TABLE IF NOT EXISTS lines_direction (
+  dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
+  sign_y REAL NOT NULL, sign_x REAL NOT NULL, decided_y INTEGER NOT NULL, decided_x INTEGER NOT NULL,
+  decided_by TEXT NOT NULL, scores_json TEXT NOT NULL DEFAULT '[]', check_feature TEXT NOT NULL DEFAULT '',
+  words TEXT NOT NULL DEFAULT '', made_by TEXT NOT NULL DEFAULT '', set_at TEXT NOT NULL,
+  PRIMARY KEY (dataset_id, carearea))"""
+# schema 15 (D-57, W10-data-rois, E-544): the two placing ROIs of a csv, one row per SEM csv and care area
+# (semlab.data.rois); a ROI is 'left,top,right,bottom' in image pixels, '' for the whole image
+LINES_ROI_TABLE = """CREATE TABLE IF NOT EXISTS lines_roi (
+  dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
+  roi_x TEXT NOT NULL DEFAULT '', roi_y TEXT NOT NULL DEFAULT '', image_w INTEGER NOT NULL, image_h INTEGER NOT NULL,
+  taken_from TEXT NOT NULL DEFAULT '', made_by TEXT NOT NULL DEFAULT '', set_at TEXT NOT NULL,
+  PRIMARY KEY (dataset_id, carearea))"""
+REFINED_COLUMNS = ["refined_x", "refined_y", "refined_found"]   # placed_site(refined=...)'s columns
+# schema 12 (D-51, W8-data-placement-proof): the accepted proof of a placement, one per SEM csv and care area
+# (semlab.data.proof). flip_* NULL when no offset map was run. JSON: the placement and the care area's site offsets it
+# stood on, the sites scored, the csv file's stamp [path, size, mtime_ns], the scored channel's image files' stamps
+# per site, the rest of the score and map (info).
+PLACEMENT_PROOF_TABLE = """CREATE TABLE IF NOT EXISTS placement_proof (
+  dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
+  check_feature TEXT NOT NULL, channel TEXT NOT NULL, r REAL NOT NULL, chance REAL NOT NULL, n INTEGER NOT NULL,
+  roi_half_px INTEGER NOT NULL, norm TEXT NOT NULL,
+  flip_rotation REAL, flip TEXT, flip_decided INTEGER, flip_margin REAL,
+  accepted_by TEXT NOT NULL CHECK (accepted_by IN ('user','auto')), accepted_at TEXT NOT NULL,
+  made_by TEXT NOT NULL DEFAULT '', points TEXT NOT NULL DEFAULT 'placed' CHECK (points IN ('placed','refined')),
+  refined_channel TEXT NOT NULL DEFAULT '', refined_digest TEXT NOT NULL DEFAULT '',
+  placement_json TEXT NOT NULL, site_offsets_json TEXT NOT NULL, sites_json TEXT NOT NULL, csv_json TEXT NOT NULL,
+  files_json TEXT NOT NULL, info_json TEXT NOT NULL DEFAULT '{}', version TEXT NOT NULL,
+  PRIMARY KEY (dataset_id, carearea))"""
+PROOF_COLUMNS = ["dataset_id", "carearea", "check", "channel", "r", "chance", "n", "roi_half_px", "norm",
+                 "flip_rotation", "flip", "flip_decided", "flip_margin", "accepted_by", "accepted_at", "made_by",
+                 "points", "refined_channel", "n_sites", "version", "accepted", "stale"]   # placement_proofs()
+# schema 13 (D-50 part C, W8-data-pos-features): one ROI set per care area for every csv of the project (the dict
+# builder-ml's RoiSet.to_dict() gives, kept as given; its digest is RoiSet.digest()), and the image features at the
+# positions per SEM csv and care area (semlab.data.posfeat): SRCROW, SITE as int64 bytes, the values as n x k float64
+# bytes (C order), and what they stood on, so a change of any makes them stale
+ROI_SET_TABLE = """CREATE TABLE IF NOT EXISTS roi_set (
+  carearea TEXT PRIMARY KEY, roiset_json TEXT NOT NULL, digest TEXT NOT NULL, made_by TEXT NOT NULL DEFAULT '',
+  set_at TEXT NOT NULL)"""
+POSITION_FEATURE_TABLE = """CREATE TABLE IF NOT EXISTS position_feature (
+  dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
+  columns_json TEXT NOT NULL, n INTEGER NOT NULL, k INTEGER NOT NULL, sites_json TEXT NOT NULL,
+  signature_json TEXT NOT NULL, roiset_digest TEXT NOT NULL, channels_json TEXT NOT NULL, norm TEXT NOT NULL,
+  refined_digest TEXT NOT NULL DEFAULT '', unit_nm REAL, placement_json TEXT NOT NULL,
+  site_offsets_json TEXT NOT NULL, files_json TEXT NOT NULL, proof_at TEXT NOT NULL DEFAULT '',
+  made_by TEXT NOT NULL DEFAULT '', set_at TEXT NOT NULL, version TEXT NOT NULL, digest TEXT NOT NULL,
+  srcrow BLOB NOT NULL, site BLOB NOT NULL, vals BLOB NOT NULL, fingerprint_json TEXT NOT NULL DEFAULT '',
+  fingerprint_digest TEXT NOT NULL DEFAULT '', skipped_json TEXT NOT NULL DEFAULT '{}',
+  PRIMARY KEY (dataset_id, carearea))"""
+POSITION_FEATURE_NEW_COLUMNS = ("fingerprint_json TEXT NOT NULL DEFAULT ''", "fingerprint_digest TEXT NOT NULL DEFAULT ''",
+                                "skipped_json TEXT NOT NULL DEFAULT '{}'")     # schema 16, added in place to an older table
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -181,6 +299,16 @@ CREATE TABLE IF NOT EXISTS sem_collection_member (
 """ + ALIGNMENT_SERIES_TABLE + """;
 """ + PLACEMENT_TABLE + """;
 """ + PLACEMENT_SITE_TABLE + """;
+""" + REFINE_SET_TABLE + """;
+""" + REFINE_SITE_TABLE + """;
+""" + PLACEMENT_PROOF_TABLE + """;
+""" + ROI_SET_TABLE + """;
+""" + POSITION_FEATURE_TABLE + """;
+""" + LINES_DIRECTION_TABLE + """;
+""" + LINES_ROI_TABLE + """;
+""" + IMAGE_RECIPE_TABLE + """;
+""" + RECIPE_USE_TABLE + """;
+""" + SITE_GATE_TABLE + """;
 """
 
 
@@ -194,6 +322,7 @@ class ScanSummary:
     by_kind: Dict[str, int] = field(default_factory=dict)
     errors: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)   # e.g. a name read as SE that also says 'internal'
+    sum_external: Optional[Dict[str, Any]] = None       # build_sum_external's report when scan_source took it (W11)
 
 
 def _now() -> str:
@@ -250,7 +379,11 @@ def _loads_list(text) -> list:
 
 # W3-data-member-facts: what a member's facts files hold (_MemberFacts, _WholeFacts). A new field or another
 # meaning moves it: the file's name and its content carry it, so an older file is never used and is rebuilt.
-FACTS_VERSION = "2"         # 2: each group's rows kept as bits (the whole member's mask is not read again)
+FACTS_VERSION = "4"         # 2: each group's rows kept as bits (the whole member's mask is not read again)
+#                             3 (W8-data-refined-store, D-53): IMG_DX / IMG_DY ride on a group (features.is_rider),
+#                             also when a csv holds such a column of its own: its labels and rows read otherwise
+#                             4 (W8-data-pos-features, D-50 part C): the image features at the positions ride too
+#                             (schema.is_position_feature), also a csv's own column spelled as one
 FACTS_FOLDER = "facts"      # under the table cache; clear_table_cache empties it too
 
 class _MemberFacts(object):
@@ -624,7 +757,8 @@ def _small_ints(a: np.ndarray) -> np.ndarray:
 def _member_facts(part: pd.DataFrame, feats: Sequence[str]) -> _WholeFacts:
     """The whole member's facts (see _WholeFacts): its groups, their medians and their grids."""
     mask = _feature_mask(part, feats)
-    lab = _member_labels(mask)
+    riders = rider_flags(feats)
+    lab = _member_labels(mask, riders)
     die, site, n_site = _die_site_codes(part)
     members = {}
     for j, g in enumerate(lab):
@@ -632,7 +766,8 @@ def _member_facts(part: pd.DataFrame, feats: Sequence[str]) -> _WholeFacts:
             members.setdefault(g, []).append(j)
     local, pitch, shift, groups = None, None, (None, None), []
     for idx in members.values():
-        m = mask[:, idx].any(axis=1)
+        own = [j for j in idx if riders is None or not riders[j]] or idx    # D-53: a group's rows are its own
+        m = mask[:, own].any(axis=1)
         md, ms = _median_count(die[m]), _median_count((die * n_site + site)[m])
         bits = np.packbits(m)
         if md == 1.0:
@@ -768,7 +903,15 @@ def _groups_on_rows(part: pd.DataFrame, feats: Sequence[str], sel: np.ndarray, f
     if partial:
         if kept_mask is None:
             kept_mask = _feature_mask(part.loc[sel], feats)
-        same = _canon(_member_labels(kept_mask)) == _canon(lab)
+        riders = rider_flags(feats)
+        if riders is None:
+            same = _canon(_member_labels(kept_mask)) == _canon(lab)
+        else:
+            # D-53: the groups of the features of the csv decide; a rider (a move, filled at the refined positions
+            # only) may be absent from the kept rows without changing a group
+            kept_lab = _member_labels(kept_mask, riders)
+            same = _canon([v for v, r in zip(kept_lab, riders) if not r]) == \
+                _canon([v for v, r in zip(lab, riders) if not r])
     else:
         same = True
     if same and partial:
@@ -808,7 +951,10 @@ def _stack_matches_facts(out: pd.DataFrame, feats: Sequence[str], facts: Collect
     groups = location_groups(local, feats)
 
     def sig(gs):
-        return sorted((g.key, tuple(g.features), g.kind, g.layout) for g in gs)
+        # D-53: a group is told by its own features; riders (moves at the refined positions only) may be absent
+        # from the kept rows, and a group of riders alone is no position of the csv's features
+        return sorted((g.key, tuple(own_features(g.features)), g.kind, g.layout) for g in gs
+                      if any(not is_rider(f) for f in g.features))
 
     if sig(groups) != sig(facts.groups):
         return False
@@ -896,6 +1042,7 @@ class _SiteBook(object):
     def __init__(self, df: pd.DataFrame, features: List[str], facts: CollectionFacts) -> None:
         self.df = df
         self.features = list(features)
+        self.facts = facts           # W9-data-tem-by-row: the groups and grids the rows' ROW / COL are cells of
         sites = df[SITE].to_numpy(dtype=np.int64)
         uniq, first = np.unique(sites, return_index=True)
         stops = list(first[1:]) + [len(sites)]
@@ -936,7 +1083,7 @@ class SeriesChoice(tuple):
         return (self[0], self[1], self.where, self.where_differs)
 
 
-class Workspace(object):
+class Workspace(RecipeMixin):
     def __init__(self, root: str) -> None:
         self.root = os.path.abspath(root)
         self.db_path = os.path.join(self.root, "semlab.sqlite")
@@ -988,6 +1135,9 @@ class Workspace(object):
         self._migrate_where_column(con)
         self._migrate_label_column(con)
         self._migrate_folder_csv(con)
+        self._migrate_unit_column(con)
+        self._migrate_lines_columns(con)
+        self._migrate_fingerprint_columns(con)
         if not (need_file or need_image):
             return
         try:
@@ -1066,6 +1216,47 @@ class Workspace(object):
                     for col in FOLDER_CSV_COLUMNS:
                         c.execute("ALTER TABLE image_folder ADD COLUMN %s" % col)
                     self._propose_folder_csv(c)
+        except sqlite3.Error as e:
+            raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
+
+    def _migrate_unit_column(self, con) -> None:
+        """Schema 13 (W8-data-pos-features): `placement` gains `unit_nm` (nm per csv unit; NULL on every stored row:
+        not known). Added in place: every row and key is kept, nothing placed goes stale."""
+        try:
+            cols = [r[1] for r in con.execute("PRAGMA table_info(placement)").fetchall()]
+            if cols and "unit_nm" not in cols:
+                with self._write() as c:
+                    c.execute("ALTER TABLE placement ADD COLUMN unit_nm REAL")
+        except sqlite3.Error as e:
+            raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
+
+    def _migrate_lines_columns(self, con) -> None:
+        """Schema 14 (W10-data-two-points, D-57): `refine_set` gains `structure` ('grid' on every stored row), `point`
+        ('') and `lines_json` ('{}'); `refine_site` gains the lines blobs (empty). Added in place with constant
+        defaults: every row, key and digest is kept, a stored set reads as before."""
+        want = {"refine_set": ["structure TEXT NOT NULL DEFAULT 'grid'", "point TEXT NOT NULL DEFAULT ''",
+                               "lines_json TEXT NOT NULL DEFAULT '{}'"],
+                "refine_site": ["%s BLOB NOT NULL DEFAULT x''" % b for b in LINES_BLOBS]}
+        try:
+            for table, adds in want.items():
+                cols = [r[1] for r in con.execute("PRAGMA table_info(%s)" % table).fetchall()]
+                for add in adds:
+                    if cols and add.split()[0] not in cols:
+                        with self._write() as c:
+                            c.execute("ALTER TABLE %s ADD COLUMN %s" % (table, add))
+        except sqlite3.Error as e:
+            raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
+
+    def _migrate_fingerprint_columns(self, con) -> None:
+        """Schema 16 (W11-data-recipe, D-58): `position_feature` gains `fingerprint_json` and `fingerprint_digest` ('' on
+        every stored table: kept before fingerprints, read as "no fingerprint", never guessed) and `skipped_json`
+        ('{}': no site left out). Added in place with constant defaults: every table, key and digest is kept."""
+        try:
+            cols = [r[1] for r in con.execute("PRAGMA table_info(position_feature)").fetchall()]
+            for add in POSITION_FEATURE_NEW_COLUMNS:
+                if cols and add.split()[0] not in cols:
+                    with self._write() as c:
+                        c.execute("ALTER TABLE position_feature ADD COLUMN %s" % add)
         except sqlite3.Error as e:
             raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
 
@@ -1301,7 +1492,10 @@ class Workspace(object):
             return "other_csv", "error", sn.reason, None, None
         return sn.kind, "ok", None, sn.roles, None
 
-    def scan_source(self, source_id: int, cancel=None, progress=None) -> ScanSummary:
+    def scan_source(self, source_id: int, cancel=None, progress=None, sum_external: bool = False) -> ScanSummary:
+        """Walk the source, register its files. `sum_external=True` (W11) then takes sumExternal of every site of its
+        image folders that has its four Topography images and writes `SumEx_Site_<N>.tiff` (build_sum_external), in
+        the same job after the scan is stored: progress and cancel go on, and `summary.sum_external` holds its report."""
         row = self._one("SELECT path, recursive FROM source WHERE id = ?", (int(source_id),))
         if row is None:
             raise WorkspaceError("There is no source with id %s." % source_id)
@@ -1387,6 +1581,18 @@ class Workspace(object):
             self._propose_folder_csv(con)
         summary.n_missing = len(gone)
         report(1.0, "Scanned %d files" % summary.n_files, force=True)
+        if sum_external:      # W11: after the scan is stored (its result stands whatever happens here)
+            try:
+                got = self.build_sum_external(source_id=int(source_id), cancel=cancel, progress=progress)
+                summary.sum_external = got
+                summary.warnings.extend(got["warnings"])
+                if got["lacking"]:
+                    summary.warnings.append("%s not written for %d site(s) lacking a Topography image." % (
+                        SUM_EXTERNAL, len(got["lacking"])))
+            except Cancelled:
+                summary.warnings.append("%s was cancelled: the sites not done are taken when first read." % SUM_EXTERNAL)
+            except (DataError, WorkspaceError) as e:
+                summary.errors.append("%s: %s" % (SUM_EXTERNAL, e))
         return summary
 
     def _upsert_file(self, con, source_id: int, item, known_wafers) -> None:
@@ -1598,19 +1804,29 @@ class Workspace(object):
         return hand
 
     def _sem_cache_key(self, dataset_id: int) -> Tuple[str, Optional[ColumnRoles], bool, str, NameMap]:
-        """(path, stored roles, whether the user set them, the key of its table cache, the name map)."""
+        """(path, stored roles, whether the user set them, the key of its table cache, the name map). D-53: when
+        IMG_DX / IMG_DY of stored refined points enter the csv's table (`_refined_used`), the key carries their
+        signature (`<table key>.img<hash>`), so every file named by it (facts, keys, summaries, the site books) is
+        that of the table with those moves; a csv without refined points keeps its key. D-50 part C: so do its stored
+        image features at the positions (`_image_state`); a csv with neither keeps its key."""
         path, roles = self._sem_row(dataset_id)
         hand = self._roles_hand_set(dataset_id, path, roles)
         names = self.name_map()
-        return path, roles, hand, table_cache_key(path, roles if hand else None, names=names), names
+        key = table_cache_key(path, roles if hand else None, names=names)
+        sig = self._image_state(int(dataset_id))[0]
+        return path, roles, hand, (key + ".img" + sig if sig else key), names
 
     def load_sem(self, dataset_id: int, cancel=None, progress=None) -> SemTable:
         """The csv of a SEM dataset. Roles the user set are kept as they are; roles the scan proposed are
-        decided again by the load over the whole file (D-33) and the stored roles follow the load."""
+        decided again by the load over the whole file (D-33) and the stored roles follow the load. D-53: the moves
+        of the csv's stored refined points (those not stale) are its features IMG_DX and IMG_DY (csv units; missing,
+        as -999 reads, at every other row), after its own features (`Workspace.set_refined`)."""
         return self._load_sem_keyed(dataset_id, cancel, progress)[0]
 
-    def _load_sem_keyed(self, dataset_id: int, cancel=None, progress=None) -> Tuple[SemTable, str]:
-        """load_sem and the key of the table cache it read (W3-data-member-facts: a member's facts go with it)."""
+    def _load_sem_keyed(self, dataset_id: int, cancel=None, progress=None, _raw: bool = False
+                        ) -> Tuple[SemTable, str]:
+        """load_sem and the key of the table cache it read (W3-data-member-facts: a member's facts go with it).
+        `_raw`: the csv's own table, without the moves (summarise_sem: the csv's features)."""
         path, roles, hand, key, names = self._sem_cache_key(dataset_id)
         table = load_sem_cached(path, self.tables_dir, roles=roles if hand else None, cancel=cancel,
                                 progress=progress, names=names)
@@ -1624,7 +1840,18 @@ class Workspace(object):
                                 (table.roles.to_json(), json.dumps(list(table.features)), int(dataset_id)))
             except WorkspaceError:
                 pass  # the table is right either way; the stored roles follow at the next load
-        return table, key
+        base = key.split(".img")[0]
+        if _raw:
+            return table, base
+        # D-53: the moves read once more with their points (the key told the same state unless a set was stored or
+        # an image touched in between: the key then follows the moves the table holds); D-50 part C: the image
+        # features at the positions likewise, after the moves
+        sig, used, tabs = self._image_state(int(dataset_id), read=True)
+        if used:
+            table = self._with_moves(table, used)
+        if tabs:
+            table = self._with_position_features(table, tabs)
+        return table, (base + ".img" + sig if sig else base)
 
     # W3-data-member-facts: two small files beside a member's table cache, under tables/facts, named by the
     # table's key (path, size, mtime, loader version, name map, roles) and, for the facts, by what else they
@@ -2055,7 +2282,8 @@ class Workspace(object):
                                    files=[plan.files.get(int(dataset_id), ("", -1, -1))])
 
     def summarise_sem(self, dataset_id: int, cancel=None, progress=None) -> None:
-        table = self.load_sem(dataset_id, cancel=cancel, progress=progress)
+        # the csv's own table: its stored features are the file's (D-53's moves are the workspace's, not stored here)
+        table = self._load_sem_keyed(dataset_id, cancel=cancel, progress=progress, _raw=True)[0]
         check_cancel(cancel)
         df = table.df
         per_wafer = df.groupby([LOTID, WAFERID], sort=True, observed=True).agg(n_rows=(XINDEX, "size"))
@@ -3487,6 +3715,115 @@ class Workspace(object):
             out.attrs["where"] = where_key(sets)
         return out
 
+    # W9-data-tem-by-row (E-535, brief W9-tem-correlations): TEM on the rows of one csv, under the alignment in use
+
+    def tem_by_row(self, tem_dataset_id: Optional[int], dataset_id: int, carearea: Optional[str] = None) -> pd.Series:
+        """The TEM value of each row of SEM csv `dataset_id` in care area `carearea` (None: the csv's only one), under
+        the alignment in use: a Series named 'TEM' indexed by SRCROW (the csv's 0-based data row, sorted; every row of
+        the care area is in it), NaN where the row is paired with no TEM value (no TEM at its die, its position
+        outside the series, a blank TEM cell, a group with no alignment). The alignment in use is what the tables read
+        (`resolve_alignments`: this csv's own for each location group, else the project's; a wafer's override first);
+        it is never searched here. A series alignment pairs a TEM structure with the series' cell and every csv row at
+        that cell takes its value; one value per die (or a group of one value per die) gives each row of the die the
+        mean of the die's TEM values. The TEM is `tem_for(tem_dataset_id, dataset_id=)`: only the csv's own wafers.
+        `attrs`: dataset_id, tem_dataset_id, carearea, `reason` ('' when TEM reaches some row; else why none:
+        "No TEM is chosen." (tem_dataset_id None), "No alignment is in use ..." , "The TEM dataset has no value for
+        this csv ..." (TEM of another csv, with the why of `tem_for`'s unmatched), "The alignment in use places no TEM
+        value on a row of this csv ..."), `n` (rows with a value), `n_rows`, `alignment` [(group key, label,
+        origin)], `warnings` (an alignment that is not on this csv's grid, ...). The positions of the rows come from
+        the csv's site book (the collection facts and table cache; at most SITE_BOOKS kept in memory), so a call after
+        the first for a csv and care area costs a TEM read, the stored alignments and one merge. A condition on rows
+        (D-48) is not applied: every row of the care area. [thread]"""
+        self._need("sem_dataset", dataset_id, "SEM dataset")
+        ca = self._csv_carearea(dataset_id, carearea)
+        book = self._site_book(int(dataset_id), ca)
+        src = book.df[SRCROW].to_numpy(dtype=np.int64)
+        order = np.argsort(src, kind="mergesort")
+        values = np.full(len(src), np.nan)
+        reason, used, warnings, unmatched = "", [], [], []
+        if tem_dataset_id is None:
+            reason = "No TEM is chosen."
+        else:
+            self._need("tem_dataset", tem_dataset_id, "TEM dataset")
+            pair, overrides = self.alignments(int(tem_dataset_id), int(dataset_id), carearea=ca)
+            groups = [g for g in book.facts.groups if g.layout != "site"]
+            resolved = resolve_alignments(groups, self.project_alignments(carearea=ca), pair)
+            specs = {k: r.spec for k, r in resolved.items()}
+            used = [(k, r.spec.label(), r.origin) for k, r in resolved.items()]
+            used += [("%s/%s" % w, s.label(), "wafer") for w, d in sorted(overrides.items()) for s in d.values()]
+            name = self._csv_name(dataset_id) or str(dataset_id)
+            if not specs and not any(overrides.values()):
+                reason = ("No alignment is in use for csv %s in care area %s: align the TEM series first."
+                          % (name, ca or "(none)"))
+            else:
+                tem = self.tem_for(int(tem_dataset_id), dataset_id=int(dataset_id))
+                unmatched = list(tem.attrs.get("unmatched", []))
+                if not len(tem):
+                    why = sorted({u[5] for u in unmatched})
+                    reason = ("The TEM dataset has no value for the wafers of csv %s (it is of another csv or wafer)%s"
+                              % (name, ": " + "; ".join(why[:3]) if why else "."))
+                else:
+                    values = tem_on_rows(book.df, groups, book.facts.group_grid, specs, overrides, tem, warnings)
+                    if not np.isfinite(values).any():
+                        reason = ("The alignment in use places no TEM value on a row of csv %s in care area %s%s"
+                                  % (name, ca or "(none)", " (" + warnings[0] + ")" if warnings else "."))
+        out = pd.Series(values[order], index=pd.Index(src[order], name=SRCROW), name=TEM, dtype=np.float64)
+        out.attrs.update({"dataset_id": int(dataset_id), "tem_dataset_id": None if tem_dataset_id is None else int(tem_dataset_id),
+                          "carearea": ca, "reason": reason, "n": int(np.isfinite(values).sum()), "n_rows": int(len(src)),
+                          "alignment": used, "warnings": warnings, "unmatched": unmatched})
+        return out
+
+    def tem_common_rows(self, tem_dataset_id: Optional[int], dataset_id: int, columns: Sequence[str],
+                        carearea: Optional[str] = None) -> TemRows:
+        """The rows of csv `dataset_id` (care area `carearea`, None: the csv's only one) where every column of `columns`
+        and TEM (`tem_by_row`) have a value: a `TemRows` with `rows` (indexed by SRCROW; the columns, then 'TEM'), `n`,
+        `reason`, `counts` and `with_tem` per column (and `counts['TEM']`). A column is a feature of the csv (the
+        site book's values) or one of the kept image features at the positions (`position_features`: the table in use;
+        one that is stale or not kept raises WorkspaceError saying so). `n` 0 gives `reason`: why there is no TEM
+        ("No TEM is chosen.", no alignment in use, TEM of another csv: `tem_by_row`'s), else that no row has a value in
+        every column. [thread]"""
+        cols = [str(c) for c in columns]
+        if not cols:
+            raise WorkspaceError("columns names at least one column.")
+        if TEM in cols or len(set(cols)) != len(cols):
+            raise WorkspaceError("columns are different names of the csv's features or image features, never 'TEM' itself.")
+        tem = self.tem_by_row(tem_dataset_id, dataset_id, carearea)
+        ca = tem.attrs["carearea"]
+        book = self._site_book(int(dataset_id), ca)
+        csv_cols = [c for c in cols if c in book.features]
+        other = [c for c in cols if c not in book.features]
+        series = {}
+        if csv_cols:
+            b = book.df.set_index(SRCROW)
+            for c in csv_cols:
+                series[c] = b[c]
+        if other:
+            pf = self.position_features(int(dataset_id), ca, include_stale=False)
+            if pf is None:
+                raise WorkspaceError("No image features are kept at the positions of care area %s (%s asked)."
+                                     % (ca or "(none)", ", ".join(other)))
+            if pf.stale:
+                raise WorkspaceError("The image features kept at the positions do not hold: %s" % pf.stale)
+            lack = [c for c in other if c not in pf.columns]
+            if lack:
+                raise WorkspaceError("The csv has no feature %s, and the image features kept hold none of them."
+                                     % ", ".join(lack))
+            t = pf.table.drop_duplicates(SRCROW).set_index(SRCROW)
+            for c in other:
+                series[c] = t[c]
+        frame = pd.DataFrame({c: series[c].reindex(tem.index).to_numpy(dtype=np.float64) for c in cols}, index=tem.index)
+        frame[TEM] = tem.to_numpy()
+        has = np.isfinite(frame.to_numpy(dtype=np.float64))
+        counts = {c: int(has[:, i].sum()) for i, c in enumerate(cols + [TEM])}
+        with_tem = {c: int((has[:, i] & has[:, -1]).sum()) for i, c in enumerate(cols)}
+        keep = has.all(axis=1)
+        reason = tem.attrs["reason"]
+        if not keep.any() and not reason:
+            reason = ("No row has a value in all of %s and TEM (rows with TEM: %d; with TEM and each column: %s)."
+                      % (", ".join(cols), counts[TEM], ", ".join("%s %d" % (c, with_tem[c]) for c in cols)))
+        return TemRows(frame.loc[keep], int(keep.sum()), reason, cols, counts, with_tem, list(tem.attrs["alignment"]),
+                       list(tem.attrs["warnings"]))
+
     def append_tem_values(self, tem_dataset_id: int, values: pd.DataFrame) -> pd.DataFrame:
         """Add another file's long-form rows to a TEM dataset (one TEM csv per wafer). Structure names must
         be the dataset's (a file may hold fewer); a die already present is replaced. Returns the dataset's
@@ -4216,41 +4553,65 @@ class Workspace(object):
         return areas[0] if areas else ""
 
     def set_placement(self, dataset_id: int, carearea: Optional[str], placement: Placement,
-                      set_by: str = "user") -> Placement:
+                      set_by: str = "user", unit_nm=None) -> Placement:
         """Store `placement` for SEM csv `dataset_id` and care area `carearea` (None: the csv's only one), replacing
         the one stored; the sites' own offsets stay. `set_by` (free text: 'user', 'two points', ...) and the time are
-        stored with it. Returns the placement as stored. DataError for a placement that cannot be used (a scale not
-        positive, a flip not 'none', 'x' or 'y'). The program never calls this by itself (D-50). [any thread]"""
-        p = Placement(float(placement.scale_x), float(placement.scale_y), float(placement.rotation), str(placement.flip),
-                      float(placement.offset_x), float(placement.offset_y), str(set_by or "user"), _now()).check()
+        stored with it. The csv unit (W8-data-pos-features): `unit_nm` ('um', 'mm' or nanometres per csv unit), else
+        `placement.unit_nm` (a scale candidate's placement carries its unit), else the one stored before for this csv
+        and care area (a two-point fit knows no unit), else none (None). Returns the placement as stored, its
+        `unit_nm` included. DataError for a placement that cannot be used (a scale not positive, a flip not 'none',
+        'x' or 'y', a unit not one). The program never calls this by itself (D-50). [any thread]"""
         ca = self._csv_carearea(dataset_id, carearea)
+        if unit_nm is not None:
+            unit = unit_nm_of(unit_nm)
+        elif getattr(placement, "unit_nm", None) is not None:
+            unit = unit_nm_of(placement.unit_nm)
+        else:
+            row = self._one("SELECT unit_nm FROM placement WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca))
+            unit = None if row is None or row[0] is None else float(row[0])
+        p = Placement(float(placement.scale_x), float(placement.scale_y), float(placement.rotation), str(placement.flip),
+                      float(placement.offset_x), float(placement.offset_y), str(set_by or "user"), _now(), unit).check()
         with self._write() as con:
             con.execute("INSERT OR REPLACE INTO placement(dataset_id, carearea, scale_x, scale_y, rotation, flip, "
-                        "offset_x, offset_y, set_by, set_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "offset_x, offset_y, set_by, set_at, unit_nm) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (int(dataset_id), ca, p.scale_x, p.scale_y, p.rotation, p.flip, p.offset_x, p.offset_y,
-                         p.set_by, p.set_at))
+                         p.set_by, p.set_at, p.unit_nm))
         return p
 
     def placement(self, dataset_id: int, carearea: Optional[str] = None) -> Optional[Placement]:
         """The placement stored for SEM csv `dataset_id` and care area `carearea` (None: the csv's only one), or None
-        when none is stored. [any thread]"""
+        when none is stored. Its `unit_nm` is nanometres per csv unit (None when not stored), so `p.matrix()` (pixels
+        per csv unit) and `p.unit_nm` come in one call, as the ROIs in nm need them. [any thread]"""
         ca = self._csv_carearea(dataset_id, carearea)
-        row = self._one("SELECT scale_x, scale_y, rotation, flip, offset_x, offset_y, set_by, set_at FROM placement "
-                        "WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca))
+        row = self._one("SELECT scale_x, scale_y, rotation, flip, offset_x, offset_y, set_by, set_at, unit_nm FROM "
+                        "placement WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca))
         if row is None:
             return None
         return Placement(float(row[0]), float(row[1]), float(row[2]), str(row[3]), float(row[4]), float(row[5]),
-                         str(row[6]), str(row[7]))
+                         str(row[6]), str(row[7]), None if row[8] is None else float(row[8]))
+
+    def set_placement_unit(self, dataset_id: int, carearea: Optional[str], unit_nm) -> Placement:
+        """Keep the csv unit of the stored placement of SEM csv `dataset_id` and care area `carearea` ('um', 'mm' or
+        nanometres per csv unit; None: not known) without touching its numbers or time: nothing placed goes stale.
+        WorkspaceError when no placement is stored. Returns the placement as stored. [any thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        unit = None if unit_nm is None else unit_nm_of(unit_nm)
+        with self._write() as con:
+            n = con.execute("UPDATE placement SET unit_nm = ? WHERE dataset_id = ? AND carearea = ?",
+                            (unit, int(dataset_id), ca)).rowcount
+        if not n:
+            raise WorkspaceError("The csv has no placement stored in care area %s: store one first." % (ca or "(none)"))
+        return self.placement(dataset_id, ca)
 
     def placements(self, dataset_id: Optional[int] = None) -> pd.DataFrame:
         """Every stored placement (of csv `dataset_id`, or of all): columns dataset_id, carearea, scale_x, scale_y,
-        rotation, flip, offset_x, offset_y, set_by, set_at, n_site_offsets (sites with an offset of their own).
-        [any thread]"""
+        rotation, flip, offset_x, offset_y, set_by, set_at, n_site_offsets (sites with an offset of their own), unit_nm
+        (nanometres per csv unit, None when not known). [any thread]"""
         cols = ["dataset_id", "carearea", "scale_x", "scale_y", "rotation", "flip", "offset_x", "offset_y", "set_by",
-                "set_at", "n_site_offsets"]
+                "set_at", "n_site_offsets", "unit_nm"]
         sql = ("SELECT p.dataset_id, p.carearea, p.scale_x, p.scale_y, p.rotation, p.flip, p.offset_x, p.offset_y, "
                "p.set_by, p.set_at, (SELECT COUNT(*) FROM placement_site s WHERE s.dataset_id = p.dataset_id AND "
-               "s.carearea = p.carearea) FROM placement p")
+               "s.carearea = p.carearea), p.unit_nm FROM placement p")
         params = []
         if dataset_id is not None:
             sql += " WHERE p.dataset_id = ?"
@@ -4314,14 +4675,21 @@ class Workspace(object):
 
     def placed_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
                     features: Optional[Sequence[str]] = None, image_size: Optional[Sequence[int]] = None,
-                    placement: Optional[Placement] = None, site_offset: Optional[Sequence[float]] = None
-                    ) -> pd.DataFrame:
+                    placement: Optional[Placement] = None, site_offset: Optional[Sequence[float]] = None,
+                    refined=False) -> pd.DataFrame:
         """`site_positions(dataset_id, site, carearea, features)` with the pixel of each position on the site's image:
         columns image_x, image_y (col, row of pixel centres; `placement.place`). `placement`: the stored one of the
         site's care area by default (WorkspaceError when none is stored); `site_offset`: the site's stored one by
         default ((0, 0) for none); `image_size` (width, height): the size of the site's image in the csv's folders
         by default (its header only). The reference point is `site_centre` of every row of the site in that care
-        area. attrs: those of site_positions, and placement, site_offset, centre, image_size. [thread]"""
+        area. attrs: those of site_positions, and placement, site_offset, centre, image_size, proof (D-51: the
+        ProofStatus of the stored placement of that care area, as placement_accepted gives it; image features of
+        these pixels are taken only when `attrs["proof"].accepted` and the placement used is the stored one).
+        `refined` (D-53): True (the set IMG_DX / IMG_DY read) or a channel's name adds the columns refined_x,
+        refined_y (the refined pixel of each position, as stored: the level-2 point where not found; NaN without a
+        stored point) and refined_found, and attrs["refined"] = {channel, best_point, set_at, stale}; a stale set or
+        site gives NaN and False there, its words in attrs["refined"]["stale"] (never used silently); nothing stored:
+        NaN, False and attrs["refined"] None. [thread]"""
         pos = self.site_positions(dataset_id, site, carearea=carearea, features=features)
         ca = pos.attrs["carearea"]
         if placement is None:
@@ -4344,7 +4712,25 @@ class Workspace(object):
         out[PLACED_COLUMNS[0]] = px[:, 0]
         out[PLACED_COLUMNS[1]] = px[:, 1]
         out.attrs.update({"placement": placement, "site_offset": (float(site_offset[0]), float(site_offset[1])),
-                          "centre": centre, "image_size": (int(image_size[0]), int(image_size[1]))})
+                          "centre": centre, "image_size": (int(image_size[0]), int(image_size[1])),
+                          "proof": self._proof_status(int(dataset_id), ca)})
+        if refined is not False and refined is not None:
+            n = len(out)
+            rx, ry, rf = np.full(n, np.nan), np.full(n, np.nan), np.zeros(n, dtype=bool)
+            rp = self.refined_points(dataset_id, ca, channel=None if refined is True else str(refined),
+                                     sites=[int(site)], align=False)
+            info = None
+            if rp is not None:
+                r = rp.sites.get(int(site))
+                stale = rp.stale or (r.stale if r is not None else "")
+                info = {"channel": rp.channel, "best_point": rp.best_point, "set_at": rp.set_at, "stale": stale}
+                if r is not None and not stale and n:
+                    a = aligned(r, out[SRCROW].to_numpy(dtype=np.int64))
+                    rx, ry, rf = a.refined_px[:, 0], a.refined_px[:, 1], a.found
+            out[REFINED_COLUMNS[0]] = rx
+            out[REFINED_COLUMNS[1]] = ry
+            out[REFINED_COLUMNS[2]] = rf
+            out.attrs["refined"] = info
         return out
 
     @staticmethod
@@ -4401,7 +4787,7 @@ class Workspace(object):
     # mtime and images.DERIVED_VERSION)
 
     def _site_files(self, site: Optional[int], dataset_id: Optional[int] = None,
-                    folder: Optional[str] = None) -> pd.DataFrame:
+                    folder: Optional[str] = None, source_id: Optional[int] = None) -> pd.DataFrame:
         """The image files (not missing) of site `site` (None: every site) in the folders of csv `dataset_id`, or in
         `folder`, or (neither) in every folder: columns folder, site, channel, path, by folder, site, channel."""
         sql = ("SELECT f.folder, i.site, i.channel, f.path FROM image i JOIN file f ON f.id = i.file_id "
@@ -4409,6 +4795,9 @@ class Workspace(object):
         params = []
         if dataset_id is not None and folder is not None:
             raise WorkspaceError("Name the csv or the folder of a site's images, not both.")
+        if source_id is not None:
+            sql += " AND f.source_id = ?"
+            params.append(int(source_id))
         if dataset_id is not None:
             self._need("sem_dataset", dataset_id, "SEM dataset")
             sql += " AND fo.dataset_id = ?"
@@ -4459,8 +4848,10 @@ class Workspace(object):
                              counts[ch], ch, int(site))) if two else ""})
         if SUM_EXTERNAL not in counts:
             got = self._sum_external_files(files, int(site))
-            rows.append({"channel": SUM_EXTERNAL, "path": "", "derived": True, "available": got[0] is not None,
-                         "cached": got[0] is not None and os.path.isfile(self._derived_path(got[0])),
+            have = got[0] is not None and os.path.isfile(self._sumex_path(got[0], int(site)))
+            rows.append({"channel": SUM_EXTERNAL, "derived": True, "available": got[0] is not None,
+                         "path": self._sumex_path(got[0], int(site)) if have else "",
+                         "cached": have or (got[0] is not None and os.path.isfile(self._derived_path(got[0]))),
                          "missing": got[1], "note": got[2]})
         return pd.DataFrame(rows, columns=["channel", "path", "derived", "available", "cached", "missing", "note"])
 
@@ -4483,23 +4874,19 @@ class Workspace(object):
     def _derived_path(self, paths: Sequence[str]) -> str:
         return os.path.join(self.cache_dir, DERIVED_FOLDER, derived_key(SUM_EXTERNAL, paths) + ".npy")
 
-    def _sum_external(self, paths: Sequence[str]) -> Tuple[np.ndarray, bool]:
-        """(sumExternal of the four files, whether it was computed now): read from cache/derived, else the mean taken
-        (`images.mean_of_images`) and written there (temp file, os.replace)."""
-        out = self._derived_path(paths)
-        if os.path.isfile(out):
-            try:
-                arr = np.load(out, allow_pickle=False)
-                if arr.ndim == 2 and arr.dtype == np.float32:
-                    return arr, False
-            except (OSError, ValueError):
-                pass                                   # unreadable: taken again and written over
-        arr = mean_of_images(paths)
+    def _sumex_path(self, paths: Sequence[str], site: int) -> str:
+        """W11: the image file of a site's sumExternal, `SumEx_Site_<site>.tiff` (a float32 tiff: exact, the values
+        of the .npy), in the workspace's derived folder under the key of the four files, never in the data folders."""
+        return os.path.join(self.cache_dir, DERIVED_FOLDER, SUMEX_FOLDER, derived_key(SUM_EXTERNAL, paths),
+                            SUMEX_FILE % int(site))
+
+    def _keep_file(self, out: str, write) -> None:
+        """`write(fh)` into a temp file beside `out`, then os.replace (a reader never sees half a file)."""
         os.makedirs(os.path.dirname(out), exist_ok=True)
         tmp = "%s.%d.%d.tmp" % (out, os.getpid(), threading.get_ident())
         try:
             with open(tmp, "wb") as fh:
-                np.save(fh, arr, allow_pickle=False)
+                write(fh)
             try:
                 os.replace(tmp, out)
             except PermissionError:
@@ -4513,7 +4900,99 @@ class Workspace(object):
                     os.remove(tmp)
                 except OSError:
                     pass
-        return arr, True
+
+    def _sumex_unit(self, paths: Sequence[str], site: int) -> str:
+        """The marker of a site's four files (their paths only, not size or mtime): it holds the key whose files are
+        the current ones, so the files of an older key can be found and removed (W11-data-sumex-size)."""
+        text = "\n".join([str(int(site))] + [os.path.abspath(p) for p in paths])
+        return os.path.join(self.cache_dir, DERIVED_FOLDER, SUMEX_FOLDER, hashlib.sha1(text.encode("utf-8")).hexdigest()
+                            + ".current")
+
+    def _remove_own(self, path: str, warns: Optional[List[str]]) -> None:
+        """Remove one of our own derived files (never a path outside the workspace's derived folder); a failure is a
+        warning (appended to `warns`, else a RuntimeWarning), not an error."""
+        top = os.path.abspath(os.path.join(self.cache_dir, DERIVED_FOLDER)) + os.sep
+        if not os.path.abspath(path).startswith(top) or not os.path.isfile(path):
+            return
+        try:
+            os.remove(path)
+        except OSError as e:
+            text = "%s: the old file %s was not removed: %s" % (SUM_EXTERNAL, path, e)
+            if warns is not None:
+                warns.append(text)
+            else:
+                warnings.warn(text, RuntimeWarning)
+            return
+        if os.path.basename(os.path.dirname(os.path.dirname(path))) == SUMEX_FOLDER:
+            try:
+                os.rmdir(os.path.dirname(path))          # the key's folder, when it is empty now
+            except OSError:
+                pass
+
+    def _sumex_current(self, paths: Sequence[str], site: int, key: str, warns: Optional[List[str]]) -> None:
+        """Make `key` the current one of this site's four files; remove what an older key left (its tiff and its
+        .npy). Only our own files under the derived folder."""
+        marker = self._sumex_unit(paths, site)
+        old = ""
+        try:
+            with open(marker, "r") as fh:
+                old = fh.read().strip()
+        except OSError:
+            pass
+        if old == key:
+            return
+        if re.fullmatch(r"[0-9a-f]{40}", old or ""):
+            self._remove_own(os.path.join(self.cache_dir, DERIVED_FOLDER, SUMEX_FOLDER, old, SUMEX_FILE % int(site)), warns)
+            self._remove_own(os.path.join(self.cache_dir, DERIVED_FOLDER, old + ".npy"), warns)
+        try:
+            self._keep_file(marker, lambda fh: fh.write(key.encode("ascii")))
+        except WorkspaceError as e:
+            text = "%s: the note of the current file was not kept: %s" % (SUM_EXTERNAL, e)
+            if warns is not None:
+                warns.append(text)
+            else:
+                warnings.warn(text, RuntimeWarning)
+
+    @staticmethod
+    def _save_sumex(fh, arr: np.ndarray) -> None:
+        """The mean as a float32 tiff, LZW compressed (lossless; Pillow's libtiff mode F takes tiff_lzw and
+        tiff_adobe_deflate, both round-trip exactly; LZW writes 9x faster for 10 % more bytes). The file holds the
+        mean itself, not a coded value."""
+        img = Image.fromarray(np.ascontiguousarray(arr, dtype=np.float32))
+        img.save(fh, format="TIFF", compression=SUMEX_COMPRESSION)
+        del img
+
+    def _sum_external(self, paths: Sequence[str], site: int, warns: Optional[List[str]] = None
+                      ) -> Tuple[np.ndarray, bool]:
+        """(sumExternal of the four files, whether it was computed now). W11-data-sumex-size: one file per site, the
+        tiff `_sumex_path` (float32, LZW), is the values' source. A workspace of before keeps working: a site with the
+        old .npy and no tiff reads the .npy and gets its tiff; one with both reads the tiff. Once the tiff is on disk
+        the old .npy of that key is removed (own file; a failure is a warning). The files of an older key of the same
+        four paths (a Topography file changed) are removed when the new key's tiff stands."""
+        tiff, npy = self._sumex_path(paths, int(site)), self._derived_path(paths)
+        arr, fresh = None, False
+        if os.path.isfile(tiff):
+            try:
+                got = load_image_array(tiff)
+                if got.ndim == 2 and got.dtype == np.float32:
+                    arr = got
+            except DataError:
+                pass                                   # unreadable: taken again and written over
+        have_tiff = arr is not None
+        if arr is None and os.path.isfile(npy):
+            try:
+                got = np.load(npy, allow_pickle=False)
+                if got.ndim == 2 and got.dtype == np.float32:
+                    arr = got
+            except (OSError, ValueError):
+                pass
+        if arr is None:
+            arr, fresh = mean_of_images(paths), True
+        if not have_tiff:
+            self._keep_file(tiff, lambda fh: self._save_sumex(fh, arr))
+        self._remove_own(npy, warns)
+        self._sumex_current(paths, int(site), os.path.basename(os.path.dirname(tiff)), warns)
+        return arr, fresh
 
     def read_channel(self, site: int, channel: str, dataset_id: Optional[int] = None, folder: Optional[str] = None,
                      crop_bottom: int = 0) -> np.ndarray:
@@ -4533,7 +5012,7 @@ class Workspace(object):
             paths, _missing, note = self._sum_external_files(files, int(site))
             if paths is None:
                 raise DataError(note)
-            arr = self._sum_external(paths)[0]
+            arr = self._sum_external(paths, int(site))[0]
         else:
             if not len(own):
                 raise DataError("Site %d has no image of channel %s here." % (int(site), ch))
@@ -4549,28 +5028,1376 @@ class Workspace(object):
         return np.ascontiguousarray(arr)
 
     def build_sum_external(self, dataset_id: Optional[int] = None, folder: Optional[str] = None,
-                           sites: Optional[Sequence[int]] = None, cancel=None, progress=None) -> Dict[str, Any]:
-        """Take sumExternal of every site (or of `sites`) in the folders of csv `dataset_id`, or in `folder`, that
-        lacks it in the cache: a job ahead of the viewer and the feature extraction. Returns {"computed": n, "cached":
-        n, "lacking": {site: note}} (a site without its four Topography images, or with one twice). [thread]"""
-        if dataset_id is None and folder is None:
-            raise WorkspaceError("Name the csv (dataset_id=) or the folder (folder=) of the images.")
-        files = self._site_files(None, dataset_id=dataset_id, folder=folder)
-        want = sorted(set(int(s) for s in files["site"])) if len(files) else []
+                           sites: Optional[Sequence[int]] = None, cancel=None, progress=None,
+                           source_id: Optional[int] = None) -> Dict[str, Any]:
+        """Take sumExternal of every site (or of `sites`) in the folders of csv `dataset_id`, or in `folder`, or of
+        every image folder of source `source_id` (W11: a site is then a folder's site), that lacks it in the cache,
+        and write each one's image file `SumEx_Site_<N>.tiff` (see `_sumex_path`): a job ahead of the viewer and the
+        feature extraction. Returns {"computed": n, "cached": n, "lacking": {site: note}} (a site without its four
+        Topography images, or with one twice; with `source_id` the key is "<folder>|<site>"; "warnings": files of an
+        older key that could not be removed). One file a site (the tiff, LZW float32): the .npy of before is removed
+        once the tiff stands, and the files of an older key of the same four paths when one of them changed. [thread]"""
+        if dataset_id is None and folder is None and source_id is None:
+            raise WorkspaceError("Name the csv (dataset_id=), the folder (folder=) or the source (source_id=) of the "
+                                 "images.")
+        files = self._site_files(None, dataset_id=dataset_id, folder=folder, source_id=source_id)
+        if source_id is not None:                       # a source holds many folders: a site of each is its own
+            units = sorted(set((str(f), int(s)) for f, s in zip(files["folder"], files["site"]))) if len(files) else []
+        else:
+            units = [(None, s) for s in sorted(set(int(s) for s in files["site"]))] if len(files) else []
         if sites is not None:
             keep = set(int(s) for s in sites)
-            want = [s for s in want if s in keep] + sorted(keep - set(want))
+            units = [u for u in units if u[1] in keep] + [(None, s) for s in sorted(keep - set(u[1] for u in units))]
         report = ProgressThrottle(progress)
-        out = {"computed": 0, "cached": 0, "lacking": {}}
-        for i, s in enumerate(want):                    # a loop over sites (files)
+        out = {"computed": 0, "cached": 0, "lacking": {}, "warnings": []}
+        for i, (fold, s) in enumerate(units):           # a loop over sites (files)
             check_cancel(cancel)
-            paths, _missing, note = self._sum_external_files(files.loc[files["site"] == s], s)
+            at = files.loc[files["site"] == s] if fold is None else files.loc[(files["site"] == s) & (files["folder"] == fold)]
+            paths, _missing, note = self._sum_external_files(at, s)
+            key = s if fold is None else "%s|%d" % (fold, s)
             if paths is None:
-                out["lacking"][s] = note
-            elif self._sum_external(paths)[1]:
+                out["lacking"][key] = note
+            elif self._sum_external(paths, s, out["warnings"])[1]:
                 out["computed"] += 1
             else:
                 out["cached"] += 1
-            report((i + 1) / float(max(1, len(want))), "%s of site %d" % (SUM_EXTERNAL, s))
-        report(1.0, "%s: %d sites" % (SUM_EXTERNAL, len(want)), force=True)
+            report((i + 1) / float(max(1, len(units))), "%s of site %d" % (SUM_EXTERNAL, s))
+        report(1.0, "%s: %d sites" % (SUM_EXTERNAL, len(units)), force=True)
         return out
+
+    # D-53 (W8-data-refined-store, E-473): the refined points of a csv's positions, per csv, care area and channel
+    # (semlab.data.refined). A set stands on the placement stored when it was set, each site on its own offset and its
+    # image files then (path, size, mtime_ns): a change of either makes them stale, which every read says, and a stale
+    # point is never read as a feature or beside the placed ones. IMG_DX / IMG_DY (the moves in csv units) enter the
+    # csv's table from the set the care area uses: the latest one not stale (`refined_sets()["used"]`).
+
+    _REFINE_COLS = ("id, carearea, channel, best_col, best_row, placement_json, made_by, version, set_at, digest, "
+                    "info_json, structure, point, lines_json")
+
+    @staticmethod
+    def _placement_fields(p) -> list:
+        return [float(p[0]), float(p[1]), float(p[2]), str(p[3]), float(p[4]), float(p[5])]
+
+    @staticmethod
+    def _stamps(paths: Sequence[str]) -> List[list]:
+        out = []
+        for p in paths:
+            try:
+                st = os.stat(p)
+                out.append([str(p), int(st.st_size), int(st.st_mtime_ns)])
+            except OSError:
+                out.append([str(p), -1, -1])
+        return out
+
+    def _channel_paths(self, rows: Sequence[Tuple[str, str]], channel: str, site: int) -> List[str]:
+        """The files read_channel reads for `channel` of one site: its own file(s) (the name in any case), else for
+        sumExternal the four Topography files; [] for none."""
+        own = sorted(p for c, p in rows if str(c).lower() == str(channel).lower())
+        if own or channel not in DERIVED_CHANNELS:
+            return own
+        files = pd.DataFrame({"channel": [c for c, _ in rows], "path": [p for _, p in rows]})
+        return list(self._sum_external_files(files, int(site))[0] or [])
+
+    def _site_image_rows(self, dataset_id: int, sites: Sequence[int]) -> Dict[int, List[Tuple[str, str]]]:
+        """{site: [(channel, path)]} of the image files (not missing) of `sites` in the folders of csv `dataset_id`."""
+        want = sorted(set(int(s) for s in sites))
+        out = {s: [] for s in want}       # type: Dict[int, List[Tuple[str, str]]]
+        for i in range(0, len(want), BATCH):
+            part = want[i:i + BATCH]
+            for s, c, p in self._query(
+                    "SELECT i.site, i.channel, f.path FROM image i JOIN file f ON f.id = i.file_id JOIN image_folder fo "
+                    "ON fo.folder = f.folder WHERE f.status != 'missing' AND fo.dataset_id = ? AND i.site IN (%s)"
+                    % ", ".join("?" * len(part)), [int(dataset_id)] + part):
+                out[int(s)].append((str(c), str(p)))
+        return out
+
+    def _refine_sets(self, dataset_id: int, carearea: Optional[str] = None, channel: Optional[str] = None,
+                     load: Optional[str] = None, sites: Optional[Sequence[int]] = None) -> List[RefinedPoints]:
+        """The stored sets of csv `dataset_id` (of one care area / channel when named), each with its staleness, its
+        sites' staleness and whether IMG_DX / IMG_DY read it (decided over every set of its care area, so a care
+        area named reads the same answer). `load`: 'used' reads the arrays of the used sets' sites not stale, 'all'
+        those of every set (of `sites` when given); None reads no array (RefinedSite with empty arrays)."""
+        rows = self._query("SELECT " + self._REFINE_COLS + " FROM refine_set WHERE dataset_id = ? ORDER BY carearea, "
+                           "set_at, id", (int(dataset_id),))
+        if not rows:
+            return []
+        ids = [int(r[0]) for r in rows]
+        srows = self._query("SELECT set_id, site, n, offset_x, offset_y, files_json FROM refine_site WHERE set_id IN "
+                            "(%s) ORDER BY set_id, site" % ", ".join("?" * len(ids)), ids)
+        pl_now = {str(r[0]): self._placement_fields(r[1:]) for r in self._query(
+            "SELECT carearea, scale_x, scale_y, rotation, flip, offset_x, offset_y FROM placement WHERE dataset_id = ?",
+            (int(dataset_id),))}
+        off_now = {(str(r[0]), int(r[1])): (float(r[2]), float(r[3])) for r in self._query(
+            "SELECT carearea, site, offset_x, offset_y FROM placement_site WHERE dataset_id = ?", (int(dataset_id),))}
+        roi_now = {str(r.carearea): r for r in self._roi_records(int(dataset_id))}
+        imgs = self._site_image_rows(int(dataset_id), [int(r[1]) for r in srows])
+        by_set = {}
+        for sid, site, n, ox, oy, fj in srows:
+            by_set.setdefault(int(sid), []).append((int(site), int(n), float(ox), float(oy), fj))
+        out = []
+        for sid, ca, ch, bc, br, pj, mb, ver, at, dg, ij, structure, point, lj in rows:
+            pdict = json.loads(pj)
+            then = [pdict["scale_x"], pdict["scale_y"], pdict["rotation"], pdict["flip"], pdict["offset_x"],
+                    pdict["offset_y"]]
+            now = pl_now.get(str(ca))
+            area = str(ca) or "(none)"
+            if now is None:
+                why = "the placement of care area %s was cleared after the points were found (%s)" % (area, at)
+            elif now != self._placement_fields(then):
+                why = "the placement of care area %s changed after the points were found (%s)" % (area, at)
+            else:
+                why = ""
+            if not why and str(structure or "grid") == "lines":          # D-57: the ROIs it was read with
+                then_rois = (json.loads(lj or "{}").get("rois"))
+                if then_rois is not None:
+                    why = roi_changed_words(str(ca), at, then_rois, roi_now.get(str(ca)))
+            rp = RefinedPoints(int(dataset_id), str(ca), str(ch), (float(bc), float(br)),
+                               Placement(float(pdict["scale_x"]), float(pdict["scale_y"]), float(pdict["rotation"]),
+                                         str(pdict["flip"]), float(pdict["offset_x"]), float(pdict["offset_y"]),
+                                         str(pdict.get("set_by", "")), str(pdict.get("set_at", ""))),
+                               {}, str(at), str(mb), str(ver), json.loads(ij or "{}"), str(dg), why)
+            rp.set_id = int(sid)
+            rp.structure = str(structure or "grid")
+            if rp.structure == "lines":
+                raw = json.loads(lj or "{}")
+                rp.point = str(point)
+                rp.lines = lines_info(raw)
+                rp.point_set_at = str(raw.get("point_set_at") or at)
+                rp.other_digest = point_digest(str(raw.get("base_digest", "")),
+                                               POINTS[1 - POINTS.index(rp.point)] if rp.point in POINTS else "")
+            for site, n, ox, oy, fj in by_set.get(int(sid), []):       # a loop over the set's sites
+                rp.site_offsets[site] = (ox, oy)
+                rp.n_positions[site] = n
+                w = ""
+                if off_now.get((str(ca), site), (0.0, 0.0)) != (ox, oy):
+                    w = "site %d's own offset changed after the points were found (%s)" % (site, at)
+                else:
+                    stamps = self._stamps(self._channel_paths(imgs.get(site, []), str(ch), site))
+                    if stamps != json.loads(fj):
+                        then_paths = {p: (sz, mt) for p, sz, mt in json.loads(fj)}
+                        moved = [os.path.basename(p) for p, sz, mt in stamps if then_paths.get(p) != (sz, mt)]
+                        gone = [os.path.basename(p) for p in then_paths if p not in {q for q, _, _ in stamps}]
+                        w = "site %d's %s image files changed after the points were found (%s): %s" % (
+                            site, ch, at, ", ".join((moved + ["%s gone" % g for g in gone])[:4]) or "another file")
+                rp.sites[site] = RefinedSite(site, np.zeros(0, np.int64), np.zeros((0, 2)), np.zeros((0, 2)),
+                                             np.zeros((0, 2)), np.zeros(0), np.zeros(0, bool), np.zeros(0, bool), w)
+            out.append(rp)
+        for ca in sorted(set(rp.carearea for rp in out)):       # the used set of each care area
+            good = [rp for rp in out if rp.carearea == ca and not rp.stale and
+                    any(not s.stale for s in rp.sites.values())]
+            if good:
+                use = max(good, key=lambda rp: (rp.set_at, rp.set_id))
+                use.used = True
+                st = self._proof_status(int(dataset_id), ca)            # D-51: features from an accepted placement
+                if not st.accepted:
+                    use.refused = st.words
+                elif st.proof.points == "refined" and st.proof.refined_channel != use.channel:
+                    use.refused = ("The placement score of care area %s was read at the refined points of channel "
+                                   "%s, not at those of channel %s: score it at them; image features are not "
+                                   "taken from them (D-51)." % (ca or "(none)", st.proof.refined_channel,
+                                                                 use.channel))
+        if carearea is not None:
+            out = [rp for rp in out if rp.carearea == carearea]
+        if channel is not None:
+            out = [rp for rp in out if rp.channel == channel]
+        if load is not None:
+            want = None if sites is None else set(int(s) for s in sites)
+            for rp in out:                                        # a loop over the sets (a few)
+                if load == "used" and (not rp.used or rp.refused):
+                    continue
+                take = [s for s, r in rp.sites.items() if (want is None or s in want)
+                        and (load == "all" or not (rp.stale or r.stale))]
+                if not take:
+                    continue
+                got = self._query("SELECT site, n, " + ", ".join(BLOBS + LINES_BLOBS) + " FROM refine_site WHERE "
+                                  "set_id = ? AND site IN (%s)" % ", ".join("?" * len(take)), [rp.set_id] + take)
+                point0 = str((rp.lines or {}).get("point0", ""))
+                for r in got:
+                    rp.sites[int(r[0])] = unpack(int(r[0]), int(r[1]), r[2:], rp.sites[int(r[0])].stale, rp.point,
+                                                 point0)
+            if want is not None:
+                for rp in out:
+                    rp.sites = {s: r for s, r in rp.sites.items() if s in want}
+        return out
+
+    def _refined_used(self, dataset_id: int, points: bool = False) -> Tuple[str, List[RefinedPoints]]:
+        """(the signature of the csv's refinement state, its sets): '' and [] for a csv without a stored set. The
+        signature changes with any set stored, cleared, gone stale or used otherwise, so the table key it joins
+        (`_sem_cache_key`) names the table with those moves. `points`: the used sets' arrays read (sites not stale)."""
+        sets = self._refine_sets(int(dataset_id), load="used" if points else None)
+        if not sets:
+            return "", []
+        state = [[rp.carearea, rp.channel, rp.digest, bool(rp.used), rp.stale != "",
+                  sorted([s, r.stale != ""] for s, r in rp.sites.items()), rp.refused != "", rp.structure, rp.point]
+                 for rp in sets]            # D-57: the kind and the point in use too (a table of the table cache says them)
+        return hashlib.sha1(json.dumps(state).encode("utf-8")).hexdigest()[:12], sets
+
+    @staticmethod
+    def _with_moves(table: SemTable, sets: Sequence[RefinedPoints]) -> SemTable:
+        """D-53: `table` with the features IMG_DX and IMG_DY (after its own): the used sets' moves in csv units at the
+        rows of their found positions (SRCROW, in the set's care area), NaN elsewhere (a position not found, not
+        refined, of a stale site or set). A csv holding a column of that name keeps its own (said in the warnings).
+        A stale set is said in the warnings. D-51: a used set whose care area has no accepted placement (`refused`)
+        gives nothing, its words in the warnings; none left: the table is the csv's own."""
+        df = table.df
+        for rp in sets:
+            stale = rp.stale_sites()
+            if stale:
+                why = rp.stale or "; ".join(stale[s] for s in sorted(stale)[:3])
+                table.warnings.append("The refined points of care area %s (channel %s) are stale on %d of %d sites "
+                                      "(%s): %s and %s are not read there; refine again." % (
+                                          rp.carearea or "(none)", rp.channel, len(stale), len(rp.sites), why,
+                                          IMG_DX, IMG_DY))
+            if rp.used and rp.refused:
+                table.warnings.append("%s and %s of care area %s are not offered: %s" % (
+                    IMG_DX, IMG_DY, rp.carearea or "(none)", rp.refused))
+        sets = [rp for rp in sets if rp.used and not rp.refused]       # D-51: an accepted placement only
+        if not sets:
+            return table
+        own = [c for c in MOVE_FEATURES if c in df.columns]
+        if own:
+            table.warnings.append("The csv has a column %s of its own: the moves of its refined points are not "
+                                  "offered under that name." % ", ".join(own))
+            return table
+        n = len(df)
+        dx, dy = np.full(n, np.nan), np.full(n, np.nan)
+        src = pd.to_numeric(df[SRCROW], errors="coerce").fillna(-1).to_numpy(dtype=np.int64) if n else \
+            np.zeros(0, dtype=np.int64)
+        order = np.argsort(src, kind="mergesort")
+        keys = src[order]
+        cas = df[CAREAREA].astype(str).to_numpy() if CAREAREA in df.columns else np.full(n, "", dtype=object)
+        for rp in sets:
+            if not rp.used:
+                continue
+            for s, r in rp.sites.items():                       # a loop over the used set's sites
+                if r.stale or not len(r.srcrow):
+                    continue
+                ok = r.found & np.isfinite(r.move_units).all(axis=1)
+                want = r.srcrow[ok]
+                if not len(want) or not n:
+                    continue
+                pos = np.minimum(np.searchsorted(keys, want), n - 1)
+                hit = keys[pos] == want
+                rows = order[pos[hit]]
+                same = cas[rows] == rp.carearea
+                rows = rows[same]
+                mv = r.move_units[ok][hit][same]
+                dx[rows] = mv[:, 0]
+                dy[rows] = mv[:, 1]
+        df[IMG_DX] = dx
+        df[IMG_DY] = dy
+        # D-57: which point the moves are of, per care area ('peak' | 'centre' for the kind lines, '' for a grid set)
+        df.attrs["image_moves"] = {rp.carearea: {"structure": rp.structure, "point": rp.point} for rp in sets}
+        table.features = list(table.features) + list(MOVE_FEATURES)
+        return table
+
+    def set_refined(self, dataset_id: int, carearea: Optional[str], result, channel: Optional[str] = None,
+                    placement: Optional[Placement] = None, site_offsets: Optional[Mapping[int, Sequence[float]]] = None,
+                    made_by: str = "") -> RefinedPoints:
+        """Keep the refined points of SEM csv `dataset_id`, care area `carearea` (None: the csv's only one) and the
+        channel they were found on, replacing the ones stored for that csv, care area and channel (another care area
+        or channel is not touched). `result`: builder-ml's RefineResult or a mapping of the same names
+        (semlab.data.refined says the exact shape); every site's `keys` are its positions' SRCROW, rows of that site
+        in that care area as site_positions gives them (DataError otherwise, naming the site). `channel`: the
+        result's own by default. `placement`: the one the points were found on, by default the one stored (a
+        WorkspaceError when none is; one other than the stored one makes the set stale at once, as a later change of
+        the stored one does); `site_offsets` {site: (x, y)}: those used, by default each site's stored one.
+        Kept with them: the best point, the placement and offsets, each site's image files of that channel (path,
+        size, mtime_ns), the time, `made_by` (the caller's words, e.g. 'semlab.ml.refine 1') and REFINED_VERSION.
+        Returns the set as `refined_points(..., align=False)` reads it. [thread]"""
+        req = refine_request(result, channel=channel)
+        ca = self._csv_carearea(dataset_id, carearea)
+        if placement is None:
+            placement = self.placement(dataset_id, ca)
+            if placement is None:
+                raise WorkspaceError("The csv has no placement stored in care area %s: the refined points stand on "
+                                     "one; store it first, or pass placement=." % (ca or "(none)"))
+        p = Placement(float(placement.scale_x), float(placement.scale_y), float(placement.rotation),
+                      str(placement.flip), float(placement.offset_x), float(placement.offset_y),
+                      str(getattr(placement, "set_by", "") or ""), str(getattr(placement, "set_at", "") or "")).check()
+        book = self._site_book(int(dataset_id), ca)
+        rows_all = book.df[SRCROW].to_numpy(dtype=np.int64)
+        for s in req.sites:                                       # a loop over the sites
+            span = book.spans.get(int(s.site))
+            if span is None:
+                raise DataError("The csv has no row of site %d in care area %s." % (s.site, ca or "(none)"))
+            bad = ~np.isin(s.srcrow, rows_all[span[0]:span[1]])
+            if bad.any():
+                raise DataError("Site %d: %d of its %d keys are not rows of the site in care area %s (first: SRCROW "
+                                "%d): the keys are site_positions' SRCROW." % (
+                                    s.site, int(bad.sum()), len(s.srcrow), ca or "(none)", int(s.srcrow[bad][0])))
+        so = self.site_offsets(dataset_id, ca)
+        stored_offs = dict(zip(so["site"].tolist(), zip(so["offset_x"].tolist(), so["offset_y"].tolist())))
+        imgs = self._site_image_rows(int(dataset_id), [s.site for s in req.sites])
+        packed, site_rows = [], []
+        lines = req.lines
+        matrix = p.matrix() if lines is not None else None
+        for s in req.sites:
+            if site_offsets is not None and int(s.site) in site_offsets:
+                off = site_offsets[int(s.site)]
+                off = (float(off[0]), float(off[1]))
+            else:
+                off = tuple(float(v) for v in stored_offs.get(int(s.site), (0.0, 0.0)))
+            b = pack(s, other_moves(s, req.point, matrix) if lines is not None else None)
+            packed.append((int(s.site), b))
+            files = self._stamps(self._channel_paths(imgs.get(int(s.site), []), req.channel, int(s.site)))
+            site_rows.append((int(s.site), len(s.srcrow), off[0], off[1], json.dumps(files)) +
+                             tuple(sqlite3.Binary(b[k]) for k in BLOBS + LINES_BLOBS))
+        dg = digest(req.channel, req.best_point, packed, lines)
+        at = _now()
+        if lines is not None:                          # D-57: the base digest, then the one with the point in use
+            lines = dict(lines, base_digest=dg, point_set_at=at)
+            if "rois" not in lines:                    # W10-data-rois: the ROIs kept now are those it was read with
+                kept = self.rois(dataset_id, ca)
+                lines["rois"] = {"x": None if kept is None or kept.roi_x is None else list(kept.roi_x),
+                                 "y": None if kept is None or kept.roi_y is None else list(kept.roi_y)}
+            dg = point_digest(dg, req.point)
+        pj = json.dumps({"scale_x": p.scale_x, "scale_y": p.scale_y, "rotation": p.rotation, "flip": p.flip,
+                         "offset_x": p.offset_x, "offset_y": p.offset_y, "set_by": p.set_by, "set_at": p.set_at})
+        with self._write() as con:
+            old = con.execute("SELECT id FROM refine_set WHERE dataset_id = ? AND carearea = ? AND channel = ?",
+                              (int(dataset_id), ca, req.channel)).fetchone()
+            if old is not None:
+                con.execute("DELETE FROM refine_site WHERE set_id = ?", (int(old[0]),))
+                con.execute("DELETE FROM refine_set WHERE id = ?", (int(old[0]),))
+            cur = con.execute("INSERT INTO refine_set(dataset_id, carearea, channel, best_col, best_row, placement_json, "
+                              "made_by, version, set_at, digest, info_json, structure, point, lines_json) VALUES "
+                              "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                              (int(dataset_id), ca, req.channel, req.best_point[0], req.best_point[1], pj,
+                               str(made_by or ""), REFINED_VERSION, at, dg, json.dumps(req.info), req.structure,
+                               req.point, json.dumps(lines if lines is not None else {})))
+            sid = int(cur.lastrowid)
+            con.executemany("INSERT INTO refine_site(set_id, site, n, offset_x, offset_y, files_json, " +
+                            ", ".join(BLOBS + LINES_BLOBS) + ") VALUES (?, ?, ?, ?, ?, ?" + ", ?" * 12 + ")",
+                            [(sid,) + r for r in site_rows])
+        return self.refined_points(dataset_id, ca, channel=req.channel, align=False)
+
+    def refined_points(self, dataset_id: int, carearea: Optional[str] = None, channel: Optional[str] = None,
+                       sites: Optional[Sequence[int]] = None, align: bool = True) -> Optional[RefinedPoints]:
+        """The refined points stored for SEM csv `dataset_id`, care area `carearea` (None: the csv's only one) and
+        `channel` (None: the set IMG_DX / IMG_DY read, else the latest stored), or None when none is stored. Every
+        site's arrays (of `sites` when given), stale ones too: `stale` (the set) and each site's `stale` say why
+        they are not to be used. `align`: each site's arrays in site_positions(dataset_id, site, carearea)'s row
+        order (a position without a stored point: NaN, found False, stored False); else in the stored order.
+        Floats come back to the last bit. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        sets = self._refine_sets(int(dataset_id), carearea=ca, channel=channel, load="all", sites=sites)
+        if not sets:
+            return None
+        rp = next((r for r in sets if r.used), None) if channel is None else sets[0]
+        if rp is None:
+            rp = max(sets, key=lambda r: (r.set_at, r.set_id))
+        if align and rp.sites:
+            book = self._site_book(int(dataset_id), ca)
+            rows_all = book.df[SRCROW].to_numpy(dtype=np.int64)
+            for s, r in list(rp.sites.items()):
+                span = book.spans.get(int(s), (0, 0))
+                rp.sites[s] = aligned(r, rows_all[span[0]:span[1]])
+        return rp
+
+    def refined_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
+                     channel: Optional[str] = None) -> pd.DataFrame:
+        """One site's refined points as a frame in site_positions' row order: SRCROW, refined_x, refined_y (pixels),
+        dx_px, dy_px, dx_units, dy_units (the move from the csv's position), match, found, stored (the position has a
+        stored point). `carearea`: None is the site's own (as site_positions). attrs: channel, best_point, set_at,
+        made_by, version, stale ('' or why: the set's or the site's), placement, site_offset; an empty frame with
+        attrs stale '' and channel None when nothing is stored. [thread]"""
+        ca = self._site_carearea(dataset_id, site, carearea)
+        cols = [SRCROW, "refined_x", "refined_y", "dx_px", "dy_px", "dx_units", "dy_units", "match", "found", "stored"]
+        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)])
+        r = rp.sites.get(int(site)) if rp is not None else None
+        if r is None:
+            out = pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
+            out.attrs.update({"channel": None if rp is None else rp.channel, "stale": "", "carearea": ca})
+            return out
+        out = pd.DataFrame({SRCROW: r.srcrow, "refined_x": r.refined_px[:, 0], "refined_y": r.refined_px[:, 1],
+                            "dx_px": r.move_px[:, 0], "dy_px": r.move_px[:, 1], "dx_units": r.move_units[:, 0],
+                            "dy_units": r.move_units[:, 1], "match": r.match, "found": r.found, "stored": r.stored},
+                           columns=cols)
+        out.attrs.update({"channel": rp.channel, "best_point": rp.best_point, "set_at": rp.set_at,
+                          "made_by": rp.made_by, "version": rp.version, "stale": rp.stale or r.stale,
+                          "placement": rp.placement, "site_offset": rp.site_offsets.get(int(site), (0.0, 0.0)),
+                          "carearea": ca, "structure": rp.structure, "point": rp.point})
+        return out
+
+    def refined_lines_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
+                           channel: Optional[str] = None) -> pd.DataFrame:
+        """D-57: one site of a refinement of the kind `lines` as a frame in site_positions' row order: SRCROW,
+        peak_x, peak_y, centre_x, centre_y (pixels: both point sets), gap_px (centre_y minus peak_y, + : the centre
+        lies below), kind (of line; -1 none), amp, match, found, stored, and `used_x`, `used_y` (the point in use).
+        attrs: channel, point, strip_half, stale, carearea, structure. A set of the kind grid or none stored: an empty
+        frame with attrs structure '' (grid) or None. [thread]"""
+        ca = self._site_carearea(dataset_id, site, carearea)
+        cols = [SRCROW, "peak_x", "peak_y", "centre_x", "centre_y", "gap_px", "kind", "amp", "match", "found", "stored",
+                "used_x", "used_y"]
+        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)])
+        r = rp.sites.get(int(site)) if rp is not None else None
+        if r is None or rp.structure != "lines" or r.peak_px is None:
+            out = pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
+            out.attrs.update({"channel": None if rp is None else rp.channel, "stale": "", "carearea": ca,
+                              "structure": None if rp is None else rp.structure, "point": ""})
+            return out
+        out = pd.DataFrame({SRCROW: r.srcrow, "peak_x": r.peak_px[:, 0], "peak_y": r.peak_px[:, 1],
+                            "centre_x": r.centre_px[:, 0], "centre_y": r.centre_px[:, 1],
+                            "gap_px": r.centre_px[:, 1] - r.peak_px[:, 1], "kind": r.line_kind, "amp": r.amp,
+                            "match": r.match, "found": r.found, "stored": r.stored,
+                            "used_x": r.refined_px[:, 0], "used_y": r.refined_px[:, 1]}, columns=cols)
+        out.attrs.update({"channel": rp.channel, "point": rp.point, "strip_half": rp.lines.get("strip_half"),
+                          "stale": rp.stale or r.stale, "carearea": ca, "structure": "lines",
+                          "set_at": rp.set_at, "point_set_at": rp.point_set_at, "digest": rp.digest,
+                          # W10-data-column-offsets: this site's column offsets (None: stored without) and the arguments
+                          "columns": (rp.lines.get("columns") or {}).get(int(site)),
+                          "args": {k: rp.lines.get(k) for k in LINES_ARGS}})
+        return out
+
+    def _lines_set(self, dataset_id: int, carearea: Optional[str], channel: Optional[str]) -> RefinedPoints:
+        """The set of the kind lines of csv `dataset_id` and care area (the one IMG_DX / IMG_DY read, else the latest),
+        no arrays. DataError when none is stored or it is of the kind grid."""
+        ca = self._csv_carearea(dataset_id, carearea)
+        sets = self._refine_sets(int(dataset_id), carearea=ca, channel=channel)
+        if not sets:
+            raise DataError("No refined points are stored for care area %s." % (ca or "(none)"))
+        rp = next((r for r in sets if r.used), None) if channel is None else sets[0]
+        rp = rp or max(sets, key=lambda r: (r.set_at, r.set_id))
+        if rp.structure != "lines":
+            raise DataError("The refined points of channel %s in care area %s are of the kind grid: they have one point "
+                            "only." % (rp.channel, ca or "(none)"))
+        return rp
+
+    def set_refined_point(self, dataset_id: int, carearea: Optional[str], point: str,
+                          channel: Optional[str] = None) -> RefinedPoints:
+        """D-57: switch the point in use of the refined points of the kind `lines` of csv `dataset_id`, care area
+        `carearea` (None: the csv's only one) and `channel` (None: the set IMG_DX / IMG_DY read, else the latest):
+        `point` 'peak' (the line's peak top) or 'centre' (its geometric centre). A write of one field of the set (and of
+        its digest): no job is run again, no array is rewritten. What is read back as `refined_px`, the moves
+        IMG_DX / IMG_DY and `placed_site(refined=...)` is the new point's; the csv's table (its key carries the digest)
+        is loaded again; the image features at the positions read at the other point go stale, and hold again when the
+        point is put back (the digest is the same). The same point again changes nothing. DataError: another word,
+        no refined points, a set of the kind grid. Returns the set as `refined_points(..., align=False)` reads it.
+        [thread]"""
+        if point not in POINTS:
+            raise DataError("The point in use is one of %s, not %r." % (", ".join(POINTS), point))
+        rp = self._lines_set(dataset_id, carearea, channel)
+        if rp.point != point:
+            raw = json.loads(self._one("SELECT lines_json FROM refine_set WHERE id = ?", (rp.set_id,))[0])
+            raw["point_set_at"] = _now()
+            with self._write() as con:
+                con.execute("UPDATE refine_set SET point = ?, digest = ?, lines_json = ? WHERE id = ?",
+                            (point, point_digest(str(raw["base_digest"]), point), json.dumps(raw), rp.set_id))
+        return self.refined_points(dataset_id, rp.carearea, channel=rp.channel, align=False)
+
+    def image_move_points(self, dataset_id: int) -> Dict[str, str]:
+        """D-57: which point IMG_DX / IMG_DY of csv `dataset_id` are of, per care area: {carearea: 'peak' | 'centre'}
+        for a set of the kind lines, '' for a grid set (the geometric centre or the point the user named); only the care
+        areas whose moves the csv's table offers (the used set, its placement accepted, D-51). The loaded table says it
+        too: `df.attrs["image_moves"]` = {carearea: {"structure", "point"}}. [thread]"""
+        return {rp.carearea: rp.point for rp in self._refine_sets(int(dataset_id)) if rp.used and not rp.refused}
+
+    def _point_changed(self, dataset_id: int, carearea: str, old_digest: str) -> str:
+        """'' or the words of a switch of the point in use: the set of the kind lines that `old_digest` was the digest of
+        with the other point in use (what a table or proof read at it stands on)."""
+        if not old_digest:
+            return ""
+        for r in self._query("SELECT channel, point, lines_json FROM refine_set WHERE dataset_id = ? AND carearea = ? "
+                             "AND structure = 'lines'", (int(dataset_id), carearea)):
+            base = str(json.loads(r[2] or "{}").get("base_digest", ""))
+            for was in POINTS:
+                if was != r[1] and point_digest(base, was) == old_digest:
+                    return "the point in use of the refined points of channel %s was %s, it is %s now" % (r[0], was,
+                                                                                                          r[1])
+        return ""
+
+    def refined_sets(self, dataset_id: Optional[int] = None) -> pd.DataFrame:
+        """Every stored refinement (of csv `dataset_id`, or of all): columns dataset_id, carearea, channel, best_col,
+        best_row, n_sites, n_positions, set_at, made_by, version, stale ('' or why the set is not used), n_stale_sites,
+        used (IMG_DX / IMG_DY read it once its care area's placement is accepted), refused ('' or why they do not
+        now: D-51, the words of placement_accepted). [thread]"""
+        cols = ["dataset_id", "carearea", "channel", "best_col", "best_row", "n_sites", "n_positions", "set_at",
+                "made_by", "version", "stale", "n_stale_sites", "used", "refused", "structure", "point"]
+        ids = [int(dataset_id)] if dataset_id is not None else \
+            [int(r[0]) for r in self._query("SELECT DISTINCT dataset_id FROM refine_set ORDER BY dataset_id")]
+        out = []
+        for did in ids:                                           # a loop over the csv with a set
+            for rp in self._refine_sets(did):
+                out.append((did, rp.carearea, rp.channel, rp.best_point[0], rp.best_point[1], len(rp.sites),
+                            int(sum(rp.n_positions.values())), rp.set_at, rp.made_by, rp.version, rp.stale,
+                            len(rp.stale_sites()), bool(rp.used), rp.refused, rp.structure, rp.point))
+        if not out:
+            return pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
+        return pd.DataFrame.from_records(out, columns=cols)
+
+    def clear_refined(self, dataset_id: int, carearea: Optional[str] = None, channel: Optional[str] = None) -> int:
+        """Remove the refined points of SEM csv `dataset_id` and care area `carearea` (None: the csv's only one), of
+        `channel` (None: every channel of that care area). Returns the number of sets removed. [any thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        sql, params = "SELECT id FROM refine_set WHERE dataset_id = ? AND carearea = ?", [int(dataset_id), ca]
+        if channel is not None:
+            sql += " AND channel = ?"
+            params.append(str(channel))
+        with self._write() as con:
+            ids = [int(r[0]) for r in con.execute(sql, params).fetchall()]
+            for sid in ids:
+                con.execute("DELETE FROM refine_site WHERE set_id = ?", (sid,))
+                con.execute("DELETE FROM refine_set WHERE id = ?", (sid,))
+        return len(ids)
+
+    # D-51 (W8-data-placement-proof, E-481): the accepted proof of a placement, per csv and care area
+    # (semlab.data.proof). It stands on the placement and the care area's site offsets stored when it was accepted, the
+    # csv file and the scored channel's image files of the scored sites then (path, size, mtime_ns), and the refined
+    # set it read (its digest); a change of any makes it stale, which every read says. IMG_DX / IMG_DY are taken only
+    # from a care area whose proof holds (`RefinedPoints.refused` says why not); every other caller of image-position
+    # features asks `placement_accepted` and shows its words.
+
+    _PROOF_SELECT = ("SELECT dataset_id, carearea, check_feature, channel, r, chance, n, roi_half_px, norm, "
+                     "flip_rotation, flip, flip_decided, flip_margin, accepted_by, accepted_at, made_by, points, "
+                     "refined_channel, refined_digest, placement_json, site_offsets_json, sites_json, csv_json, "
+                     "files_json, info_json, version FROM placement_proof")
+
+    def _csv_stamp(self, dataset_id: int) -> list:
+        """[path, size, mtime_ns] of the SEM csv's file now ([path, -1, -1] when it cannot be read)."""
+        row = self._one("SELECT f.path FROM sem_dataset d JOIN file f ON f.id = d.file_id WHERE d.id = ?",
+                        (int(dataset_id),))
+        return self._stamps([str(row[0])])[0] if row is not None else ["", -1, -1]
+
+    def _proof_of(self, row) -> PlacementProof:
+        """A PlacementProof from a row of _PROOF_SELECT, with its staleness (decided now)."""
+        (did, ca, chk, ch, r, chance, n, half, norm, frot, flip, fdec, fmar, by, at, mb, points, rch, rdg, pj, oj, sj,
+         cj, fj, ij, ver) = row
+        pd_ = json.loads(pj)
+        then = [pd_["scale_x"], pd_["scale_y"], pd_["rotation"], pd_["flip"], pd_["offset_x"], pd_["offset_y"]]
+        offs = {int(k): (float(v[0]), float(v[1])) for k, v in json.loads(oj).items()}
+        p = PlacementProof(int(did), str(ca), str(chk), str(ch), float(r), float(chance), int(n), int(half), str(norm),
+                           None if flip is None else (float(frot), str(flip)), None if fdec is None else bool(fdec),
+                           float("nan") if fmar is None else float(fmar), str(by), str(at), str(mb), str(points),
+                           str(rch), str(rdg),
+                           Placement(float(then[0]), float(then[1]), float(then[2]), str(then[3]), float(then[4]),
+                                     float(then[5]), str(pd_.get("set_by", "")), str(pd_.get("set_at", ""))),
+                           offs, tuple(int(s) for s in json.loads(sj)), json.loads(ij or "{}"), str(ver))
+        why = []
+        if p.version != PROOF_VERSION:
+            why.append("it was kept in another form (version %s, now %s)" % (p.version, PROOF_VERSION))
+        now = self._one("SELECT scale_x, scale_y, rotation, flip, offset_x, offset_y FROM placement WHERE "
+                        "dataset_id = ? AND carearea = ?", (p.dataset_id, p.carearea))
+        if now is None:
+            why.append("the placement was cleared after it was accepted")
+        else:
+            moved = changed_fields(self._placement_fields(then), self._placement_fields(now))
+            if moved:
+                why.append("the placement's %s changed after it was accepted" % ", ".join(moved))
+        offs_now = {int(s): (float(x), float(y)) for s, x, y in self._query(
+            "SELECT site, offset_x, offset_y FROM placement_site WHERE dataset_id = ? AND carearea = ?",
+            (p.dataset_id, p.carearea))}
+        diff = sorted(s for s in set(offs_now) | set(offs) if offs_now.get(s) != offs.get(s))
+        if diff:
+            why.append("the own offset of site%s %s was set, changed or cleared after it was accepted" % (
+                "s" if len(diff) > 1 else "", ", ".join(str(s) for s in diff[:6]) + (" ..." if len(diff) > 6 else "")))
+        csv_then, csv_now = json.loads(cj), self._csv_stamp(p.dataset_id)
+        if list(csv_now) != list(csv_then):
+            why.append("the csv file %s %s" % (os.path.basename(str(csv_then[0])),
+                                               "is gone" if csv_now[1] < 0 else "changed after it was accepted"))
+        files_then = json.loads(fj)
+        imgs = self._site_image_rows(p.dataset_id, list(p.sites))
+        touched = []
+        for s in p.sites:                                     # a loop over the scored sites
+            stamps = self._stamps(self._channel_paths(imgs.get(s, []), p.channel, s))
+            old = files_then.get(str(s), [])
+            if stamps != old:
+                was = {q: (sz, mt) for q, sz, mt in old}
+                is_ = {q: (sz, mt) for q, sz, mt in stamps}
+                here = ["%s %s" % (os.path.basename(q), "new" if q not in was else
+                                   ("gone" if sz < 0 else "changed")) for q, (sz, mt) in sorted(is_.items())
+                        if was.get(q) != (sz, mt)]
+                here += ["%s gone" % os.path.basename(q) for q in sorted(was) if q not in is_]
+                touched += here or ["site %d's files" % s]
+        if touched:
+            why.append("the %s images it read changed: %s" % (p.channel, ", ".join(touched[:4]) +
+                                                               (" ..." if len(touched) > 4 else "")))
+        if p.points == "refined":
+            got = self._one("SELECT digest FROM refine_set WHERE dataset_id = ? AND carearea = ? AND channel = ?",
+                            (p.dataset_id, p.carearea, p.refined_channel))
+            if got is None:
+                why.append("the refined points of channel %s it read were cleared" % p.refined_channel)
+            elif str(got[0]) != p.refined_digest:
+                moved = self._point_changed(p.dataset_id, p.carearea, p.refined_digest)
+                why.append(moved or "the refined points of channel %s it read were stored again" % p.refined_channel)
+        p.stale = "; ".join(why)
+        return p
+
+    def _proof_status(self, dataset_id: int, ca: str) -> ProofStatus:
+        row = self._one(self._PROOF_SELECT + " WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca))
+        if row is None:
+            return ProofStatus(int(dataset_id), ca, False, "none", none_words(ca))
+        p = self._proof_of(row)
+        if p.stale:
+            return ProofStatus(int(dataset_id), ca, False, "stale", stale_words(ca, p.accepted_at, p.stale), p.stale, p)
+        return ProofStatus(int(dataset_id), ca, True, "accepted", accepted_words(p), "", p)
+
+    def set_placement_proof(self, dataset_id: int, carearea: Optional[str], score, offset_map=None,
+                            accepted_by: str = "user", channel: Optional[str] = None, refined=None,
+                            placement: Optional[Placement] = None,
+                            site_offsets: Optional[Mapping[int, Sequence[float]]] = None,
+                            made_by: str = "") -> PlacementProof:
+        """Keep `score` (builder-ml's PlacementScore or a mapping of its names; semlab.data.proof says the shape) as
+        the accepted proof of the placement of SEM csv `dataset_id` in care area `carearea` (None: the csv's only
+        one), with `offset_map` (its OffsetMap or a mapping; None when no map was run), replacing the one kept.
+        `accepted_by`: 'user' or 'auto' (automatic: refused with a DataError when |r| is not above chance or the map
+        decided another turn or flip than the placement's; the user may accept either, D-51). `channel`: the score's
+        own by default. `refined`: None or False (the score read the csv's positions placed), True (the refined
+        points IMG_DX / IMG_DY would read, else the latest set) or a channel's name: the set it read, kept by its
+        digest (WorkspaceError for none, DataError for a stale one). `placement`: the one scored, by default the one
+        stored (WorkspaceError when none is; one other than the stored one is stale at once); `site_offsets` {site:
+        (x, y)}: those used where they differ from the stored ones. Kept with it: the care area's site offsets, the
+        csv file's stamp and the scored sites' image files of the channel (path, size, mtime_ns), the time, `made_by`
+        and PROOF_VERSION. DataError: a check feature the csv does not have, a site without a row in the care area.
+        Returns the proof as `placement_proof` reads it. [thread]"""
+        req = proof_request(score, offset_map, channel)
+        by = str(accepted_by or "").strip().lower()
+        if by not in ACCEPTED_BY:
+            raise DataError("A placement is accepted by 'user' or 'auto', not %r." % (accepted_by,))
+        ca = self._csv_carearea(dataset_id, carearea)
+        if placement is None:
+            placement = self.placement(dataset_id, ca)
+            if placement is None:
+                raise WorkspaceError("The csv has no placement stored in care area %s: a score proves a stored "
+                                     "placement; store it first, or pass placement=." % (ca or "(none)"))
+        p = Placement(float(placement.scale_x), float(placement.scale_y), float(placement.rotation),
+                      str(placement.flip), float(placement.offset_x), float(placement.offset_y),
+                      str(getattr(placement, "set_by", "") or ""), str(getattr(placement, "set_at", "") or "")).check()
+        row = self._one("SELECT features_json FROM sem_dataset WHERE id = ?", (int(dataset_id),))
+        feats = _loads_list(row[0]) if row is not None and row[0] else []
+        if feats and req.check not in feats and req.check not in MOVE_FEATURES:
+            raise DataError("The check feature %s is not a feature of the csv." % req.check)
+        book = self._site_book(int(dataset_id), ca)
+        lacking = [s for s in req.sites if s not in book.spans]
+        if lacking:
+            raise DataError("The csv has no row of site%s %s in care area %s." % (
+                "s" if len(lacking) > 1 else "", ", ".join(str(s) for s in lacking[:6]), ca or "(none)"))
+        if by == "auto":
+            if not abs(req.r) > req.chance:
+                raise DataError("A placement is accepted automatically only above chance: %s r %.3f, chance %.3f. "
+                                "The user may accept it." % (req.check, req.r, req.chance))
+            if req.flip is not None and req.flip_decided and not same_way(req.flip, p):
+                raise DataError("The offset map decided %s turned %g, the placement is %s turned %g: it is not "
+                                "accepted automatically." % (req.flip[1], req.flip[0], p.flip, p.rotation))
+        points, rch, rdg = "placed", "", ""
+        if refined is not None and refined is not False:
+            sets = self._refine_sets(int(dataset_id), carearea=ca, channel=None if refined is True else str(refined))
+            if not sets:
+                raise WorkspaceError("No refined points of %s are stored in care area %s." % (
+                    "any channel" if refined is True else "channel %s" % refined, ca or "(none)"))
+            rp = (next((r for r in sets if r.used), None) if refined is True else sets[0]) or \
+                max(sets, key=lambda r: (r.set_at, r.set_id))
+            if rp.stale:
+                raise DataError("The refined points of channel %s are stale (%s): refine again before a score is "
+                                "accepted at them." % (rp.channel, rp.stale))
+            points, rch, rdg = "refined", rp.channel, rp.digest
+        so = self.site_offsets(dataset_id, ca)
+        offs = {int(s): [float(x), float(y)] for s, x, y in zip(so["site"], so["offset_x"], so["offset_y"])}
+        for s, v in (site_offsets or {}).items():
+            offs[int(s)] = [float(v[0]), float(v[1])]
+        imgs = self._site_image_rows(int(dataset_id), list(req.sites))
+        files = {str(s): self._stamps(self._channel_paths(imgs.get(s, []), req.channel, s)) for s in req.sites}
+        pj = json.dumps({"scale_x": p.scale_x, "scale_y": p.scale_y, "rotation": p.rotation, "flip": p.flip,
+                         "offset_x": p.offset_x, "offset_y": p.offset_y, "set_by": p.set_by, "set_at": p.set_at})
+        margin = req.flip_margin if math.isfinite(req.flip_margin) else None
+        with self._write() as con:
+            con.execute("INSERT OR REPLACE INTO placement_proof(dataset_id, carearea, check_feature, channel, r, "
+                        "chance, n, roi_half_px, norm, flip_rotation, flip, flip_decided, flip_margin, accepted_by, "
+                        "accepted_at, made_by, points, refined_channel, refined_digest, placement_json, "
+                        "site_offsets_json, sites_json, csv_json, files_json, info_json, version) VALUES "
+                        "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (int(dataset_id), ca, req.check, req.channel, req.r, req.chance, req.n, req.roi_half_px,
+                         req.norm, None if req.flip is None else req.flip[0], None if req.flip is None else req.flip[1],
+                         None if req.flip_decided is None else int(req.flip_decided), margin, by, _now(),
+                         str(made_by or ""), points, rch, rdg, pj,
+                         json.dumps({str(k): v for k, v in sorted(offs.items())}), json.dumps(list(req.sites)),
+                         json.dumps(self._csv_stamp(int(dataset_id))), json.dumps(files), json.dumps(req.info),
+                         PROOF_VERSION))
+        return self.placement_proof(dataset_id, ca)
+
+    def placement_proof(self, dataset_id: int, carearea: Optional[str] = None) -> Optional[PlacementProof]:
+        """The proof kept for the placement of SEM csv `dataset_id` in care area `carearea` (None: the csv's only
+        one), or None; its `stale` says why it no longer holds ('' when it holds). [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        row = self._one(self._PROOF_SELECT + " WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca))
+        return None if row is None else self._proof_of(row)
+
+    def placement_accepted(self, dataset_id: int, carearea: Optional[str] = None) -> ProofStatus:
+        """D-51, the one call before any image-position feature is handed out: whether the placement of SEM csv
+        `dataset_id` in care area `carearea` (None: the csv's only one) is accepted with a proof that still holds.
+        ProofStatus: `accepted` (its truth value), `state` ('accepted', 'none', 'stale'), `words` (the sentence to
+        show: what was accepted, or "No placement score accepted for care area LE500: ..." / why it no longer
+        holds), `stale`, `proof`. Reads one row and stats the csv and the scored images' files. [thread]"""
+        return self._proof_status(int(dataset_id), self._csv_carearea(dataset_id, carearea))
+
+    def placement_proofs(self, dataset_id: Optional[int] = None) -> pd.DataFrame:
+        """Every kept proof (of csv `dataset_id`, or of all): columns dataset_id, carearea, check, channel, r, chance,
+        n, roi_half_px, norm, flip_rotation, flip, flip_decided, flip_margin (None / NaN without a map),
+        accepted_by, accepted_at, made_by, points, refined_channel, n_sites, version, accepted (it holds), stale
+        ('' or why not). [thread]"""
+        sql, params = self._PROOF_SELECT, []
+        if dataset_id is not None:
+            sql += " WHERE dataset_id = ?"
+            params.append(int(dataset_id))
+        out = []
+        for row in self._query(sql + " ORDER BY dataset_id, carearea", params):     # a loop over the proofs
+            p = self._proof_of(row)
+            out.append((p.dataset_id, p.carearea, p.check, p.channel, p.r, p.chance, p.n, p.roi_half_px, p.norm,
+                        None if p.flip is None else p.flip[0], None if p.flip is None else p.flip[1], p.flip_decided,
+                        p.flip_margin, p.accepted_by, p.accepted_at, p.made_by, p.points, p.refined_channel,
+                        len(p.sites), p.version, not p.stale, p.stale))
+        if not out:
+            return pd.DataFrame({c: pd.Series([], dtype=object) for c in PROOF_COLUMNS})
+        return pd.DataFrame.from_records(out, columns=PROOF_COLUMNS)
+
+    def clear_placement_proof(self, dataset_id: int, carearea: Optional[str] = None) -> bool:
+        """Remove the proof of the placement of SEM csv `dataset_id` in care area `carearea` (None: the csv's only
+        one): its image features are refused from then on. Returns whether one was kept. [any thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        with self._write() as con:
+            n = con.execute("DELETE FROM placement_proof WHERE dataset_id = ? AND carearea = ?",
+                            (int(dataset_id), ca)).rowcount
+        return bool(n)
+
+    # D-50 part C (W8-data-pos-features, E-491): the ROI set per care area (one for every csv of the project) and the
+    # image features at the positions per csv and care area (semlab.data.posfeat). A table stands on the accepted
+    # proof of its care area's placement (D-51), the placement and the site offsets of its sites, the refined set it
+    # read (its digest), the ROI set (its digest) and each image file read (path, size, mtime_ns per site and
+    # channel): a change of any makes it stale, which every read says, and a stale table is never offered as features.
+    # Putting the same state back makes it hold again. Loads carry a table that holds as csv features of the group of
+    # their positions (the rider rule of IMG_DX / IMG_DY, `features.is_rider`).
+
+    def _roi_carearea(self, carearea: Optional[str], d: Optional[Mapping] = None) -> str:
+        """The care area of an ROI set: `carearea` spelled once (D-29); None: the set's own, else the project's only
+        one. DataError when the set names another care area."""
+        own = str(d.get("carearea", "") or "").strip() if d is not None else ""
+        if carearea is None:
+            ca = self._pick_carearea(own, [], "") if own else self._project_carearea(None)
+        else:
+            ca = self._pick_carearea(carearea, [], "")
+        if own and normalize_carearea(own) != ca:
+            raise DataError("The ROI set is that of care area %s, not of %s." % (own, ca or "(none)"))
+        return ca
+
+    def set_roi_set(self, carearea: Optional[str], roiset, made_by: str = "") -> RoiSetRecord:
+        """Keep `roiset` (builder-ml's RoiSet, or its `to_dict()`) as the ROI set of care area `carearea` (None: the
+        set's own care area), for every csv of the project, replacing the one kept. Kept as given, so
+        `RoiSet.from_dict(ws.roi_set(ca))` is the set and the record's `digest` its `RoiSet.digest()`. A feature table
+        made with another set goes stale (not removed); the same set put back makes it hold again. DataError: a set
+        that cannot be kept (posfeat.roiset_request), a set of another care area. [any thread]"""
+        d = roiset_request(roiset)
+        ca = self._roi_carearea(carearea, d)
+        dg = roiset_digest(d)
+        at = _now()
+        with self._write() as con:
+            con.execute("INSERT OR REPLACE INTO roi_set(carearea, roiset_json, digest, made_by, set_at) VALUES "
+                        "(?, ?, ?, ?, ?)", (ca, json.dumps(d), dg, str(made_by or ""), at))
+        return RoiSetRecord(ca, d, dg, at, str(made_by or ""))
+
+    def roi_set_record(self, carearea: Optional[str] = None) -> Optional[RoiSetRecord]:
+        """The ROI set kept for care area `carearea` (None: the project's only one) with its digest, time and who, or
+        None. [any thread]"""
+        ca = self._roi_carearea(carearea)
+        row = self._one("SELECT roiset_json, digest, set_at, made_by FROM roi_set WHERE carearea = ?", (ca,))
+        if row is None:
+            return None
+        return RoiSetRecord(ca, json.loads(row[0]), str(row[1]), str(row[2]), str(row[3]))
+
+    def roi_set(self, carearea: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """The ROI set of care area `carearea` (None: the project's only one) as its dict (`RoiSet.from_dict` reads
+        it), or None when none is kept. [any thread]"""
+        rec = self.roi_set_record(carearea)
+        return None if rec is None else rec.roiset
+
+    def roi_sets(self) -> pd.DataFrame:
+        """Every kept ROI set: columns carearea, digest, n_rois, rois (the names, ', '), reference, n_pairs, patch_nm
+        ((w, h) nm), set_at, made_by, n_tables (feature tables made with it), n_other_tables (tables of the care area
+        made with another set: stale). [any thread]"""
+        out = []
+        for ca, rj, dg, at, mb in self._query("SELECT carearea, roiset_json, digest, set_at, made_by FROM roi_set "
+                                              "ORDER BY carearea"):
+            d = json.loads(rj)
+            same = self._one("SELECT COUNT(*) FROM position_feature WHERE carearea = ? AND roiset_digest = ?",
+                             (ca, dg))[0]
+            other = self._one("SELECT COUNT(*) FROM position_feature WHERE carearea = ? AND roiset_digest != ?",
+                              (ca, dg))[0]
+            out.append((str(ca), str(dg), len(d.get("rois", [])), ", ".join(str(r["name"]) for r in d.get("rois", [])),
+                        str(d.get("reference", "") or ""), len(d.get("pairs", []) or []),
+                        tuple(d.get("patch_nm", []) or ()), str(at), str(mb), int(same), int(other)))
+        if not out:
+            return pd.DataFrame({c: pd.Series([], dtype=object) for c in ROI_SET_COLUMNS})
+        return pd.DataFrame.from_records(out, columns=ROI_SET_COLUMNS)
+
+    def clear_roi_set(self, carearea: Optional[str] = None) -> bool:
+        """Remove the ROI set of care area `carearea` (None: the project's only one): every feature table made with it
+        goes stale (kept; the same set put back makes them hold). Returns whether one was kept. [any thread]"""
+        ca = self._roi_carearea(carearea)
+        with self._write() as con:
+            n = con.execute("DELETE FROM roi_set WHERE carearea = ?", (ca,)).rowcount
+        return bool(n)
+
+    _PF_META = ("dataset_id, carearea, columns_json, n, k, sites_json, signature_json, roiset_digest, channels_json, "
+                "norm, refined_digest, unit_nm, placement_json, site_offsets_json, files_json, proof_at, made_by, "
+                "set_at, version, digest, fingerprint_json, fingerprint_digest, skipped_json")
+
+    def _pf_of(self, row, channels: Optional[Sequence[str]] = None, norm: Optional[str] = None
+               ) -> StoredPositionFeatures:
+        """A StoredPositionFeatures from a row of _PF_META (no table), with its staleness decided now; `channels`,
+        `norm`: what the reader wants (another list or norm: stale, said)."""
+        (did, ca, cj, n, k, sj, sgj, rdg, chj, nm, refd, unit, pj, oj, fj, pat, mb, at, ver, dg, fpj, fpd, skj) = row
+        pdct = json.loads(pj)
+        then = [pdct["scale_x"], pdct["scale_y"], pdct["rotation"], pdct["flip"], pdct["offset_x"], pdct["offset_y"]]
+        offs = {int(s): (float(v[0]), float(v[1])) for s, v in json.loads(oj).items()}
+        t = StoredPositionFeatures(int(did), str(ca), [str(c) for c in json.loads(cj)],
+                                   tuple(int(s) for s in json.loads(sj)), int(n), json.loads(sgj), str(rdg),
+                                   [str(c) for c in json.loads(chj)], str(nm), str(refd),
+                                   None if unit is None else float(unit), Placement.from_dict(pdct), offs, str(pat),
+                                   str(mb), str(at), str(ver), str(dg), files=json.loads(fj))
+        t.fingerprint = from_text(str(fpj or ""))
+        t.fingerprint_digest = str(fpd or "")
+        t.skipped = {int(s): str(w) for s, w in json.loads(skj or "{}").items()}
+        area = t.carearea or "(none)"
+        why = []
+        if t.version != POSFEAT_STORE_VERSION:
+            why.append("they were kept in another form (version %s, now %s)" % (t.version, POSFEAT_STORE_VERSION))
+        now = self._one("SELECT scale_x, scale_y, rotation, flip, offset_x, offset_y, unit_nm FROM placement WHERE "
+                        "dataset_id = ? AND carearea = ?", (t.dataset_id, t.carearea))
+        if now is None:
+            why.append("the placement was cleared after they were made")
+        else:
+            moved = changed_fields(self._placement_fields(then), self._placement_fields(now))
+            if moved:
+                why.append("the placement's %s changed after they were made" % ", ".join(moved))
+            if now[6] is not None and t.unit_nm is not None and float(now[6]) != t.unit_nm:
+                why.append("the placement's csv unit is %g nm now, %g nm when they were made" % (float(now[6]),
+                                                                                              t.unit_nm))
+        offs_now = {int(s): (float(x), float(y)) for s, x, y in self._query(
+            "SELECT site, offset_x, offset_y FROM placement_site WHERE dataset_id = ? AND carearea = ?",
+            (t.dataset_id, t.carearea))}
+        diff = [s for s in t.sites if offs_now.get(s, (0.0, 0.0)) != offs.get(s, (0.0, 0.0))]
+        if diff:
+            why.append("the own offset of site%s %s was set, changed or cleared after they were made" % (
+                "s" if len(diff) > 1 else "", ", ".join(str(s) for s in diff[:6]) + (" ..." if len(diff) > 6 else "")))
+        roi = self._one("SELECT digest FROM roi_set WHERE carearea = ?", (t.carearea,))
+        if roi is None:
+            why.append("the ROI set of care area %s was cleared" % area)
+        elif str(roi[0]) != t.roiset_digest:
+            why.append("the ROI set of care area %s changed after they were made" % area)
+        if t.refined and self._one("SELECT 1 FROM refine_set WHERE dataset_id = ? AND carearea = ? AND digest = ?",
+                                   (t.dataset_id, t.carearea, t.refined)) is None:
+            why.append(self._point_changed(t.dataset_id, t.carearea, t.refined) or
+                       "the refined points they were read at were stored again or cleared")
+        if t.refined:                                         # D-57: the point of the kind lines they were read at
+            for r in self._query("SELECT point, lines_json, set_at FROM refine_set WHERE dataset_id = ? AND carearea = ? AND "
+                                 "structure = 'lines'", (t.dataset_id, t.carearea)):
+                raw = json.loads(r[1] or "{}")
+                base = str(raw.get("base_digest", ""))
+                t.refined_point = next((q for q in POINTS if point_digest(base, q) == t.refined), t.refined_point)
+                if t.refined_point and raw.get("rois") is not None and point_digest(base, t.refined_point) == t.refined:
+                    w = roi_changed_words(t.carearea, str(r[2]), raw["rois"], self.rois(t.dataset_id, t.carearea))
+                    if w:                                 # W10-data-rois: the points it reads were found with other ROIs
+                        why.append(w.replace("after the points were found", "after the points they read were found"))
+        imgs = self._site_image_rows(t.dataset_id, list(t.sites))
+        touched = []
+        for s in t.sites:                                     # a loop over the sites read
+            old = t.files.get(str(s), {})
+            for ch in t.channels:                             # a loop over the channels read
+                stamps = self._stamps(self._channel_paths(imgs.get(s, []), ch, s))
+                was = old.get(ch, [])
+                if stamps == was:
+                    continue
+                w = {q: (sz, mt) for q, sz, mt in was}
+                i = {q: (sz, mt) for q, sz, mt in stamps}
+                here = ["%s %s" % (os.path.basename(q), "new" if q not in w else ("gone" if sz < 0 else "changed"))
+                        for q, (sz, mt) in sorted(i.items()) if w.get(q) != (sz, mt)]
+                here += ["%s gone" % os.path.basename(q) for q in sorted(w) if q not in i]
+                touched += here or ["site %d's %s files" % (s, ch)]
+        if touched:
+            why.append("the images they read changed: %s" % (", ".join(touched[:4]) +
+                                                               (" ..." if len(touched) > 4 else "")))
+        if channels is not None and [str(c) for c in channels] != t.channels:
+            why.append("they were made on the channels %s, not %s" % (", ".join(t.channels),
+                                                                     ", ".join(str(c) for c in channels)))
+        if norm is not None and str(norm) != t.norm:
+            why.append("they were made with the norm %s, not %s" % (t.norm, norm))
+        st = self._proof_status(t.dataset_id, t.carearea)
+        if not st.accepted:
+            why.append("the placement score is not accepted now (D-51: %s)" % (
+                st.stale or "none is kept for care area %s" % area))
+        gate_now = self._skipped_now(t.dataset_id, t.carearea)             # W11: the per-site gate it was made under
+        if set(gate_now) != set(t.skipped):
+            more = sorted(set(gate_now) - set(t.skipped))
+            less = sorted(set(t.skipped) - set(gate_now))
+            why.append("the per-site gate changed after they were made (%s)" % "; ".join(
+                (["site%s %s skipped now" % ("s" if len(more) > 1 else "", ", ".join(str(s) for s in more))] if more else []) +
+                (["site%s %s no longer skipped" % ("s" if len(less) > 1 else "", ", ".join(str(s) for s in less))]
+                 if less else [])))
+        t.stale = "; ".join(why)
+        t.words = pf_stale_words(t.carearea, t.set_at, t.stale) if t.stale else held_words(t)
+        return t
+
+    def _pf_table(self, t: StoredPositionFeatures) -> pd.DataFrame:
+        """The stored arrays of `t` as its table (SRCROW, SITE, columns), floats to the last bit."""
+        row = self._one("SELECT " + ", ".join(PF_BLOBS) + " FROM position_feature WHERE dataset_id = ? AND "
+                        "carearea = ?", (t.dataset_id, t.carearea))
+        src, site, vals = pf_unpack(t.n_rows, len(t.columns), row)
+        out = pd.DataFrame(vals, columns=list(t.columns))
+        out.insert(0, SITE, site)
+        out.insert(0, SRCROW, src)
+        return out
+
+    def _posfeat_used(self, dataset_id: int, values: bool = False) -> Tuple[str, List[StoredPositionFeatures]]:
+        """(the signature of the csv's position-feature state, its tables with their staleness): '' and [] for a csv
+        without a stored table. The signature changes with a table stored, cleared or going stale or holding again.
+        `values`: the tables that hold read with their arrays."""
+        rows = self._query("SELECT " + self._PF_META + " FROM position_feature WHERE dataset_id = ? ORDER BY carearea",
+                           (int(dataset_id),))
+        if not rows:
+            return "", []
+        tabs = [self._pf_of(r) for r in rows]
+        state = [[t.carearea, t.digest, t.stale != ""] for t in tabs]
+        if values:
+            for t in tabs:
+                if not t.stale:
+                    t.table = self._pf_table(t)
+        return hashlib.sha1(json.dumps(state).encode("utf-8")).hexdigest()[:12], tabs
+
+    def _image_state(self, dataset_id: int, read: bool = False
+                     ) -> Tuple[str, List[RefinedPoints], List[StoredPositionFeatures]]:
+        """(the signature of what the workspace adds to the csv's table, the refined sets, the position-feature
+        tables): the refined points' signature alone when no feature table is stored (a csv's key as before
+        W8-data-pos-features), '' when neither is. `read`: the arrays read (the used sets', the tables that hold)."""
+        rsig, sets = self._refined_used(int(dataset_id), points=read)
+        psig, tabs = self._posfeat_used(int(dataset_id), values=read)
+        if not psig:
+            return rsig, sets, tabs
+        return hashlib.sha1(("%s|%s" % (rsig, psig)).encode("utf-8")).hexdigest()[:12], sets, tabs
+
+    @staticmethod
+    def _with_position_features(table: SemTable, tabs: Sequence[StoredPositionFeatures]) -> SemTable:
+        """D-50 part C: `table` with the image features at the positions of the tables that hold (after its own
+        features and the moves), each value at the row of its SRCROW in the table's care area, NaN elsewhere (a
+        position not read, of another site or care area). A table that does not hold gives nothing and its words in
+        the warnings; a csv holding a column of such a name keeps its own (said)."""
+        df = table.df
+        for t in tabs:
+            if t.stale:
+                table.warnings.append(refused_words(t.carearea, t.stale))
+            elif t.skipped:                                   # W11: dies the per-site gate left out (no rows, so no values)
+                table.warnings.append(skipped_words(t.carearea, len(t.sites), t.skipped))
+        good =[t for t in tabs if not t.stale and t.table is not None]
+        if not good:
+            return table
+        cols = []
+        for t in good:
+            cols += [c for c in t.columns if c not in cols]
+        own = [c for c in cols if c in df.columns]
+        if own:
+            table.warnings.append("The csv has a column %s of its own: the image features at the positions of that "
+                                  "name are not offered." % ", ".join(own[:5] + (["..."] if len(own) > 5 else [])))
+            cols = [c for c in cols if c not in own]
+        if not cols:
+            return table
+        n = len(df)
+        at = {c: j for j, c in enumerate(cols)}
+        vals = np.full((n, len(cols)), np.nan)
+        src = pd.to_numeric(df[SRCROW], errors="coerce").fillna(-1).to_numpy(dtype=np.int64) if n else \
+            np.zeros(0, dtype=np.int64)
+        order = np.argsort(src, kind="mergesort")
+        keys = src[order]
+        cas = df[CAREAREA].astype(str).to_numpy() if CAREAREA in df.columns else np.full(n, "", dtype=object)
+        for t in good:                                        # a loop over the care areas' tables
+            want = t.table[SRCROW].to_numpy(dtype=np.int64)
+            if not len(want) or not n:
+                continue
+            pos = np.minimum(np.searchsorted(keys, want), n - 1)
+            hit = keys[pos] == want
+            rows = order[pos[hit]]
+            same = cas[rows] == t.carearea
+            mine = [c for c in t.columns if c in at]
+            src_vals = t.table[mine].to_numpy(dtype=np.float64)[hit][same]
+            vals[np.ix_(rows[same], [at[c] for c in mine])] = src_vals
+        add = pd.DataFrame(vals, columns=cols, index=df.index)
+        out = pd.concat([df, add], axis=1)
+        out.attrs = dict(df.attrs)
+        table.df = out
+        table.features = list(table.features) + cols
+        return table
+
+    def set_position_features(self, dataset_id: int, carearea: Optional[str], table, signature=None, refined=None,
+                              made_by: str = "") -> StoredPositionFeatures:
+        """Keep the image features at the positions of SEM csv `dataset_id` in care area `carearea` (None: the csv's
+        only one): `table` (PositionFeatures.table: SRCROW, SITE, features) and `signature` (PositionFeatures.signature,
+        required), replacing the table kept for that csv and care area. `refined`: the refined set's digest the
+        features were read at (RefinedPoints.digest; True: the set IMG_DX / IMG_DY read; a channel's name: that
+        channel's set), None for the placed points. `made_by`: the caller's words ('semlab.ml.posfeat 1').
+        Refused (D-51): no accepted placement score of the care area (DataError with placement_accepted's words).
+        Also DataError: no table or signature of the shapes (posfeat.features_request), a row that is not a row of
+        its SITE in the care area (site_positions' SRCROW), a column the csv has of its own, a matrix other than the
+        stored placement's, a unit other than the stored one, a refined set not stored or stale; WorkspaceError: no
+        ROI set kept for the care area, or one other than the signature's (its roiset_digest). Kept with it: the
+        signature, the placement, the site offsets of its sites, the image files read (path, size, mtime_ns per site
+        and channel of the signature; sumExternal: its four Topography files), the proof's time, the time,
+        POSFEAT_STORE_VERSION and a digest of the arrays. Returns the table as `position_features` reads it.
+        [thread]"""
+        req = features_request(table, signature)
+        ca = self._csv_carearea(dataset_id, carearea)
+        st = self._proof_status(int(dataset_id), ca)
+        if not st.accepted:
+            raise DataError("Image features at the positions are kept only from an accepted placement (D-51): %s"
+                            % st.words)
+        pl = self.placement(dataset_id, ca)
+        if req.matrix is not None:
+            a = pl.matrix()
+            if not np.allclose(req.matrix, a, rtol=1e-9, atol=1e-12 * float(np.abs(a).max())):
+                raise DataError("The features were read on another placement (matrix %s) than the one stored for care "
+                                "area %s (%s): compute them on the stored placement." % (
+                                    np.round(req.matrix, 6).tolist(), ca or "(none)", np.round(a, 6).tolist()))
+        unit = req.unit_nm if req.unit_nm is not None else pl.unit_nm
+        if req.unit_nm is not None and pl.unit_nm is not None and abs(req.unit_nm - pl.unit_nm) > 1e-9 * pl.unit_nm:
+            raise DataError("The features were read with %g nm per csv unit, the placement of care area %s is in %g "
+                            "nm per unit." % (req.unit_nm, ca or "(none)", pl.unit_nm))
+        roi = self._one("SELECT digest, roiset_json FROM roi_set WHERE carearea = ?", (ca,))
+        if roi is None:
+            raise WorkspaceError("No ROI set is kept for care area %s: keep it (set_roi_set) before its features."
+                                 % (ca or "(none)"))
+        skipped = self._skipped_for_store(int(dataset_id), ca)      # W11: the per-site gate (D-58): no rows for a skipped site
+        if skipped:
+            keep = ~np.isin(req.site, np.array(sorted(skipped), dtype=np.int64))
+            if not keep.any():
+                raise DataError("Every site of the table is skipped by the per-site gate of care area %s (%s): there is "
+                                "nothing to keep." % (ca or "(none)", "; ".join("site %d: %s" % (s, w) for s, w in
+                                                                              sorted(skipped.items())[:4])))
+            if not keep.all():
+                req.srcrow, req.site = req.srcrow[keep], req.site[keep]
+                req.values = np.ascontiguousarray(req.values[keep])
+        if str(roi[0]) != req.roiset_digest:
+            raise WorkspaceError("The features were made with another ROI set (%s) than the one kept for care area %s "
+                                 "(%s): keep that set or compute them again." % (req.roiset_digest, ca or "(none)",
+                                                                                 roi[0]))
+        row = self._one("SELECT features_json FROM sem_dataset WHERE id = ?", (int(dataset_id),))
+        feats = set(_loads_list(row[0]) if row is not None and row[0] else [])
+        clash = [c for c in req.columns if c in feats]
+        if clash:
+            raise DataError("The csv has a column %s of its own: rename the ROIs or channels." % ", ".join(clash[:5]))
+        refd = ""
+        rp = None
+        if refined is not None and refined is not False:
+            sets = self._refine_sets(int(dataset_id), carearea=ca)
+            if refined is True:
+                rp = next((r for r in sets if r.used), None)
+            else:
+                rp = next((r for r in sets if r.digest == str(refined)), None) or \
+                    next((r for r in sets if r.channel == str(refined)), None)
+            if rp is None:
+                raise DataError("No refined points %sare stored in care area %s." % (
+                    "" if refined is True else "%s " % refined, ca or "(none)"))
+            if rp.stale or rp.stale_sites():
+                raise DataError("The refined points of channel %s are stale (%s): refine again before the features "
+                                "are kept." % (rp.channel, rp.stale or "; ".join(rp.stale_sites().values())))
+            refd = rp.digest
+        book = self._site_book(int(dataset_id), ca)
+        b_src = book.df[SRCROW].to_numpy(dtype=np.int64)
+        b_site = book.df[SITE].to_numpy(dtype=np.int64)
+        order = np.argsort(b_src, kind="mergesort")
+        keys = b_src[order]
+        if len(keys):
+            pos = np.minimum(np.searchsorted(keys, req.srcrow), len(keys) - 1)
+            ok = keys[pos] == req.srcrow
+            ok[ok] = b_site[order[pos[ok]]] == req.site[ok]
+        else:
+            ok = np.zeros(len(req.srcrow), dtype=bool)
+        if not ok.all():
+            i = int(np.flatnonzero(~ok)[0])
+            raise DataError("%d of the table's %d rows are not rows of their site in care area %s (first: SRCROW %d, "
+                            "SITE %d): the keys are site_positions' SRCROW." % (
+                                int((~ok).sum()), len(ok), ca or "(none)", int(req.srcrow[i]), int(req.site[i])))
+        sites = sorted(set(int(s) for s in req.site))
+        so = self.site_offsets(dataset_id, ca)
+        offs = {int(s): [float(x), float(y)] for s, x, y in zip(so["site"], so["offset_x"], so["offset_y"])
+                if int(s) in set(sites)}
+        imgs = self._site_image_rows(int(dataset_id), sites)
+        files = {str(s): {ch: self._stamps(self._channel_paths(imgs.get(s, []), ch, s)) for ch in req.channels}
+                 for s in sites}
+        blobs = pf_pack(req)
+        dg = table_digest(req.columns, blobs)
+        fp = self._fingerprint_for(int(dataset_id), ca, Placement(pl.scale_x, pl.scale_y, pl.rotation, pl.flip,
+                                                                  pl.offset_x, pl.offset_y, unit_nm=unit), rp,
+                                   req.channels, req.norm, str(req.signature.get("reference", "") or ""),
+                                   bool(req.signature.get("refined_only", False)), json.loads(roi[1]))
+        pj = json.dumps({"scale_x": pl.scale_x, "scale_y": pl.scale_y, "rotation": pl.rotation, "flip": pl.flip,
+                         "offset_x": pl.offset_x, "offset_y": pl.offset_y, "set_by": pl.set_by, "set_at": pl.set_at,
+                         "unit_nm": unit})
+        with self._write() as con:
+            con.execute("INSERT OR REPLACE INTO position_feature(dataset_id, carearea, columns_json, n, k, sites_json, "
+                        "signature_json, roiset_digest, channels_json, norm, refined_digest, unit_nm, placement_json, "
+                        "site_offsets_json, files_json, proof_at, made_by, set_at, version, digest, " +
+                        ", ".join(PF_BLOBS) + ", fingerprint_json, fingerprint_digest, skipped_json) VALUES (" +
+                        ", ".join("?" * 26) + ")",
+                        (int(dataset_id), ca, json.dumps(req.columns), int(len(req.srcrow)), len(req.columns),
+                         json.dumps(sites), json.dumps(req.signature), req.roiset_digest, json.dumps(req.channels),
+                         req.norm, refd, unit, pj, json.dumps({str(k): v for k, v in sorted(offs.items())}),
+                         json.dumps(files), str(st.proof.accepted_at if st.proof is not None else ""),
+                         str(made_by or ""), _now(), POSFEAT_STORE_VERSION, dg) +
+                        tuple(sqlite3.Binary(blobs[b]) for b in PF_BLOBS) +
+                        (canonical(fp), fingerprint_digest(fp),
+                         json.dumps({str(s): w for s, w in sorted(skipped.items())})))
+        return self.position_features(dataset_id, ca, include_stale=True)
+
+    def position_features(self, dataset_id: int, carearea: Optional[str] = None,
+                          channels: Optional[Sequence[str]] = None, norm: Optional[str] = None,
+                          include_stale: bool = False) -> Optional[StoredPositionFeatures]:
+        """The image features at the positions kept for SEM csv `dataset_id` and care area `carearea` (None: the csv's
+        only one), or None when none is kept. A table that does not hold reads as none: `table` None, `stale` and
+        `words` say why (the reasons of set_position_features; also the channel list or norm when `channels` /
+        `norm` are given and differ), its truth value False; `include_stale` reads its table anyway (to show what
+        was kept). Floats come back to the last bit. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        row = self._one("SELECT " + self._PF_META + " FROM position_feature WHERE dataset_id = ? AND carearea = ?",
+                        (int(dataset_id), ca))
+        if row is None:
+            return None
+        t = self._pf_of(row, channels=channels, norm=norm)
+        if include_stale or not t.stale:
+            t.table = self._pf_table(t)
+        return t
+
+    def position_feature_sets(self, dataset_id: Optional[int] = None) -> pd.DataFrame:
+        """Every kept feature table (of csv `dataset_id`, or of all): columns dataset_id, carearea, n_rows, n_sites,
+        n_features, channels (', '), norm, roiset_digest, refined ('' or the refined set's digest), unit_nm, made_by,
+        set_at, version, stale ('' or why it does not hold), used (the loads offer it: it holds), fingerprint (the digest
+        it was made under, '' for a table kept before fingerprints existed), n_skipped (sites the per-site gate left out).
+        [thread]"""
+        sql, params = "SELECT " + self._PF_META + " FROM position_feature", []
+        if dataset_id is not None:
+            sql += " WHERE dataset_id = ?"
+            params.append(int(dataset_id))
+        out = []
+        for row in self._query(sql + " ORDER BY dataset_id, carearea", params):     # a loop over the tables
+            t = self._pf_of(row)
+            out.append((t.dataset_id, t.carearea, t.n_rows, len(t.sites), len(t.columns), ", ".join(t.channels),
+                        t.norm, t.roiset_digest, t.refined, t.unit_nm, t.made_by, t.set_at, t.version, t.stale,
+                        not t.stale, t.fingerprint_digest, len(t.skipped)))
+        if not out:
+            return pd.DataFrame({c: pd.Series([], dtype=object) for c in POSITION_SET_COLUMNS})
+        return pd.DataFrame.from_records(out, columns=POSITION_SET_COLUMNS)
+
+    def clear_position_features(self, dataset_id: int, carearea: Optional[str] = None) -> bool:
+        """Remove the image features at the positions of SEM csv `dataset_id` and care area `carearea` (None: the
+        csv's only one). Returns whether a table was kept. [any thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        with self._write() as con:
+            n = con.execute("DELETE FROM position_feature WHERE dataset_id = ? AND carearea = ?",
+                            (int(dataset_id), ca)).rowcount
+        return bool(n)
+
+    # D-57 (W10-data-two-points, E-541; the owner's second round, point 4): the direction of a csv's axes against its
+    # image, ONE fact per csv and care area, decided once and used for every site (semlab.data.direction).
+
+    def set_direction(self, dataset_id: int, carearea: Optional[str], direction, made_by: str = "") -> DirectionRecord:
+        """Keep the direction of SEM csv `dataset_id` in care area `carearea` (None: the csv's only one), replacing the
+        one kept: builder-ml's `Direction` or a mapping of its names (sign_y, sign_x, decided_y, decided_x, by, scores,
+        check, words; semlab.data.direction says the exact shape). `by`: 'spacings', 'score', 'user' or 'cannot tell'
+        (builder-ml's 'given' is kept as 'user', its '' as 'cannot tell'). DataError: a sign other than +1 / -1, another
+        `by`. Returns it as `direction` reads it. [thread]"""
+        d = direction_request(direction)
+        ca = self._csv_carearea(dataset_id, carearea)
+        with self._write() as con:
+            con.execute("INSERT OR REPLACE INTO lines_direction(dataset_id, carearea, sign_y, sign_x, decided_y, "
+                        "decided_x, decided_by, scores_json, check_feature, words, made_by, set_at) VALUES "
+                        "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (int(dataset_id), ca, d["sign_y"], d["sign_x"], int(d["decided_y"]), int(d["decided_x"]),
+                         d["by"], json.dumps(d["scores"]), d["check"], d["words"], str(made_by or ""), _now()))
+        return self.direction(dataset_id, ca)
+
+    def direction(self, dataset_id: int, carearea: Optional[str] = None) -> Optional[DirectionRecord]:
+        """The direction kept for SEM csv `dataset_id` and care area `carearea` (None: the csv's only one) as a
+        `DirectionRecord` (sign_y, sign_x, decided_y, decided_x, `decided`, `by`, `scores` {(sign_y, sign_x): (|r|,
+        chance)}, check, words, set_at, made_by; `signs()` the pair to hand a job, None for an axis not decided), or
+        None when none is kept. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        r = self._one("SELECT sign_y, sign_x, decided_y, decided_x, decided_by, scores_json, check_feature, words, "
+                      "set_at, made_by FROM lines_direction WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca))
+        if r is None:
+            return None
+        return DirectionRecord(int(dataset_id), ca, float(r[0]), float(r[1]), bool(r[2]), bool(r[3]), str(r[4]),
+                               scores_of(r[5]), str(r[6]), str(r[7]), str(r[8]), str(r[9]))
+
+    def clear_direction(self, dataset_id: int, carearea: Optional[str] = None) -> bool:
+        """Remove the direction kept for SEM csv `dataset_id` and care area `carearea` (None: the csv's only one).
+        Returns whether one was kept. [any thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        with self._write() as con:
+            n = con.execute("DELETE FROM lines_direction WHERE dataset_id = ? AND carearea = ?",
+                            (int(dataset_id), ca)).rowcount
+        return bool(n)
+
+    # D-57 (W10-data-rois, E-544; the owner's third round: "keep them; other csv can share this ROI too"): the two placing
+    # ROIs of a csv (x projection, y projection), per csv and care area (semlab.data.rois).
+
+    _ROI_COLS = "dataset_id, carearea, roi_x, roi_y, image_w, image_h, taken_from, made_by, set_at"
+
+    @staticmethod
+    def _roi_row(r) -> RoiRecord:
+        rec = RoiRecord(int(r[0]), str(r[1]), roi_from(r[2]), roi_from(r[3]), (int(r[4]), int(r[5])), str(r[8]),
+                        str(r[7]), str(r[6]))
+        rec.words = roi_held_words(rec)
+        return rec
+
+    def _roi_records(self, dataset_id: int) -> List[RoiRecord]:
+        return [self._roi_row(r) for r in self._query("SELECT " + self._ROI_COLS + " FROM lines_roi WHERE dataset_id = ?",
+                                                      (int(dataset_id),))]
+
+    def _csv_name(self, dataset_id: int) -> str:
+        r = self._one("SELECT name FROM sem_dataset WHERE id = ?", (int(dataset_id),))
+        return "" if r is None else str(r[0])
+
+    def _csv_image_size(self, dataset_id: int) -> Optional[Tuple[int, int]]:
+        """(width, height) of the first readable image of the csv's folders, or None."""
+        files = self._site_files(None, dataset_id=int(dataset_id))
+        if not len(files):
+            return None
+        try:
+            return self._image_size(files, 0)
+        except WorkspaceError:
+            return None
+
+    def _roi_size(self, dataset_id: int, image_size) -> Tuple[int, int]:
+        if image_size is not None:
+            return size_of(image_size)
+        got = self._csv_image_size(dataset_id)
+        if got is None:
+            raise WorkspaceError("The csv has no readable image in its folders: pass image_size= (width, height).")
+        return got
+
+    def _put_rois(self, con, dataset_id: int, ca: str, roi_x, roi_y, size: Tuple[int, int], made_by: str,
+                  taken_from: str) -> None:
+        con.execute("INSERT OR REPLACE INTO lines_roi(dataset_id, carearea, roi_x, roi_y, image_w, image_h, taken_from, "
+                    "made_by, set_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (int(dataset_id), ca, roi_json(roi_x), roi_json(roi_y), size[0], size[1], taken_from,
+                     str(made_by or ""), _now()))
+
+    def set_rois(self, dataset_id: int, carearea: Optional[str], roi_x, roi_y, image_size=None,
+                 made_by: str = "") -> RoiRecord:
+        """Keep the two placing ROIs of SEM csv `dataset_id` in care area `carearea` (None: the csv's only one), replacing
+        the ones kept. `roi_x`, `roi_y`: (left, top, right, bottom) in image pixels, None for no ROI of that projection
+        (the whole image); `image_size` (width, height): the size of the image they were drawn on (default: the first
+        readable image of the csv's folders). DataError: a ROI that is not four whole numbers, has no area or reaches
+        outside the image. Refined points of the kind lines that were read with other ROIs go stale (their words say
+        so). Returns the record as `rois` reads it. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        size = self._roi_size(dataset_id, image_size)
+        rx, ry = roi_of(roi_x, size, "x projection"), roi_of(roi_y, size, "y projection")
+        with self._write() as con:
+            self._put_rois(con, dataset_id, ca, rx, ry, size, made_by, "")
+        return self.rois(dataset_id, ca)
+
+    def rois(self, dataset_id: int, carearea: Optional[str] = None) -> Optional[RoiRecord]:
+        """The ROIs kept for SEM csv `dataset_id` and care area `carearea` (None: the csv's only one) as a `RoiRecord`
+        (roi_x, roi_y, image_size, set_at, made_by, taken_from, words), or None when none are kept. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        r = self._one("SELECT " + self._ROI_COLS + " FROM lines_roi WHERE dataset_id = ? AND carearea = ?",
+                      (int(dataset_id), ca))
+        return None if r is None else self._roi_row(r)
+
+    def clear_rois(self, dataset_id: int, carearea: Optional[str] = None) -> bool:
+        """Remove the ROIs kept for SEM csv `dataset_id` and care area `carearea` (None: the csv's only one); refined
+        points of the kind lines read with them go stale. Returns whether ROIs were kept. [any thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        with self._write() as con:
+            n = con.execute("DELETE FROM lines_roi WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca)).rowcount
+        return bool(n)
+
+    def _csv_by_name(self, ref) -> int:
+        if isinstance(ref, (int, np.integer)) and not isinstance(ref, bool):
+            self._need("sem_dataset", int(ref), "SEM dataset")
+            return int(ref)
+        found = [int(r[0]) for r in self._query("SELECT id FROM sem_dataset WHERE name = ? OR (label != '' AND label = ?) "
+                                                "ORDER BY id", (str(ref), str(ref)))]
+        if not found:
+            raise WorkspaceError("There is no SEM csv named %r." % (ref,))
+        if len(found) > 1:
+            raise WorkspaceError("%d SEM csv are named %r: name one by its id." % (len(found), ref))
+        return found[0]
+
+    def copy_rois(self, dataset_id: int, carearea: Optional[str], to: Sequence, to_carearea: Optional[str] = None,
+                  made_by: str = "") -> List[RoiRecord]:
+        """Copy the ROIs kept for csv `dataset_id` and care area `carearea` to the csv named in `to` (names, labels or
+        ids; the same care area unless `to_carearea` says another), replacing the ones they keep; each copy remembers the
+        csv it came from (`taken_from`). WorkspaceError (nothing is written): none kept here, an unknown or twice-named
+        csv, a csv without that care area. The image size stays the one the ROIs were drawn on; a csv whose images
+        have another size is told in the copy's `words`. Returns the copies in the order of `to` (the source itself is
+        left out). [thread]"""
+        src = self.rois(dataset_id, carearea)
+        if src is None:
+            raise WorkspaceError("The csv keeps no ROIs in care area %s: draw or set them first." % (
+                self._csv_carearea(dataset_id, carearea) or "(none)"))
+        targets = []
+        for ref in list(to):                                           # a loop over the csv named
+            tid = self._csv_by_name(ref)
+            if tid != int(dataset_id) and tid not in [t for t, _ in targets]:
+                targets.append((tid, self._csv_carearea(tid, src.carearea if to_carearea is None else to_carearea)))
+        name = self._csv_name(dataset_id)
+        with self._write() as con:
+            for tid, ca in targets:
+                self._put_rois(con, tid, ca, src.roi_x, src.roi_y, src.image_size, made_by, name)
+        out = []
+        for tid, ca in targets:                                        # a loop over the csv written
+            rec = self.rois(tid, ca)
+            own = self._csv_image_size(tid)
+            if own is not None and tuple(own) != tuple(src.image_size):
+                rec.words += " The images of csv %s are %d x %d, not the %d x %d the ROIs were drawn on." % (
+                    self._csv_name(tid), own[0], own[1], src.image_size[0], src.image_size[1])
+            out.append(rec)
+        return out
+
+    def propose_rois(self, dataset_id: int, carearea: Optional[str] = None, image_size=None) -> RoiProposal:
+        """What the project offers csv `dataset_id` in care area `carearea` (None: its only one) when it keeps no ROIs: the
+        ROIs of another csv of the same care area drawn on an image of the csv's own size (`image_size`, default read
+        from its images), the newest, as a `RoiProposal` (`state`: 'own' it has its own, 'proposed', 'none' kept by no
+        other csv, 'other size' kept only on images of another size, 'no image' its size is not known; `record`, `from_name`,
+        `from_dataset_id`, `others`, `words`). Never stored: `take_rois` does. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        area = ca or "(none)"
+        own = self.rois(dataset_id, ca)
+        if own is not None:
+            return RoiProposal(int(dataset_id), ca, "own", own.image_size, own, None, "", [],
+                               "The csv keeps its own ROIs in care area %s; nothing is proposed. %s" % (area, own.words))
+        size = size_of(image_size) if image_size is not None else self._csv_image_size(dataset_id)
+        rows = self._query("SELECT " + ", ".join("r." + c.strip() for c in self._ROI_COLS.split(",")) + ", d.name FROM "
+                           "lines_roi r JOIN sem_dataset d ON d.id = r.dataset_id WHERE r.carearea = ? AND r.dataset_id "
+                           "!= ? ORDER BY r.set_at DESC, r.rowid DESC", (ca, int(dataset_id)))
+        recs = [(self._roi_row(r), str(r[9])) for r in rows]
+        if size is None:
+            return RoiProposal(int(dataset_id), ca, "no image", (0, 0), None, None, "", [],
+                               "The csv has no readable image: its size is not known, so no ROIs are proposed "
+                               "(pass image_size=).")
+        same = [(r, n) for r, n in recs if tuple(r.image_size) == tuple(size)]
+        if same:
+            r, n = same[0]
+            return RoiProposal(int(dataset_id), ca, "proposed", size, r, r.dataset_id, n, [],
+                               "Csv %s keeps ROIs in care area %s on images of the same size (%d x %d): x projection %s, "
+                               "y projection %s. They are not kept for this csv until taken." % (
+                                   n, area, size[0], size[1], text_of_roi(r.roi_x), text_of_roi(r.roi_y)))
+        if recs:
+            others = [(n, tuple(r.image_size)) for r, n in recs]
+            return RoiProposal(int(dataset_id), ca, "other size", size, None, None, "", others,
+                               "No ROIs are proposed: the csv's images are %d x %d, and the ROIs kept in care area %s "
+                               "were drawn on images of another size (%s)." % (
+                                   size[0], size[1], area, "; ".join("csv %s: %d x %d" % (n, s[0], s[1])
+                                                                    for n, s in others[:4])))
+        return RoiProposal(int(dataset_id), ca, "none", size, None, None, "", [],
+                           "No other csv of the project keeps ROIs in care area %s." % area)
+
+    def take_rois(self, dataset_id: int, carearea: Optional[str] = None, image_size=None,
+                  made_by: str = "") -> RoiRecord:
+        """Keep for csv `dataset_id` the ROIs `propose_rois` offers it (the csv named in the record's `taken_from`).
+        WorkspaceError, with the proposal's words, when it offers none (the csv has its own, none exist, another size).
+        [thread]"""
+        prop = self.propose_rois(dataset_id, carearea, image_size)
+        if not prop.proposed:
+            raise WorkspaceError(prop.words)
+        with self._write() as con:
+            self._put_rois(con, dataset_id, prop.carearea, prop.record.roi_x, prop.record.roi_y, prop.image_size,
+                           made_by, prop.from_name)
+        return self.rois(dataset_id, prop.carearea)

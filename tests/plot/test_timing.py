@@ -128,6 +128,26 @@ class TimingTest(unittest.TestCase):
         self.measure("hover over 200,000 points", hover, BUDGET_HOVER)
         self.assertIsNotNone(c._hover_payload)
 
+    def test_scatter_60000_three_shapes(self):
+        """W7-plot-lines-markers: 60,000 points as discs, then a third each disc, diamond and ring
+        (one raster; hollow marks stamp their outline), against the 200,000-point budget."""
+        c = self.widget(ScatterChart)
+        n = 60000
+        x = self.rs.randn(n)
+        y = x + self.rs.randn(n) * 0.4
+        g = np.where(x > 1, "edge", "centre")
+        mk = np.array(["circle", "diamond", "ring"])[np.arange(n) % 3]
+        names = {"circle": "predicted", "diamond": "TEM", "ring": "training die"}
+        c.set_data(x, y, groups=g, fit=True, fit_label="fit")
+        self.assertTrue(c._pts.rastered)
+        self.measure("scatter 60,000 discs, redraw", c.redraw, BUDGET_200K)
+        self.measure("scatter 60,000 three shapes, set_data",
+                     lambda: c.set_data(x, y, groups=g, fit=True, fit_label="fit", marker=mk, marker_names=names),
+                     BUDGET_200K)
+        self.assertTrue(c._pts.rastered)
+        self.assertIsNotNone(c._pts.shape)
+        self.measure("scatter 60,000 three shapes, redraw", c.redraw, BUDGET_200K)
+
     def test_wafer_60_dies(self):
         c = self.widget(WaferMap)
         xi, yi = np.meshgrid(np.arange(-4, 5), np.arange(-4, 5))

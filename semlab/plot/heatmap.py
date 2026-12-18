@@ -10,8 +10,8 @@ import numpy as np
 from PIL import Image
 
 from .core import (AXIS, BG, HILITE, KIND_COLORBAR, KIND_VALUE, LABEL_PX, MUTED, RASTER_ABOVE, SMALL_PX, TEXT,
-                   TICK_PX, TITLE_PX, _control_held, drawing, fmt_value, one_value, truncate_text,
-                   truncate_words)
+                   TICK_PX, TITLE_PX, _control_held, drawing, fmt_value, one_value, truncate_middle,
+                   truncate_text, truncate_words)
 from ._category import CategoryChart
 from .palette import diverging_rgb, sequential_rgb
 from .wafermap import scale_limits
@@ -67,27 +67,6 @@ def thinned(n: int, stride: int):
         else:
             idx.append(n - 1)
     return idx
-
-
-def truncate_middle(p, s: str, max_w: float, size: int = TICK_PX) -> str:
-    """`s` cut in the middle ("IMG_Topogr...homogeneity") so that it fits `max_w` pixels: feature
-    names share their beginnings and differ at the end, so both ends are kept (a third of the kept
-    characters from the start, two thirds from the end)."""
-    if max_w <= 0:
-        return ""
-    if p.text_width(s, size) <= max_w:
-        return s
-    lo, hi = 0, len(s) - 1
-    best = ""
-    while lo <= hi:                       # binary search on the number of kept characters
-        keep = (lo + hi) // 2
-        head = keep // 3
-        cand = s[:head] + "..." + s[len(s) - (keep - head):] if keep > 0 else "..."
-        if p.text_width(cand, size) <= max_w:
-            best, lo = cand, keep + 1
-        else:
-            hi = keep - 1
-    return best
 
 
 def _packed(rgb: np.ndarray) -> np.ndarray:

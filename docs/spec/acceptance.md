@@ -69,14 +69,21 @@ driven through its widgets and its `after` loop, with no real mouse.
   csv open in the top bar, Edit members adds one more csv: without a restart, the top bar's Wafer
   list, the Features wafer maps, the Alignment status table and the Model tab's readiness count
   the added csv, and removing it again brings every tab back. A csv added by Add folder is in
-  "All SEM csv" the same way. Not yet proved in the window (W7-qa-csv-label).
+  "All SEM csv" the same way. Window: `tests/e2e/test_w_csv_label.py` `B_MembersTest`: a csv
+  added by Edit members (B15_1) or by Add folder (B15_2 Registry, top bar and Alignment; B15_3
+  Features maps and Training dies) is shown in every tab without a restart; the Predict page in
+  Experiments (B15_4) and in Models (B15_5) names the collection as it is now, says when a held
+  result is of the members of before, and predicts again only when Predict is pressed. The
+  Images tab is not walked: the fixture of this test holds no images.
 - B16. **A csv has a display name (the owner, 2026-12-16: "can a csv take an extra name that is
   shown when plotting?"; decision D-49).** A name typed for a csv in the Registry is what every
   legend, wafer list, status table and hover shows for that csv, in every tab, without a
   restart; clearing it brings the file's own name back. It is display only: nothing is matched,
   filtered, aligned or stored in a model by it, and two csv may not take the same name.
   Package level: `tests/data/test_csv_label.py` (`set_sem_label`, `csv_labels`; W7-data-csv-label).
-  The window part is not built yet (W7-ui-csv-label, proved by W7-qa-csv-label).
+  Window: `tests/e2e/test_w_csv_label.py` `A_DisplayNameTest` (B16_1 every place that names the
+  csv, B16_2 a name another csv has is refused, B16_3 a long name is cut with the whole in a tip
+  and no size moved at 1280x775 and 2048x1152, B16_4 cleared).
 
 ## C. Features
 
@@ -388,8 +395,12 @@ driven through its widgets and its `after` loop, with no real mouse.
   link over a rescan. The coverage of a linked folder reads 5 channels (the four Topography, the
   Internal, and `sumExternal` made from the four), 8 sites, none lacking.
   Package level: `tests/data/test_image_link.py`, `tests/e2e/test_placed_fixture.py`
-  (W8-data-image-link, W8-qa-image-fixture, W8-data-placement). The Images tab is not built for
-  it yet (W8-ui-image-positions).
+  (W8-data-image-link, W8-qa-image-fixture, W8-data-placement).
+  Window (`tests/e2e/test_w_place.py` `A_LinkTest`): every folder of `placed` and
+  `placed_approx` shows its csv as "(guess from the path)"; "none" by hand reads "Not linked"; a
+  csv chosen by hand is kept as the user's over a rescan; a folder lacking a site, a channel or
+  holding a site the csv lacks says "1 lacking in the csv; 1 csv site without an image" and its
+  click lists them per channel and care area.
 - F6. **Positions on the image (decision D-50).** Per csv and care area of `placed`, `place()`
   with the truth's placement and each site's own offset gives the truth's pixels within 0.01 px
   and the inverse gives the csv positions back; the proposed scales are the truth's (one on
@@ -397,19 +408,76 @@ driven through its widgets and its `after` loop, with no real mouse.
   the true scale alone; a typed pixel size and a chosen unit give exactly one scale (the owner:
   "a manual entry can be added"); two picked points give the matrix within 1e-6 relative;
   `sumExternal` equals the mean of the four Topography files pixel for pixel.
-  Package level: `tests/data/test_placement.py` (W8-data-placement). In the window (not built
-  yet): with the fixture's placement typed in, the markers sit on the pad centres of every site;
-  LOT06_W01 needs turn 90 and flip x.
+  Package level: `tests/data/test_placement.py` (W8-data-placement).
+  Window (`test_w_place.py` `B_ViewerTest`): with the truth's placement stored, the markers of
+  every site of LOT05_W02 and LOT06_W01 (turn 90, flip x) sit on the pad centres within 0.5 px
+  (measured 0.0000); a hover on a marker rings its point on the die map and the other way round;
+  `sumExternal` is a viewer channel equal to the mean of the four Topography files, and a site
+  lacking one has none and names the missing file.
 - F7. **A placement is proved by a number before features are taken (the owner, 2026-12-16:
   "the alignment must be ensured first"; decision D-51).** On `placed`, with GLR_FSW_L0 and the
   truth placement, every csv and care area scores at least 0.70 pooled and 0.55 per site, above
   the shuffled chance; at most 0.35 one pitch off, flipped, turned or at the other scale; the
   offset map has one peak at the truth's offset; a feature that repeats every pitch is said as
   "cannot tell neighbours apart"; a feature with no gray-level relation never scores above 0.35;
-  the per-site shift finds the four shifted sites within 1 px and no other. Not built yet
-  (W8-ml-placement-score).
-- F8. **Image features per position.** Not written yet: it follows W8-ml-position-features
-  (points 1 to 5 of the proposal the owner confirmed).
+  the per-site shift finds the four shifted sites within 1 px and no other. Package level:
+  `tests/ml/test_placescore.py` (W8-ml-placement-score), the kept proof `tests/data/test_proof.py`.
+  Window (`test_w_place.py` C3, D1): Refine, Score and Accept are refused until a placement is
+  stored, and Accept while the screen differs from the store; on `placed` LOT05_W01 LE500 the
+  score is above its chance (0.85 against 0.25) and the offset map has one clear peak within one
+  map step of the placement; Accept stores the proof (`placement_accepted`). On `placed_approx`
+  the score at the refined points matches the planted r (0.82); the map, which runs without
+  refinement at the csv's own positions, says it is undecided and keeps the placement.
+- F8. **Image features per position.** Package level: `tests/ml/test_posfeat.py`,
+  `tests/data/test_pos_features.py` (W8-ml-position-features, W8-data-pos-features). In the
+  window, on `placed_approx` LOT07_W01 LE500 (the Position features page): computing is refused
+  without a proof; ROIs drawn on the mean structure are kept; Compute runs as a job with progress
+  and Cancel (Tk thread held at most 16.9 ms; the job is 0.26 s on this fixture, so shown for
+  this size only); the core mean against GLR_FSW_L0 is r +0.823, above chance 0.208 (truth
+  +0.8235), while a background ROI is not above chance; Jumps has 72 rows; the Model tab lists
+  the image features; the stale words appear when the ROI set changes. On the Place page a typed
+  pixel size wins and clearing it brings the automatic one back, no flip is proposed by a feature
+  that cannot tell neighbours apart nor while the turn is untold, and an ROI goes back to Whole
+  when the csv, the care area or the folder changes. Test: `test_w_place.py` F8_1 to F8_7, G1 to
+  G3. Whole words at 1280 x 775 (D-55): H1 to H4 and H2b pass since W10 (the status words, the
+  Correlations first column and headings, the "Ref" heading, "Best point: ...").
+- F10. **Lines between bars and the comparison with TEM (the owner, 2026-12-17/18; decision D-57;
+  W9, W10).** Layout is judged at 1920 x 1080 and 2048 x 1152 (the owner: larger screens only);
+  1280 x 775 is not a gate for these two screens. Package level: `tests/ml/test_fswlines.py`
+  (x within 0.5 px, peak top and geometric centre median within 0.5 px, a start 6 px off lands
+  on no neighbour, a wafer written the other way is proposed flipped, columns 12 px apart are
+  found), `tests/data/test_lines_points.py`, `test_rois.py`, `test_lines_columns.py`,
+  `test_tem_by_row.py`. In the window on `fsw` (`tests/ui/test_placing_lines.py`,
+  `test_lines_rest.py`): the kind "Lines between bars" on the Place page takes one ROI per
+  projection, proposes and stores the placement, says the direction and how it was told,
+  refines both points and lets the user switch the one in use without a job; the ROIs are kept
+  and offered to another csv of the same care area; the count mismatch is said; the Advanced row
+  holds least match, least height, centre level, x pitch by hand and smoothing. On the Position
+  features page "Against TEM" lists, on common rows with one n, the csv's own features and the
+  image features against TEM beside the chance level: on LOT10_W01 (n = 60) GLR_FSW_L0 reads
+  r +0.782 (planted 0.782) and a strip at the refined peak minus its ground +0.848 (the image's
+  ceiling at the true points 0.909), chance about 0.31. The page says it is a screen, not a
+  proof. Not shown: anything on a real image; every limit was set on simulated ones.
+- F9. **Placement by profiles (the owner, 2026-12-17; decisions D-52, D-53).** In the window, an
+  ROI, a click on a y-profile peak, on a csv position and on an x-profile peak pin the csv by
+  order; "Use for this csv and care area" stores it; "Fit the other sites" lists every site; on
+  `placed` the stored scale is within 0.5 % and every site's markers within 0.5 px of the truth
+  (0.18 measured). On `placed_approx` (csv positions off by up to half a pitch) the far row (0.6
+  pitch off) lands on its own peaks, the refined points are within 0.5 px of the true centres
+  (0.17), and the wiped structure is reported not found and placed on no neighbour. Test:
+  `test_w_place.py` C1, D1. On `placed_approx` the pick's scale is 0.00 % off on all six csv and
+  care areas and the csv markers are within 0.22 px of `csv_px` (D-56; it was 0.45 to 6.84 % low
+  and up to 9.49 px off before W8-ml-pin-scale). Test: D4.
+- F10. **A flip the geometry cannot tell.** On an even grid flipped (`placed` LOT06_W01,
+  `placed_approx` LOT08_W01 LE1000) the pick says "Undecided" and keeps the flip it started
+  with; Flip x (and Turn 90 where the profiles cannot tell the turn) by hand pins it within
+  0.5 px; a grid with a gap (LOT08_W01 LE500) is decided by the fit and says so. Test: C2, D2, D3.
+- F11. **The placing screen's budgets (ui.md 9, D-54).** A site of 600 positions on a 2048 px
+  image: draw, pick and drag each hold the Tk thread under 50 ms; the profiles and the fit run
+  as jobs whose calls return at once and during which the Tk thread is never held over 50 ms.
+  Test: E1. The site step read 40.4, 39.5, 42.1, 40.2 and 38.8 ms (medians of five runs alone on
+  a quiet machine; single steps 28.2 to 42.4) and 39.3 ms in the check; the earlier 39.7 to
+  79.4 ms had another role at work.
 
 ## G. Latency (the owner's first requirement)
 

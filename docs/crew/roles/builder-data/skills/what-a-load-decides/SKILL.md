@@ -1,11 +1,11 @@
 ---
 name: lessons-builder-data-what-a-load-decides
-description: "Use when you change how a load reads text as numbers or decides a column's role, resolve a default from stored state, or replace a read by a call that reads no row; open it before the edit: it names the reader and each case's test."
+description: "Use when you change how a load reads text, a column's role, a channel name or an image file, or resolve a default from stored state; open it before the edit: each rule names the reader that misread before and the test to add."
 ---
 
 # what-a-load-decides
 
-A load turns text into numbers and roles, and each decision there is silent: a sample that misses a late text cell, a reader that misses a Unicode minus, a boolean read as 1.0, a default that depends on which summaries exist, or a role the user set and the load replaced. The owner sees a feature vanish or a number change sign, with no error.
+A load turns text into numbers and roles, and each decision there is silent: a sample that misses a late text cell, a reader that misses a Unicode minus, a boolean read as 1.0, a default that depends on which summaries exist, or a role the user set and the load replaced. The owner sees a feature vanish or a number change sign, with no error. Names and image files have the same shape: a channel name spelled in code, or an image still mapped when its file is written, fails only in a later batch or on Windows.
 
 ## Do first
 
@@ -15,6 +15,7 @@ A load turns text into numbers and roles, and each decision there is silent: a s
 - A default read from stored state (care area) is computed from all sources or refused.
 - A call that reads no row (`sem_roles`) gives the scan's roles until the first load: test before and after, tell the caller.
 - Write a rule's source as its D-number or main; a rule that drops real data is a Request to main now.
+- No channel name spelled in semlab/data (build it from the owning pattern; run test_names early); `del` a Pillow Image before writing its file.
 
 ## Rules
 
@@ -104,12 +105,33 @@ Example: run 20261215-015855-03e724 (D-33) wrote "Rule (D-33, main's decision)" 
 
 Lessons: L-105
 
+### Build a channel or feature name from the pattern or constant that owns it, and run test_names with the first module batch
+
+semlab/data spells no channel name: a name a decision gives (D-50's four Topography channels, say) is built from the built-in pattern or constant that owns it. Put tests/data/test_names.py in the first batch of touched modules you run, not only the module under work.
+
+Why: `NothingNamesAChannelTest` greps semlab/data for channel literals; the first `SUM_EXTERNAL_OF`, written with the four names, failed it, and the failure showed only when the touched modules ran together (116 tests, 1 failure), late in the run.
+
+Example: `SUM_EXTERNAL_OF` in semlab/data/images.py is built from `DEFAULT_IMAGE_PATTERNS[0].channel` with `{k}` replaced by 1 to 4 (run 20261216-223036-2840e2).
+
+Lessons: L-307
+
+### Drop a Pillow Image before writing over the file it was read from
+
+Copy the pixels you need (`np.asarray(im)`), then `del` the Image or read it in a `with` block, before a test or semlab/data code writes over the same path.
+
+Why: on Windows Pillow memory-maps an uncompressed tiff and the map lives as long as the Image object, so the write fails with OSError Errno 22 on the owner's machine, while a platform that does not lock the file passes.
+
+Example: a test in W8-image-positions (run 20261216-223036-2840e2) wrote over a tiff it had just read and failed with Errno 22 until the image was deleted first.
+
+Lessons: L-308
+
 ## Before hand-back
 
 - A test with a late text cell (past the sample) and one with hand-set roles pass; `py -3.12 -I checks\builder-data.py` and `.venv` tests/data are OK.
 - Grep semlab/data for `[^\x00-\x7F]`: nothing new. Any new `pd.to_numeric(` in the diff reads frames already loaded (ORD, SITE, keys), never text from a file; file text goes through `to_float`.
 - After a parse change, the handoff quotes `load_sem_csv` on 30,000 rows before and after.
 - A new call that reads no row has a test before the first load and after it, and its difference is in the Request to its caller.
+- tests/data/test_names.py ran with the first batch of touched modules; a test that reads and then writes an image file passes under `.venv` on Windows.
 
 ## References
 

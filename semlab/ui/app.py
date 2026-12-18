@@ -121,7 +121,7 @@ def next_step(steps: Any, current: float, direction: int) -> float:
     return next((s for s in reversed(steps) if s < current - 1e-9), steps[0])
 
 SHORTCUTS = [
-    ("Ctrl+1 .. Ctrl+7", "Show a tab: Registry, Features, Alignment, Model, Images, Experiments, Models"),
+    ("Ctrl+1 .. Ctrl+8", "Show a tab: Registry, Features, Alignment, Model, Images, Image features, Experiments, Models"),
     ("Ctrl+=  Ctrl+-  Ctrl+0", "Plots larger, smaller, back to 100 % (also Ctrl + mouse wheel over a chart)"),
     ("Ctrl+J", "Show or hide the job list"),
     ("Ctrl+O", "Add a folder"),
@@ -185,6 +185,7 @@ class App(object):
         self._tem_autopicked = False
         self._last_carearea = None
         self.wafer_source = {}
+        self.members_of = {}            # E-509: {collection value: [csv names]} of the top bar's choices
         self._said_notes = set()
         self.collection_notes = []
         self.t0 = t0 if t0 is not None else time.perf_counter()
@@ -252,18 +253,22 @@ class App(object):
         # D-48 (W6-ui-scope-rows): the data scope's Rows condition, beside Care area, obeyed by every tab
         from semlab.ui.scope import Scope
         self.scope = Scope(self)
-        # W5-ui-wafer-by: what of the TEM at hand found no SEM wafer, and what to do; gridded only when it says so
-        from semlab.ui.widgets.temline import TemLine
-        self.tem_line = TemLine(root, on_assign=self.open_tem_assign, on_wafer_by=self.open_wafer_by_choice)
-        self.tem_line.grid(row=1, column=0, sticky="ew")
-        self.tem_line.grid_remove()
-        self.tem_words = None         # type: Optional[Dict[str, Any]]
         self.notebook = ttk.Notebook(root, takefocus=0)
         self.notebook.grid(row=2, column=0, sticky="nsew", padx=theme.px(8), pady=(theme.px(8), 0))
         self.status_bar = StatusBar(root, self.jobs, on_jobs=self.toggle_jobs, on_details=self.show_notes)
         self.status_bar.grid(row=3, column=0, sticky="ew", pady=(theme.px(8), 0))
+        # W5-ui-wafer-by: what of the TEM at hand found no SEM wafer, and what to do; D-55 (W7-ui-layout-stable): in
+        # the status bar's slot of a fixed width (a row above the tabs moved every tab when it came and went)
+        from semlab.ui.widgets.temline import TemLine
+        self.tem_line = TemLine(self.status_bar.slot, on_assign=self.open_tem_assign,
+                                on_wafer_by=self.open_wafer_by_choice)
+        self.tem_line.grid(row=0, column=0, sticky="nsew")
+        self.tem_line.grid_remove()
+        self.status_bar.notes.lift()                  # a note stands over the TEM line while it lasts
+        self.tem_words = None         # type: Optional[Dict[str, Any]]
         # W5-ui-meta-filter (D-47): notes stand in the status bar (one line, one at a time), never over a control
-        self.toasts = Toasts(root, bottom_offset=lambda: self.status_bar.winfo_height(), host=self.status_bar.notes)
+        self.toasts = Toasts(root, bottom_offset=lambda: self.status_bar.winfo_height(), host=self.status_bar.notes,
+                             room=self.status_bar.slot_width)
         self.popover = JobPopover(root, self.jobs, bottom_offset=lambda: self.status_bar.winfo_height())
 
         # W7-ui-fit-and-radius: the notebook keeps the tab strip; its panes are empty, and each tab's content
@@ -475,6 +480,7 @@ class App(object):
                 self._report_error("when_ready", exc)
         if old is not None:
             self.bus.publish("project")
+        self.refresh_labels()
         self.refresh_context()
         if first:
             self.root.after(IDLE_BUILD_DELAY_MS, self._idle_build)
@@ -517,12 +523,43 @@ class App(object):
         self.jobs.submit(context_choices, self.ws, self.state.sem_dataset, name="Reading the datasets",
                          key="app.context", on_done=self._context_loaded)
 
+    # ------------------------------------------------------------------ display names of csv (D-49)
+
+    def refresh_labels(self) -> None:
+        """Read the display names of the csv again (`project.label_book_job`: the workspace only, no csv row) and,
+        when they name anything otherwise, rename every place at once: the context bar here, each tab on the bus's
+        "labels" event (drawn again from what it holds; no table is read again)."""
+        if self.ws is None or self.closed:
+            return
+        from semlab.ui.project import label_book_job
+        self.jobs.submit(label_book_job, self.ws, self.state.sem_dataset, name="Reading the display names",
+                         key="app.labels", on_done=self._labels_in,
+                         on_error=lambda exc, t: self._report_error("display names", exc))
+
+    def _labels_in(self, book: Any) -> None:
+        if self.closed:
+            return
+        from semlab.ui.project import set_label_book
+        if set_label_book(book):
+            self._relabel_bar()
+            self.bus.publish("labels")
+
+    def _relabel_bar(self) -> None:
+        from semlab.ui.project import relabel_options
+        bar = self.context_bar
+        for field in ("sem_dataset", "wafer"):
+            bar.set_options(field, relabel_options(field, bar.options(field)))
+
     def _context_loaded(self, ch: Dict[str, Any]) -> None:
+        from semlab.ui.project import relabel_options
         bar = self.context_bar
         for field in ("sem_dataset", "wafer", "carearea", "tem_dataset"):
-            bar.set_options(field, ch.get(field, []))
+            bar.set_options(field, relabel_options(field, ch.get(field, [])))
         st = self.state
         self.wafer_source = dict(ch.get("wafer_source") or {})
+        # E-509: the SEM choices and each collection's csv of now; a Predict page built before follows them
+        self.members_of = dict(ch.get("members_of") or {})
+        self.bus.publish("choices")
         sem_ids = [v for v, _ in ch["sem_dataset"] if v != SEPARATOR]
         if st.sem_dataset not in sem_ids:
             # D-25: a project with several csv starts on "All SEM csv" (listed first)
@@ -553,9 +590,15 @@ class App(object):
     def _on_datasets(self, kind: str = "", **kw: Any) -> None:
         """A dataset changed: TEM matched to SEM data is matched again (W5-ui-wafer-by: a csv added, a
         collection's members or its wafer rule changed, a TEM dataset assigned), then the choices reload."""
+        if kind == "sem":
+            # E-508: a csv added, gone or rescanned, or a collection's members changed: no prepared table of a
+            # collection is served again ("All SEM csv" held its six csv of before after Add folder: the
+            # (collection, care area) and training keys did not change with the members)
+            self.tables.drop(0)
         if kind != "roles":
             self.tem_cache.drop_sides()
             self.check_tem_match()
+            self.refresh_labels()           # D-49: a csv added or gone, a collection's members or rule changed
         self.refresh_context()
 
     def _on_context(self, changed: Any, state: Any) -> None:
@@ -564,6 +607,7 @@ class App(object):
             if "carearea" in changed and self.settings.get("context.carearea") != state.carearea:
                 self.settings.set("context.carearea", state.carearea)    # remembered per project
         if "sem_dataset" in changed:
+            self.refresh_labels()           # D-49: the wafers as the SEM data at hand names them
             self.refresh_context()
         if "sem_dataset" in changed or "tem_dataset" in changed:
             self.check_tem_match()
@@ -658,7 +702,9 @@ class App(object):
             return
         self._said_notes.add(key)
         self.collection_notes = notes
-        self.set_status(collection_note_line(prep.name, notes), "warn", details=notes, title="Notes of %s" % prep.name)
+        from semlab.ui.project import csv_label
+        shown = csv_label(name=prep.name) if getattr(prep, "collection", None) is None else prep.name   # D-49
+        self.set_status(collection_note_line(shown, notes), "warn", details=notes, title="Notes of %s" % shown)
 
     def set_context(self, **fields: Any) -> None:
         """Test hook: pick context values by id, value or label (the SEM dataset first, then the
@@ -701,8 +747,15 @@ class App(object):
                 if v != SEPARATOR and lab.startswith(want + " ("):
                     return v
         if field == "wafer" and isinstance(want, str):
+            from semlab.ui.project import own_wafer_label
             for v, lab in opts:
-                if v is not None and want == v[1]:
+                if v is not None and (want == v[1] or want == own_wafer_label(v[0], v[1])):
+                    return v
+        if field == "sem_dataset" and isinstance(want, str):
+            from semlab.ui.project import label_book
+            names = label_book().names       # D-49: a csv by its own name also when a display name is shown
+            for v, lab in opts:
+                if v != SEPARATOR and names.get(v) == want:
                     return v
         if want is None and field in ("wafer", "tem_dataset"):
             return None
@@ -734,7 +787,19 @@ class App(object):
             quiet = 0 if busy else quiet + 1
             if quiet >= 3:
                 return True
-            time.sleep(0.005)
+            if busy:
+                # a job's thread gets the GIL; the wait ends when a job posts an event (a job's end is seen at once,
+                # not after the 15.6 ms a 5 ms sleep lasts on Windows: E-503)
+                self.jobs.wait_event(0.005)
+            else:
+                # W7-ui-layout-rest (E-503): a quiet pass waits 2 ms on the clock, pumping Tk, instead of a sleep that
+                # Windows rounds to 15.6 ms: three quiet passes took ~50 ms per call, ~1,700 calls a layout test
+                spin = time.perf_counter() + 0.002
+                while time.perf_counter() < spin:
+                    try:
+                        self.root.update()
+                    except tk.TclError:
+                        return False
         return False
 
     def _idle_build(self) -> None:
@@ -1182,8 +1247,11 @@ class App(object):
         self._tem_autopicked = False
         self._last_carearea = None
         self.wafer_source = {}
+        self.members_of = {}            # E-509: {collection value: [csv names]} of the top bar's choices
         self._said_notes = set()
         self.collection_notes = []
+        from semlab.ui.project import set_label_book
+        set_label_book(None)                         # D-49: another project's display names name nothing here
         self.scope.wheres = self.scope._load()       # D-48: the conditions kept with this project
         self.state.set(sem_dataset=None, tem_dataset=None, wafer=None, carearea=None, die=None, feature=None,
                        where=None)
@@ -1254,7 +1322,8 @@ class App(object):
         if self.closed:
             return
         self.closed = True
-        steps = [self._close_report, self._close_save, self._close_tabs]
+        from semlab.ui.project import set_label_book
+        steps = [self._close_report, self._close_save, self._close_tabs, lambda: set_label_book(None)]
         if self._own_jobs:
             steps.append(lambda: self.jobs.shutdown(wait=False))
         steps += [self._cancel_pending_afters, self.root.destroy, self._drop_tcl_commands, gc.unfreeze,

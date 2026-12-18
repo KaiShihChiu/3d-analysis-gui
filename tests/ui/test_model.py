@@ -214,7 +214,7 @@ class SetupTest(ModelApp):
         self.assertEqual(len(rows), 2, rows)                    # LOT01 W01, W02
         self.assertTrue(all(r["values"][4] == "✓" for r in rows), rows)
         self.assertIn("24 dies on 2 wafers", st["training_text"])
-        first = tuple(r for r in rows[0]["wafer"].split(" / "))
+        first = tuple(rows[0]["key"])                           # D-49: the row may show a cut display name
         m.test_action("set_wafer_use", wafer=first, use=False)
         st = m.test_state()
         self.assertIn("12 dies on 1 wafer", st["training_text"])

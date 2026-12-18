@@ -55,3 +55,24 @@
 - How to apply: keep a row in view with `semlab/ui/widgets/virtualtable.py` `VirtualTable.see(row)`, which scrolls and leaves the selection and on_select alone; call `select` only for a selection the owner asked for
 - Rule: Keep a row in view with VirtualTable.see, never with select, which runs the click again
 - Source: handoff-rule of run 20261215-131225-ee8ef1#437616ec50
+
+## L-329 — 2026-12-17 — [crew-builder-ui] I overrode `cget` in CutLabel so readers got the whole text, a
+- What: [crew-builder-ui] I overrode `cget` in CutLabel so readers got the whole text, and the shadow scan refused it at the end => rule: run the lesson-skill scans right after creating a widget subclass, not only before the check.
+- Why: overriding `cget` on the new CutLabel (`semlab/ui/widgets/cutlabel.py`) shadows a tkinter method; the shadow scan in `checks/builder-ui.py` refused it only at the end of the run, after code and tests had been built on the override (run 20261217-005115-5e7748).
+- How to apply: right after creating or extending a widget subclass, run the role's lesson-skill scans on it (`docs/crew/roles/builder-ui/skills/widget-subclass-and-close/scripts/shadow_scan.py`, and desktop_scan for a test that builds it); give the whole text its own method (`whole_text`, `shown_text()`) instead of overriding a tkinter one.
+- Rule: Never name a widget-subclass attribute after a tkinter internal (_options, state, _w, _name, tk, children, master)
+- Source: handoff-rule of run 20261217-005115-5e7748#5dffa81e4a
+
+## L-380 — 2026-12-17 — [crew-builder-ui] I added `self.check_var` (and a combobox) to the Lines page an
+- What: [crew-builder-ui] I added `self.check_var` (and a combobox) to the Lines page and the Proof page already had one: my combo got bound to it and overwrote the Proof value => rule: before adding an attribute to a mixin of a page class, grep the whole class (all mixins and the page) for the name.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-222917-06416c#c2c42d1956
+
+## L-381 — 2026-12-17 — [crew-builder-ui] My structure reset redrew the previous site's profiles, and th
+- What: [crew-builder-ui] My structure reset redrew the previous site's profiles, and that set the new care area's turn to 90 (QaFindingsTest failed, found by the check, not by my tests) => rule: a reset that runs before the new site is read must not redraw from `self.data`; run the old page's tests (test_placing) after any change to its open path, not only the new tests.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-222917-06416c#13694928a9

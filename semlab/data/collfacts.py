@@ -22,7 +22,11 @@ from .schema import (CAREAREA, COL, DIE_KEYS, LOTID, ROW, SITE, SOURCE, SOURCEID
                      XINDEX, XLOCAL, YINDEX, YLOCAL)
 
 # A new field or another meaning moves it: an older file is never used, it is built again.
-COLLECTION_FACTS_VERSION = "5"   # 2 (W3-data-collection-plan): union, roles, n_members, files, n_dropped,
+COLLECTION_FACTS_VERSION = "7"   # 7 (W8-data-pos-features, D-50 part C): the image features at the positions ride
+#                                  as the moves do (schema.is_position_feature), a csv's own column so spelled too
+#                                  6 (W8-data-refined-store, D-53): IMG_DX / IMG_DY ride on the group of their
+#                                  positions (features.is_rider): a csv holding such columns groups them otherwise
+#                                  2 (W3-data-collection-plan): union, roles, n_members, files, n_dropped,
 #                                  source_names, drop_wafers (what predicting one csv at a time needs)
 #                                  3 (W5-data-wafer-by): wafer_by (D-41, D-45; also in the file's name)
 #                                  4 (W6-data-sample): a group's notes and `warnings` may hold the layouts note

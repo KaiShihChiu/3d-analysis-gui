@@ -242,6 +242,10 @@ def background_env(base):
     env.setdefault("OMP_NUM_THREADS", "1")
     env.setdefault("MKL_NUM_THREADS", "1")
     env["PYTHONUNBUFFERED"] = "1"
+    # The check reads its children as UTF-8 with replacement (checks/_common.py): a child that
+    # printed in the console's code page, or a caller's own PYTHONIOENCODING, once ended the
+    # check with a decode error and no verdict.
+    env["PYTHONIOENCODING"] = "utf-8:replace"
     return env
 
 

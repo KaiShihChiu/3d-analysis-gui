@@ -1,0 +1,248 @@
+{
+  "schema": 1,
+  "run_id": "20261218-060158-3044e3",
+  "agent_id": "aeb2b89086d4b27fd",
+  "role": "qa",
+  "since": null,
+  "started": "2026-12-17T22:01:58.490000+00:00",
+  "ended": "2026-12-17T22:19:55.634000+00:00",
+  "duration_s": 1077,
+  "messages": 25,
+  "tools": {
+    "Read": 9,
+    "Bash": 17,
+    "Edit": 7,
+    "Write": 3
+  },
+  "skills": {},
+  "tokens": {
+    "input": 50,
+    "output": 62729,
+    "cache_read": 2363670,
+    "cache_create": 264046,
+    "total": 2690495
+  },
+  "peak_context": 146884,
+  "start_context": 17991,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 128893,
+  "model_s": 424.3,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 455.0,
+    "test": 104.4,
+    "build": 0.0,
+    "read": 2.9,
+    "edit": 2.2,
+    "wait": 0.0,
+    "shell": 88.2,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 3,
+    "build": 0,
+    "read": 11,
+    "edit": 10,
+    "wait": 0,
+    "shell": 11,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 455.0,
+    "label": "py -3.12 -I qa.py"
+  },
+  "growth_by_kind": {
+    "read": 48461,
+    "check": 3071,
+    "tool": 10451,
+    "model": 60980,
+    "prompt": 5931,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.25,
+  "rereads": {
+    "count": 1,
+    "tokens": 1577
+  },
+  "largest_result": {
+    "tokens": 23537,
+    "chars": 52907,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 1075,
+  "tool_calls": {
+    "Read": 9,
+    "Bash": 17,
+    "Edit": 7,
+    "Write": 3
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/qa/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 127,
+    "model_s": 122.9,
+    "requests": 6,
+    "searches": 2,
+    "reads": 9,
+    "read_files": 8,
+    "tokens_in": {
+      "total": 65711,
+      "read_search": 43161,
+      "reads": 40751,
+      "searches": 2410
+    },
+    "path": "tools/synth/fsw.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": ".gitignore",
+        "first": 8,
+        "last": 8,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "docs/briefs/W11-image-recipe.md",
+        "first": 1,
+        "last": 147,
+        "delivered": 147,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/handoff.md",
+        "first": 1,
+        "last": 39,
+        "delivered": 39,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/playbook.md",
+        "first": 1,
+        "last": 80,
+        "delivered": 80,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/qa/skills/fixture-design/SKILL.md",
+        "first": 1,
+        "last": 95,
+        "delivered": 95,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/images.py",
+        "first": 379,
+        "last": 596,
+        "delivered": 3,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/store.py",
+        "first": 4712,
+        "last": 4712,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/imgfeat.py",
+        "first": 71,
+        "last": 71,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "tests/e2e/test_fsw_fixture.py",
+        "first": 1,
+        "last": 60,
+        "delivered": 60,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/fsw.py",
+        "first": 1,
+        "last": 772,
+        "delivered": 772,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/generate.py",
+        "first": 40,
+        "last": 801,
+        "delivered": 100,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/images.py",
+        "first": 1,
+        "last": 68,
+        "delivered": 68,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/make_fixtures.py",
+        "first": 1,
+        "last": 55,
+        "delivered": 55,
+        "repeated": 0
+      },
+      {
+        "path": "tools/synth/placed.py",
+        "first": 84,
+        "last": 344,
+        "delivered": 130,
+        "repeated": 0
+      }
+    ],
+    "searches": 4,
+    "search_batches": 4,
+    "search_requests": 6,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 10,
+      "succeeded": 10,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797545045.525
+    },
+    "unknown": 6,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 6,
+    "output_lines": {
+      "examined": 1697,
+      "attributed": 1553
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 3,
+      "bytes": 89729,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

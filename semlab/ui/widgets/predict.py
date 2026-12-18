@@ -32,9 +32,11 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from semlab.ui import theme
 from semlab.ui import predict_jobs as pj
-from semlab.ui.project import carearea_text, wafer_label, xy_label
+from semlab.ui.project import carearea_text, csv_label, name_tip, own_csv_name, wafer_label, wafer_tip, xy_label
 from semlab.ui.words import count
+from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.segmented import Segmented
+from semlab.ui.widgets.titletip import set_title, title_tip
 from semlab.ui.widgets.virtualtable import Column, VirtualTable
 
 ADDED_TINT = "#1d4ed8"       # the text of the columns the program added (D-28: told from the file's own)
@@ -176,9 +178,11 @@ class PredictPage(ttk.Frame):
         msg.grid(row=1, column=0, sticky="ew")
         msg.columnconfigure(0, weight=1)
         self.msg_frame = msg
-        self.msg_label = ttk.Label(msg, text="", style="Muted.TLabel", justify="left")
+        # D-55 (W7-ui-layout-stable): the message, the score and the counts keep their rooms before the first
+        # prediction (two message lines, one on a short page; one score line; the counts cut beside the page bar):
+        # they came with the result and moved the table and the map down
+        self.msg_label = CutLabel(msg, text="", style="Muted.TLabel", lines=2)
         self.msg_label.grid(row=0, column=0, sticky="ew", pady=(P(4), 0))
-        self._wrap(self.msg_label)
         self.align_btn = ttk.Button(msg, text="Open Alignment", width=-4, command=lambda: self.act_open_alignment())
         self.align_btn.grid(row=0, column=1, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
         # ui.md 3: a csv that lacks the model's features under these names: Names... with its closest ones
@@ -199,6 +203,9 @@ class PredictPage(ttk.Frame):
         self._where_stale = False
         self._unsub_where = self.app.bus.subscribe("context", self._context_changed)
         self._unsub_tab = self.app.bus.subscribe("tab_shown", self._tab_shown)
+        # E-509: the top bar's SEM choices read again (a csv added, a collection's members changed)
+        self.members_note = ""                # the held result is of other members than the target's of now
+        self._unsub_choices = self.app.bus.subscribe("choices", lambda **kw: self._choices_in())
         self.bind("<Map>", lambda e=None: self._shown(), add="+")
         self.bind("<Destroy>", lambda e=None: self._unsub(e), add="+")
         # the notes fold to the first one (at 1280x775 five notes took three lines and left the map
@@ -209,20 +216,15 @@ class PredictPage(ttk.Frame):
                                     command=lambda: self.act_show_notes(not self.notes_open))
         self.notes_btn.grid(row=0, column=2, sticky="ne", padx=(P(6), 0), pady=(P(4), 0))
         self.notes_btn.grid_remove()
-        msg.grid_remove()
-        self.score_label = ttk.Label(self, text="", justify="left")
+        msg.rowconfigure(0, minsize=self.notes_btn.winfo_reqheight() + P(4))
+        self.score_label = CutLabel(self, text="")
         self.score_label.grid(row=2, column=0, sticky="ew", pady=(P(4), 0))
-        self._wrap(self.score_label)
-        self.score_label.grid_remove()
         sw = ttk.Frame(self)
         sw.grid(row=3, column=0, sticky="ew", pady=(P(4), P(4)))
         self.page_seg = Segmented(sw, PAGES, value=self.page, on_change=lambda v: self.act_set_page(v))
         self.page_seg.pack(side="left")
-        self.counts_label = ttk.Label(sw, text="", style="Muted.TLabel", justify="left")
-        self.counts_label.pack(side="left", padx=(P(10), 0))
-        # wrapped beside the page bar, not cut at the right (interface 150 % at 1280, walk5 c2)
-        sw.bind("<Configure>", lambda e: self.counts_label.configure(
-            wraplength=max(P(120), e.width - self.page_seg.winfo_reqwidth() - P(14))), add="+")
+        self.counts_label = CutLabel(sw, text="", style="Muted.TLabel")
+        self.counts_label.pack(side="left", fill="x", expand=True, padx=(P(10), 0))
         host = ttk.Frame(self)
         host.grid(row=4, column=0, sticky="nsew")
         host.columnconfigure(0, weight=1)
@@ -233,9 +235,6 @@ class PredictPage(ttk.Frame):
         self._build_output(self.pages["output"])
         self._show_page()
         self.bind("<Configure>", self._recut_lines, add="+")
-        self.msg_label.bind("<Configure>", lambda e=None: self._cut_line(self.msg_label), add="+")
-        self.score_label.bind("<Configure>", lambda e=None: self._cut_line(self.score_label), add="+")
-        sw.bind("<Configure>", lambda e=None: self._cut_line(self.counts_label), add="+")
 
     # D-40: at interface 150 % on 1280x775 the page is about 330 px high and the notes, the score and the counts
     # took five lines, so no table row and no Output control showed (W3-ui-tabs-g c2, walk1 c2 of this run).
@@ -251,6 +250,9 @@ class PredictPage(ttk.Frame):
         full = self.__dict__.setdefault("_full_lines", {})
         full[str(label)] = text
         tips = self.__dict__.setdefault("_line_tips", {})
+        if isinstance(label, CutLabel):         # D-55: it cuts itself and has its own tooltip
+            self._cut_line(label)
+            return
         if str(label) not in tips:
             from semlab.ui.widgets.tooltip import Tooltip
             tips[str(label)] = Tooltip(label, lambda w, lab=label: (
@@ -263,6 +265,15 @@ class PredictPage(ttk.Frame):
         if not hasattr(self, "counts_label"):          # the Target line flows during _build
             return
         opened = label is self.msg_label and self.notes_open       # "All N notes" asked for every line
+        if isinstance(label, CutLabel):
+            if label is self.msg_label:     # the room is the page's (short or not) or the user's ("All N notes")
+                if opened:
+                    label.set_lines(999, pad=False)
+                else:
+                    label.set_lines(1 if self._short_page() else 2)
+            if label.whole_text != text:
+                label.configure(text=text)
+            return
         if text and self._short_page() and not opened:
             from semlab.ui.widgets.tooltip import ellipsize_words
             if label is self.counts_label:      # packed beside the page bar: the room the bar leaves
@@ -301,19 +312,29 @@ class PredictPage(ttk.Frame):
     def _build_wafers(self, pg: Any) -> None:
         from semlab.plot import WaferMap
         P = theme.px
-        pg.columnconfigure(0, weight=0, minsize=P(450))
-        pg.columnconfigure(1, weight=1)
+        # D-55 (W7-ui-layout-stable, blocker 4): the table and the map share the width 2 : 3 from P(500) up, whatever
+        # the rows say; the table was P(450) for columns of P(664) (the last cut while the map had room) and took
+        # weight 1 when a wafer had a note, so the split flipped with the data
+        pg.columnconfigure(0, weight=2, minsize=P(500))
+        pg.columnconfigure(1, weight=3)
         pg.rowconfigure(0, weight=1)
-        cols = [Column("wafer", "Wafer", width=P(100)), Column("seen", "Seen", width=P(160)),
+        # W7-ui-csv-label rider: Seen is 180 so "trained (6 of 16 dies)" stands whole at 2048 (it was cut at 160); a
+        # long display name in Wafer is cut with its whole in the tooltip (D-49)
+        cols = [Column("wafer", "Wafer", width=P(120)), Column("seen", "Seen", width=P(180)),
                 Column("dies", "Dies", width=P(40), anchor="e"),
-                Column("outside", "Outside", width=P(66), anchor="e", fmt=_pct, color=_amber),
-                Column("rmse", "RMSE", width=P(58), anchor="e", fmt=_num),
-                # a wafer without a prediction is listed with the reason the Files page gives (W3-ui-align-large)
-                Column("note", "Note", width=P(240), tip="why a wafer has no prediction (all notes: Notes)")]
+                Column("outside", "Outside", width=P(62), anchor="e", fmt=_pct, color=_amber),
+                Column("rmse", "RMSE", width=P(54), anchor="e", fmt=_num),
+                # a wafer without a prediction is listed with the reason the Files page gives (W3-ui-align-large);
+                # it takes the width the others leave (keep_filled), the whole note under the map
+                Column("note", "Note", width=P(60), minwidth=P(60),
+                       tip="why a wafer has no prediction (all notes: Notes)")]
         self.wafer_table = VirtualTable(pg, cols, jobs=self.app.jobs, show_filter=False, selectmode="browse",
                                         on_select=self._wafer_clicked, empty_text="Predict to see the wafers",
                                         job_name="Predict wafers")
         self.wafer_table.grid(row=0, column=0, sticky="nsew")
+        self.wafer_table.keep_filled("note")
+        from semlab.ui.widgets.tooltip import Tooltip
+        self.wafer_tip = Tooltip(self.wafer_table.body, self._wafer_cell_tip)
         # under the map, not under the table: only a wafer without a map has a note, and the table keeps its
         # height (under it, the line pushed the selected last row out of view: walk1 edge c1)
         self.wafer_note = self._note_line(pg, column=1)
@@ -331,13 +352,15 @@ class PredictPage(ttk.Frame):
         self.wmap.grid(row=1, column=0, sticky="nsew")
         self.wmap.set_empty_message("Select a wafer")
         self.wmap.on_select(self._map_die_clicked)
-        from semlab.ui.widgets.radius import X_TITLE, Y_TITLE, radius_chart_class
-        self.rchart = radius_chart_class()(col, width=P(320), height=P(220))
+        title_tip(self.wmap)            # D-49: a title cut by the chart is whole in its tooltip
+        from semlab.ui.widgets.radius import X_TITLE, Y_TITLE, make_chart
+        self.rchart = make_chart(col, width=P(320), height=P(220))
         self.rchart.grid(row=1, column=0, sticky="nsew")
         self.rchart.grid_remove()
         self.rchart.set_axis_labels(X_TITLE, Y_TITLE)
         self.rchart.set_empty_message("Predict to see the dies against the wafer radius")
         self.rchart.on_select(self._radius_die_clicked)
+        title_tip(self.rchart)
         self.radius_pts = None                # type: Optional[Dict[str, Any]]
         self.radius_title = ""
         self.picked_die = None                # type: Optional[Tuple[str, str, int, int]]
@@ -413,6 +436,9 @@ class PredictPage(ttk.Frame):
         self.csv_cb = ttk.Combobox(a, textvariable=self.csv_var, state="readonly", width=13)
         self.csv_cb.pack(side="left", padx=(0, P(10)))
         self.csv_cb.bind("<<ComboboxSelected>>", lambda e=None: self.act_show_csv(self.csv_var.get()))
+        from semlab.ui.widgets.tooltip import Tooltip
+        # D-49: a display name, cut by the box, whole with the csv's own name here
+        self.csv_cb_tip = Tooltip(self.csv_cb, lambda e=None: name_tip(self.csv_var.get()) or None)
         ttk.Checkbutton(a, text="only dies with TEM", variable=self.only_tem,
                         command=lambda: self._apply_filters()).pack(side="left")
         ttk.Checkbutton(a, text="only unseen wafers", variable=self.only_unseen,
@@ -550,6 +576,7 @@ class PredictPage(ttk.Frame):
             self.act_cancel_save()
         self.running = True
         self.result = None
+        self.members_note = ""
         self._clear()
         self._set_message("", "")
         self.bar.configure(value=0.0)
@@ -601,6 +628,35 @@ class PredictPage(ttk.Frame):
             self._where_stale = False
             self.act_predict()
 
+    def _choices_in(self) -> None:
+        """E-509: the target list follows the top bar's SEM choices of now (a collection's "(6 wafers)"), and a held
+        result whose collection holds other csv now says so in the message line (a room there from the start,
+        D-55); nothing is predicted again unasked."""
+        if self.info is None:
+            return
+        from semlab.ui.state import SEPARATOR
+        targets = [(v, lab) for v, lab in self.app.context_bar.options("sem_dataset")
+                   if v != SEPARATOR and v is not None]
+        if targets and targets != self.targets:
+            self.targets = targets
+            self.target_cb.configure(values=[lab for _, lab in targets])
+            self.target_var.set(self._label_of(self.target))
+        self._check_members()
+
+    def _check_members(self) -> None:
+        r = self.result
+        now = (getattr(self.app, "members_of", None) or {}).get(self.target)
+        note = ""
+        if r is not None and now is not None and r.get("sem_key") == self.target:
+            before = set([str(f["name"]) for f in r["files"]] + [str(x["name"]) for x in (r.get("left_out") or [])])
+            if before != set(str(n) for n in now):
+                from semlab.ui.words import count
+                note = "This result is of the %s %s held before; it holds %s now: press Predict." % (
+                    count(len(before), "csv"), r.get("name") or "the collection", count(len(now), "csv"))
+        if note != self.members_note:
+            self.members_note = note
+            self._fill_notes()
+
     def _unsub(self, e: Any = None) -> None:
         if e is not None and getattr(e, "widget", self) is not self:
             return
@@ -608,6 +664,9 @@ class PredictPage(ttk.Frame):
         if fn is not None:
             fn()
         fn, self._unsub_tab = getattr(self, "_unsub_tab", None), None
+        if fn is not None:
+            fn()
+        fn, self._unsub_choices = getattr(self, "_unsub_choices", None), None
         if fn is not None:
             fn()
 
@@ -664,10 +723,6 @@ class PredictPage(ttk.Frame):
         else:
             self.rows_btn.grid_remove()
             self.every_btn.grid_remove()
-        if text:
-            self.msg_frame.grid()
-        else:
-            self.msg_frame.grid_remove()
 
     def _clear(self) -> None:
         self.wafer_table.set_rows([])
@@ -690,7 +745,6 @@ class PredictPage(ttk.Frame):
         self.csv_var.set("")
         self.csv_cb.configure(values=[])
         self._line(self.score_label, "")
-        self.score_label.grid_remove()
         self._line(self.counts_label, "")
         self.shown_label.configure(text="")
         self.picked_wafer = None
@@ -713,34 +767,25 @@ class PredictPage(ttk.Frame):
         self.notes = list(r["warnings"])
         self._fill_notes()
         self._line(self.score_label, r["score_line"])
-        self.score_label.grid()
         self._line(self.counts_label, pj.summary_text(r["counts"]))
-        self.wafer_table.set_rows([[wafer_label(*w["wafer"]), w["seen"], w["n_dies"] if w["kind"] != "none" else "",
-                                    w["outside"], w["rmse"], w.get("note", "")] for w in r["wafers"]])
-        self.wafer_table.fit_columns()
-        self._cap_columns(self.wafer_table, {"seen": 170, "note": 220})
-        # a wafer with no prediction says why in Note: the table then shares the width with the map (walk4
-        # edge c1: at 450 px the Note column began at the table's right edge)
-        noted = any(w.get("note") for w in r["wafers"])
-        self.pages["wafers"].columnconfigure(0, weight=1 if noted else 0)
+        self.wafer_table.set_rows([self._wafer_row(w) for w in r["wafers"]])
+        # D-55: the widths are the build's (Note fills); fitted and capped per result, and with a weight from
+        # whether a wafer had a note, the table and the map moved with every prediction
         files = r["files"]
         # a csv left without predictions first: at 1280x775 the Files page shows 7 lines and walk8 (edge) had
         # the one csv the owner must see, LOT03_W02, on the 8th
         self.files_order = pj.files_order(files)
         # W3-ui-align-large (look fault 4): a csv without a prediction says why in its Note, not "Dies 0";
         # a csv the collection reads no row of is listed after them, with the plan's words
-        self.files_table.set_rows([[f["name"], f["rows"], f["dies"] if pj.has_prediction(f) else None, f["tem_dies"],
-                                    f["lo"], f["hi"], f["rmse"], f["unseen_rows"], pj.file_note(f)]
-                                   for f in (files[i] for i in self.files_order)]
-                                  + [[x["name"], None, None, None, float("nan"), float("nan"), float("nan"), None,
-                                      x["note"]] for x in (r.get("left_out") or [])])
-        self.files_table.fit_columns()
+        self.files_table.set_rows(self._files_rows())
+        self.files_table.fit_per_set()      # D-55: the build's widths, never from the rows
         self._fit_files_columns()
-        self.csv_cb.configure(values=[f["name"] for f in files])
+        # D-49: each csv by its display name (the saved files and the output's SOURCE keep the csv's own name)
+        self.csv_cb.configure(values=[csv_label(name=f["name"]) for f in files])
         if files:
             # Output shows the first csv; its rows are read when Output is shown (only that csv is held)
             self.shown_csv = files[0]["name"]
-            self.csv_var.set(self.shown_csv)
+            self.csv_var.set(csv_label(name=self.shown_csv))
             if self.page == "output":
                 self.act_show_csv(self.shown_csv)
         first = next((i for i, w in enumerate(r["wafers"]) if w["kind"] == "unseen"), 0)
@@ -749,8 +794,76 @@ class PredictPage(ttk.Frame):
             self.act_select_wafer(r["wafers"][first]["wafer"])
         if self.view == "radius_all" or (self.view == "radius" and not r["wafers"]):
             self._draw_radius()
+        self._check_members()           # E-509: members changed while it ran
         if self.on_done_hook is not None:
             self.on_done_hook(r)
+
+    @staticmethod
+    def _wafer_row(w: Dict[str, Any]) -> List[Any]:
+        return [wafer_label(*w["wafer"]), w["seen"], w["n_dies"] if w["kind"] != "none" else "", w["outside"],
+                w["rmse"], w.get("note", "")]
+
+    def _files_rows(self) -> List[List[Any]]:
+        r = self.result
+        if r is None:
+            return []
+        files = r["files"]
+        return ([[csv_label(name=f["name"]), f["rows"], f["dies"] if pj.has_prediction(f) else None, f["tem_dies"],
+                  f["lo"], f["hi"], f["rmse"], f["unseen_rows"], pj.file_note(f)]
+                 for f in (files[i] for i in self.files_order)]
+                + [[csv_label(name=x["name"]), None, None, None, float("nan"), float("nan"), float("nan"), None,
+                    x["note"]] for x in (r.get("left_out") or [])])
+
+    def _wafer_cell_tip(self, e: Any = None) -> Optional[str]:
+        """A Wafer cell: its whole name when cut, with the csv a display name stands for (D-49)."""
+        if e is None or self.result is None:
+            return None
+        hit = self.wafer_table.cell_at(e.x, e.y)
+        if hit is None or hit[1] != 0 or hit[0] >= len(self.result["wafers"]):
+            return None
+        w = self.result["wafers"][hit[0]]["wafer"]
+        whole = wafer_label(*w)
+        more = wafer_tip(*w)
+        if more:
+            return more
+        return whole if self.wafer_table.cell_text(hit[0], "wafer") != whole else None
+
+    def relabel(self, targets: Optional[Sequence[Tuple[Any, str]]] = None) -> None:
+        """D-49: the target list, the wafers, the csv and the map's title named by the display names of now; the
+        prediction is not run again and the selection stays."""
+        if targets is not None:
+            self.targets = [(v, lab) for v, lab in targets]
+            self.target_cb.configure(values=[lab for _, lab in self.targets])
+            self.target_var.set(self._label_of(self.target))
+        r = self.result
+        if r is None:
+            return
+        rows = self.wafer_table.rows
+        if len(rows) == len(r["wafers"]):
+            for i, w in enumerate(r["wafers"]):
+                rows[i][:] = self._wafer_row(w)
+            self.wafer_table.refresh()
+        rows = self.files_table.rows
+        new = self._files_rows()
+        if len(rows) == len(new):
+            for i, row in enumerate(new):
+                rows[i][:] = row
+            self.files_table.refresh()
+        self.csv_cb.configure(values=[csv_label(name=f["name"]) for f in r["files"]])
+        if self.shown_csv:
+            self.csv_var.set(csv_label(name=self.shown_csv))
+        if self.picked_wafer is not None and self.map_title:
+            w = next((x for x in r["wafers"] if tuple(x["wafer"]) == self.picked_wafer), None)
+            if w is not None:
+                self.map_title = self._map_title(w)
+                set_title(self.wmap, self.map_title)
+        if self.view != "map":
+            self._draw_radius()
+
+    def _map_title(self, w: Dict[str, Any]) -> str:
+        # short: at 1280 "(trained (12 of 25 dies)); ringed: training dies" was cut (walk4); the list says it
+        return "%s: predicted TEM per die%s" % (
+            wafer_label(*w["wafer"]), "; marked: training dies" if w["kind"] == "trained" else " (%s wafer)" % w["kind"])
 
     @staticmethod
     def _cap_columns(table: Any, caps: Dict[str, int]) -> None:
@@ -812,12 +925,14 @@ class PredictPage(ttk.Frame):
         self.act_show_csv(name)
 
     def act_show_csv(self, name: str) -> bool:
-        """Show one csv's rows in Output (read back from the keep folder in a thread job)."""
-        f = self._file_of(name)
+        """Show one csv's rows in Output (read back from the keep folder in a thread job); `name` is the csv's own
+        name or its display name (D-49)."""
+        f = self._file_of(name) or self._file_of(own_csv_name(name))
         if f is None:
             raise KeyError("%r is not a csv of the prediction" % (name,))
+        name = f["name"]
         self.shown_csv = name
-        self.csv_var.set(name)
+        self.csv_var.set(csv_label(name=name))
         if self.shown is not None and self.shown.get("path") == f["path"]:
             return False
         self.shown = None
@@ -839,21 +954,22 @@ class PredictPage(ttk.Frame):
                 for c in d["columns"]]
         self.out_table.set_columns(cols)
         self._apply_filters()
-        self.out_table.fit_columns(sample=200)
+        self.out_table.fit_per_set()        # D-55: fixed per column set, never from the rows of a fill
 
     on_done_hook = None   # type: Optional[Callable[[Dict[str, Any]], None]]
 
     def _fill_notes(self) -> None:
         notes = self.notes
+        lead = self.__dict__.get("members_note", "")     # E-509: first, the line that the result is of before
         if not notes:
-            self._set_message("", "")
+            self._set_message(lead, "")
             self.notes_btn.grid_remove()
             return
         if self.notes_open or len(notes) == 1:
             text = "\n".join(notes)
         else:
             text = "%d notes. %s" % (len(notes), notes[0])
-        self._set_message(text, "")
+        self._set_message("\n".join(t for t in (lead, text) if t), "")
         if len(notes) > 1:
             self.notes_btn.configure(text="Fewer notes" if self.notes_open else "All %d notes" % len(notes))
             self.notes_btn.grid()
@@ -909,10 +1025,8 @@ class PredictPage(ttk.Frame):
                 lab += ", TEM %s, residual %s" % (_num(t), _num(t - p))
             labels.append(lab)
         self.wmap.set_dies(d["x"], d["y"], d["pred"], labels=labels, marked=[s == "train" for s in d["seen"]])
-        # short: at 1280 "(trained (12 of 25 dies)); ringed: training dies" was cut (walk4); the list says it
-        self.map_title = "%s: predicted TEM per die%s" % (
-            wafer_label(*w["wafer"]), "; marked: training dies" if w["kind"] == "trained" else " (%s wafer)" % w["kind"])
-        self.wmap.set_title(self.map_title)
+        self.map_title = self._map_title(w)
+        set_title(self.wmap, self.map_title)
         mine = self.picked_die is not None and tuple(self.picked_die[:2]) == self.picked_wafer
         self.wmap.set_selected(tuple(self.picked_die[2:]) if mine else None)
         if self.view == "radius":
@@ -946,7 +1060,7 @@ class PredictPage(ttk.Frame):
 
     def _draw_radius(self) -> None:
         from semlab.ui.widgets.onerender import OneRender
-        from semlab.ui.widgets.radius import radius_points
+        from semlab.ui.widgets.radius import radius_counts, radius_points, radius_series
         ch = self.rchart
         wafers = self._radius_wafers()
         if self.result is None or not wafers:
@@ -958,6 +1072,7 @@ class PredictPage(ttk.Frame):
                                  else "Select a wafer")
             return
         pts = self.radius_pts = radius_points(self.result["dies"], wafers, pj.SEEN_WORDS)
+        pts["counts"] = radius_counts(pts)          # test_state's counts, made once (R-171)
         one = self.view == "radius"
         if not pts["x"]:
             self.radius_title = ""
@@ -969,8 +1084,11 @@ class PredictPage(ttk.Frame):
         n_w = len(set(pts["groups"]))
         self.radius_title = ("%s: predicted TEM per die against the wafer radius" % wafer_label(*wafers[0]) if one
                              else "Every wafer (%d): predicted TEM per die against the wafer radius" % n_w)
+        s = radius_series(pts)
+        pts["die_of"] = s["die_of"]
         r = OneRender(ch)
-        r.set_radius(pts)
+        r.set_data(s["x"], s["y"], groups=s["groups"], labels=s["labels"], marker=s["marker"],
+                   marker_names=s["marker_names"], y_names=s["y_names"])
         r.set_title(self.radius_title)
         r.done()
         self._select_radius_die()
@@ -985,13 +1103,12 @@ class PredictPage(ttk.Frame):
 
     def _radius_die_clicked(self, payload: Any) -> None:
         """A die picked on the Radius chart: its wafer in the list (all wafers) and the die on the wafer map."""
+        from semlab.ui.widgets.radius import die_of_pick
         pts = self.radius_pts
-        if pts is None:
+        i = die_of_pick(pts, payload)          # a TEM diamond is a pick of its die (E-493)
+        if i is None:
             return
-        try:
-            key = pts["keys"][int(payload)]
-        except (IndexError, TypeError, ValueError):
-            return
+        key = pts["keys"][i]
         self.picked_die = key
         wafer = (key[0], key[1])
         if wafer != self.picked_wafer:
@@ -1185,7 +1302,7 @@ class PredictPage(ttk.Frame):
             "model": self.info["name"] if self.info else None, "target": self.target,
             "target_label": self.target_var.get(), "area_text": self.__dict__.get("_full_lines", {}).get(
                 str(self.area_label), str(self.area_label.cget("text"))),
-            "running": self.running, "message": self.message, "fix": self.fix,
+            "running": self.running, "message": self.message, "fix": self.fix, "members_note": self.members_note,
             # D-48: the target's Rows condition asked and predicted; the note when it is not the model's
             "where": dict(self.asked_where), "predicted_where": dict(r.get("where") or {}) if r else None,
             "where_note": next((w for w in (r["warnings"] if r else []) if w.startswith("The model was trained on ")),
@@ -1214,7 +1331,7 @@ class PredictPage(ttk.Frame):
             "map_title": getattr(self, "map_title", ""),
             # W7: the chart of the Wafers page and the Radius chart's points (O(1): counts, no point list)
             "view": self.view, "radius_title": self.radius_title, "picked_die": self.picked_die,
-            "radius": dict(self.rchart.points_shown(), groups=len(set(self.radius_pts["groups"])),
+            "radius": dict(self.radius_pts["counts"], groups=len(set(self.radius_pts["groups"])),
                            no_radius=self.radius_pts["no_radius"], n_dies=self.radius_pts["n_dies"],
                            what=self.rchart.shown.what, left_out=list(self.rchart.shown.left_out),
                            selected=self.radius_pts["keys"].index(self.picked_die)

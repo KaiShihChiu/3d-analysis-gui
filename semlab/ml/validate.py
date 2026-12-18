@@ -356,9 +356,16 @@ class FinalModel:
     inner_before: float = float("nan")
     inner_after: float = float("nan")
     prune_note: str = ""
+    # Decision D-58 (the image recipe): per care area the digest and the fingerprint text of the settings its `IMG_`
+    # features were made under, and the recipe's name or "": {carearea: {"digest", "fingerprint", "recipe"}}. Empty for a
+    # model with no image feature and for a model trained before this wave (`semlab.ml.recipe.record_words` tells which).
+    image_recipes: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "image_recipes": {str(ca): {"digest": str(v.get("digest", "")), "fingerprint": str(v.get("fingerprint", "")),
+                                        "recipe": str(v.get("recipe", ""))}
+                              for ca, v in dict(self.image_recipes or {}).items()},
             "k_ranked": int(self.k_ranked),
             "pruned": [str(f) for f in self.pruned],
             "inner_before": _num_or_none(self.inner_before),
@@ -402,6 +409,9 @@ class FinalModel:
             inner_before=float(d["inner_before"]) if d.get("inner_before") is not None else float("nan"),
             inner_after=float(d["inner_after"]) if d.get("inner_after") is not None else float("nan"),
             prune_note=str(d.get("prune_note") or ""),
+            image_recipes={str(ca): {"digest": str(v.get("digest") or ""), "fingerprint": str(v.get("fingerprint") or ""),
+                                     "recipe": str(v.get("recipe") or "")}
+                           for ca, v in dict(d.get("image_recipes") or {}).items()},
         )
 
 
@@ -1211,9 +1221,11 @@ def _trained_on(data: PreparedData) -> Tuple[List[Tuple[str, str]], List[Tuple[s
     return wafers, sorted(set(dies))
 
 
-def fit_final_model(data: PreparedData, config: ValidationConfig) -> FinalModel:
+def fit_final_model(data: PreparedData, config: ValidationConfig,
+                    image_recipes: Optional[Dict[str, Dict[str, str]]] = None) -> FinalModel:
     """[process] Steps 2 to 5 on all rows, converted back to the features' own units; the model
-    records the wafers and dies of those rows (train_wafers, train_dies)."""
+    records the wafers and dies of those rows (train_wafers, train_dies) and, when given, the image recipe record
+    (`semlab.ml.recipe.image_recipe_record`: per care area the digest and fingerprint of its `IMG_` features)."""
     fit = _fit_steps(data.X, data.y, config, getattr(data, "selection_groups", None),
                      getattr(data, "selection_outer", None), names=data.feature_names)
     names = [data.feature_names[c] for c in fit.cols]
@@ -1235,6 +1247,7 @@ def fit_final_model(data: PreparedData, config: ValidationConfig) -> FinalModel:
                       alpha_trend="" if fit.edge is None else fit.edge[1],
                       alpha_note="" if fit.edge is None else fit.edge[2],
                       prune_note=_prune_note(fit, data.feature_names),
+                      image_recipes={str(ca): dict(v) for ca, v in dict(image_recipes or {}).items()},
                       **_prune_fields(fit, data.feature_names))
 
 
@@ -1263,7 +1276,7 @@ OUTSIDE_WARN_SHARE = 0.05
 
 def predict_report(model: FinalModel, df: pd.DataFrame,
                    train_range: Optional[Tuple[Sequence[float], Sequence[float]]] = None,
-                   level: Optional[str] = None) -> Dict[str, Any]:
+                   level: Optional[str] = None, image_check: Optional[Any] = None) -> Dict[str, Any]:
     """What a prediction on `df` rests on: `n_rows`, `n_imputed` (rows with at least one of the
     model's features missing, filled with the training median), `n_imputed_values`, `outside`
     ({'per_feature': {feature: share}, 'overall': share} of the present values outside the training
@@ -1277,7 +1290,11 @@ def predict_report(model: FinalModel, df: pd.DataFrame,
     `train_range` is (x_min, x_max) per model feature; None takes the model's own. `level` is the
     level of `df`: when it differs from the model's level (a STR model on DIE rows, a DIE model on STR
     rows) values outside the range are expected and no warning is given; when it is the model's level
-    (or None) more than 5 % of the values outside gives a warning."""
+    (or None) more than 5 % of the values outside gives a warning.
+
+    `image_check` (D-58): `semlab.ml.recipe.check_prediction`'s answer for the csv of `df`; its warnings (a model
+    without a digest) are added to `warnings` and its plain data is `image` (the recipe and digest beside the model, the csv
+    predicted and refused, the dies the per-site gate left out); without it the report has no `image` key."""
     feats = list(model.features)
     missing = [f for f in feats if f not in df.columns]
     n = int(len(df))
@@ -1337,7 +1354,7 @@ def predict_report(model: FinalModel, df: pd.DataFrame,
                            ", ".join("%s|%s (%.0f %%)" % (r.LOTID, r.WAFERID, 100.0 * r.outside)
                                      for r in far.head(8).itertuples())
                            + (", ..." if len(far) > 8 else "")))
-    return {
+    out = {
         "n_rows": n,
         "n_imputed": int(imputed_rows.sum()),
         "n_imputed_values": int(n_imp_values),
@@ -1347,6 +1364,11 @@ def predict_report(model: FinalModel, df: pd.DataFrame,
         "where": where,
         "seen": seen,
     }
+    if image_check is not None:
+        warn.extend(w for w in image_check.warnings if w not in warn)
+        warn.extend(image_check.left_out_words)
+        out["image"] = image_check.to_dict()
+    return out
 
 
 WHERE_COLUMNS = ["LOTID", "WAFERID", "kind", "n_dies", "n_rows", "n_dies_trained", "outside"]
@@ -2038,9 +2060,11 @@ def _spread(data: PreparedData, cross: Optional[_CrossRows], final_model: Option
 def run_validation(df: pd.DataFrame, features: Sequence[str], config: ValidationConfig,
                    target: str = "TEM", cancel: Optional[Callable[[], bool]] = None,
                    progress: Optional[Callable[[float, str], None]] = None,
-                   other: Optional[pd.DataFrame] = None) -> ValidationResult:
+                   other: Optional[pd.DataFrame] = None,
+                   image_recipes: Optional[Dict[str, Dict[str, str]]] = None) -> ValidationResult:
     """prepare_xy, every fold in this thread, fit_final_model, combine. `df` is the frame of
-    `config.level`; `other`, when given, the frame of the other level of the same run."""
+    `config.level`; `other`, when given, the frame of the other level of the same run; `image_recipes`, when given, the
+    record `recipe.image_recipe_record` made (kept on the final model)."""
     t0 = time.perf_counter()
     data = prepare_xy(df, features, config, target=target)
     folds = _group_folds(data.groups)
@@ -2065,7 +2089,7 @@ def run_validation(df: pd.DataFrame, features: Sequence[str], config: Validation
         report(k + 1, "fold %d of %d" % (k + 1, len(folds)))
     if cancel is not None and cancel():
         raise Cancelled()
-    final = fit_final_model(data, config)
+    final = fit_final_model(data, config, image_recipes)
     result = combine(data, config, results, final, duration_s=time.perf_counter() - t0, other=other)
     report(total, "done", force=True)
     return result

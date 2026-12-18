@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: builds-first-tab-from-scaffold
+expected_outcome: |
+  A new project folder batchview made from the kit's project template (the vendored tkkit package,
+  tests, tools, checks, docs), with a product package that holds a data layer without tkinter, a
+  table tab and a scatter tab built from the kit's blocks and charts, the csv reading done in a
+  background job, a simulated dataset at the stated scale with a truth file, tests of layout
+  stability, latency and chart rules that run without any visible window, and a final message that
+  reports the result of the unattended check with its numbers (tests run, windows seen, layout
+  moves, timing verdicts) and says honestly what was not done or not measured.

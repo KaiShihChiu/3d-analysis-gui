@@ -116,6 +116,26 @@ Example: `semlab/ui/tabs/model_jobs.py` `drop_unkept(table)` drops them and retu
 
 Lessons: L-256
 
+### Pair a ROI with a reference ground ROI before judging an image feature
+
+Raw ROI means carry the slow trend across the wafer, so they read weak against the TEM. Pair a ROI with a reference ground ROI (the `ref_sub` norm) before calling an image feature good or bad.
+
+Why: raw ROI means read r 0.30 against the TEM because they carried the slow trend.
+
+Example: `semlab/ui/posfeat_jobs.py` `NORMS` offers ("raw", "Raw gray levels") and ("ref_sub", "Less the reference ROI"); compare both on the same sites.
+
+Lessons: L-390
+
+### For "the check feature" name the record, and test with a fixture where they differ
+
+The placement score's check feature (GLR_TCD_L0) is not the direction's or the alignment's (GLR_FSW_L0). Say which record a text or code means (alignment, direction, placement score), and test with a fixture where they differ, so a mix-up changes the result.
+
+Why: the placement score's check feature differs from the direction's and the alignment's, and a fixture where all three agree cannot tell them apart.
+
+Example: `semlab/ui/tabs/placing.py` reads `check_var`; a test sets the three records to different features and asserts each reader gets its own.
+
+Lessons: L-394
+
 ## Before hand-back
 
 - Grep your change for `prepare_table(` on a collection path: a new one in the Model tab or Predict is a stack, unless it is the `_Whole` fallback with its note.
@@ -123,6 +143,7 @@ Lessons: L-256
 - Each new `notes` entry has a reader that shows it, and a note about every csv stands once in the page notes; each new ml config field is sent and read back by a test.
 - A cancelled save is tested by comparing the disk with the page's words after the save thread ended.
 - If ml's `max_missing` default changed, `MAX_MISSING` in model_jobs.py follows it.
+- An image feature is judged with `ref_sub` beside raw; "the check feature" names its record and a test fixture makes the records differ.
 - A new setting that renames wafers or keys: every caching tab re-reads on its `datasets` kind, and the handoff quotes a sample_data walk of both settings; a new row filter: a whole run with it on is tested.
 
 ## References

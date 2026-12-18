@@ -436,6 +436,67 @@ class VirtualTable(ttk.Frame):
 
     fill_need = 0
 
+    def fit_headers(self) -> None:
+        """D-55: every column at least as wide as its title (its given width otherwise), once, from no row: a table
+        whose widths come from its titles and its build keeps them when rows come (fit_columns on each fill moved
+        the Experiments list's Name from 63 to 229 px with the first run)."""
+        from tkinter import font as tkfont
+        try:
+            head_font = tkfont.nametofont("TkHeadingFont")
+        except tk.TclError:
+            return
+        hcw, hsize = self._hfont_char(), head_font.cget("size")
+        for col in self.columns:
+            need = max(_measure(head_font, hsize, col.title) + 16, int(len(col.title) * hcw) + 14)
+            col.width = max(col.width, col.minwidth, need)
+        self.widths_changed()
+
+    def fit_per_set(self) -> bool:
+        """D-55 (W7-ui-layout-rest): the widths of a column set (its keys and titles) are fixed: the first time a
+        set is shown its columns take their build widths, at least their titles' (fit_headers); every later fill
+        with the same set gives them those widths again. Never from the rows: a table whose columns change per item
+        (a run's features, a compare's runs, an output's columns) refitted on each fill moved with its data.
+        True when the set was new."""
+        sig = tuple((c.key, c.title) for c in self.columns)
+        book = self.__dict__.setdefault("_set_widths", {})
+        widths = book.get(sig)
+        if widths is not None:
+            if [c.width for c in self.columns] != widths:
+                for c, w in zip(self.columns, widths):
+                    c.width = w
+                self.widths_changed()
+            self._refill()
+            return False
+        self.fit_headers()
+        book[sig] = [c.width for c in self.columns]
+        self._refill()
+        return True
+
+    def keep_filled(self, key: str) -> None:
+        """D-55 (W7-ui-layout-stable): column `key` takes the body width the other columns leave (at least its
+        minwidth), from the table's width alone, never from its rows: the columns keep their widths when rows come."""
+        self._kept_filled = key
+        self.body.bind("<Configure>", lambda e=None: self._refill(), add="+")
+        self._refill()
+
+    def _refill(self) -> None:
+        key = getattr(self, "_kept_filled", None)
+        if key is None:
+            return
+        keys = [c.key for c in self.columns]
+        if key not in keys:
+            return
+        avail = int(self.body.winfo_width())
+        if avail < 50:
+            return
+        j = keys.index(key)
+        col = self.columns[j]
+        rest = sum(c.width for k, c in enumerate(self.columns) if k != j)
+        w = max(col.minwidth, avail - rest - 2)
+        if w != col.width:
+            col.width = w
+            self.widths_changed()
+
     def fill_width(self, key: str, need: Optional[int] = None) -> int:
         """Give column `key` the body width the other columns leave, between its minwidth and `need` (by
         default its width now, as fit_columns set it); returns the width it needs. No redraw."""

@@ -95,12 +95,12 @@ class ByDatasetApp(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from tools.synth.generate import make_fixtures
+        from tests.ui.fixtures import by_dataset
         cls.tmp = tempfile.mkdtemp(prefix="semlab-wafer-by-")
         cls._old_home = os.environ.get("SEMLAB_HOME")
         os.environ["SEMLAB_HOME"] = os.path.join(cls.tmp, "home")
         cls.data = os.path.join(cls.tmp, "data")
-        make_fixtures(cls.data, preset="by_dataset", seed=7)
+        by_dataset(cls.data)          # generated once per process (E-503)
         from semlab.ui.app import App
         cls.app = app = App(workspace=os.path.join(cls.tmp, "ws"), test_mode=True)
         assert app.wait_idle(60), "the project did not open"

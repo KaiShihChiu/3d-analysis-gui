@@ -1,0 +1,601 @@
+{
+  "schema": 1,
+  "run_id": "20261217-015756-3840c3",
+  "agent_id": "a191e835b4a753e89",
+  "role": "builder-data",
+  "since": null,
+  "started": "2026-12-16T17:57:56.485000+00:00",
+  "ended": "2026-12-16T18:32:04.269000+00:00",
+  "duration_s": 2047,
+  "messages": 114,
+  "tools": {
+    "Read": 31,
+    "Grep": 15,
+    "Bash": 53,
+    "Edit": 50,
+    "Write": 11
+  },
+  "skills": {},
+  "tokens": {
+    "input": 228,
+    "output": 126471,
+    "cache_read": 26168369,
+    "cache_create": 320245,
+    "total": 26615313
+  },
+  "peak_context": 329201,
+  "start_context": 18219,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 310982,
+  "model_s": 1146.4,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.6,
+    "test": 73.1,
+    "build": 0.0,
+    "read": 25.1,
+    "edit": 15.9,
+    "wait": 722.4,
+    "shell": 64.3,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 6,
+    "build": 0,
+    "read": 60,
+    "edit": 61,
+    "wait": 4,
+    "shell": 28,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "test",
+    "count": 1,
+    "seconds": 20.6,
+    "label": "py -3.12 -B -m"
+  },
+  "growth_by_kind": {
+    "read": 149676,
+    "check": 1673,
+    "tool": 25233,
+    "model": 123898,
+    "prompt": 10503,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.35,
+  "rereads": {
+    "count": 15,
+    "tokens": 62323
+  },
+  "largest_result": {
+    "tokens": 17201,
+    "chars": 40377,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 1794,
+  "tool_calls": {
+    "Read": 31,
+    "Grep": 15,
+    "Bash": 53,
+    "Edit": 50,
+    "Write": 11
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-data/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 307,
+    "model_s": 289.6,
+    "requests": 33,
+    "searches": 19,
+    "reads": 27,
+    "read_files": 16,
+    "tokens_in": {
+      "total": 178392,
+      "read_search": 135259,
+      "reads": 110204,
+      "searches": 25055
+    },
+    "path": "semlab/data/schema.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "checks/builder-data.py",
+        "first": 1,
+        "last": 23,
+        "delivered": 23,
+        "repeated": 0
+      },
+      {
+        "path": "docs/briefs/W8-image-positions.md",
+        "first": 375,
+        "last": 486,
+        "delivered": 112,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/inbox/E-473.md",
+        "first": 1,
+        "last": 14,
+        "delivered": 14,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/handoff.md",
+        "first": 1,
+        "last": 86,
+        "delivered": 86,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/playbook.md",
+        "first": 1,
+        "last": 151,
+        "delivered": 191,
+        "repeated": 15,
+        "repeat_ranges": [
+          {
+            "first": 1,
+            "last": 15
+          }
+        ],
+        "repeat_context": {
+          "after-source-edit": 15
+        }
+      },
+      {
+        "path": "docs/crew/roles/builder-data/skills/grid-numbers-and-anchors/SKILL.md",
+        "first": 1,
+        "last": 69,
+        "delivered": 69,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/skills/new-fixture-or-csv-layout/SKILL.md",
+        "first": 1,
+        "last": 62,
+        "delivered": 62,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/__init__.py",
+        "first": 1,
+        "last": 53,
+        "delivered": 51,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/cache.py",
+        "first": 30,
+        "last": 74,
+        "delivered": 45,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/collfacts.py",
+        "first": 1,
+        "last": 260,
+        "delivered": 260,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/dataset.py",
+        "first": 75,
+        "last": 169,
+        "delivered": 95,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/features.py",
+        "first": 1,
+        "last": 1017,
+        "delivered": 392,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/inference.py",
+        "first": 376,
+        "last": 545,
+        "delivered": 43,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 520,
+            "last": 520
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "semlab/data/schema.py",
+        "first": 30,
+        "last": 44,
+        "delivered": 15,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/semcsv.py",
+        "first": 319,
+        "last": 319,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/store.py",
+        "first": 1,
+        "last": 4635,
+        "delivered": 2189,
+        "repeated": 7,
+        "repeat_ranges": [
+          {
+            "first": 797,
+            "last": 799
+          },
+          {
+            "first": 2057,
+            "last": 2059
+          },
+          {
+            "first": 4499,
+            "last": 4499
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 7
+        }
+      },
+      {
+        "path": "semlab/ml/refine.py",
+        "first": 1,
+        "last": 438,
+        "delivered": 438,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/predict_jobs.py",
+        "first": 795,
+        "last": 844,
+        "delivered": 50,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/synth.py",
+        "first": 48,
+        "last": 340,
+        "delivered": 142,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_align_facts.py",
+        "first": 18,
+        "last": 179,
+        "delivered": 6,
+        "repeated": 3,
+        "repeat_ranges": [
+          {
+            "first": 18,
+            "last": 18
+          },
+          {
+            "first": 177,
+            "last": 177
+          },
+          {
+            "first": 179,
+            "last": 179
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 3
+        }
+      },
+      {
+        "path": "tests/data/test_cache.py",
+        "first": 95,
+        "last": 96,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_channel_case.py",
+        "first": 148,
+        "last": 148,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_collection_plan.py",
+        "first": 125,
+        "last": 137,
+        "delivered": 15,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 132,
+            "last": 132
+          },
+          {
+            "first": 136,
+            "last": 136
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 2
+        }
+      },
+      {
+        "path": "tests/data/test_collections.py",
+        "first": 367,
+        "last": 495,
+        "delivered": 4,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 372,
+            "last": 372
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/data/test_coverage_keys.py",
+        "first": 70,
+        "last": 141,
+        "delivered": 17,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 96,
+            "last": 96
+          },
+          {
+            "first": 98,
+            "last": 98
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 2
+        }
+      },
+      {
+        "path": "tests/data/test_csv_label.py",
+        "first": 390,
+        "last": 399,
+        "delivered": 4,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 399,
+            "last": 399
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/data/test_few_dies.py",
+        "first": 16,
+        "last": 345,
+        "delivered": 8,
+        "repeated": 4,
+        "repeat_ranges": [
+          {
+            "first": 16,
+            "last": 17
+          },
+          {
+            "first": 342,
+            "last": 342
+          },
+          {
+            "first": 345,
+            "last": 345
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 4
+        }
+      },
+      {
+        "path": "tests/data/test_image_link.py",
+        "first": 264,
+        "last": 409,
+        "delivered": 35,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 269,
+            "last": 269
+          },
+          {
+            "first": 407,
+            "last": 407
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1,
+          "after-source-edit": 1
+        }
+      },
+      {
+        "path": "tests/data/test_inference.py",
+        "first": 170,
+        "last": 170,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_main_feature.py",
+        "first": 152,
+        "last": 157,
+        "delivered": 3,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 157,
+            "last": 157
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/data/test_names.py",
+        "first": 428,
+        "last": 434,
+        "delivered": 3,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 434,
+            "last": 434
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/data/test_placement.py",
+        "first": 1,
+        "last": 445,
+        "delivered": 235,
+        "repeated": 3,
+        "repeat_ranges": [
+          {
+            "first": 436,
+            "last": 436
+          },
+          {
+            "first": 440,
+            "last": 441
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1,
+          "after-source-edit": 2
+        }
+      },
+      {
+        "path": "tests/data/test_scope_rows.py",
+        "first": 339,
+        "last": 347,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_store.py",
+        "first": 51,
+        "last": 51,
+        "delivered": 2,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 51,
+            "last": 51
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/data/test_wafer_by.py",
+        "first": 266,
+        "last": 271,
+        "delivered": 3,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 271,
+            "last": 271
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/ui/test_meta_filter.py",
+        "first": 115,
+        "last": 143,
+        "delivered": 19,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 119,
+            "last": 119
+          },
+          {
+            "first": 128,
+            "last": 128
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 2
+        }
+      },
+      {
+        "path": "tools/synth/make_fixtures.py",
+        "first": 16,
+        "last": 40,
+        "delivered": 25,
+        "repeated": 0
+      }
+    ],
+    "searches": 37,
+    "search_batches": 37,
+    "search_requests": 46,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 61,
+      "succeeded": 61,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797444183.723
+    },
+    "unknown": 41,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 5,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 36,
+    "output_lines": {
+      "examined": 5786,
+      "attributed": 4663
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 10,
+      "bytes": 141973,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

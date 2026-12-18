@@ -25,15 +25,15 @@ Example: `tools/bench/app_driver.py` `_background_state(root, when)` prints `E2E
 
 Lessons: L-66
 
-### Run new window code alone under a scratch Watcher wrapper first, and put every scratch script that makes an App or a pool under a main guard
+### Run new window code alone under a scratch Watcher wrapper first, its child in UTF-8, and put every scratch script that makes an App or a pool under a main guard
 
-Before a suite run of 400 to 470 s, run the new module, scenario or child alone under the same watcher the check uses, and read the violations. Any scratch script run by path that makes an `App`, a `Workspace` whose jobs use a pool, or a `multiprocessing` / `concurrent.futures` pool keeps its body in `main()` under `if __name__ == "__main__":`; e2e modules are safe because unittest imports them.
+Before a suite run of 300 to 490 s, run the new module, scenario or child alone under the same watcher the check uses, and read the violations. The wrapper sets `PYTHONIOENCODING=utf-8` in the child's env and reads the child's log with `errors="replace"`; judge the run by the child's exit code and the watcher's count. Any scratch script run by path that makes an `App`, a `Workspace` whose jobs use a pool, or a `multiprocessing` / `concurrent.futures` pool keeps its body in `main()` under `if __name__ == "__main__":`; e2e modules are safe because unittest imports them.
 
-Why: the wrapper shows in seconds what the check would flag, without a failed suite run and without a window lingering on the owner's screen. The first W4 flow probe had no main guard: the App's pool spawned workers on Windows, each imported the script again and opened its own App, four extra Apps; they were cloaked, so the watcher saw 0 violations in 2,035 polls, but the probe's numbers were spoilt.
+Why: the wrapper shows in seconds what the check would flag, without a failed suite run and without a window lingering on the owner's screen. The first W4 flow probe had no main guard: the App's pool spawned workers on Windows, each imported the script again and opened its own App, four extra Apps; they were cloaked, so the watcher saw 0 violations in 2,035 polls, but the probe's numbers were spoilt. In W6-qa-after-scope the child, with no PYTHONIOENCODING, wrote cp950 and the wrapper read UTF-8: it exited 1 after `E_ModelTest` had passed (Ran 5, OK, 0 violations), and "TOO..." showed as mojibake.
 
-Example: a wrapper written into the run's scratch folder (written again each run: the folder is removed at integration) runs a command with `checks/_watch.background_env(os.environ)`, CREATE_NO_WINDOW and `Watcher` on the child pid, under a main guard; in W5-qa-d45 `test_w_app_flow` alone gave 591 polls and `test_w_by_dataset` 839, all 0 violations, before `checks/qa.py` ran.
+Example: a wrapper written into the run's scratch folder (written again each run: the folder is removed at integration) runs a command with `env = checks/_watch.background_env(os.environ)` plus `env["PYTHONIOENCODING"] = "utf-8"`, CREATE_NO_WINDOW and `Watcher` on the child pid, under a main guard, and opens the log with `encoding="utf-8", errors="replace"`; in W5-qa-d45 `test_w_app_flow` alone gave 591 polls and `test_w_by_dataset` 839, all 0 violations, before `checks/qa.py` ran.
 
-Lessons: L-51, L-224
+Lessons: L-51, L-224, L-298
 
 ### Run the whole suite only through checks/qa.py from the Bash tool, and name every skip from its SKIPPED lines
 

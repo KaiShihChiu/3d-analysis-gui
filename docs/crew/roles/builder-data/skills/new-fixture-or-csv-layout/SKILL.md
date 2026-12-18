@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-data-new-fixture-or-csv-layout
-description: "Use when you add a fixture, a csv layout or a test that writes a generated tree: open it first, since a fixture that sniffs as another kind or is written per test sends tests down the wrong path or past the check's time."
+description: "Use when you add a fixture, a csv layout or a heavy test over a generated tree: open it before the first assert, since a fixture that sniffs as another kind tests the wrong path and one written per test overruns the check."
 ---
 
 # new-fixture-or-csv-layout

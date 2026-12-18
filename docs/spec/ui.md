@@ -719,6 +719,109 @@ Purpose: see the SEM images by site and turn them into features.
   **Image names...**.
 - Remembered: the channel filter, the thumbnail size, the extraction settings.
 
+### 7.1 A folder's csv, the positions on the image and their placement (as built, W8-ui-image-positions; decisions D-50 to D-53)
+
+The header of the tab has three pages: **Images** (the thumbnails and the viewer, as above),
+**Place** and **Feature sets**.
+
+- **Folders.** Each folder has a csv drop-down by display name. The path's guess reads "(guess
+  from the path)", and "none" is offered. Under it a two-line coverage line reads "N channels x
+  M sites, none lacking; every csv site has an image"; a click lists what is missing per channel
+  and care area.
+- **Viewer.** "Positions" puts the csv's positions on the image as markers drawn into the image,
+  coloured by the current feature. The site's die map and the colour bar take the thumbnail
+  grid's room; a hover or a click on either marks the other. `sumExternal` is a channel.
+- **Place** (D-52: placement by profiles; one screen, no wizard).
+  - Two control lines: care area, site with < >, channel (`sumExternal` by default) and the csv;
+    then the data bar crop, Bright / Dark (the program's guess preset), Draw ROI / Whole and
+    "Adjust by hand".
+  - The hand row, enabled by "Adjust by hand": Drag, px/unit, Turn 90, Flip x, Flip y, offset,
+    Apply, Two points.
+  - The image with its y profile beside it and its x profile under it, both following zoom and
+    pan. The profiles show the peaks, the csv's rows and columns as ticks (red when off a peak)
+    and the pick.
+  - A click on a profile snaps to a peak, and a click on a position of the csv plot pins its row
+    and column there; the other positions follow by order (D-53). Arrow keys move the comb one
+    peak. A flip is never chosen silently: the words say "Undecided" and the user flips by hand,
+    or the offset map decides once the placement is roughly centred.
+  - A right column: the csv positions plot (a page of its own below 700 px of page height) and
+    the pages Sites, Refine and Proof.
+    - Sites: "Fit the other sites" and the list (offset, rows and columns on a peak, rms).
+    - Refine: the refined points over the csv's own with a line between, the mean structure (a
+      click names the best point; its centre by default), the positions list worst first with
+      "Take in", and the distribution sentence ("96 positions: median 0.1 px, max 0.2; 0 not
+      found").
+    - Proof (D-51): the check feature from the ranking, Score, the way (turn and flip), the
+      offset map, "Use the map's peak" (snaps to the comb) and "Accept this placement".
+  - Two lines of words (how the csv's rows and columns sit on the peaks, the pitch, what is
+    undecided), then "Use for this csv and care area", Undo, "Leave (Esc)", Cancel, progress, and
+    what is stored with the proof.
+- Measured on the `placed` fixture (`tests/ui/test_placing.py`): markers 0.000 px from the truth
+  with the truth's placement; a pin within 0.23 px on every csv and care area; the other sites'
+  offsets within 0.06 px; refined points within 0.13 px (96 positions). 600 markers on a 2048 px
+  image: render 32.5 ms, pick 0.04 ms, drag 13.4 ms, site step 26.2 ms (budget 50 ms).
+- Added by W8-ui-position-features (decision D-56; `tests/ui/test_placing_approx.py` on the
+  `placed_approx` fixture, where the csv is only near the structures):
+  - Pixel size field beside Channel: the size and where it comes from (tiff's, near fit, fit,
+    auto, typed). A typed size wins; cleared, the automatic one is back. The scale sentence is
+    the first of the pin's words and reads as a person reads it ("1,999,760 px/mm").
+  - Flip drop-down: the four flips scored at the comb, each with its |r|. A flip is never
+    proposed by a feature that cannot tell neighbours apart, nor while the turn is untold; a
+    Turn 90 settles the turn and scores the flips again.
+  - An ROI belongs to its csv, care area and folder: it goes back to Whole when one of them
+    changes, stays across sites, and the words say "ROI w x h px of W x H".
+  - Viewer: one colour scale; the die map's title names the site shown and its care area.
+  - Measured: grid within 0.105 to 0.270 px of the true centres, scale 0.0000 % off on all six
+    csv and care areas, the far row by order within 0.176 px, refined within 0.167 px, wiped
+    structures not found, score r +0.82 to +0.83 against a truth of 0.823 to 0.828.
+- The Position features page (`tabs/posfeat_page.py`, `posfeat_jobs.py`; fourth page of the tab):
+  ROIs drawn on the mean structure (a table of name, x nm, y nm, size, reference), "Differences
+  and ratios of every two", "Keep ROI set", "Compute features" with progress and Cancel; refused
+  without a proof, and stale words when the ROI set changed. Right: Correlations (image feature,
+  against, r, n, chance, above) and Jumps between images, both virtual tables whose cut names
+  show whole in the tip. The Model tab lists the image features by kind. Measured: core mean
+  against GLR_FSW_L0 r +0.822, above chance.
+- Changed by W8-ui-posfeat-rest (qa's lines H1 to H4 and H2b at 1280 x 775 at 125 %, D-55):
+  - The Position features page is a band (the mean structure, the ROI controls and the ROI
+    table, "Differences and ratios of every two", "Keep ROI set") over the two tables at the
+    page's full width, so the Correlations table's first column holds its longest name (531 px;
+    it was 98 px beside the ROIs). The cost: 4 table rows show at 1280 x 775 where 8 did.
+  - The status bar's message has 467 px (it was 354) and says "Placement stored for csv ...,
+    care area ..." whole; `CutLabel` counts its style's side padding.
+  - Place page: "Best point (x, y)" is whole (the patch count and "Click the picture to name
+    another" are in the picture's tooltip); the mean structure's plot is 389 x 92 px at
+    1280 x 775 (it was 389 x 67; 153 px high at 2048 x 1152), its title's words in the tooltip.
+  - "Turn 0 ok" beside the Flip drop-down, always there (only enabled or not): one press settles
+    an untold turn and scores the four flips again.
+  - Long sentences (the flip's reasons, what is stored, the coverage line) are still cut with
+    "..." and whole in their tooltip.
+- TEM in the Correlations table: built in W9 as "Against TEM" (7.2).
+
+### 7.2 Lines between bars and "Against TEM" (as built, W9 and W10; decision D-57)
+
+Judged at 1920 x 1080 and 2048 x 1152 (the owner: larger screens only).
+
+- **Place page, kind "Lines between bars"** (`tabs/placing_lines.py`). For a csv whose positions
+  are thin lines across the gaps between long bars. The user draws two ROIs, one for the x
+  projection (the bars and gaps) and one for the y projection (the lines); the y profile is read
+  in the gaps only. "Propose" lays the csv on as a rigid comb and says, in words: the counts on
+  both sides (a mismatch is said, not bent), the direction per axis and how it was told (spacings,
+  the check feature's score beside its chance, the user, or "Cannot tell" with the choice left to
+  the user), and whether the columns line up. "Refine" finds the peak top and the geometric centre
+  of every line; a segment switches the point in use, without a job, and the sentence says how far
+  the two lie apart. ROIs are kept per csv and care area and offered to the other csv of the
+  care area ("Use the ROIs of ..."; a dialog copies them to several).
+- **Advanced** (closed by default): least match, least height, centre level, x pitch by hand,
+  smoothing (0 to 6 px), strip half width. Each field's hint says what it trades. What was used is
+  kept with the stored set and said when it differs from the defaults.
+- **Position features page, "Against TEM"** (`tabs/posfeat_page.py`). A segment beside
+  Correlations and Jumps. Rows: the csv's own features as reference rows, then the image features;
+  columns: r against TEM, n (one n: common rows), chance, above chance or not. The page's one
+  sentence: "A screen, not a proof ..." (TEM here may be the TEM a model was fitted to). With no
+  TEM, no alignment in use or no common row, the reason is said in place of the table.
+- Stale words: a changed ROI, point, placement or image makes the lines set and the tables made
+  from it stale, said where they are shown; the same state put back makes them hold.
+
 ## 8. Experiments
 
 Purpose: the record. Every model run is here and can be reopened, compared and annotated.

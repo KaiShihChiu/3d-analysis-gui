@@ -167,7 +167,8 @@ class ImagesTabTest(ImagesApp):
         self.assertTrue(v["loaded"])
         sys.stderr.write("[images] viewer: %s loaded in %.3f s (%s)\n" % (
             os.path.basename(v["path"]), self.st()["timing"]["view_load_s"], v["contrast_words"]))
-        self.assertEqual(v["channels"], ["internal", "topo1", "topo2", "topo3", "topo4"])
+        # W8 (D-50 answer 4): sumExternal, the mean of the four Topography images, is a channel button too
+        self.assertEqual(v["channels"], ["internal", "topo1", "topo2", "topo3", "topo4", "sumExternal"])
         self.assertIn("Site %d" % v["site"], v["info"])
         self.assertTrue(("die (" in v["info"]) or ("No SEM row" in v["info"]), v["info"])
         tab.test_action("set_contrast", lo=5.0, hi=90.0)
@@ -183,6 +184,14 @@ class ImagesTabTest(ImagesApp):
         tab.test_action("view_channel", channel="topo2")
         self.idle()
         self.assertEqual(self.st()["viewer"]["channel"], "topo2")
+        tab.test_action("view_channel", channel="sumExternal")
+        self.idle()
+        v = self.st()["viewer"]
+        self.assertEqual(v["channel"], "sumExternal")
+        self.assertTrue(v["loaded"], v)
+        # W11 (E-568): the scan wrote SumEx_Site_<N>.tiff, so the viewer reads that file; a site without it is the
+        # derived '<folder>|site <n>|sumExternal' key
+        self.assertTrue("|sumExternal" in v["path"] or os.path.basename(v["path"]).startswith("SumEx_Site_"), v["path"])
 
     def test_4_extract_sets_and_pc(self):
         tab = self.tab
@@ -418,15 +427,18 @@ def make_large_workspace(tmp):
     from semlab.data import Workspace
     folder = os.path.join(tmp, "many", "LOT01", "W01")
     os.makedirs(folder)
+    from concurrent.futures import ThreadPoolExecutor
     src = [os.path.join(W01, "Internal_Site_%d_.tiff" % s) for s in range(1, 26)]
-    rows = []
-    for i in range(N_LARGE):
-        p = os.path.join(folder, "Internal_Site_%d_.tiff" % (i + 1))
+    rows = [os.path.join(folder, "Internal_Site_%d_.tiff" % (i + 1)) for i in range(N_LARGE)]
+
+    def link(i):
         try:
-            os.link(src[i % 25], p)
+            os.link(src[i % 25], rows[i])
         except OSError:
-            shutil.copyfile(src[i % 25], p)
-        rows.append(p)
+            shutil.copyfile(src[i % 25], rows[i])
+    # E-503: the same 20,000 links made on 8 threads (the file system call holds no GIL): 8.4 s one by one
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(link, range(N_LARGE), chunksize=500))
     ws_root = os.path.join(tmp, "ws_large")
     ws = Workspace(ws_root)
     db = ws.db_path

@@ -125,3 +125,38 @@
 - How to apply: for a proof over several checks, set `SEMLAB_BUDGET_LOG` to one file per run in the scratch folder before `checks/builder-ui.py`, and quote p99 and max per timing test from those files or the check's BUDGET lines; tests/ui/helpers.py `_budget_log` writes every `check_budget` verdict there, met ones too.
 - Rule: Run proof checks with SEMLAB_BUDGET_LOG set to a file per run and quote the timing numbers from it
 - Source: handoff-rule of run 20261216-180211-3e81fb#d5f346c4bd
+
+## L-303 — 2026-12-16 — [crew-builder-ui] The Alignment switch cost 36 ms before any paint, and hiding c
+- What: [crew-builder-ui] The Alignment switch cost 36 ms before any paint, and hiding canvases or no-op'ing Configure handlers changed nothing; a micro-probe showed 0.47 ms per mapped widget on every notebook remap => rule: before changing a tab for a switch cost, probe the cost per widget with a bare frame of N children, and look for a way to switch without a remap.
+- Why: in W7-ui-fit-and-radius (run 20261216-210834-3eeb71) the cost sat in the notebook's one idle layout event: Tk 8.6 on Windows pays about 0.47 ms per mapped descendant each time a pane is mapped again, and Alignment has 70 mapped widgets. Tab-level tries (hidden canvases, no-op Configure) could not reach it; the fix that did was to stop remapping: tab frames in `App.tab_stack`, a shown tab raised (about 4 ms). Select+idle per switch: Alignment 36 -> 9 ms, Features 22 -> 7, Model 17 -> 9.
+- How to apply: before editing a tab for a switch or stall cost, write a scratch micro-probe (a bare frame with N children, mapped and remapped, N = 10/100/1000) to get the cost per widget, and A/B the coarse premise (mapped against unmapped) under the watcher; look for a way that avoids the remap or the mapped state (`semlab/ui/app.py` `tab_stack`, `park_hidden_tabs`) before trimming a tab's widgets.
+- Rule: Before building a switch or stall fix, A/B the coarse premise first (cost per mapped widget on a bare frame, unmapped against mapped), then narrow it one widget kind at a time
+- Source: handoff-rule of run 20261216-210834-3eeb71#f16f84b8a4
+
+## L-311 — 2026-12-17 — [crew-builder-ui] I probed the stall cause for 2 hours across 8 variants, and th
+- What: [crew-builder-ui] I probed the stall cause for 2 hours across 8 variants, and the owner's priority changed before a fix => rule: when a timing miss has no single-variant cause after the first A/B round, report the readings and ask whether the miss is worth more time before starting more variants.
+- Why: in W7-ui-stall-stack (run 20261216-233741-d16e4d) eleven `PROBE_MODE` variants (now, park, gate, gatechart, gatetable, offside, parkchg, stalepark, stalechg) narrowed the StallWithRealJobsTest miss but found no single cause; the owner then changed the rule (judge quiet misses by median + 5 sd) and the product code stayed unchanged, so the probe hours bought no fix.
+- How to apply: after the first A/B round of a timing miss (before tree against now, quiet machine), if no single variant explains it, write the readings (p95 / p99 / max per variant) in the handoff or to the main and ask whether the miss is worth more time before starting more variants.
+- Rule: When a timing miss has no single-variant cause after the first A/B round, report the readings and ask whether it is worth more time before starting more variants
+- Source: handoff-rule of run 20261216-233741-d16e4d#8e98a214b3
+
+## L-312 — 2026-12-17 — [crew-builder-ui] Gating hidden chart and table draws changed nothing, while unm
+- What: [crew-builder-ui] Gating hidden chart and table draws changed nothing, while unmapping the hidden tabs did => rule: before building a fix that keeps one kind of widget from drawing, A/B the coarse premise first (unmapped against mapped), then narrow it down one kind at a time.
+- Why: keeping hidden charts and tables from drawing (`gate`, `gatechart`, `gatetable`) left p95 at 17-25 ms, while unmapping the hidden tabs (`park`) brought it to 13.6-15.5; a micro probe then showed a mapped frame covered by a sibling still pays the whole Tk display (37 ms for 2,000 canvas items, 0 unmapped). The narrow gates were built first and measured nothing (run 20261216-233741-d16e4d).
+- How to apply: before building a fix that keeps one kind of widget (charts, tables, canvases) from drawing, A/B the coarse premise first in a scratch probe (all hidden tabs unmapped against mapped); only when the coarse A/B moves the number, narrow it down one widget kind at a time.
+- Rule: Before building a switch or stall fix, A/B the coarse premise first (cost per mapped widget on a bare frame, unmapped against mapped), then narrow it one widget kind at a time
+- Source: handoff-rule of run 20261216-233741-d16e4d#cc20335bb1
+
+## L-348 — 2026-12-17 — [crew-builder-ui] Fixed sleeps in settle loops were 55 s of a 124 s class => rul
+- What: [crew-builder-ui] Fixed sleeps in settle loops were 55 s of a 124 s class => rule: profile `settle`/`wait_idle` time first when a UI test class is slow, and wait on the thing itself (timers, jobs), never a fixed sleep.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-052341-47bf0a#c777f6499d
+
+## L-349 — 2026-12-17 — [crew-builder-ui] Copying a ready workspace made a timing test's idle baseline r
+- What: [crew-builder-ui] Copying a ready workspace made a timing test's idle baseline read 30 % CPU (the new App's pool still spawning) and skip three times in three => rule: a timing test's class keeps the setup that leaves the machine quiet; after a setup change, rerun every timing test of the module alone three times.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261217-052341-47bf0a#6ebf2a41bf

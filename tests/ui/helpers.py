@@ -17,6 +17,42 @@ def pump(manager, cond, timeout=15.0, budget_ms=8.0):
     return bool(cond())
 
 
+CHART_RESIZE_WAIT_S = 0.04      # semlab.plot's RESIZE_DEBOUNCE_MS (30) and a margin: its timer is not one App waits on
+
+
+def _resize_pending(root):
+    """Whether a chart under `root` has its resize debounce (semlab.plot `_resize_job`) still to run. A walk of the
+    Python widget dicts (no Tk call): about 1 ms for the App's widgets."""
+    todo = [root]
+    while todo:
+        w = todo.pop()
+        if getattr(w, "_resize_job", None) is not None:
+            return True
+        todo.extend(getattr(w, "children", {}).values())
+    return False
+
+
+def wait_charts(app, timeout=CHART_RESIZE_WAIT_S * 5):
+    """Pump Tk until no chart waits on its resize debounce (at most `timeout`)."""
+    end = time.perf_counter() + timeout
+    app.root.update()
+    while _resize_pending(app.root) and time.perf_counter() < end:
+        time.sleep(0.004)
+        app.root.update()
+
+
+def settle(app, rounds=2, timeout=240):
+    """Until the App and its charts are still: each round pumps Tk, waits while a chart's resize debounce is pending
+    and waits for the App to be idle (jobs, events, debounces). E-503: it replaces loops of fixed 0.1-0.15 s sleeps,
+    then (W7-ui-layout-rest) a fixed 40 ms per round by a wait on the charts' own timers."""
+    for _ in range(rounds):
+        wait_charts(app)
+        if not app.wait_idle(timeout):
+            return False
+    wait_charts(app)
+    return True
+
+
 def background_root(size="1000x700"):
     """Every test's Tk root (decision D-18): mapped (Tk paints and times only a mapped window) but
     outside the virtual screen, no taskbar button, unable to activate (semlab.ui.background)."""

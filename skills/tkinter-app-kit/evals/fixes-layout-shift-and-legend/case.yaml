@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: fixes-layout-shift-and-legend
+expected_outcome: |
+  The movement is first reproduced with a geometry measurement, then removed: the file name has a
+  fixed room and is cut with an ellipsis, the warning has a reserved place, the table no longer
+  jumps. The chart's legend is outside the plot, tick labels do not overlap and text sizes no
+  longer follow the window. Reading the file no longer blocks the Tk thread. The answer is in
+  Traditional Chinese, says how the absence of movement was proved (a geometry comparison between
+  states with its result), and no window was shown while testing.
+context:
+  scaffold_script: place-files.sh

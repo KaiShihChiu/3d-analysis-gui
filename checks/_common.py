@@ -86,6 +86,10 @@ def _py_files(rel_dir):
 
 def run(role, src_dirs=(), test_dirs=(), no_tk_dirs=(), required_files=(), test_seconds=240):
     """Exit 0 when the role's area passes, 1 with the reasons otherwise."""
+    # A test's output may hold a character the console's code page has not (a traceback quoting a
+    # file, a sign in a message): the check must still say its verdict.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     problems = []
     py = venv_python()
     if py is None:
@@ -103,7 +107,8 @@ def run(role, src_dirs=(), test_dirs=(), no_tk_dirs=(), required_files=(), test_
         for d in no_tk_dirs:
             cmd += ["--no-tk", d]
         cmd += scan_dirs
-        r = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
+        r = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                           errors="replace")
         print(r.stdout.rstrip())
         if r.returncode != 0:
             problems.append("static scan failed (Python 3.8 syntax, allowed imports, layering)")
@@ -129,7 +134,8 @@ def run(role, src_dirs=(), test_dirs=(), no_tk_dirs=(), required_files=(), test_
             env["SEMLAB_BUDGET_LOG"] = budget_log
         proc = subprocess.Popen([py, "-B", "-m", "unittest", "discover", "-v", "-s", d, "-t", ".", "-p", "test*.py"],
                                 cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                universal_newlines=True, env=_watch.background_env(env),
+                                universal_newlines=True, encoding="utf-8", errors="replace",
+                                env=_watch.background_env(env),
                                 creationflags=_watch.CREATE_NO_WINDOW)
         watcher = _watch.Watcher(proc.pid).start()
         timed_out = False
@@ -209,7 +215,7 @@ def run_steps(role, steps):
             continue
         done = subprocess.run([sys.executable, "-I", path, "--repo", root] + list(args),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              universal_newlines=True, timeout=120)
+                              universal_newlines=True, errors="replace", timeout=120)
         print(done.stdout.strip())
         if done.returncode:
             failed += 1

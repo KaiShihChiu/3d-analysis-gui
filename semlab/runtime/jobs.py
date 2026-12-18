@@ -601,6 +601,16 @@ class JobManager:
         """Events waiting for `poll` (approximate)."""
         return self._events.qsize()
 
+    def wait_event(self, timeout_s: float) -> bool:
+        """Wait up to `timeout_s` until an event waits for `poll` (it stays queued); True when one does. A waiter wakes
+        when the event is put, not at the next tick of the system timer (15.6 ms on Windows, where a sleep of 5 ms
+        lasts that long): `App.wait_idle` sees a job end at once (E-503)."""
+        q = self._events
+        with q.not_empty:
+            if not len(q.queue):
+                q.not_empty.wait(max(0.0, float(timeout_s)))
+            return len(q.queue) > 0
+
     def _check_process_started(self) -> int:
         count = 0
         with self._lock:

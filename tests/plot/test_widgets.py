@@ -92,7 +92,9 @@ class ContractTest(unittest.TestCase):
     def test_widgets(self):
         self.assertEqual(self.sig(ScatterChart.set_data),
                          [("x", None), ("y", None), ("color", None), ("groups", None), ("labels", None),
-                          ("fit", False), ("identity", False), ("annotation", None)])
+                          ("fit", False), ("identity", False), ("annotation", None),
+                          ("marker", None), ("marker_names", None), ("fit_label", None),
+                          ("identity_label", None), ("y_names", None)])
         self.assertEqual(self.sig(ScatterChart.set_selected), [("indices", None)])
         self.assertEqual(self.sig(LineChart.set_series), [("series", None), ("categories", None), ("band", None)])
         self.assertEqual(self.sig(LineChart.set_emphasis), [("names", None)])

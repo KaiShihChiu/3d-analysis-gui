@@ -211,9 +211,10 @@ class PinTest(unittest.TestCase):
 
 class TurnAndFlipTest(unittest.TestCase):
     def test_turn_proposed(self):
-        """LOT06_W01 (turned 90, flipped x): LE500 (pitches 24 x 32) is proposed turn 90; LE1000 (28 x 28) cannot
-        tell and takes the csv's turn from LE500 (`shared_turn`); every other csv is proposed no turn where its
-        pitches tell. The flip is never told by the pitches."""
+        """LOT06_W01 (turned 90, flipped x): LE500 (pitches 24 x 32) is proposed turn 90; LE1000 (28 x 28, and 5
+        rows by 5 columns: the counts cannot tell either, W8-ml-refine) cannot tell and takes the csv's turn from
+        LE500 (`shared_turn`); every other csv is proposed no turn where its pitches tell. The flip is never told by
+        the pitches. (The turn by the counts, 30 x 20 at one pitch, is qa's placed_approx: tests/ml/test_refine.)"""
         told = {}
         for name, e, ca, ce, sites in each_carearea():
             for s in sites:
@@ -221,6 +222,9 @@ class TurnAndFlipTest(unittest.TestCase):
                 o = pf.propose_orientation(py, px, s.xy)
                 told.setdefault(name, {}).setdefault(ca, set()).add(o.turn)
                 self.assertEqual(o.flip, "none")
+                if o.turn is None:
+                    self.assertIn("one pitch and one count", o.words[0])
+                    self.assertIn("the csv has 5 rows and 5 columns", o.words[0])
         self.assertEqual(told["LOT06_W01"]["LE500"], {90.0})
         self.assertEqual(told["LOT06_W01"]["LE1000"], {None})
         for name in ("LOT05_W01", "LOT05_W02"):
@@ -231,9 +235,10 @@ class TurnAndFlipTest(unittest.TestCase):
         onone = pf.Orientation(None, 0.0, "none", None, None, 1.0, [])
         self.assertEqual(pf.shared_turn([o90, onone]), 90.0)
         self.assertIsNone(pf.shared_turn([onone]))
-        print("\n[profiles turn] LOT06_W01: LE500 proposed %s, LE1000 %s -> shared %s" % (
-            sorted(told["LOT06_W01"]["LE500"]), sorted(told["LOT06_W01"]["LE1000"], key=str),
-            pf.shared_turn([o90, onone])))
+        print("\n[profiles turn] LOT06_W01: LE500 proposed %s, LE1000 %s (5 x 5 at one pitch: neither the pitches "
+              "nor the counts tell) -> shared %s" % (sorted(told["LOT06_W01"]["LE500"]),
+                                                     sorted(told["LOT06_W01"]["LE1000"], key=str),
+                                                     pf.shared_turn([o90, onone])))
 
     def test_flip_of_an_even_grid_is_undecided(self):
         """LOT06_W01 pinned from the proposal (turn 90, flip none) with the fit asked to decide: the csv's spacing

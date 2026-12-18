@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "run_id": "20261218-060432-c92903",
+  "agent_id": "a12a0af6390a16a34",
+  "role": "builder-data",
+  "since": null,
+  "started": "2026-12-17T22:04:32.460000+00:00",
+  "ended": "2026-12-17T22:23:32.600000+00:00",
+  "duration_s": 1140,
+  "messages": 34,
+  "tools": {
+    "Read": 11,
+    "Grep": 6,
+    "Write": 3,
+    "Bash": 16,
+    "Edit": 18
+  },
+  "skills": {},
+  "tokens": {
+    "input": 68,
+    "output": 28414,
+    "cache_read": 2338935,
+    "cache_create": 85514,
+    "total": 2452931
+  },
+  "peak_context": 94470,
+  "start_context": 17387,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 77083,
+  "model_s": 207.4,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.5,
+    "test": 0.5,
+    "build": 0.0,
+    "read": 4.5,
+    "edit": 4.8,
+    "wait": 782.7,
+    "shell": 139.7,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 1,
+    "build": 0,
+    "read": 18,
+    "edit": 21,
+    "wait": 4,
+    "shell": 9,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 0.5,
+    "label": "python.exe builder-data.py > check.log"
+  },
+  "growth_by_kind": {
+    "read": 33505,
+    "check": 270,
+    "tool": 7579,
+    "model": 27009,
+    "prompt": 8720,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.37,
+  "rereads": {
+    "count": 1,
+    "tokens": 1598
+  },
+  "largest_result": {
+    "tokens": 6785,
+    "chars": 16059,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 382,
+  "tool_calls": {
+    "Read": 11,
+    "Grep": 6,
+    "Write": 3,
+    "Bash": 16,
+    "Edit": 18
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-data/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 103,
+    "model_s": 89.2,
+    "requests": 15,
+    "searches": 11,
+    "reads": 13,
+    "read_files": 10,
+    "tokens_in": {
+      "total": 52991,
+      "read_search": 31947,
+      "reads": 27136,
+      "searches": 4811
+    },
+    "path": "semlab/data/store.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-data/handoff.md",
+        "first": 1,
+        "last": 30,
+        "delivered": 30,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/playbook.md",
+        "first": 1,
+        "last": 150,
+        "delivered": 150,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-data/skills/what-a-load-decides/SKILL.md",
+        "first": 1,
+        "last": 140,
+        "delivered": 140,
+        "repeated": 0
+      },
+      {
+        "path": "docs/spec/ui.md",
+        "first": 755,
+        "last": 1012,
+        "delivered": 57,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/images.py",
+        "first": 340,
+        "last": 609,
+        "delivered": 191,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 570,
+            "last": 570
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "semlab/data/store.py",
+        "first": 32,
+        "last": 5019,
+        "delivered": 286,
+        "repeated": 10,
+        "repeat_ranges": [
+          {
+            "first": 4824,
+            "last": 4824
+          },
+          {
+            "first": 4844,
+            "last": 4845
+          },
+          {
+            "first": 4849,
+            "last": 4850
+          },
+          {
+            "first": 4874,
+            "last": 4874
+          },
+          {
+            "first": 4878,
+            "last": 4878
+          },
+          {
+            "first": 4918,
+            "last": 4918
+          },
+          {
+            "first": 4933,
+            "last": 4933
+          },
+          {
+            "first": 4961,
+            "last": 4961
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 10
+        }
+      },
+      {
+        "path": "semlab/ui/placing_jobs.py",
+        "first": 93,
+        "last": 125,
+        "delivered": 6,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/tabs/images.py",
+        "first": 868,
+        "last": 1104,
+        "delivered": 3,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_lines_points.py",
+        "first": 274,
+        "last": 274,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_placement.py",
+        "first": 340,
+        "last": 409,
+        "delivered": 74,
+        "repeated": 4,
+        "repeat_ranges": [
+          {
+            "first": 366,
+            "last": 366
+          },
+          {
+            "first": 369,
+            "last": 370
+          },
+          {
+            "first": 397,
+            "last": 397
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 4
+        }
+      },
+      {
+        "path": "tests/data/test_sumex_file.py",
+        "first": 1,
+        "last": 179,
+        "delivered": 179,
+        "repeated": 0
+      }
+    ],
+    "searches": 12,
+    "search_batches": 12,
+    "search_requests": 15,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 21,
+      "succeeded": 21,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797545087.452
+    },
+    "unknown": 18,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 2,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 16,
+    "output_lines": {
+      "examined": 1262,
+      "attributed": 1117
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 2,
+      "bytes": 495648,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

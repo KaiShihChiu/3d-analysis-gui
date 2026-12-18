@@ -19,7 +19,7 @@ class FitWordsTest(unittest.TestCase):
         from semlab.ui.fitwords import fit_words, line_fit
         x = np.linspace(40.0, 60.0, 25)
         y = 0.97 * x + 0.61
-        self.assertEqual(fit_words(x, y), "fit: slope 0.97, intercept +0.61 (solid)   y = x (dashed)")
+        self.assertEqual(fit_words(x, y), "fit: slope 0.97, intercept +0.61")     # the legend names the lines
         # a NaN on either side is left out, as the chart leaves it out of the line it draws
         x2 = np.append(x, [np.nan, 3.0])
         y2 = np.append(y, [5.0, np.nan])
@@ -27,8 +27,8 @@ class FitWordsTest(unittest.TestCase):
         self.assertEqual(n, 25)
         self.assertAlmostEqual(b, 0.97, places=9)
         self.assertAlmostEqual(a, 0.61, places=9)
-        self.assertEqual(fit_words([1.0], [2.0]), "y = x (dashed)")           # one point: no line
-        self.assertEqual(fit_words([2.0, 2.0], [1.0, 3.0]), "y = x (dashed)")   # no spread in TEM
+        self.assertEqual(fit_words([1.0], [2.0]), "")           # one point: no line
+        self.assertEqual(fit_words([2.0, 2.0], [1.0, 3.0]), "")   # no spread in TEM
         self.assertIn("intercept -1.50", fit_words([0.0, 1.0, 2.0], [-1.5, -0.5, 0.5]))
 
     def test_the_numbers_are_those_of_the_line_the_chart_draws(self):
@@ -79,10 +79,98 @@ class RadiusWordsTest(unittest.TestCase):
         self.assertEqual(p["no_radius"], 1)
         self.assertEqual(p["n_dies"], 5)
         self.assertEqual(p["keys"][2], ("L1", "W2", 1, 0))
-        self.assertIn("TEM: 49, residual -1", p["labels"][0])
+        self.assertIn("measured TEM 49, residual -1", p["labels"][0])
         self.assertNotIn("TEM", p["labels"][1])
+        tl = p["tem_labels"][0]
+        self.assertTrue(tl.startswith("Measured, die ") and tl.endswith(" (train)\npredicted 50, residual -1"), tl)
+        self.assertEqual(p["tem_labels"][1:], ["", ""])
         one = radius_points(dies, [("L1", "W2")])
         self.assertEqual(len(one["x"]), 1)
+
+    def test_the_series_of_a_plain_scatter_chart(self):
+        """E-493: the predictions, then the TEM of the dies that have one; a diamond's pick is its die's."""
+        import numpy as np
+        from semlab.ui.widgets.radius import (MARKER_NAMES, die_of_pick, radius_counts, radius_points,
+                                              radius_series)
+        dies = {("L1", "W1"): {"x": np.array([0.0, 1.0, 2.0]), "y": np.array([0.0, 0.0, 1.0]),
+                               "pred": np.array([50.0, 51.0, 52.0]), "tem": np.array([np.nan, 49.0, 48.0]),
+                               "seen": ["train", "new", "train"], "radius": np.array([10.0, 20.0, 30.0])}}
+        p = radius_points(dies, [("L1", "W1")])
+        s = radius_series(p)
+        self.assertEqual(s["x"], [10.0, 20.0, 30.0, 20.0, 30.0])
+        self.assertEqual(s["y"], [50.0, 51.0, 52.0, 49.0, 48.0])
+        self.assertEqual(s["marker"], ["ring", "circle", "ring", "diamond", "diamond"])
+        self.assertEqual(s["marker_names"], {"circle": "predicted", "diamond": "TEM", "ring": "training die"})
+        self.assertEqual(MARKER_NAMES["diamond"], "TEM")
+        self.assertEqual(s["die_of"], [0, 1, 2, 1, 2])
+        self.assertEqual(s["groups"][3], s["groups"][1])
+        self.assertTrue(s["labels"][3].startswith("Measured, "), s["labels"][3])
+        self.assertTrue(s["labels"][1].startswith("Predicted, "), s["labels"][1])
+        p["die_of"] = s["die_of"]
+        self.assertEqual([die_of_pick(p, i) for i in (0, 3, 4, 5, "x")], [0, 1, 2, None, None])
+        self.assertEqual(radius_counts(p), {"n": 3, "tem": 2, "marked": 2})
+
+    def test_the_hover_of_a_tem_diamond_reads_tem(self):
+        """E-493: the TEM point's hover ends "TEM: <its value>", never "Predicted TEM"; the legend names the shapes."""
+        import numpy as np
+        from tests.ui.helpers import background_root
+        from semlab.ui.widgets.radius import X_TITLE, Y_TITLE, make_chart, radius_points, radius_series
+        dies = {("L1", "W1"): {"x": np.array([0.0, 1.0]), "y": np.array([0.0, 0.0]),
+                               "pred": np.array([50.0, 51.0]), "tem": np.array([np.nan, 49.0]),
+                               "seen": ["train", "new"], "radius": np.array([10.0, 20.0])}}
+        s = radius_series(radius_points(dies, [("L1", "W1")]))
+        root = background_root("500x360")
+        try:
+            ch = make_chart(root, width=480, height=320)
+            ch.pack(fill="both", expand=True)
+            ch.set_axis_labels(X_TITLE, Y_TITLE)
+            ch.set_data(s["x"], s["y"], groups=s["groups"], labels=s["labels"], marker=s["marker"],
+                        marker_names=s["marker_names"])
+            root.update()
+            tip = ch._tip_text(2)
+            self.assertTrue(tip.endswith("\nTEM: 49"), tip)
+            self.assertNotIn("Predicted TEM", tip)
+            self.assertTrue(tip.startswith("Measured, die"), tip)
+            self.assertTrue(ch._tip_text(1).startswith("Predicted, die"))
+            names = [k[0] for k in ch._legend]
+            for word in ("predicted", "TEM", "training die"):
+                self.assertIn(word, names)
+        finally:
+            root.destroy()
+
+    def test_the_hover_names_a_prediction_predicted_and_a_tem_point_tem(self):
+        """E-514: with `radius_series`' y_names a circle and a ring hover "predicted: <value>" (they hovered "TEM:
+        <prediction>"), a diamond "TEM: <value>"; draw_run_radius passes them too."""
+        import numpy as np
+        from tests.ui.helpers import background_root
+        from semlab.ui.widgets.radius import Y_NAMES, draw_run_radius, make_chart, radius_points, radius_series
+        dies = {("L1", "W1"): {"x": np.array([0.0, 1.0]), "y": np.array([0.0, 0.0]),
+                               "pred": np.array([50.0, 51.0]), "tem": np.array([np.nan, 49.0]),
+                               "seen": ["train", "new"], "radius": np.array([10.0, 20.0])}}
+        pts = radius_points(dies, [("L1", "W1")])
+        s = radius_series(pts)
+        self.assertEqual(s["y_names"], {"circle": "predicted", "ring": "predicted", "diamond": "TEM"})
+        self.assertEqual(s["marker"], ["ring", "circle", "diamond"])
+        root = background_root("500x360")
+        try:
+            ch = make_chart(root, width=480, height=320)
+            ch.pack(fill="both", expand=True)
+            ch.set_data(s["x"], s["y"], groups=s["groups"], labels=s["labels"], marker=s["marker"],
+                        marker_names=s["marker_names"], y_names=s["y_names"])
+            root.update()
+            self.assertTrue(ch._tip_text(1).endswith("\npredicted: 51"), ch._tip_text(1))
+            self.assertTrue(ch._tip_text(0).endswith("\npredicted: 50"), ch._tip_text(0))
+            self.assertTrue(ch._tip_text(2).endswith("\nTEM: 49"), ch._tip_text(2))
+            # the run's chart (Model, Experiments) through draw_run_radius
+            ch2 = make_chart(root, width=480, height=320)
+            ch2.pack(fill="both", expand=True)
+            draw_run_radius(ch2, {"dies": dies, "wafers": [("L1", "W1")], "has_radius": True}, "DIE, LOWO")
+            root.update()
+            self.assertTrue(ch2._tip_text(1).endswith("\npredicted: 51"), ch2._tip_text(1))
+            self.assertTrue(ch2._tip_text(2).endswith("\nTEM: 49"), ch2._tip_text(2))
+            self.assertEqual(Y_NAMES["diamond"], "TEM")
+        finally:
+            root.destroy()
 
     def test_a_runs_dies_from_its_predictions(self):
         import numpy as np
@@ -131,8 +219,10 @@ class FitRadiusAppTest(tp.PredictApp):
         cap = st["parity"]["caption"]
         v = m._current()["view"]["parity"]
         b, a = np.polyfit(np.asarray(v["y"], float), np.asarray(v["y_pred"], float), 1)
-        self.assertEqual(cap, "fit: slope %.2f, intercept %+.2f (solid)   y = x (dashed)" % (b, a), cap)
+        self.assertEqual(cap, "fit: slope %.2f, intercept %+.2f" % (b, a), cap)
         ch = m.charts["parity"]
+        # E-493: the two lines are named in the legend with a line sample, not in the caption
+        self.assertEqual([k[0] for k in ch._legend[:2]], ["fit", "y = x"])
         self.assertEqual(ch.shown.what, "data")
         self.assertIn("caption", ch.shown.outside)            # under the plot, not over it (D-47)
         print("\n[fit] Model parity: n %d, %s" % (v["n"], cap))
@@ -168,7 +258,8 @@ class FitRadiusAppTest(tp.PredictApp):
         p = st["detail_data"]["parity"]
         b, a = np.polyfit(np.asarray(p["y"], float), np.asarray(p["y_pred"], float), 1)
         self.assertTrue(cap.startswith("R2 = "), cap)
-        self.assertIn("\nfit: slope %.2f, intercept %+.2f (solid)   y = x (dashed)" % (b, a), cap)
+        self.assertTrue(cap.endswith("\nfit: slope %.2f, intercept %+.2f" % (b, a)), cap)
+        self.assertEqual([k[0] for k in e.charts["parity"]._legend[:2]], ["fit", "y = x"])
         e.test_action("set_page", page="radius")
         self.idle()
         st = e.test_state()

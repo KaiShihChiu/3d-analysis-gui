@@ -18,7 +18,7 @@ The pool spawns workers by re-importing the main module. ctypes assumes every re
 
 ## Rules
 
-### Give every script that can start the pool a main guard, BLAS threads at 1 and a timeout
+### Give every script that can start the pool a main guard, BLAS threads at 1 and a timeout, and look for stray processes before hand-back
 
 The pool uses the spawn context, so each worker imports the main module again; unguarded module code runs once per worker. Small numpy solves in many workers each start a full OpenBLAS thread team unless the variables are 1.
 
@@ -26,7 +26,21 @@ Why: a probe without a main guard re-ran the App in every spawned pool worker an
 
 Example: `semlab/runtime/jobs.py` `BLAS_THREAD_VARS = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")`, set with `os.environ.setdefault(var, "1")` in `_get_pool` before `ProcessPoolExecutor(mp_context=get_context("spawn"), initializer=_init_worker)`; `App.__init__` sets them too. A probe: `if __name__ == "__main__": main()` and `timeout 120 .venv/Scripts/python.exe C:/.../probe.py`.
 
-Lessons: L-12
+Before hand-back list the machine's processes (`Get-CimInstance Win32_Process`, by the interpreter's name) for strays your probes left.
+
+Why (L-382): a probe script that started an App without `if __name__ == "__main__":` re-ran itself in the process pool's children.
+
+Lessons: L-12, L-382
+
+### Record what a pool job receives by wrapping the builder function, never by patching a dataclass the pool pickles
+
+The pool pickles a job's function and arguments, so a dataclass replaced or patched in the parent no longer matches by name in the worker. To learn what a job was given, wrap the builder function that makes it and record the arguments there.
+
+Why: patching a dataclass the process pool pickles broke pickling.
+
+Example: in a test of `semlab/runtime/jobs.py` submit a job whose function is a module-level wrapper that stores its arguments and calls the real builder; leave the dataclass as it is.
+
+Lessons: L-387
 
 ### Declare restype and argtypes for every ctypes handle call and read the side effect back
 
@@ -51,6 +65,7 @@ Lessons: L-179
 ## Before hand-back
 
 - Grep the run's probes and new tests for `ProcessPoolExecutor`, `JobManager(` or `multiprocessing`: each file has a main guard.
+- No stray python process of yours remains; no test patches a class the pool pickles.
 - Each new ctypes function has `restype` and `argtypes`; its test reads the effect back.
 - Each new temp prefix that a cleanup matches appears nowhere in tests/ (`grep -rn "<prefix>" tests`).
 

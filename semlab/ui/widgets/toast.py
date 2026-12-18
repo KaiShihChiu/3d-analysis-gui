@@ -19,10 +19,12 @@ INLINE_WIDTH = 460      # px at 100 %: the note's text is cut to this width in t
 
 
 class Toasts(object):
-    def __init__(self, root: Any, bottom_offset: Callable[[], int] = lambda: 0, host: Any = None) -> None:
+    def __init__(self, root: Any, bottom_offset: Callable[[], int] = lambda: 0, host: Any = None,
+                 room: Optional[Callable[[], int]] = None) -> None:
         self.root = root
         self.bottom_offset = bottom_offset
         self.host = host
+        self.room = room            # D-55: the width of the host's slot (the status bar's); INLINE_WIDTH without
         self._live = []        # type: List[ttk.Frame]
 
     def show(self, text: str, action_text: Optional[str] = None,
@@ -34,15 +36,7 @@ class Toasts(object):
         f = ttk.Frame(self.host if inline else self.root, style="Toast.TFrame",
                       padding=(P(8), 0) if inline else (P(12), P(8)), takefocus=0)
         mark = {"error": "⚠  ", "ok": "✓  "}.get(kind, "")
-        if inline:
-            from semlab.ui.widgets.tooltip import Tooltip, ellipsize_words
-            shown = ellipsize_words(mark + text, P(INLINE_WIDTH))
-            lab = ttk.Label(f, text=shown, style="Toast.TLabel")
-            f._tip = Tooltip(lab, lambda e, t=mark + text, s=shown: t if s != t else None)
-        else:
-            lab = ttk.Label(f, text=mark + text, style="Toast.TLabel", wraplength=P(360))
-        lab.grid(row=0, column=0)
-        f._toast_text = mark + text
+        b = None
         if action_text and action is not None:
             def run() -> None:
                 self.dismiss(f)
@@ -51,6 +45,18 @@ class Toasts(object):
             if inline:
                 b.configure(padding=(P(4), 0))
             b.grid(row=0, column=1, padx=(P(8), 0))
+        if inline:
+            from semlab.ui.widgets.tooltip import Tooltip, ellipsize_words
+            room = self.room() if self.room is not None else P(INLINE_WIDTH)
+            if b is not None and self.room is not None:
+                room -= b.winfo_reqwidth() + P(8)
+            shown = ellipsize_words(mark + text, max(P(40), room - P(16)))
+            lab = ttk.Label(f, text=shown, style="Toast.TLabel")
+            f._tip = Tooltip(lab, lambda e, t=mark + text, s=shown: t if s != t else None)
+        else:
+            lab = ttk.Label(f, text=mark + text, style="Toast.TLabel", wraplength=P(360))
+        lab.grid(row=0, column=0)
+        f._toast_text = mark + text
         # a new note of the same kind replaces the one before it; at most MAX_LIVE are placed (main's walk: three
         # toasts at once covered the chart at 1280), one in the status bar
         for old in [o for o in self._live if getattr(o, "_toast_kind", None) == kind or inline]:

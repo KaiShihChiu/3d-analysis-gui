@@ -1309,6 +1309,217 @@ def make_thumbnail(path: str, size: int, cache_dir: str) -> str                 
     are the truth's (one, two, two, one), the true scale first; a tagged file gives the true scale
     alone; sumExternal equals the mean of its four files pixel for pixel on all 28 sites.
 
+- **Refined points (decision D-53; schema 11; `semlab.data.refined`, `REFINED_VERSION "1"`).**
+  The workspace keeps what 2.7's `refine_positions` found, per SEM csv, care area and channel.
+  `semlab.data` does not import `semlab.ml`: `refine_request(result, channel=None)` takes the
+  `RefineResult` as it is, or a mapping `{channel, best_point, sites: [{site, keys (SRCROW,
+  required), refined_px n x 2, move_px n x 2, move_units n x 2, match n, found n}]}` with the
+  optional `summary`, `rounds`, `settle_px`, `origin`, `centre`, `n_used`.
+
+  ```python
+  class Workspace:
+      def set_refined(self, dataset_id, carearea, result, channel=None, placement=None,
+                      site_offsets=None, made_by="") -> RefinedPoints      # replaces that csv, care area, channel only
+      def refined_points(self, dataset_id, carearea=None, channel=None, sites=None,
+                         align=True) -> Optional[RefinedPoints]            # channel None: the set in use
+      def refined_site(self, dataset_id, site, carearea=None, channel=None) -> pd.DataFrame
+      def refined_sets(self, dataset_id=None) -> pd.DataFrame
+      def clear_refined(self, dataset_id, carearea=None, channel=None) -> int
+      def placed_site(self, ..., refined=False)                            # True or a channel: adds the refined pixels
+  # RefinedSite: site, srcrow, refined_px, move_px, move_units, match, found, stored, stale
+  # RefinedPoints: dataset_id, carearea, channel, best_point, placement, site_offsets, set_at, made_by,
+  #                version, info, digest, stale, used, sites, n_positions, set_id; stale_sites()
+  ```
+
+  - Tables `refine_set` (one row per csv, care area and channel: the best point, the placement the
+    points stand on, who, when, a version, a digest) and `refine_site` (one row per site: SRCROW,
+    refined pixel, the move in pixels and in csv units, match, found, the site's own offset, its
+    image files' path, size and mtime). Arrays are stored as raw bytes and come back bit for bit.
+  - **Stale.** A set is stale when its care area's placement changes or is cleared (putting the same
+    placement back makes it good again). A site is stale when its own offset changes or one of its
+    channel's image files changes or disappears. Every read says why. Stale points never reach the
+    features or `placed_site`.
+  - **`IMG_DX`, `IMG_DY`** (`schema.IMG_DX`, `IMG_DY`, `MOVE_FEATURES`): the moves in csv units at
+    the found positions, missing (as -999 reads) elsewhere. Every load of a csv that has a set in
+    use carries them after the csv's own features, from the latest set of the care area that is not
+    stale, under the table key `<key>.img<sig>` (a csv without a set keeps its key). They obey the
+    care-area rule of every feature. **The rider rule (also 1.3):** they join the location group
+    whose rows hold all of theirs (the one with fewest rows), without changing that group's key,
+    rows, grid, name order or hole notes, so stored alignments keep working; when no group holds all
+    their rows they form a group of their own. `summarise_sem` stores the csv's own features only.
+  - `FACTS_VERSION` 3, `COLLECTION_FACTS_VERSION` 6: every existing workspace rebuilds its facts once.
+  - Not built: the user cannot yet choose which channel's set feeds `IMG_DX` / `IMG_DY`.
+  - Measured (tests/data/test_refined.py, Python 3.8): 288 positions of 3 sites read back equal bit
+    for bit; reading 8 sites of 600 refined positions takes 0.0017 s warm (budget 0.05 s), 0.116 s
+    on the first read after storing; 317 tables compared against the code before: none differs.
+
+- **The accepted proof of a placement (decision D-51; schema 12; `semlab.data.proof`, `PROOF_VERSION "1"`).**
+  Image features are taken only from a placement accepted with a proof: 2.7's `placement_score`
+  and, when run, `offset_map`. `semlab.data` does not import `semlab.ml`:
+  `proof_request(score, offset_map=None, channel=None)` reads the PlacementScore / OffsetMap as
+  they are, or mappings of the same names (`sites` may be site numbers).
+
+  ```python
+  class Workspace:
+      def set_placement_proof(self, dataset_id, carearea, score, offset_map=None, accepted_by="user",
+                              channel=None, refined=None, placement=None, site_offsets=None,
+                              made_by="") -> PlacementProof          # replaces the one kept
+      def placement_proof(self, dataset_id, carearea=None) -> Optional[PlacementProof]
+      def placement_accepted(self, dataset_id, carearea=None) -> ProofStatus   # the one call before image features
+      def placement_proofs(self, dataset_id=None) -> pd.DataFrame
+      def clear_placement_proof(self, dataset_id, carearea=None) -> bool
+  # PlacementProof: dataset_id, carearea, check, channel, r, chance, n, roi_half_px, norm,
+  #   flip ((rotation, flip), or None without a map), flip_decided, flip_margin (NaN without a map),
+  #   accepted_by ('user' | 'auto'), accepted_at, made_by, points ('placed' | 'refined'),
+  #   refined_channel, refined_digest, placement, site_offsets {site: (x, y)}, sites,
+  #   info (the rest of score and map; info["sites"] [[site, n, r, chance, low]]), version, stale; .above
+  # ProofStatus: dataset_id, carearea, accepted, state ('accepted' | 'none' | 'stale'), words, stale,
+  #   proof; bool(status) == status.accepted
+  ```
+
+  - `accepted_by="auto"` is refused (DataError) when |r| is not above chance or the map decided
+    another turn or flip than the placement's; the user may accept either (the words say "below
+    chance"). Also refused: a check feature the csv lacks, a site without a row in the care area,
+    no stored placement (WorkspaceError), a score that cannot be a proof (n < 3, r or chance not
+    finite, no site, a site twice). `refined`: None/False (the csv's positions placed), True (the
+    set IMG_DX / IMG_DY read, else the latest) or a channel: the set read, kept by its digest
+    (none: WorkspaceError; stale: DataError).
+  - **Stale** (reads as no proof, the reason in words): a placement field changed (named) or the
+    placement cleared; a site's own offset in the care area set, changed or cleared; the csv file
+    changed (size, mtime) or gone; an image file of the scored channel at a scored site changed,
+    gone or new (sumExternal: its four Topography files); the refined set it read stored again or
+    cleared; another PROOF_VERSION. The same placement put back makes it hold again. A consequence:
+    after a site offset the score suggested is set, the placement is scored again.
+  - **Refusal is a value, never a silent drop.** `placement_accepted(...).words`: "No placement
+    score accepted for care area LE500: score the placement and accept it; image features are not
+    taken from it (D-51)." or "The placement score accepted for care area LE500 (<time>) no longer
+    holds: <why>; score it again; ...". `placed_site` carries it in `attrs["proof"]`. IMG_DX /
+    IMG_DY enter a load only when the care area's proof holds (and, for a proof read at refined
+    points, from that channel's set); otherwise `RefinedPoints.refused` and
+    `refined_sets()["refused"]` hold the words and the load's warnings read "IMG_DX and IMG_DY of
+    care area LE500 are not offered: <words>". The state is in the table key (`<key>.img<sig>`).
+  - The refined points' `found` by SRCROW is `refined_points(...).sites[s].found` (aligned with
+    site_positions) and `placed_site(refined=True)["refined_found"]`.
+  - **The reference point.** `placed_site` places positions about the middle of the csv's own
+    positions of the site. A truth that places them about the middle of the site's true positions
+    differs by a constant per site (qa's `placed_approx`: 2.8 to 9.4 px, different between sites),
+    which one placement offset cannot absorb.
+  - Measured (tests/data/test_proof.py, Python 3.8): `placement_accepted` of 3 sites on sumExternal
+    (12 files and the csv stat-ed) 0.0018 s warm worst (budget 0.02 s).
+
+- **The csv unit beside the placement (schema 13).** `Placement` gains
+  `unit_nm: Optional[float] = None` (nm per csv unit; `.unit` reads 'um', 'mm' or ''); it is not
+  part of the arithmetic. `scale_candidates` sets it on each candidate's placement;
+  `unit_nm_of(unit)` reads 'um', 'mm' or a positive number. One call gives both:
+  `p = ws.placement(did, ca)`, then `p.matrix()` and `p.unit_nm`. `set_placement_unit` changes the
+  unit alone and makes nothing stale but what was made with another unit.
+- **Image features at the positions, kept (D-50 part C; schema 13; `semlab.data.posfeat`, `POSFEAT_STORE_VERSION "1"`).**
+  The features of 2.7's `position_features` are stored per csv and care area and read as csv
+  features. `semlab.data` does not import `semlab.ml`: the ROI set is taken as its dict, the table
+  as it is.
+
+  ```python
+  class Workspace:
+      def set_roi_set(self, carearea, roiset, made_by="") -> RoiSetRecord     # RoiSet or RoiSet.to_dict(); one per care area, every csv
+      def roi_set(self, carearea=None) -> Optional[dict]                     # RoiSet.from_dict reads it
+      def roi_set_record(self, carearea=None) -> Optional[RoiSetRecord]      # carearea, roiset, digest (= RoiSet.digest()), set_at, made_by
+      def roi_sets(self) -> pd.DataFrame    # carearea, digest, n_rois, rois, reference, n_pairs, patch_nm, set_at, made_by, n_tables, n_other_tables
+      def clear_roi_set(self, carearea=None) -> bool
+      def set_position_features(self, dataset_id, carearea, table, signature=None, refined=None,
+                                made_by="") -> StoredPositionFeatures        # refined: digest | True | channel | None
+      def position_features(self, dataset_id, carearea=None, channels=None, norm=None,
+                            include_stale=False) -> Optional[StoredPositionFeatures]
+      def position_feature_sets(self, dataset_id=None) -> pd.DataFrame   # dataset_id, carearea, n_rows, n_sites, n_features,
+          # channels, norm, roiset_digest, refined, unit_nm, made_by, set_at, version, stale, used
+      def clear_position_features(self, dataset_id, carearea=None) -> bool
+      def set_placement(self, dataset_id, carearea, placement, set_by="user", unit_nm=None) -> Placement
+      def set_placement_unit(self, dataset_id, carearea, unit_nm) -> Placement
+  # StoredPositionFeatures: dataset_id, carearea, table (SRCROW, SITE, columns; None when it does not hold),
+  #   columns, sites, n_rows, signature, roiset_digest, channels, norm, refined, unit_nm, placement,
+  #   site_offsets, proof_at, made_by, set_at, version, digest, stale, words, files; bool(t) == not t.stale
+  def image_feature_kind(name) -> str    # 'move' | 'position' | 'image_set' | ''
+  def is_position_feature(name) -> bool
+  ```
+
+  - The ROI set is the project's, one per care area, kept as given. A change or clear makes tables
+    made with another set stale; they stay stored, and the same set put back makes them hold.
+  - Stored only from an accepted placement (D-51: DataError with `placement_accepted`'s words), with
+    the kept ROI set of the signature's digest (WorkspaceError otherwise), the stored placement's
+    matrix and unit, rows that are their SITE's in the care area, and columns named
+    `IMG_<ch>_<roi>_<stat|...>` that the csv does not hold.
+  - **Stale** (reads as none, the reason in words): no accepted proof; a placement field or its csv
+    unit changed or cleared; a site's own offset of its sites; the refined set's digest it read; the
+    ROI set's digest; any image file read (path, size, mtime per site and channel; sumExternal: its
+    four files); another version; the channels or norm the reader names. The same state put back
+    makes it hold again.
+  - **Loads:** a table that holds is joined after the csv's features and IMG_DX / IMG_DY, at its
+    SRCROW rows in its care area, NaN elsewhere; the columns ride as the moves do (the rider rule:
+    group keys, rows, grids, name order and hole notes do not change). The care-area rule holds. A
+    table that does not hold gives the load warning "Image features at the positions of care area
+    LE500 are not offered: <why>". The state is in the table key (`<key>.img<sig>`).
+  - **Known and left:** riding is decided by the name. A csv column of its own spelled like a
+    position feature (`IMG_topo1_core_mean`) rides too, and the key of the group it sat in changes,
+    so alignments stored for that group are found again. No fixture has such a column.
+  - `image_feature_kind` is the one function that says what an `IMG_` name is; only 'image_set'
+    names need the saved image feature set (2.4).
+  - Measured (tests/data/test_pos_features.py, qa's `real`, 115 features): 4,800 rows stored 0.04 s,
+    read warm 0.006 s, load_sem 0.03 s; 30,000 rows stored 0.5 s, read warm 0.03 s, load_sem 0.08 s,
+    load_sem_dataset 0.22 s cold / 0.13 s warm; values equal bit for bit. Old code against new on 9
+    fixture trees (92 loads, 180 dataset loads, 180 facts, 48 project loads): no difference.
+
+**Lines between bars, kept (decision D-57; schema 15).** All per SEM csv and care area (`carearea`
+None: the csv's only one). The algorithm is 2.7's "The kind `lines`"; nothing here runs it.
+
+  ```python
+  # the refined points of the kind lines: both point sets are kept, one is in use
+  ws.set_refined(dataset_id, carearea, result, channel=None, placement=None, site_offsets=None, made_by="") -> RefinedPoints
+  ws.refined_points(dataset_id, carearea=None, channel=None, sites=None, align=True) -> Optional[RefinedPoints]
+  ws.refined_lines_site(dataset_id, site, carearea=None, channel=None) -> DataFrame
+      # SRCROW, peak_x, peak_y, centre_x, centre_y, gap_px, kind, amp, match, found, stored, used_x, used_y
+      # attrs: channel, point, strip_half, stale, carearea, structure ('lines' | '' grid | None nothing stored)
+  ws.set_refined_point(dataset_id, carearea, point, channel=None) -> RefinedPoints      # point: 'peak' | 'centre'
+  ws.image_move_points(dataset_id) -> Dict[str, str]        # {carearea: 'peak' | 'centre' | '' (grid)}
+
+  # the direction of the csv against the image (flip per axis), kept once per csv and care area
+  ws.set_direction(dataset_id, carearea, direction, made_by="") -> DirectionRecord
+  ws.direction(dataset_id, carearea=None) -> Optional[DirectionRecord]
+  ws.clear_direction(dataset_id, carearea=None) -> bool
+      # DirectionRecord: sign_y, sign_x, decided_y, decided_x, decided, by ('spacings' | 'score' | 'user' |
+      #   'cannot tell'), scores {(sign_y, sign_x): (|r|, chance)}, check, words, set_at, made_by, signs()
+
+  # the two placing ROIs (one for the x projection, one for the y projection), kept and shared
+  ws.set_rois(dataset_id, carearea, roi_x, roi_y, image_size=None, made_by="") -> RoiRecord
+  ws.rois(dataset_id, carearea=None) -> Optional[RoiRecord]
+  ws.clear_rois(dataset_id, carearea=None) -> bool
+  ws.copy_rois(dataset_id, carearea, to, to_carearea=None, made_by="") -> List[RoiRecord]
+  ws.propose_rois(dataset_id, carearea=None, image_size=None) -> RoiProposal    # never stored
+  ws.take_rois(dataset_id, carearea=None, image_size=None, made_by="") -> RoiRecord
+      # RoiRecord: roi_x, roi_y ((left, top, right, bottom) px or None: the whole image), image_size,
+      #   set_at, made_by, taken_from, words
+      # RoiProposal: state ('own' | 'proposed' | 'none' | 'other size' | 'no image'), record, from_name,
+      #   from_dataset_id, others, words, proposed
+  ```
+
+  - `set_refined` takes builder-ml's `RefineResult` with `lines` set: per site `peak_px` and
+    `centre_px`, the kind of line, its height and match; with them the set keeps the arguments in
+    use (`semlab.data.refined.LINES_ARGS`: min_match, min_amp, centre_level, smooth_px, x_pitch,
+    n_under_match, n_under_height; None when not given) and each site's column offsets (`columns`:
+    offsets, used, words). Nothing of this changed the schema after 15: it rides in the set's own
+    lines data.
+  - `set_refined_point` writes one field and the set's digest: no job runs again. What reads the
+    refined point (`refined_px`, IMG_DX / IMG_DY, `placed_site(refined=...)`, the position
+    features' centre) reads the new point; tables made with the other point go stale by the digest
+    and hold again when the point is put back. The loaded table says which point its moves are
+    of: `df.attrs["image_moves"] = {carearea: {"structure", "point"}}`.
+  - The direction is the user's or the algorithm's answer to "does the csv run the image's way?";
+    `by` says who told. builder-ml's 'given' is kept as 'user', its '' as 'cannot tell'. DataError:
+    a sign other than +1 / -1.
+  - ROIs are whole pixels inside the image they were drawn on. A changed or cleared ROI makes the
+    lines set read with the other ROIs stale (its words say so). `copy_rois` and `take_rois` keep
+    where the ROIs came from (`taken_from`); a csv whose images have another size is told in the
+    words and never proposed (`state` 'other size').
+  - Tests: `tests/data/test_lines_points.py`, `test_rois.py`, `test_lines_columns.py`.
+
 ### 1.8 The workspace
 
 ```python
@@ -1478,6 +1689,23 @@ class Workspace:
     for LOT05's csv); folders set by hand or named by lot and wafer are left alone.
   - Known and left: the reference point moves when a whole outer row or column of a site is
     missing from the csv.
+- **The proof table (D-51; schema 12).** Table `placement_proof`, one row per SEM csv and care area
+  (PRIMARY KEY (dataset_id, carearea), ON DELETE CASCADE with the csv): check_feature, channel, r,
+  chance, n, roi_half_px, norm, flip_rotation / flip / flip_decided / flip_margin (NULL without a
+  map), accepted_by ('user' | 'auto'), accepted_at, made_by, points ('placed' | 'refined'),
+  refined_channel, refined_digest, and JSON of the placement, the care area's site offsets, the
+  sites scored, the csv's stamp [path, size, mtime_ns], the scored channel's image stamps per site,
+  info; version. A new table only: an older workspace gains it on open, and no cache version moves
+  (the table key changes, which sets old facts files aside). `placement_proofs()` columns:
+  dataset_id, carearea, check, channel, r, chance, n, roi_half_px, norm, flip_rotation, flip,
+  flip_decided, flip_margin, accepted_by, accepted_at, made_by, points, refined_channel, n_sites,
+  version, accepted, stale. `refined_sets()` gains `refused`. Calls and rules: 1.7.
+- **ROI sets and position features (D-50 part C; schema 13).** Tables `roi_set` (one row per care
+  area) and `position_feature` (one row per SEM csv and care area); column `placement.unit_nm`
+  (added in place, NULL). `placements()` gains the last column `unit_nm`. `FACTS_VERSION` 4,
+  `COLLECTION_FACTS_VERSION` 7 (the riding rule covers more names): every workspace rebuilds its
+  facts once. A workspace of schema 12 opens, gains the tables and the column, and a second open
+  writes nothing. Calls and rules: 1.7.
 - **Display names (D-49, W7-data-csv-label).** A SEM csv may carry a display name
   (`sem_dataset.label`, schema 8; `sem_datasets()['label']`, '' for none), for reading only. The
   csv's own name (`name`) stays its identity: TEM matching (the Dataset column), keys, table and
@@ -1931,6 +2159,30 @@ hold over the text above where they differ:
   (`memory_usage(deep=True)`), 96 MB of it the 20 float64 features and most of the rest the text
   columns `LOTID`, `WAFERID`, `CAREAREA`, `SOURCE` held per row. To change (W3-data-inference): make
   those four categorical in the stacked frame, with the builders' merges checked on categoricals.
+
+**TEM by row (W9): the rows on which old and new features are compared with TEM.**
+
+```python
+ws.tem_by_row(tem_dataset_id, dataset_id, carearea=None) -> pd.Series                    # [thread]
+ws.tem_common_rows(tem_dataset_id, dataset_id, columns, carearea=None) -> TemRows        # [thread]
+    # TemRows: rows (indexed by SRCROW: the columns asked, then 'TEM'), n, reason, columns,
+    #   counts {column: rows with a value, 'TEM': rows with TEM}, with_tem {column: rows with it and
+    #   TEM}, alignment [(group key, label, origin)], warnings; bool(TemRows) is n > 0
+```
+
+- `tem_by_row` gives each row of one csv and care area its TEM value under the alignment **in
+  use** (`resolve_alignments`: the csv's own per location group, else the project's; a wafer's
+  override first). It never searches an alignment. A Series named 'TEM' indexed by SRCROW, every
+  row of the care area in it, NaN where no TEM value is paired.
+- `tem_common_rows` keeps the rows where every asked column and TEM have a value, so one table
+  compares a csv feature and an image feature on the same rows with one `n`. A column is a csv
+  feature or a kept position feature (1.7); a position feature table that is stale or not kept
+  raises WorkspaceError with the reason. `n` 0 comes with `reason` in words (no TEM chosen, no
+  alignment in use, the TEM is another csv's, no row has them all).
+- The care-area rule holds: one csv and one care area per call. Not applied: the "Rows" condition
+  of the data scope (`where=`); the caller gets every row of the care area.
+- The table the window shows from these rows is a screen, not a proof: TEM read here may be the
+  TEM a model was fitted to. Tests: `tests/data/test_tem_by_row.py`.
 
 ---
 
@@ -2783,6 +3035,238 @@ Accepted as built (2026-12-15, builder-ml W3-ml-registry, decisions D-26, D-30, 
   `", "`-joined string; `ExperimentStore.close()` closes the calling thread's connection;
   `ExperimentStore.extras(exp_id) -> Dict[str, Any]` returns the stored warnings and dropped features.
 
+### 2.7 Positions on an image: profiles and refinement (decisions D-52, D-53)
+
+Importable from `semlab.ml.profiles` and `semlab.ml.refine`. `semlab.ml` does not import
+`semlab.data`: the placement arithmetic of 1.7 (`place`, `Placement`, `site_centre`) is handed in by
+the caller as `arith = profiles.arithmetic_of(semlab.data.placement)`, which pickles into a process
+job. Pixels are (col, row) of pixel centres as in 1.7. An image is 2-D, one channel, the data bar cut
+off. Nothing here stores anything: the tab keeps the result through 1.7 and 1.8.
+
+Three levels (D-53). Level 1 is the csv's own position under the placement (`place`). Level 2 is
+the crossing of the peak of the position's row and the peak of its column, matched to the csv **by
+order**. Level 3 is the best match of the care area's mean structure within less than half a pitch
+of that crossing.
+
+```python
+# level 2: profiles
+def roi_profiles(image, roi: Optional[Sequence[float]] = None) -> Profiles
+    # Profiles: y (one value per image row), x (per column), roi (left, top, right, bottom; the last
+    # two excluded), polarity_guess ("bright" | "dark"), skew
+def profile_peaks(profile, polarity: str = "bright", start: int = 0, min_pitch: float = ...) -> Peaks
+    # Peaks: centres (image px, to a fraction, ascending), heights, lattice (pitches from the first;
+    # a gap skips numbers), pitch_px (NaN when none), regularity, spread_px, polarity, found, words
+def csv_axis(values, labels=None) -> CsvAxis          # the csv's distinct rows along one axis
+def csv_axes(positions) -> List[CsvAxis]              # [columns (x), rows (y)] of a site's positions
+def scale_from_pitch(pitch_px, csv_pitch, nm_per_px=None, unit=None) -> PitchScale
+def propose_orientation(peaks_y: Peaks, peaks_x: Peaks, positions,
+                        pixel_sizes: Optional[Sequence[float]] = None) -> Orientation
+    # Orientation: turn (90.0, 0.0 or None when the profiles cannot tell), by ("pitch" | "counts" |
+    # "extents" | ""), rotation, flip, the two PitchScale, px_per_unit, words
+def shared_turn(orientations: Sequence[Orientation]) -> Optional[float]
+def pin(peaks_y, peaks_x, positions, row_peak_px: float, col_peak_px: float, csv_point,
+        image_size: Sequence[int], arith, rotation: float = 0.0, flip: str = "none",
+        decide_flip: bool = True, scale: Optional[float] = None,
+        pixel_sizes: Optional[Sequence[float]] = None) -> Pin
+    # Pin: placement (arith.Placement: store it with set_placement), rows and cols (CombFit: per csv
+    # row its peak, where the csv puts it, the distance), placed_px (level 1), grid_px (level 2,
+    # n x 2, NaN where a row or column found no peak), flip_decided, flip_words, words, scale
+    # (OneScale: px_per_unit, fitted, se_rel, by_axis, candidate, words; None when `scale` is given)
+def one_scale(...) -> OneScale;  def candidate_scales(...)     # importable from semlab.ml
+def grid_points(row_peaks, col_peaks, row_labels, col_labels) -> np.ndarray      # level 2 alone
+def fit_sites(job: SitesJob, cancel=None, progress=None) -> SitesFit             # [process]
+    # SitesJob: placement, image_size, roi, polarity, sites: List[SiteInput(site, image, positions)],
+    # arith.  SitesFit: sites: List[SiteFit(site, offset, rows_on, n_rows, cols_on, n_cols, rms_px,
+    # worst_px, ok, grid_px, words)], words ("8 sites: 7 sit well, 1 off")
+
+# level 3: refinement
+def mean_structure(images, points, pitch_px: Sequence[float], polarity: str = "bright",
+                   best_point: Optional[Tuple[float, float]] = None, channel: str = "") -> MeanStructure
+    # MeanStructure: image (about one pitch each way; patches scaled to mean 0, spread 1, then
+    # averaged), origin, centre (the geometric centre), best_point, n_used, channel, words
+def refine_positions(job: RefineJob, cancel=None, progress=None) -> RefineResult  # [process]
+    # RefineJob: sites: List[RefineSite(site, image, start_px, csv_px, keys=None)], pitch_px (x, y),
+    # polarity, best_point (col, row on the mean structure's picture; None: its centre), matrix
+    # (px per csv unit, for move_units), channel, rounds, window, min_match
+    # RefineResult: sites: List[RefinedSite(site, keys, csv_px, level2_px, refined_px, move_px,
+    # move_units, match, found, words)], mean, rounds, settle_px, summary, words
+```
+
+- **By order.** The csv's positions are approximate (the owner, 2026-12-17), so a csv row is the
+  k-th peak from the pinned one; the csv's spacing only says how many peaks a gap skips. The csv's
+  ROW and COL of 1.6 are the rows when `positions` is `site_positions`' frame. A row whose peak is
+  missing has NaN at level 2 and is not invented.
+- **The scale** (W8-ml-pin-scale; decision D-56, the owner may overturn it) is one for both axes:
+  the csv's rows and columns fitted on the lines they took by order (never the pixels on the
+  csv, which reads low by up to 7 % on an approximate csv), and the scale of a pixel size in
+  `pixel_sizes` (None: 1 and 0.5 nm/px, the owner's; csv in um or mm; `()`: the fit alone) where
+  it lies within max(0.5 %, 3 standard errors) of that fit and never more than 20 % away;
+  otherwise the fit stands. The last line of `pin.words` says which, with the numbers. The fit
+  alone cannot be better than about 2 to 3 % on 6 to 12 rows of an approximate csv; a pixel
+  size from the tiff or typed by the user is passed as `pixel_sizes=(nm_per_px,)`.
+- **No tilt** is searched for: rows and columns run along the image's axes (the owner).
+- **The turn of 90** is told by the pitches when they differ, else by the counts (a csv of 30 rows
+  and 20 columns against profiles of 30 and 20 peaks: the owner's point), else by the extents; when
+  none tells, `turn` is None and the tab asks. The care areas of one csv share the turn
+  (`shared_turn`).
+- **The flip** is decided by fit where the grid is uneven (`flip_decided`); an even grid cannot
+  tell, and `flip_words` says so.
+- **The best point** is the structure's geometric centre unless the user names another once on the
+  mean structure's picture (`best_point`); every position's refined point is that point of its own
+  structure. A position is `found` when its match reaches `min_match` inside the window (less than
+  half a pitch each way); where not found, `refined_px` is the level-2 point and `found` is False.
+- **Moves.** `move_px` is refined minus the csv's position on the image; `move_units` the same in
+  csv units through `matrix`. They are what the data layer stores and offers as `IMG_DX` / `IMG_DY`.
+- Measured on the `placed_approx` fixture (4,257 structures): worst error 0.226 px; 600 positions
+  on a 2048 px image in 0.85 s. `fit_sites` and `refine_positions` are process jobs; the
+  other calls work on one image and are submitted as thread jobs by the tab (their cost on the
+  Tk thread has not been measured: `W8-qa-image-acceptance` measures it).
+- Errors: `MlError` with a sentence for the user (no peaks in the ROI; the arithmetic lacks a call;
+  fewer than two rows).
+
+**The placement score (decision D-51; `semlab.ml.placescore`).** Proof by a number that the
+positions sit on their structures: the gray level read at each position against a csv feature
+that is a gray level itself.
+
+```python
+def placement_score(job: ScoreJob, cancel=None, progress=None) -> PlacementScore   # [process]
+    # ScoreJob: sites: List[ScoreSite(site, image, points_px, values, found=None, base_px=None,
+    # keys=None)], features (names of the columns of `values`), pitch_px, check (None: propose one),
+    # roi_half_px, norm ("site"), shuffles, seed, channel
+    # PlacementScore: check, proposed, r, score, chance, chance_p99, above, n, n_left_out,
+    # roi_half_px, norm, ranking: List[FeatureScore(name, r, n)], sites: List[SiteScore(site, n, r,
+    # chance, low, shift_px, apart, words, roi_mean, read)], shift_px, apart, low, channel, words
+def offset_map(job: OffsetMapJob, cancel=None, progress=None) -> OffsetMap         # [process]
+    # OffsetMapJob: sites: List[MapSite(site, image, positions, values, site_offset, found, centre)],
+    # placement, image_size, arith, pitch_px, feature, window, steps, roi_half_px, norm, shuffles
+    # OffsetMap: ways (turn, flip), dx, dy, step_px, r (ways x dy x dx), peak_way, peak_dx, peak_dy,
+    # peak_r, peak_placement, neighbour_r, other_way_r, chance, map_chance, clear, cannot_tell,
+    # flip_decided, flip, flip_margin, flip_words, words
+def roi_means(image, points, half: int) -> np.ndarray       # the mean of a box around each point
+```
+
+- An ROI is a box about a fifth of the smaller pitch wide; gray levels are standardised within each
+  site (every file has its own gain). **Chance** is the 95th percentile of |r| over 1,000 seeded
+  shuffles within each site. Without a check feature the best `GLR_` feature is proposed and its
+  chance is that of the best candidate under the same shuffles, so choosing the best is not counted
+  as evidence. `above` is r over chance.
+- The offset map (refinement off) scores 8 turns and flips x 33 x 33 offsets (2 pitches each way,
+  step an eighth of a pitch); a cell counts when 75 % of the positions stay on the image. Its peak
+  is judged against the map's own chance (the same search on shuffled values): a feature that
+  reaches 0.4 somewhere on the map by searching alone is reported as "does not tell the placement".
+  It decides the flip of an even grid with a margin, or says "Undecided" and why; peaks one pitch
+  apart within 0.05 of each other read "cannot tell neighbours apart".
+- Measured on qa's fixtures (tests/ml/test_placescore.py): at the truth placement GLR_FSW_L0 scores
+  0.746 to 0.854 pooled against a chance of 0.24 to 0.26; one pitch off, flipped, turned or at
+  another scale 0.285 at most; at the refined points of `placed_approx` 0.807 to 0.845 against 0.154
+  to 0.338 at the csv's own points; the per-site list names exactly the four shifted sites, each
+  within 0.15 px of its shift. 8 sites of 600 positions on 2048 px: score 0.38 s, map 2.2 to 2.5 s.
+
+**Image features at the positions (D-50 part C, points 1 to 5 of the owner's list; `semlab.ml.posfeat`).**
+ROIs in nm against the structure centre along the csv's axes; one set per care area; features on
+the csv's rows (SRCROW). `semlab.ml` reads no store: images, points, the ROI set and the accepted
+state are handed in.
+
+```python
+class RoiBox(name, x0, y0, x1, y1)                    # nm; x0 < x1, y0 < y1; y up as in the csv
+class RoiSet(carearea, patch_nm, rois, reference="", pairs=())
+    problems() -> List[str]; check(); to_dict(); from_dict(d); digest()
+    to_pixels(matrix, unit_nm) -> List[RoiPixels]      # matrix: px per csv unit; unit_nm: nm per csv unit
+def roi_from_pixels(name, box_px, matrix, unit_nm) -> RoiBox
+def feature_names(channels, roiset, norm="raw") -> List[str]
+def position_features(job: FeatureJob, cancel=None, progress=None) -> PositionFeatures     # [process]
+    # FeatureJob: sites: List[FeatureSite(site, keys, placed_px, refined_px=None, found=None,
+    #   images={channel: array})], channels, roiset, matrix, unit_nm, accepted (ProofStatus or bool),
+    #   norm ('raw' | 'ref_sub' | 'ref_scale' | 'ratio'), refined_only=True, name
+    # PositionFeatures: table (SRCROW, SITE, features), columns, centre ('refined' | 'placed' | ''),
+    #   n_refined, n_placed, missing (feature x REASONS), reasons, jump, norm, reference, arithmetic,
+    #   rois_px, signature, seconds, words
+def jump_table(table, columns=None, site="SITE") -> DataFrame   # feature, share, expected, n, n_sites, jumps
+def correlation_table(job: CorrelationJob, cancel=None, progress=None) -> CorrelationTable  # [process]
+    # CorrelationJob: features, csv (SRCROW + csv features), csv_features, tem=None (Series by SRCROW),
+    #   tem_validated=None (row mask, required with tem), image_features=None, pool='site' | 'all',
+    #   shuffles=200, seed=0
+    # CorrelationTable: table (image_feature, against, feature, r, n, n_sites, chance, above),
+    #   chance_csv, chance_tem, tem_rows, tem_left_out, pool, shuffles, rule, words
+```
+
+- Names: `IMG_<ch>_<roi>_<mean|std|median|p10|p90>`, `IMG_<ch>_<a>_minus_<b>`,
+  `IMG_<ch>_<a>_over_<b>`. An ROI name is a letter, then letters or digits (24 at most). A box is
+  whole pixels centred on the refined point (the placed point only with `refined_only=False`; the
+  result says which point each position used); boxes turn and flip with the placement. A missing
+  value is NaN with a counted reason: not_found, no_point, no_image, off_image, nan_pixels,
+  no_reference, zero_denominator.
+- Norms, per image: L = the median over the image's positions of the reference ROI's mean; S = the
+  median of its pixel std. `ref_sub`: v - L; ratio (a - L)/(b - L); no ratio over the reference
+  itself (it divides by noise). `ref_scale`: the same, divided by S (it removes a gain only where the
+  pixel noise scales with the gain). `ratio`: mean_a / mean_b only. The reference level is one per
+  image.
+- `jump`: per feature the between-image share of its variance beside the share expected by chance,
+  so a feature that follows the image and not the structure is named.
+- Refused (MlError, with the proof's words) unless the placement is accepted (D-51; 1.7's
+  `placement_accepted`, read by the caller).
+- Correlations are standardised within sites, each side counted only where both vary. `above` means
+  |r| exceeds the 95th percentile, over 200 shuffles within sites, of the table's largest |r|. TEM
+  is never correlated on rows a model is validated on: `tem_validated` is required with `tem`, and
+  the result says how many rows were left out. One csv and care area per table.
+- Measured (tests/ml/test_posfeat.py): on qa's `placed` the core ROI's mean against GLR_FSW_L0 reads
+  r 0.746 to 0.853 with a table chance of 0.30 to 0.32, the background ROI and GLR_HGT_L0 under
+  chance; with per-site brightness offsets injected, `ref_sub` gives the same features to 1.2e-15
+  of the range and the raw mean's between-image share (0.85 to 0.95) is flagged. 8 sites x 600
+  positions x 5 channels x 4 ROIs (115 features) on 2048 px: 0.69 s; correlations 115 x 40: 0.36 s.
+- Storing the ROI set and the feature table, and reading them as csv features of the location
+  group: 1.7 "Image features at the positions, kept". Not built: a reference per position; a
+  correlation table across a collection.
+
+**The kind `lines` (decision D-57): lines between bars.** `semlab.ml.fswlines` (levels 1 and 2) and
+`semlab.ml.fswrefine` (level 3); the names below are importable from `semlab.ml`. A position is a
+thin line across the gap between two long bars, not a grid structure. The csv's spacings and counts
+are trusted: its rows and columns are laid on the image as one rigid comb per axis (one offset
+each), and a count that differs from the image's is said, never bent to fit.
+
+```python
+def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit                 # [process]
+    # LinesJob: sites: List[LinesSite(site, image, positions, values=None, roi_x=None, roi_y=None)],
+    #   image_size, arith, roi_x=None, roi_y=None, polarity_x='dark', polarity_y='bright',
+    #   sign_y=None, sign_x=None (None: decided here), check='', pixel_sizes=None, shuffles=400, seed=0,
+    #   x_pitch=None (px, given by hand), match_columns=True, smooth_px=None (0 to 6 px)
+    # LinesFit: placement, rotation, flip, scale, direction, sites (profiles.SiteFit: grid_px per
+    #   position), combs, counts_ok, words, columns (ColumnOffsets per site: offsets, used, words)
+    # Direction: sign_y, sign_x, decided_y, decided_x, by ('given' | 'spacings' | 'score' | ''),
+    #   scores {(sign_y, sign_x): (|r|, chance_p99)}, check, words, chance_95
+def refine(job: RefineJob, ...) -> RefineResult      # RefineJob.kind='lines' goes to fswrefine.refine_lines
+    # RefineJob gains: kind ('grid' | 'lines'), rows, strip_half=4.0, point ('peak' | 'centre'),
+    #   centre_by ('mean' | 'own' | 'mix'), min_match (None: grid 0.6, lines 0.5), min_amp (0.3),
+    #   centre_level (0.15), smooth_px (0)
+    # RefineResult.lines: LinesResult(points: List[LinesPoints(site, peak_px, centre_px, gap_px,
+    #   gap_units, kind, amp, strip_half)], mean_lines: List[MeanLine], point, centre_by, strip_half,
+    #   kinds, gap_mean, gap_sd, gap_by_kind, sentence, min_match, min_amp, centre_level, smooth_px,
+    #   n_under_match, n_under_height)
+```
+
+- Level 2. The gaps between bars are the dark stretches of the x projection inside `roi_x` (their
+  pitch found, or `x_pitch` by hand). The y profile is read only in the gaps (each gap's middle
+  +- 0.2 of the x pitch) inside `roi_y`, so the bars do not dilute the lines. Columns are matched
+  to one another; their offsets are used only when one is 2.0 px or more (then each column's lines
+  are read at its own offset), and the words say either way ("Columns line up (largest offset
+  0.3 px)"). `match_columns=False` pools them as they are.
+- Direction. Each axis' sign is the caller's, else told by the spacings when one way fits the
+  csv's gaps clearly better, else by the D-51 score of the check feature over the four ways (told
+  when the other ways stay under half the best's |r| and under their own chance), else not told:
+  the default signs with words that say it cannot tell. It is never decided silently.
+- Level 3. Per line: the midline between its two bars gives x; the strip of `strip_half` pixels
+  each side of it, its slow trend taken out, gives a profile along y. The mean line of each kind
+  (two per pitch) is matched to it within 0.4 of the smallest spacing. Two points are found and
+  both returned: the **peak top** and the **geometric centre** (the middle of the line's extent at
+  `centre_level` of its height). A line is not found when its match is under `min_match`, its
+  height under `min_amp` of the mean line's, or the point 0.5 of the smallest spacing or more from
+  its level-2 point; the result counts the lines under each limit.
+- `smooth_px` is optional, for noisy images: about 1.5 px helps the count found at twice the
+  fixture's noise; 4 px and more costs accuracy (the peak's mean error grows past 0.3 px).
+- Measured on qa's `fsw` (1 nm/px, repeat 49 px, 600 lines a site; tests/ml/test_fswlines.py): x
+  median 0.06 px; peak top median 0.25 px, 95 % under 0.9 px; centre the same order; 600 lines in
+  0.02 s; a start 6 px off lands on no neighbour. The limits were set on simulated images.
+
 ---
 
 ## 3. `semlab.plot`
@@ -3011,10 +3495,31 @@ def format_tick(value: float, step: float) -> str
 class ScatterChart(Chart):
     def set_data(self, x, y, color: Optional[Sequence[str]] = None,
                  groups: Optional[Sequence[str]] = None, labels: Optional[Sequence[str]] = None,
-                 fit: bool = False, identity: bool = False,
-                 annotation: Optional[str] = None) -> None
+                 fit: Union[bool, Sequence[bool]] = False, identity: bool = False,
+                 annotation: Optional[str] = None,
+                 marker: Union[None, str, Sequence[str]] = None,
+                 marker_names: Optional[Dict[str, str]] = None,
+                 fit_label: Optional[str] = None, identity_label: Optional[str] = None,
+                 y_names: Optional[Dict[str, str]] = None) -> None
     def set_selected(self, indices: Sequence[int]) -> None
+MARKERS = ("circle", "diamond", "ring")      # semlab.plot.MARKERS
+Chart.name_tip_boxes() -> List[Tuple[float, float, float, float, str]]   # cut legend names, "+N more"
 ```
+`marker`: one shape for every point or one per point (filled circle, hollow diamond, hollow ring,
+in the point's colour); an unknown name is a ValueError. `marker_names` gives each named shape that
+is drawn a legend entry with that shape as its sample. `fit` may be a sequence of booleans: the
+line is fitted on those points only. `fit_label` / `identity_label` give the fit and y = x lines a
+legend entry with a line sample; a label whose line is not drawn has none. `y_names` {shape: name}
+names the y value in a point's hover by its marker shape ("predicted: 23.1" for a circle,
+"TEM: 22.8" for a diamond) in place of the y axis title; a shape without a name, or no `y_names`,
+keeps the y axis title; an unknown shape is a ValueError (W7-plot-hover-names). The legend lists the
+lines, then the shapes, then the groups, so "+N more" never takes the key. Accepted as built
+(W7-plot-lines-markers): the legend keeps the room it reserved, whatever its names (right of the
+plot min(200, 0.3 w / k) reference px; under it, cells of 120 k), so the plot does not move when
+names change (D-55). A name with no room is cut in the middle, and the whole shows in a tooltip on
+hover; hover and select callbacks never receive it. Measured: 60,000 points in three shapes redraw
+in 21 ms at 900x600 (budget 150 ms), plain circles 22 to 35 ms.
+
 `groups` colours the points by label and draws a legend (at most 12 entries, then "+N more"); `color`
 gives each point its colour directly and wins over `groups`. `fit=True` draws the least-squares line;
 `identity=True` draws `y = x` and uses equal ranges on both axes (the parity plot). Its plot is
@@ -3027,9 +3532,9 @@ whole or absent, never clipped: a bar chart gives way in the order share column,
 hover keeps both), the category labels stay; a chart's title, its axis titles and its colour bar's title are drawn whole,
 else cut after a whole word with "...", else left out: never cut inside a word or a parenthesis,
 never in the middle (W3-plot-fit-b: one function, `core.truncate_words`, for all of them; a one-word
-axis title that does not fit is left out). Legend entries and category names are cut at their end,
-never inside a parenthesis; only a heat map's column names are cut in the middle (their ends tell
-them apart). A bar chart counts as drawn when min(n, 3) bars stand in view; below that it draws at a
+axis title that does not fit is left out). Category names are cut at their end, never inside a parenthesis; legend
+names and a heat map's column names are cut in the middle (their ends tell them apart), and a cut
+legend name shows whole in a tooltip on hover. A bar chart counts as drawn when min(n, 3) bars stand in view; below that it draws at a
 smaller factor (`drawn_scale`, `shown_scale`) and says "Too small" only when three bars do not fit
 at 100 %; an annotation drops its last fields until it fits (fields are separated by
 three spaces: a line with single spaces is one field); below about 40 px of plot (32 px of bar

@@ -3,52 +3,62 @@
 One point per die: x = the die's radius on the wafer (`predict_jobs.die_radius_of`: the mean WAFERRADIUS of the
 die's rows of the care area, read in the prediction's job), y = the die's prediction. Coloured by wafer with the
 legend outside the plot (ScatterChart's groups); a die with TEM also shows its TEM value as a hollow diamond of the
-same colour at the same radius, so prediction and truth are read side by side; a training die is ringed in black,
-as the wafer map marks them. The hover of a point (or of its diamond) says the wafer, the die, the radius, the
-prediction, the TEM and the residual where known. Every wafer name comes from `project.wafer_label`.
+same colour at the same radius, so prediction and truth are read side by side; a training die is a hollow ring
+instead of a filled circle. The hover of a point (or of its diamond) says the wafer, the die, the radius and both
+values with the residual where known. Every wafer name comes from `project.wafer_label`.
 
-ScatterChart draws one marker shape, so `radius_chart_class()` adds the TEM diamonds and the rings in a subclass
-(made inside a function: no semlab.plot at module level, tests/ui/test_layering.py) through the chart's drawing
-hooks. A second marker shape and its legend entry are builder-plot's to give (asked in the handoff of W7); until
-then the caption says which mark is which (outside the plot, D-47).
+Since E-493 it is a plain `ScatterChart` (`make_chart`): `radius_series` gives `set_data` the predictions followed
+by the TEM values (an index >= n is the TEM of die `die_of[index]`), a shape per point and the shapes' legend
+names (`MARKER_NAMES`), so the caption names no mark (D-47: the legend, outside the plot, does).
 """
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Optional, Sequence
 
 from semlab.ui.project import wafer_label, xy_label
 
-CAPTION = "filled: predicted   hollow diamond: TEM   ringed: training die"
-RUN_CAPTION = "filled: predicted (held out by the folds)   hollow diamond: TEM"
+MARKER_NAMES = {"circle": "predicted", "diamond": "TEM", "ring": "training die"}
+RUN_MARKER_NAMES = {"circle": "predicted (held out)", "diamond": "TEM", "ring": "training die"}
+# E-514: the hover's name of a point's y value by its mark (a legend name is no value name: a ring is a prediction)
+Y_NAMES = {"circle": "predicted", "ring": "predicted", "diamond": "TEM"}
 X_TITLE = "Wafer radius"
-Y_TITLE = "Predicted TEM"
-RUN_Y_TITLE = "Predicted TEM (held out)"
+# the y axis holds both values; a point's hover ends "TEM: <value>" and its first line says which one it is
+Y_TITLE = "TEM"
+RUN_Y_TITLE = "TEM"
+
+
+def make_chart(master: Any, **kw: Any) -> Any:
+    """A plain ScatterChart for the Radius page (semlab.plot imported here: no semlab.plot at module level)."""
+    from semlab.plot import ScatterChart
+    return ScatterChart(master, **kw)
 
 
 def draw_run_radius(chart: Any, rd: Optional[Dict[str, Any]], what: str) -> Dict[str, Any]:
     """A run's Radius page (the Model tab and the Experiments details): `rd` is model_jobs.run_dies of its stored
-    predictions. Returns what was drawn ({"title", "n", "message"}) for the tabs' test hooks."""
+    predictions. Returns what was drawn ({"title", "n", "message", "shown"}) for the tabs' test hooks."""
     from semlab.ui.widgets.onerender import OneRender
     if not rd or not rd.get("dies"):
         chart.clear()
         chart.set_title("")
-        return {"title": "", "n": 0, "message": ""}
+        return {"title": "", "n": 0, "message": "", "shown": None}
     if not rd.get("has_radius"):
         msg = ("This run was saved without the dies' radius (before W7): run it again to see its dies against "
                "the wafer radius")
         chart.show_message(msg)
-        return {"title": "", "n": 0, "message": msg}
+        return {"title": "", "n": 0, "message": msg, "shown": None}
     pts = radius_points(rd["dies"], rd["wafers"])
     if not pts["x"]:
         msg = "No die of this run has a radius on the wafer"
         chart.show_message(msg)
-        return {"title": "", "n": 0, "message": msg}
+        return {"title": "", "n": 0, "message": msg, "shown": None}
     title = "Predicted TEM per die against the wafer radius (%s)" % what
+    from semlab.ui.widgets.titletip import title_tip
+    title_tip(chart)                # a title the chart cuts is whole in its tooltip (D-49)
+    s = radius_series(pts, RUN_MARKER_NAMES)
     r = OneRender(chart)
-    r.set_radius(pts, annotation=RUN_CAPTION)
+    r.set_data(s["x"], s["y"], groups=s["groups"], labels=s["labels"], marker=s["marker"],
+               marker_names=s["marker_names"], y_names=s["y_names"])
     r.set_title(title)
     r.done()
-    return {"title": title, "n": len(pts["x"]), "message": ""}
-
-_CLASS = []      # type: List[Any]
+    return {"title": title, "n": len(pts["x"]), "message": "", "shown": radius_counts(pts)}
 
 
 def radius_points(dies: Dict[Any, Dict[str, Any]], wafers: Sequence[Any],
@@ -56,11 +66,12 @@ def radius_points(dies: Dict[Any, Dict[str, Any]], wafers: Sequence[Any],
     """The chart's data for the wafers `wafers` ((lot, wafer) pairs, in the page's order) out of a prediction's
     `dies` ({(lot, wafer): {"x", "y", "pred", "tem", "seen", "radius"}}): one point per die with a finite radius
     and prediction. Returns {"x" radius, "y" prediction, "tem" (NaN where none), "groups" wafer labels,
-    "labels" (the hover's first lines), "marked" (training dies), "keys" ((lot, wafer, x, y) per point),
-    "n_dies" (every die of those wafers), "no_radius" (dies with a prediction and no radius)}."""
+    "labels" (the hover's first lines of the prediction), "tem_labels" (those of its TEM diamond, "" where no TEM),
+    "marked" (training dies), "keys" ((lot, wafer, x, y) per point), "n_dies" (every die of those wafers),
+    "no_radius" (dies with a prediction and no radius)}."""
     import math
     words = dict(seen_words or {})
-    xs, ys, tem, groups, labels, marked, keys = [], [], [], [], [], [], []
+    xs, ys, tem, groups, labels, tem_labels, marked, keys = [], [], [], [], [], [], [], []
     n_dies = no_radius = 0
     for w in wafers:
         d = dies.get(tuple(w))
@@ -82,117 +93,66 @@ def radius_points(dies: Dict[Any, Dict[str, Any]], wafers: Sequence[Any],
             s = str(d["seen"][i]) if i < len(d["seen"]) else ""
             die = xy_label(int(d["x"][i]), int(d["y"][i]))
             # the hover: this line, then the chart's own lines: the wafer (the group), "Wafer radius: ...",
-            # "Predicted TEM: ..."
-            lab = "%s (%s)" % (die, words.get(s, s)) if s else die
+            # "TEM: <the value of this mark>"
+            where = "die %s (%s)" % (die, words.get(s, s)) if s else "die %s" % die
+            lab = "Predicted, %s" % where
+            tl = ""
             if math.isfinite(t):
-                lab += "\nTEM: %s, residual %s" % (_num(t), _num(t - p))
+                lab += "\nmeasured TEM %s, residual %s" % (_num(t), _num(t - p))
+                tl = "Measured, %s\npredicted %s, residual %s" % (where, _num(p), _num(t - p))
             xs.append(r)
             ys.append(p)
             tem.append(t)
             groups.append(name)
             labels.append(lab)
+            tem_labels.append(tl)
             marked.append(s == "train")
             keys.append((str(w[0]), str(w[1]), int(d["x"][i]), int(d["y"][i])))
-    return {"x": xs, "y": ys, "tem": tem, "groups": groups, "labels": labels, "marked": marked, "keys": keys,
-            "n_dies": n_dies, "no_radius": no_radius}
+    return {"x": xs, "y": ys, "tem": tem, "groups": groups, "labels": labels, "tem_labels": tem_labels,
+            "marked": marked, "keys": keys, "n_dies": n_dies, "no_radius": no_radius}
+
+
+def radius_series(pts: Dict[str, Any], names: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    """`ScatterChart.set_data`'s arguments for `radius_points`' dict: the n predictions, then the TEM value of every
+    die that has one. `die_of[i]` is the die (an index of `pts`' lists) of chart point i, so a pick of a diamond
+    is a pick of its die."""
+    import math
+    n = len(pts["x"])
+    ti = [i for i in range(n) if math.isfinite(pts["tem"][i])]
+    return {"x": list(pts["x"]) + [pts["x"][i] for i in ti],
+            "y": list(pts["y"]) + [pts["tem"][i] for i in ti],
+            "groups": list(pts["groups"]) + [pts["groups"][i] for i in ti],
+            "labels": list(pts["labels"]) + [pts["tem_labels"][i] for i in ti],
+            "marker": ["ring" if m else "circle" for m in pts["marked"]] + ["diamond"] * len(ti),
+            "marker_names": dict(names or MARKER_NAMES),
+            "y_names": dict(Y_NAMES),
+            "die_of": list(range(n)) + ti}
+
+
+def radius_counts(pts: Optional[Dict[str, Any]]) -> Optional[Dict[str, int]]:
+    """{"n" dies drawn, "tem" diamonds, "marked" training rings} of `radius_points`' dict (the tests' hook)."""
+    import math
+    if pts is None:
+        return None
+    return {"n": len(pts["x"]), "tem": sum(1 for t in pts["tem"] if math.isfinite(t)),
+            "marked": sum(1 for m in pts["marked"] if m)}
+
+
+def die_of_pick(pts: Optional[Dict[str, Any]], payload: Any) -> Optional[int]:
+    """The die (an index of `pts`' lists) a pick on the chart names: a diamond (index >= n) names its die."""
+    if pts is None:
+        return None
+    try:
+        i = int(payload)
+    except (TypeError, ValueError):
+        return None
+    die_of = pts.get("die_of") or radius_series(pts)["die_of"]
+    return die_of[i] if 0 <= i < len(die_of) else None
 
 
 def _num(v: float) -> str:
     return "%.4g" % v
 
 
-def radius_chart_class() -> Any:
-    """The ScatterChart subclass with the TEM diamonds and the training rings (made once)."""
-    if _CLASS:
-        return _CLASS[0]
-    import numpy as np
-    from semlab.plot import ScatterChart
-    from semlab.plot.core import HIT_PX, pad_range
-    from semlab.plot.palette import categorical
-    from semlab.plot.scatter import group_codes
-
-    ring = "#1a1a1a"           # the wafer map's mark of a training die (semlab.plot.wafermap MARK)
-
-    class RadiusChart(ScatterChart):
-        """`set_radius(points)` with `radius_points`' dict; `points_shown()` for tests."""
-
-        def __init__(self, master: Any, width: int = 480, height: int = 320, **kw: Any) -> None:
-            self.radius_x = np.zeros(0)       # its own copies: nothing of ScatterChart's fields is read
-            self.radius_y = np.zeros(0)
-            self.radius_k = 1.0
-            self.radius_tem = np.zeros(0)
-            self.radius_marked = np.zeros(0, dtype=bool)
-            self.radius_rgb = []          # type: List[str]
-            self.radius_px = (np.zeros(0), np.zeros(0), np.zeros(0, dtype=np.int64))   # TEM marks drawn
-            ScatterChart.__init__(self, master, width, height, **kw)
-
-        def set_radius(self, pts: Dict[str, Any], annotation: str = CAPTION) -> None:
-            x = np.asarray(pts["x"], dtype=float)
-            self.radius_x = x
-            self.radius_y = np.asarray(pts["y"], dtype=float)
-            self.radius_tem = np.asarray(pts["tem"], dtype=float)
-            self.radius_marked = np.asarray(pts["marked"], dtype=bool)
-            names, code = group_codes(list(pts["groups"])) if len(x) else ([], np.zeros(0, dtype=np.int64))
-            cols = categorical(len(names))      # the colours set_data gives the same groups
-            self.radius_rgb = [cols[int(c)] for c in code]
-            self.radius_px = (np.zeros(0), np.zeros(0), np.zeros(0, dtype=np.int64))
-            self.set_data(x, pts["y"], groups=pts["groups"], labels=pts["labels"], annotation=annotation)
-
-        # the hooks: the y range holds the TEM values too; the diamonds and rings after the points
-        def _home_view(self) -> Tuple[float, float, float, float]:
-            xlo, xhi, ylo, yhi = ScatterChart._home_view(self)
-            t = self.radius_tem[np.isfinite(self.radius_tem)] if len(self.radius_tem) else self.radius_tem
-            if len(t) and len(self.radius_x):
-                y = self.radius_y[np.isfinite(self.radius_y)]
-                lo = min(float(t.min()), float(y.min()) if len(y) else float(t.min()))
-                hi = max(float(t.max()), float(y.max()) if len(y) else float(t.max()))
-                ylo, yhi = pad_range(lo, hi)
-            return xlo, xhi, ylo, yhi
-
-        def _draw_plot(self, p: Any, tr: Any) -> None:
-            ScatterChart._draw_plot(self, p, tr)
-            n = min(len(self.radius_x), len(self.radius_tem), len(self.radius_rgb))
-            k = p.k
-            if p.is_canvas:
-                self.radius_k = k
-            xs = self.radius_x[:n]
-            ys = self.radius_y[:n]
-            have = np.nonzero(np.isfinite(self.radius_tem[:n]) & np.isfinite(xs))[0]
-            r = 4.5 * k
-            px_t, py_t = [], []
-            for i in have.tolist():
-                X, Y = float(tr.px(xs[i])), float(tr.py(self.radius_tem[i]))
-                if not tr.inside(X, Y):
-                    continue
-                p.line([X, Y - r, X + r, Y, X, Y + r, X - r, Y, X, Y - r], self.radius_rgb[i], 1.6)
-                px_t.append(X)
-                py_t.append(Y)
-            if p.is_canvas:
-                self.radius_px = (np.asarray(px_t), np.asarray(py_t), np.asarray(
-                    [i for i in have.tolist() if tr.inside(float(tr.px(xs[i])), float(tr.py(self.radius_tem[i])))],
-                    dtype=np.int64))
-            ring_r = (3.5 if n <= 400 else 3.0) * k + 2.0 * k
-            for i in np.nonzero(self.radius_marked[:n])[0].tolist():
-                X, Y = float(tr.px(xs[i])), float(tr.py(ys[i]))
-                if tr.inside(X, Y):
-                    p.oval(X, Y, ring_r, fill="", outline=ring, width=1.2)
-
-        def _hit(self, x: float, y: float) -> Any:
-            got = ScatterChart._hit(self, x, y)
-            if got is not None:
-                return got
-            px_t, py_t, idx = self.radius_px
-            if not len(px_t):
-                return None
-            d2 = (px_t - x) ** 2 + (py_t - y) ** 2
-            j = int(np.argmin(d2))
-            lim = HIT_PX * max(1.0, float(self.radius_k))
-            return int(idx[j]) if d2[j] <= lim * lim else None      # a diamond answers for its die
-
-        def points_shown(self) -> Dict[str, int]:
-            n = min(len(self.radius_x), len(self.radius_tem))
-            return {"n": int(len(self.radius_x)), "tem": int(np.isfinite(self.radius_tem[:n]).sum()),
-                    "marked": int(self.radius_marked.sum()) if len(self.radius_marked) else 0}
-
-    _CLASS.append(RadiusChart)
-    return RadiusChart
+__all__ = ["MARKER_NAMES", "RUN_MARKER_NAMES", "Y_NAMES", "X_TITLE", "Y_TITLE", "RUN_Y_TITLE", "make_chart", "draw_run_radius",
+           "radius_points", "radius_series", "radius_counts", "die_of_pick"]

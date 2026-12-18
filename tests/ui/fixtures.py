@@ -24,7 +24,77 @@ def _wide(long):
     return w
 
 
+_CACHE = {}
+
+
+def _cached(kind, folder, build):
+    """E-503: a fixture is generated once per process (`build(where)`) and copied to `folder` for each caller (12 MB:
+    0.05 s against 1.3 s for make_project and 3.0 s for by_dataset). Each caller gets its own copy, so a test that
+    writes into its data folder changes no other test's. The cache folder goes at the process's exit."""
+    import shutil
+    import tempfile
+    src = _CACHE.get(kind)
+    if src is None or not os.path.isdir(src):
+        if "root" not in _CACHE:
+            import atexit
+            _CACHE["root"] = tempfile.mkdtemp(prefix="semlab-uifixture-cache-")
+            atexit.register(shutil.rmtree, _CACHE["root"], True)
+        src = os.path.join(_CACHE["root"], kind)
+        build(src)
+        _CACHE[kind] = src
+    shutil.copytree(src, folder, dirs_exist_ok=True)
+    return folder
+
+
+def workspace_copy(key, folder, build):
+    """E-503: a workspace made once per process and `key` by `build(app)` in an App of its own (a SEMLAB_HOME of its
+    own, closed after), copied to `folder` for each class that starts from it. The key names the data folder too:
+    a workspace holds its data's absolute paths. Only the workspace is copied, never a home's settings."""
+    import gc
+    import shutil
+    src = _CACHE.get(("ws", key))
+    if src is None or not os.path.isdir(src):
+        import tempfile
+        from semlab.ui.app import App
+        base = tempfile.mkdtemp(prefix="semlab-uiws-template-")
+        import atexit
+        atexit.register(shutil.rmtree, base, True)
+        old = os.environ.get("SEMLAB_HOME")
+        os.environ["SEMLAB_HOME"] = os.path.join(base, "home")
+        app = App(workspace=os.path.join(base, "ws"), test_mode=True)
+        try:
+            assert app.wait_idle(60), "the project did not open"
+            build(app)
+        finally:
+            app.close()
+            app.jobs.shutdown(wait=True)
+            del app
+            gc.collect()
+            if old is None:
+                os.environ.pop("SEMLAB_HOME", None)
+            else:
+                os.environ["SEMLAB_HOME"] = old
+        src = _CACHE[("ws", key)] = os.path.join(base, "ws")
+    shutil.copytree(src, folder)
+    return folder
+
+
 def make_project(folder, line=True):
+    return _cached("project_line" if line else "project", folder, lambda where: _make_project(where, line))
+
+
+def by_dataset(folder):
+    """qa's `by_dataset` fixture (tools/synth, seed 7): six csv W01_LE ... W06_LE and a TEM folder."""
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
+
+    def build(where):
+        from tools.synth.generate import make_fixtures
+        make_fixtures(where, preset="by_dataset", seed=7)
+    return _cached("by_dataset", folder, build)
+
+
+def _make_project(folder, line=True):
     if ROOT not in sys.path:
         sys.path.insert(0, ROOT)
     from tests.data import synth

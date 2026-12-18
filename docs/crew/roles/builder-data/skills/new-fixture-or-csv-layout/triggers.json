@@ -1,8 +1,6 @@
 {
   "layout": 2,
-  "paths": [
-    "tests/data/synth.py"
-  ],
+  "paths": [],
   "tools": [],
   "keywords": [
     "_dies_repeat",
@@ -10,8 +8,8 @@
     "new csv layout",
     "file kind",
     "sniffs as",
+    "sniff_csv",
     "seeded jitter",
-    "fixture_tree",
-    "make_fixtures"
+    "fixture_tree"
   ]
 }

@@ -13,10 +13,13 @@ _TOPO = re.compile(r"^topo(\d+)$", re.I)
 
 
 def channel_label(channel: str) -> str:
-    """How the owner names a channel: BSE for `internal`, SE 1.. for `topo<N>`, else its own name."""
+    """How the owner names a channel, the ONE function every screen goes through (D-59): BSE for `internal`,
+    SE <N> for `topo<N>`, SumEx for `sumExternal`, else its own name. The stored names do not change."""
     c = str(channel or "")
     if c.lower() == "internal":
         return "BSE"
+    if c.lower() == "sumexternal":
+        return "SumEx"
     m = _TOPO.match(c)
     if m:
         return "SE %d" % int(m.group(1))
@@ -34,9 +37,14 @@ def channel_labels(channels: List[str]) -> List[str]:
             for c, lab in zip(channels, labels)]
 
 
-def channel_tip(channel: str) -> str:
-    """The word of the file name the channel comes from (the tooltip of its button)."""
+def channel_tip(channel: str, path: str = "") -> str:
+    """The word of the file name the channel comes from (the tooltip of its button); SumEx names its file when
+    the scan wrote it (`path`), else says it is the mean of the four Topography images."""
     c = str(channel or "")
+    if c.lower() == "sumexternal":
+        if path:
+            return "SumEx: the file %s (the mean of the four Topography images)" % os.path.basename(path)
+        return "SumEx: the mean of the four Topography images (no file yet: read from the four)"
     if c.lower() == "internal":
         return "BSE: files named with Internal"
     m = _TOPO.match(c)
@@ -49,6 +57,8 @@ def channel_order(channel: str) -> Tuple[int, int, str]:
     c = str(channel or "")
     if c.lower() == "internal":
         return (0, 0, c)
+    if c.lower() == "sumexternal":
+        return (3, 0, c)
     m = _TOPO.match(c)
     if m:
         return (1, int(m.group(1)), c)
@@ -58,7 +68,8 @@ def channel_order(channel: str) -> Tuple[int, int, str]:
 def folder_label(lot: str, wafer: str, folder: str) -> str:
     """"LOT01 / W03", or "(no wafer) scans\\x" with the last two parts of the path."""
     if wafer:
-        return "%s / %s" % (lot, wafer) if lot else str(wafer)
+        from semlab.ui.project import wafer_label      # D-49: the csv's display name when it has one
+        return wafer_label(lot, wafer)
     parts = [p for p in re.split(r"[\\/]+", str(folder)) if p]
     return "(no wafer) %s" % "\\".join(parts[-2:])
 
@@ -76,9 +87,14 @@ def overview_job(ctx: Any, ws: Any) -> Dict[str, Any]:
         folder, n, lot, wafer, source = r[0], int(r[1]), str(r[2] or ""), str(r[3] or ""), str(r[4] or "")
         if n <= 0:
             continue
+        did = r[5] if len(r) > 5 else None
         rows.append({"folder": str(folder), "n": n, "lot": lot, "wafer": wafer,
                      "guessed": bool(wafer) and source != "user", "source": source,
-                     "label": folder_label(lot, wafer, str(folder))})
+                     "label": folder_label(lot, wafer, str(folder)),
+                     # D-50 (W8-ui-image-positions): the csv the folder belongs to, and how ('none', 'path', 'user')
+                     "dataset_id": None if did is None or did != did else int(did),
+                     "dataset_name": str(r[6] or "") if len(r) > 6 else "",
+                     "dataset_source": str(r[8] or "none") if len(r) > 8 else "none"})
     counts = {}   # type: Dict[str, int]
     if len(imgs):
         for ch, n in imgs.groupby("channel", observed=True).size().items():
@@ -92,8 +108,10 @@ def overview_job(ctx: Any, ws: Any) -> Dict[str, Any]:
         unmatched = 0
     w = ws.wafers()
     known = sorted(set((str(a), str(b)) for a, b in zip(w["LOTID"], w["WAFERID"]))) if len(w) else []
+    d = ws.sem_datasets()
+    csvs = [(int(i), str(nm)) for i, nm in zip(d["id"], d["name"])] if len(d) else []
     return {"folders": rows, "channels": [(c, lab, counts[c]) for c, lab in zip(channels, channel_labels(channels))],
-            "n_images": int(len(imgs)), "unmatched": unmatched, "known": known,
+            "csvs": csvs, "n_images": int(len(imgs)), "unmatched": unmatched, "known": known,
             "lots": sorted(set(a for a, _ in known) - {""}), "wafers": sorted(set(b for _, b in known) - {""})}
 
 
@@ -188,8 +206,26 @@ def contrast_words(loaded: Optional[Dict[str, Any]]) -> str:
     return "%d x %d px; contrast from every pixel, recomputed off the window's thread" % (w, h)
 
 
+def site_careareas(ws: Any, folder: str, site: int) -> List[str]:
+    """The care areas site `site` has rows in, in the csv the image folder is linked to ([] when it is linked to
+    none or the csv lacks the site)."""
+    try:
+        f = ws.image_folders()
+        row = f.loc[f["folder"] == folder]
+        if not len(row) or row["dataset_id"].iloc[0] is None or row["dataset_id"].iloc[0] != row["dataset_id"].iloc[0]:
+            return []
+        cs = ws.csv_sites(int(row["dataset_id"].iloc[0]))
+    except Exception:  # noqa: BLE001 - only a better sentence; the plain one stands without it
+        return []
+    out = []        # type: List[str]
+    for s, areas in zip(cs["SITE"].tolist(), cs["careareas"].tolist()):
+        if int(s) == int(site):
+            out.extend(str(a) for a in areas if str(a) not in out)
+    return out
+
+
 def site_info_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, sem_key: Any, carearea: Any, tem_id: Any,
-                  feature: Any, lot: str, wafer: str, site: int) -> str:
+                  feature: Any, lot: str, wafer: str, site: int, folder: Optional[str] = None) -> str:
     """What the csv knows about the site: its die (D-23), the current feature's value, the TEM of the
     die when its feature's group is aligned; or that the csv has no row for it."""
     from semlab.ui.project import prepare_table, resolved_alignments, table_wafers, xy_label
@@ -210,6 +246,12 @@ def site_info_job(ctx: Any, ws: Any, tables: Any, tem_cache: Any, sem_key: Any, 
                 lot, wafer = tl, tw
                 break
     if not len(rows):
+        areas = site_careareas(ws, folder, int(site)) if folder else []
+        if carearea and areas and str(carearea) not in areas:
+            # the site is another care area's (D-27: one care area per site in the owner's data); say so, not "no row"
+            return ("Site %d of %s %s is care area %s's; the top bar shows care area %s (pick %s there for the "
+                    "site's row)" % (int(site), lot or "(no lot)", wafer or "(no wafer)", " and ".join(areas),
+                                     carearea, areas[0]))
         return "No SEM row for %s" % where
     x, y = int(rows["XINDEX"].iloc[0]), int(rows["YINDEX"].iloc[0])
     parts = ["Site %d: die %s" % (int(site), xy_label(x, y))]

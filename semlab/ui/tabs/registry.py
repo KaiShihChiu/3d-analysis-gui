@@ -20,6 +20,8 @@ test_state() keys:
     unreadable       {file name: reason} SEM csv files whose summary could not be read (their Status
                      says "cannot be read"; the reason is in their details)
     message          the last thing this tab said
+    label_edit       D-49: the csv (file name without .csv) whose Display name cell is open for typing, or None
+    label_said       the refusal said beside that cell ("" when none); `display_names()` gives every cell (tests)
 
 test_action(...) names:
     add_folder(path)                     Add folder (the folder dialog answers `path`), scan starts
@@ -56,6 +58,9 @@ test_action(...) names:
     add_tem_file(path=None, name=None)   Add file...: the mapping dialog adds a file to the dataset
     editor_add_die(..., csv=None) / editor_set_csv(rows, csv)   the editor's DATASET per die (D-42)
 
+    edit_label(name=None, row=None) / type_label(text) / store_label() / cancel_label()   D-49: the Files table's
+                                         Display name cell of a SEM csv opened in place (double click or F2), typed,
+                                         Enter (Workspace.set_sem_label; a refusal stays beside the cell), Esc
     names(csv=None)                      Names... (Project menu, SEM csv details, Other csv details): the dialog
     treat_as_sem(name)                   Treat as SEM csv... on an Other csv: the column -> role dialog
                                          (its page_state under "treat_dialog"; the Names dialog's under
@@ -115,7 +120,9 @@ _ROLE_FIELDS = [("x", "X position"), ("y", "Y position"), ("xindex", "Die X"), (
 _CANONICAL = {"X position": "WAFERXREL", "Y position": "WAFERYREL", "Die X": "XINDEX", "Die Y": "YINDEX",
               "Lot": "LOTID", "Wafer": "WAFERID", "Site": "SITE", "Radius": "WAFERRADIUS",
               "Relative id": "RELATIVEID", "Care area": "CAREAREA"}
-PATH_MIN = 120           # px at 100 %: the Path column's narrowest; it takes the room the other columns leave
+PATH_MIN = 80            # px at 100 %: the Path column's narrowest; it takes the room the other columns leave
+LABEL_COL = 2            # the Files table's Display name column (D-49)
+PATH_COL = 4             # its Path column
 FILES_REFRESH_MS = 500
 KIND_LABELS = {"sem_csv": "SEM csv", "tem_csv": "TEM csv", "image": "Image", "image_unmatched": "Image (no pattern)",
                "other_csv": "Other csv"}
@@ -137,9 +144,11 @@ def _list_all(ctx: Any, ws: Any) -> Dict[str, Any]:
     tem = ws.tem_datasets()
     by_path = {str(r.path): r for r in sem.itertuples()}
     kinds = [str(k) for k in files["kind"]] if len(files) else []
-    rows_n, wafers_n, ids = [], [], []
+    rows_n, wafers_n, ids, labels = [], [], [], []
     for p in (files["path"] if len(files) else []):
         r = by_path.get(str(p))
+        lab = getattr(r, "label", "") if r is not None else ""
+        labels.append("" if lab is None or lab != lab else str(lab))      # D-49: the csv's display name
         rows_n.append(int(r.n_rows) if r is not None and r.n_rows == r.n_rows and r.n_rows is not None else None)
         wafers_n.append(int(r.n_wafers) if r is not None and r.n_wafers == r.n_wafers and r.n_wafers is not None
                         else None)
@@ -155,6 +164,7 @@ def _list_all(ctx: Any, ws: Any) -> Dict[str, Any]:
         "error": [("" if x is None or x != x else str(x)) for x in files["error"]] if len(files) else [],
         "id": [int(x) for x in files["id"]] if len(files) else [],
         "dataset": ids,
+        "label": labels,
     }
     todo = [int(r.id) for r in sem.itertuples() if r.n_rows is None or r.n_rows != r.n_rows]
     names = {int(r.id): str(r.name) for r in sem.itertuples()}
@@ -177,6 +187,13 @@ def _list_all(ctx: Any, ws: Any) -> Dict[str, Any]:
                      "n_dies": int(r.n_dies or 0), "n_structures": len(r.structures or []),
                      "assigned": _tem_assigned(ws, int(r.id))} for r in tem.itertuples()],
             "unsummarised": todo}
+
+
+def _set_label(ctx: Any, ws: Any, dataset_id: int, text: str) -> str:
+    """Thread job (D-49): store a csv's display name through `Workspace.set_sem_label` (a quick sqlite write; nothing
+    is rebuilt or invalidated). Returns the stored text ('' when cleared); a refusal is a WorkspaceError whose words
+    name the other csv."""
+    return ws.set_sem_label(int(dataset_id), text)
 
 
 def _collection_layouts(ctx: Any, ws: Any, collection_id: int, carearea: Any) -> str:
@@ -209,7 +226,8 @@ def _scan(ctx: Any, ws: Any, paths: List[str], recursive: bool = True, source_id
     for k, sid in enumerate(ids):
         def prog(f: Any, m: str = "", k: int = k) -> None:
             ctx.progress((k + (f or 0.0)) / max(1, len(ids)), m)
-        out.append(ws.scan_source(sid, cancel=ctx.cancelled, progress=prog))
+        # W11 (E-568): the scan also takes SumEx of every site that has its four Topography images
+        out.append(ws.scan_source(sid, cancel=ctx.cancelled, progress=prog, sum_external=True))
     return out
 
 
@@ -575,6 +593,7 @@ class Tab(TabBase):
         self.summary = ""
         self.message = ""
         self.scans = 0
+        self.scan_warnings = []      # type: List[str]   summary.warnings of the last scan (E-574)
         self.dialog = None          # type: Any
         self.editor = None          # type: Any
         self.treat = None           # type: Any   the open Treat as SEM csv dialog
@@ -642,19 +661,34 @@ class Tab(TabBase):
         P = theme.px
         # D-44: Path (the folder's full path) after Folder, cut in its middle when narrow, whole in the tooltip;
         # it takes the width the other columns leave, at least PATH_MIN
-        cols = [Column("Kind", width=P(70)), Column("Name", width=P(220)), Column("Folder", width=P(120)),
-                Column("Path", width=P(240), cut="middle", minwidth=P(PATH_MIN),
+        # D-55 (W7-ui-layout-stable, item 8): the widths are set here and Path takes the rest from the table's width
+        # (keep_filled), never from the rows: fitted on every fill, Status was cut to "S" at 2048 while Path kept its
+        # need; Status keeps the room of "cannot be read"
+        # D-49 (W7-ui-csv-label): "Display name" beside Name, edited in place (double click or F2, Enter stores, Esc
+        # leaves it, empty clears); its room came from Name (160 -> 140) and Folder (90 -> 80), so the columns ask the
+        # width they asked before plus 90 px, which Path (keep_filled) gives at 1280
+        cols = [Column("Kind", width=P(66)), Column("Name", width=P(140)),
+                Column("Display name", width=P(120), tip="the csv's name in charts, lists and the top bar (D-49): "
+                       "double click or F2 to give one, Enter stores, Esc leaves it, empty clears"),
+                Column("Folder", width=P(80)),
+                Column("Path", width=P(PATH_MIN), cut="middle", minwidth=P(PATH_MIN),
                        tip="the full path of the file's folder; hover a cut one to read it whole"),
                 Column("Rows", width=P(70), anchor="e", fmt=lambda v: "{:,}".format(v) if v is not None else ""), Column("Wafers", width=P(56), anchor="e"),
-                Column("Status", width=P(70))]
+                Column("Status", width=P(100), minwidth=P(100))]
         # extended: several SEM csv rows are selected for "Group as collection..." (D-25)
         self.table = VirtualTable(ff, cols, jobs=self.app.jobs, on_select=self._file_selected,
                                   selectmode="extended", empty_text="No files", job_name="Files")
         self.table.grid(row=1, column=0, sticky="nsew")
-        self._path_need = P(240)
-        self.table.body.bind("<Configure>", lambda e=None: self.debounce("path_col", 60, self._fit_path_column),
-                             add="+")
+        self.table.keep_filled("Path")
         self.files_tip = Tooltip(self.table.body, self._files_tip)
+        self.label_edit = None      # type: Any   the Entry over a Display name cell while it is edited
+        self.label_row = None       # type: Optional[int]   the files' row (data index) being edited
+        self.label_said = ""        # the last refusal, said beside the cell
+        self.label_note = ttk.Label(self.table.body, text="", style="Error.TLabel")
+        self.table.body.bind("<Double-Button-1>", lambda e=None: self._label_double(e), add="+")
+        self.table.body.bind("<F2>", lambda e=None: self._label_key(), add="+")
+        for seq in ("<MouseWheel>", "<Configure>"):
+            self.table.body.bind(seq, lambda e=None: self.act_cancel_label(), add="+")
         top.add(files_card, weight=3)
         # details and TEM datasets
         low.rowconfigure(0, weight=1, minsize=theme.px(DETAILS_MIN))   # grid shrinks a weighted row first
@@ -696,12 +730,14 @@ class Tab(TabBase):
         # E-408 (contracts 1.3): the selected collection's notes line, red and whole, when its csv read different
         # grids; under the table, as wide as the window (the Details card is about 150 px high at 1280x775 and
         # its summary stood below the fold there, walk3 of W6-ui-small)
-        self.coll_note = ttk.Label(cb, text="", style="Error.TLabel", justify="left", wraplength=theme.px(900))
+        # D-55 (item 9): a line of its own from the start, empty or not, cut with the whole note in the tooltip (gridded
+        # with the note, one to three lines, it moved the sash and the cards under it)
+        from semlab.ui.widgets.cutlabel import CutLabel
+        self.coll_note = CutLabel(cb, text="", style="Error.TLabel")
         self.coll_note.grid(row=1, column=0, sticky="ew", pady=(theme.px(4), 0))
-        self.coll_note.grid_remove()
         self.coll_note_text = ""
-        self.coll_note_tip = Tooltip(self.coll_note, lambda w: self.layout_note or None)
-        cb.bind("<Configure>", lambda e=None: self._wrap_coll_note(), add="+")
+        self.coll_note.tip.text_of = lambda w=None: self.layout_note or None
+        self.coll_note_tip = self.coll_note.tip
         self.colls.bind("<<TreeviewSelect>>", lambda e=None: (self._collection_buttons(), self._collection_selected()),
                         add="+")
         self.colls.bind("<Double-1>", lambda e: self._use_collection(), add="+")
@@ -744,12 +780,14 @@ class Tab(TabBase):
         # the Collections card and the TEM list in a Tk slice of their own: the whole listing held Tk
         # 24-37 ms in one callback beside a tab switch (W3-ui-tabs-f probe_gaps)
         self.debounce("listed_rest", 1, lambda: self._listed_rest(d))
+        # D-55 (W7-ui-layout-stable): the panels stand from the start; with no folder the note stands over them (it
+        # replaced them, and every card took its place only when the first folder came)
+        self.main.grid()
         if d["sources"]:
-            self.empty.grid_remove()
-            self.main.grid()
+            self.empty.place_forget()
         else:
-            self.main.grid_remove()
-            self.empty.grid(row=0, column=0, sticky="nw")
+            self.empty.place(relx=0.5, rely=0.3, anchor="center")
+            self.empty.lift()
         todo = [i for i in d["unsummarised"] if i not in self.unreadable]
         if todo and not self.scans and not getattr(self, "_summarising", False):
             self._start_summary(todo)
@@ -823,31 +861,177 @@ class Tab(TabBase):
         n = len(c["kind"])
         keep = [i for i in range(n) if self.kind == "all" or _kind_group(c["kind"][i]) == self.kind]
         self._rows_idx = keep
+        self.act_cancel_label()
         self.table.set_rows(ColumnSource([[KIND_LABELS.get(c["kind"][i], "Other") for i in keep],
-                                          [c["name"][i] for i in keep], [c["folder"][i] for i in keep],
+                                          [c["name"][i] for i in keep], [c["label"][i] for i in keep],
+                                          [c["folder"][i] for i in keep],
                                           [c["folder_path"][i] for i in keep],
                                           [c["rows"][i] for i in keep], [c["wafers"][i] for i in keep],
                                           [self._status_of(i) for i in keep]]))
-        # "Other csv", "cannot be read": never cut while space is free; Path takes what the others leave,
-        # in the same redraw (a second one cost 40-50 ms of Tk while three jobs ran: the stall test)
-        self.table.fit_columns(fill="Path")
-        self._path_need = self.table.fill_need
-
-    def _fit_path_column(self) -> None:
-        """Path takes the width the other columns leave (D-44), at least PATH_MIN, at most what it needs."""
-        col = self.table.columns[3]
-        old = col.width
-        self.table.fill_width("Path", self._path_need)
-        if col.width != old:
-            self.table.widths_changed()
+        # D-55: no fit here (the widths are the build's; Path takes what the others leave, keep_filled); a fit on each
+        # fill moved every column with the files listed
 
     def _files_tip(self, e: Any) -> Optional[str]:
         """The whole folder path of a Path cell that is cut."""
         hit = self.table.cell_at(e.x, e.y)
-        if hit is None or hit[1] != 3:
+        if hit is None:
             return None
-        whole = self.table.rows[hit[0]][3]
+        if hit[1] == LABEL_COL:
+            # D-49: a display name, cut or not, with the csv's own name it stands for
+            text = self.table.rows[hit[0]][LABEL_COL]
+            if not text:
+                return None
+            return "%s: csv %s" % (text, os.path.splitext(self.table.rows[hit[0]][1])[0])
+        if hit[1] != PATH_COL:
+            return None
+        whole = self.table.rows[hit[0]][PATH_COL]
         return whole if self.table.cell_text(hit[0], "Path") != whole else None
+
+    # ------------------------------------------------------------------ the display name, edited in place (D-49)
+
+    def _label_double(self, e: Any = None) -> None:
+        if e is None:
+            return
+        hit = self.table.cell_at(e.x, e.y)
+        if hit is not None and hit[1] == LABEL_COL:
+            self.act_edit_label(row=hit[0])
+
+    def _label_key(self) -> str:
+        cur = self.table.current()
+        if cur is not None:
+            self.act_edit_label(row=cur)
+        return "break"
+
+    def _label_dataset(self, row: int) -> Optional[int]:
+        """The SEM dataset id of the table's data row `row`, None for a file that is not a SEM csv."""
+        if self.data is None or not (0 <= row < len(getattr(self, "_rows_idx", []))):
+            return None
+        c = self.data["files"]
+        i = self._rows_idx[row]
+        return c["dataset"][i] if c["kind"][i] == "sem_csv" else None
+
+    def _label_table_row(self, name: str) -> Optional[int]:
+        c = (self.data or {}).get("files", {})
+        for r, i in enumerate(getattr(self, "_rows_idx", [])):
+            if name in (c["name"][i], os.path.splitext(c["name"][i])[0]) and c["kind"][i] == "sem_csv":
+                return r
+        return None
+
+    def act_edit_label(self, name: Optional[str] = None, row: Optional[int] = None) -> bool:
+        """Open the Display name cell of a SEM csv (by its file name, or the table's data row) for typing; False for
+        a file that is not a SEM csv or a row scrolled away."""
+        self.act_cancel_label()
+        if name is not None:
+            row = self._label_table_row(name)
+        if row is None or self._label_dataset(row) is None:
+            return False
+        self.table.see(row)
+        self.table.repaint()
+        box = self.table.cell_box(row, LABEL_COL)
+        if box is None:
+            return False
+        x, y, w, h = box
+        var = tk.StringVar(value=str(self.table.rows[row][LABEL_COL] or ""))
+        ent = ttk.Entry(self.table.body, textvariable=var)
+        ent.place(x=x, y=y, width=max(w, theme.px(120)), height=h)
+        ent.bind("<Return>", lambda e=None: self.act_store_label(), add="+")
+        ent.bind("<KP_Enter>", lambda e=None: self.act_store_label(), add="+")
+        ent.bind("<Escape>", lambda e=None: self.act_cancel_label(), add="+")
+        ent.focus_set()
+        ent.select_range(0, "end")
+        self.label_edit, self.label_var, self.label_row = ent, var, row
+        self._say_label("")
+        return True
+
+    def display_names(self) -> Dict[str, str]:
+        """{csv name (the file's name without .csv): Display name cell} of the SEM csv listed (tests; kept out of
+        test_state: one entry per file)."""
+        src = self.table.rows
+        return dict((os.path.splitext(src[r][1])[0], src[r][LABEL_COL]) for r in range(len(src))
+                    if self._label_dataset(r) is not None)
+
+    def act_type_label(self, text: str) -> None:
+        """Tests: type `text` into the open Display name cell (replacing what it held)."""
+        if self.label_edit is None:
+            raise RuntimeError("no Display name cell is open")
+        self.label_var.set(text)
+
+    def act_store_label(self) -> None:
+        """Enter: store the typed display name (a thread job, `Workspace.set_sem_label`); the cell stays open with the
+        refusal beside it when it is refused."""
+        if self.label_edit is None or self.label_row is None:
+            return
+        did = self._label_dataset(self.label_row)
+        if did is None:
+            self.act_cancel_label()
+            return
+        text = self.label_var.get()
+        row = self.label_row
+        self.submit(_set_label, self.app.ws, int(did), text, name="Storing the display name", view="label",
+                    on_done=lambda stored, r=row, d=did: self._label_stored(r, d, stored),
+                    on_error=lambda exc, t: self._label_refused(exc))
+
+    def _label_stored(self, row: int, did: int, stored: str) -> None:
+        c = (self.data or {}).get("files")
+        if c is not None:
+            for i, d in enumerate(c["dataset"]):
+                if d == did:
+                    c["label"][i] = stored
+        src = self.table.rows
+        if 0 <= row < len(src) and self._label_dataset(row) == did:
+            src._cols[LABEL_COL][row] = stored
+            self.table.refresh()
+        self.act_cancel_label()
+        name = os.path.splitext(self.table.rows[row][1])[0] if 0 <= row < len(src) else ""
+        self.message = ("%s is shown as %s" % (name, stored)) if stored else ("%s is shown by its own name" % name)
+        self.app.set_status(self.message, "ok")
+        self.app.refresh_labels()           # every tab, the top bar and the lists name it now
+        try:
+            self.table.body.focus_set()
+        except tk.TclError:
+            pass
+
+    def _label_refused(self, exc: BaseException) -> None:
+        self._say_label(str(exc) or type(exc).__name__)
+        self.message = self.label_said
+        if self.label_edit is not None:
+            try:
+                self.label_edit.focus_set()
+                self.label_edit.select_range(0, "end")
+            except tk.TclError:
+                pass
+
+    def _say_label(self, text: str) -> None:
+        """A refusal beside the cell: under it, as wide as the table's body, cut with the whole in the status."""
+        self.label_said = text
+        if not text or self.label_edit is None:
+            self.label_note.place_forget()
+            return
+        info = self.label_edit.place_info()
+        x, y = int(info.get("x", 0)), int(info.get("y", 0)) + int(info.get("height", 0))
+        room = max(theme.px(160), self.table.body.winfo_width() - x - theme.px(4))
+        from semlab.ui.widgets.tooltip import ellipsize_words
+        self.label_note.configure(text=ellipsize_words(text, room - theme.px(8), more=" …"))
+        self.label_note.place(x=x, y=y, width=room)
+        self.label_note.lift()
+        self.app.set_status(text, "error")
+
+    def act_cancel_label(self) -> None:
+        """Esc: the cell is left as it was."""
+        ent, self.label_edit = getattr(self, "label_edit", None), None
+        self.label_row = None
+        if getattr(self, "label_said", ""):
+            # the refusal goes with its cell: the status line does not keep saying it over the next tab
+            self.app.set_status("Display name left as it was", "info")
+            self.label_said = ""
+        if ent is not None:
+            try:
+                ent.destroy()
+            except tk.TclError:
+                pass
+        note = getattr(self, "label_note", None)
+        if note is not None:
+            note.place_forget()
 
     def path_cells(self) -> List[Tuple[str, str]]:
         """[(name, Path cell as drawn)] of the files listed now, in table order."""
@@ -940,6 +1124,11 @@ class Tab(TabBase):
             self.update_idletasks_of(self.low)
             h = int(self.main.winfo_height())
             need = int(self.low.winfo_reqheight())
+            if not self.wide:
+                # D-55 (item 9): the Details card counts with its least height, not with what the selected file's
+                # details ask (an image folder, "Select a file", nothing yet): the sash stays where it is when the
+                # details change, and the details scroll or are cut in their card
+                need += theme.px(DETAILS_MIN) - int(self.details.winfo_reqheight())
         except tk.TclError:
             return None
         if h <= 1:
@@ -1386,20 +1575,33 @@ class Tab(TabBase):
         what = ", ".join(os.path.basename(p.rstrip("\\/")) or p for p in paths) or "sources"
         self._say("Scanning %s..." % what)
         self.app.jobs.submit(_scan, self.app.ws, list(paths), recursive, source_ids, name="Scanning %s" % what,
-                             key=None, on_done=self._scanned, on_progress=lambda f, m: self._scan_progress(),
+                             key=None, on_done=self._scanned, on_progress=lambda f, m, w=what: self._scan_progress(w, m),
                              on_error=lambda exc, t: self._scan_ended("Scan failed: %s" % exc, "error"),
                              on_cancel=lambda: self._scan_ended("Scan cancelled"))
 
-    def _scan_progress(self) -> None:
+    def _scan_progress(self, what: str = "", message: str = "") -> None:
+        if message and "SumEx" in message and self.scans:      # the progress says so (E-568)
+            self._say("Scanning %s: making %s" % (what, message))
         self.debounce("files", FILES_REFRESH_MS, self.reload)
 
     def _scanned(self, summaries: List[Any]) -> None:
         n = sum(s.n_files for s in summaries)
         new = sum(s.n_new for s in summaries)
         errs = [e for s in summaries for e in s.errors]
-        self._scan_ended("Scan finished: %s files, %d new%s" % ("{:,}".format(n), new,
-                                                                ("; " + errs[0]) if errs else ""),
-                         "warn" if errs else "ok")
+        warns = [w for s in summaries for w in (getattr(s, "warnings", None) or [])]
+        sumex = [s.sum_external for s in summaries if getattr(s, "sum_external", None)]
+        made = sum(int(x.get("computed", 0)) for x in sumex)
+        if any(getattr(s, "n_changed", 0) for s in summaries):
+            self.app.tables.clear()      # a csv read again holds other rows (E-508; collections: App._on_datasets)
+        text = "Scan finished: %s files, %d new" % ("{:,}".format(n), new)
+        if sumex:
+            text += "; SumEx made for %d site%s" % (made, "" if made == 1 else "s")
+        if errs:
+            text += "; " + errs[0]
+        elif warns:
+            text += "; %s%s" % (warns[0], " (and %d more)" % (len(warns) - 1) if len(warns) > 1 else "")
+        self.scan_warnings = warns
+        self._scan_ended(text, "warn" if errs or warns else "ok")
 
     def _scan_ended(self, text: str, kind: str = "info") -> None:
         self.scans = max(0, self.scans - 1)
@@ -1566,25 +1768,10 @@ class Tab(TabBase):
                 from semlab.ui.project import layout_words
                 w = layout_words(note)
                 text = w[:1].upper() + w[1:] + ". Hover for the csv of each."
-            self.coll_note_text = text
-            self.coll_note.configure(text=text)
-            if bool(note) != bool(self.coll_note.winfo_manager()):
-                if note:
-                    self._wrap_coll_note()
-                    self.coll_note.grid()
-                else:
-                    self.coll_note.grid_remove()
-                # the bottom pane asks for another height: in the wide layout its sash follows (walk5 at 2048x1152:
-                # the TEM datasets card went under the tab's bottom)
-                self.debounce("roles_room", ROLES_ROOM_MS, self._roles_room)
+            self.coll_note_text = text if note else ""
+            self.coll_note.configure(text=text if note else "")      # its line stays (D-55)
         except tk.TclError:
             pass
-
-    def _wrap_coll_note(self) -> None:
-        w = self.cards["collections"].body.winfo_width()
-        room = max(theme.px(200), w - theme.px(8)) if w > 1 else theme.px(900)
-        if int(self.coll_note.cget("wraplength")) != room:
-            self.coll_note.configure(wraplength=room)
 
     def _read_layouts(self, c: Dict[str, Any]) -> None:
         """E-408: the layouts note of the shown collection (its facts in the context's care area, kept in the
@@ -1782,6 +1969,10 @@ class Tab(TabBase):
                 "selected": sel, "details": self.details_kind, "roles": list(self.roles), "summary": self.summary,
                 "summary_text": str(self.summary_label.cget("text")) if hasattr(self, "summary_label") else "",
                 "tem_datasets": list(d["tem"]), "message": self.message, "source_lines": self.source_texts(),
+                # D-49: the Display name cell open for typing (its file name) and the refusal said beside it
+                "label_edit": (os.path.splitext(self.table.rows[self.label_row][1])[0] if self.label_edit is not None and
+                               self.label_row is not None and self.label_row < len(self.table.rows) else None),
+                "label_said": self.label_said,
                 "collections": [{"name": c["name"], "members": list(c["member_names"]), "builtin": c["builtin"],
                                  "n_wafers": c["n_wafers"], "wafer_by": c.get("wafer_by", "dataset")}
                                 for c in d.get("collections", [])],
