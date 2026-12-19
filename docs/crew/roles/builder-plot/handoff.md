@@ -1,27 +1,28 @@
 ## as of
-- run 20261217-073440-3de06d (written by the hook at the hand-back)
-- 2026-12-17
+- run 20261219-110747-59499a (written by the hook at the hand-back)
+- 2026-12-19
 ## did
-- W7-plot-hover-names (E-512). It has one part, and it is done. Nothing is committed.
-- New signature: `ScatterChart.set_data(x, y, color=None, groups=None, labels=None, fit=False, identity=False, annotation=None, marker=None, marker_names=None, fit_label=None, identity_label=None, y_names=None)`.
-- `y_names` is a dict {shape: name}. The hover's last line names the y value of a point of that shape ("predicted: 23.1", "TEM: 22.8") in place of the y axis title. A shape with no entry, an empty name, or no `y_names` at all keeps the axis title, so the hover reads as before. A point with no `marker` is a circle. An unknown shape key raises a ValueError.
-- Why a separate dict, and not the names of `marker_names`: the legend names are not value names. The Radius chart's legend says "predicted (held out)" and "training die", and the ring is a prediction too: "training die: 23.1" would mislabel it again. I chose per marker and not per point because the shape is already per point, and the caller would otherwise repeat one string 600 times.
-- semlab/plot/scatter.py: `set_data` keeps `self._codes` and `self._y_names` ({code: name}); `_tip_text` picks the name by the point's code. No drawing changed: the tip's place, its box and the "stays away from the mark" rule are the core's `_show_tip`, which I did not touch, and the tip text is not cut (as before). No PNG export this run: the gallery draws no hover tip, so nothing a PNG shows has changed.
-- Tests, seen failing first (TypeError: unexpected keyword `y_names`, 4 errors): tests/plot/test_hover_names.py `HoverNamesTest`: `test_each_shape_names_its_value` (circle, ring, diamond at 63 points and at 1,503 points, rastered, displays 1.0 and 1.25; the tip text at a real `_on_motion`, and the tip box clear of the 7 k hover ring), `test_without_names_the_axis_title_names_every_value`, `test_points_without_a_marker_are_circles`, `test_an_unknown_shape_is_refused`.
-- tests/plot/test_widgets.py `ContractTest.test_widgets`: its pinned `set_data` signature gained `("y_names", None)`. It is the contract pin, not a hover test; the hover tests are unchanged and pass.
-- Sentence for contracts 3.3 (the ScatterChart paragraph), for the main to add: "`y_names` {shape: name} names the y value in a point's hover by its marker shape (\"predicted: 23.1\" for a circle, \"TEM: 22.8\" for a diamond) in place of the y axis title; a shape without a name, or no `y_names`, keeps the y axis title; an unknown shape is a ValueError."
+- W13-plot-render-image (E-632), one part, done. Nothing is committed.
+- `Chart.render_image(scale=2)` (semlab/plot/core.py) returns the Pillow RGB image; `export_png` now calls it and saves. Docstring: call on the Tk thread (reads widget size, view, data); the returned image is separate, so `image.save(path)` may run in any thread. Pinned in tests/plot/test_widgets.py (ContractTest signature; ExportTest `test_render_image_is_what_export_png_writes`: pixel-equal to the saved PNG at scale 1 and 2, saved from another thread).
+- Marker kinds on `LineSeries` (semlab/plot/line.py), new fields: `marker` (None | "circle" | "square" | "cross" | "diamond", else ValueError), `marker_size=3.5` (half extent, reference px, times k), `filled=True` (False: outline only; a cross is always strokes), `line=True` (False: symbols only, a marker layer). A series with a marker counts as emphasised (drawn on top, listed in the legend). Symbols are drawn by new `_Painter.marks` (canvas and Pillow), at every finite point, and are hoverable (the hover tip names the series and the point). Legend swatch: a line piece with the symbol on it (symbol alone when `line=False`); entry is `(name, colour, dashed, "mark", (shape, size, filled, has_line))`, plain lines keep the 3-tuple.
+- Timing, render_image alone, 2400 x 800 chart, 2000 points + 230 cross markers, scale 2 (4800 x 1600), cloaked window, warm, median of 5: 21.6 ms (runs 20.8 to 22.8). Same chart without the markers: 22.5 ms, so the 230 markers cost nothing measurable. Encoding that image with `save` took 199 ms. So the render does not fit "about 10 ms" but sits well under 50 ms. I did not profile it; the likely cost is Pillow drawing the 2000-point 2 px line at 2x and text, so `scale=1` would be the lever (about a quarter of the pixels), not measured.
+- Looked at exported PNGs (Read): at scale 4, a small filled orange dot (size 3) inside a larger hollow blue ring (size 5.5) at the same place reads clearly as two marks; the dot is not hidden by the ring and the ring is not hidden by the dot. Squares, hollow diamonds with a line, and the legend swatches (line piece, filled dot, ring, square, line plus diamond) show the same symbols as the plot. The 2400 x 800 export with 230 crosses on a 2000-point curve is legible, crosses stand out on the blue line. (My look used about 0.4 px offset; the test pins the 0.7 px case by colour pixel counts at scale 1 and 2.)
+- Calls for builder-ui: `Chart.render_image(scale: int = 2) -> PIL.Image.Image` (Tk thread); `LineSeries(name, y, x=None, color=None, width=1.0, emphasis=False, dashed=False, axis="left", keep_in_legend=False, marker=None, marker_size=3.5, filled=True, line=True)`. Example:
+  - `img = chart.render_image(2)   # on the Tk thread; then hand img to the job thread: img.save(path, "PNG")`
+  - `curve = LineSeries("profile", y, x=pos, emphasis=True, color="#0072b2")`
+  - `a = LineSeries("peak top", y[i], x=pos[i], marker="circle", marker_size=3.0, line=False, color="#d55e00")`
+  - `b = LineSeries("fit centre", y[i], x=pos[i] + dx, marker="circle", marker_size=5.5, filled=False, line=False, color="#009e73")`
+  - `chart.set_series([curve, a, b])   # a small filled dot inside a larger ring stay both visible at 0.7 px apart`
 ## checks
-- `.venv/Scripts/python.exe checks/builder-plot.py`: exit 0, `Ran 265 tests in 148.520s`, `OK`, `[background] 2383 window poll(s), 0 violation(s)`, `OK (builder-plot)`, text scan OK, every timing budget met (`<scratch>`/check.log). No window was seen: the poller counted 0 violations.
-- `-m unittest tests.plot.test_hover_names tests.plot.test_lines_markers tests.plot.test_widgets`: 48 tests, all OK after the pin was updated.
+- `.venv/Scripts/python.exe checks/builder-plot.py`: exit 0, `Ran 271 tests in 149.126s`, `OK`, `[background] 2395 window poll(s), 0 violation(s)`, `OK (builder-plot)`, text scan OK. New: tests/plot/test_markers.py (5 tests) and the two in test_widgets.py.
 ## left
-- semlab/ui/widgets/radius.py still passes no `y_names`, so the app's hover reads "TEM: <prediction>" until builder-ui passes it. See Requests.
-- contracts.md 3.3 needs the sentence above (the main's).
+- Marker hit-test and tip use the existing line-chart hover (nearest point within 8 px); no marker-specific tip text.
+- Not looked at: the markers on the real app's chart (only the gallery-free probe charts); the legend under the plot on a narrow canvas with a marker entry is not specifically tested. The gallery has no marker example. contracts.md 3.x needs `render_image` and the new LineSeries fields (the main's).
 ## Discovered
-- semlab/plot/scatter.py: `ScatterChart._codes` (the marker code per point, None for all circles), `_y_names` {code: name}, used in `_tip_text`.
-- tests/plot/test_hover_names.py `HoverNamesTest` (`radius_like(n_bulk)`: a bulk plus a lone point per shape, `hover(c, i)` returns the tip lines, its box and the mark's pixel).
-- The guard reads `2>&1` inside a PowerShell `cmd /c` string as a write to a file "1"; run the check from the Bash tool with `> <scratch>/check.log 2>&1`.
+- semlab/plot/core.py: `Chart.render_image`, `_Painter.marks`, `SYMBOLS`, `_draw_swatch` kind "mark" (entry field 5 = spec).
+- semlab/plot/line.py: `LineSeries.marker/marker_size/filled/line`, `LineChart._entry`, series dict keys "marker", "msize", "filled", "line"; `_draw_plot` draws marks through `p.marks`.
+- tests/plot/test_markers.py `MarkerTest` (`count(img, hex, box)` counts exact-colour pixels).
 ## Requests
-- to builder-ui: the Radius chart's predicted circles and training rings hover "TEM: <prediction>" (E-512) => done when: semlab/ui/widgets/radius.py `draw_run_radius` (and every other `set_data` call of the Radius chart) passes `y_names={"circle": "predicted", "ring": "predicted", "diamond": "TEM"}` (for example a `Y_NAMES` constant beside `MARKER_NAMES`, returned by `radius_series`), and a test of semlab/ui hovers a circle and a diamond and reads "predicted: ..." and "TEM: ...".
+- none
 ## Lessons
-- The ScatterChart signature is pinned in test_widgets `ContractTest`, so any new `set_data` argument fails that pin until it is listed => rule: when I add a public argument, update the contract pin in tests/plot/test_widgets.py in the same change and name it in the handoff as the pin, not as a changed behaviour test.
-- A legend name and a value name differ ("training die" against "predicted") => rule: never reuse a legend name as a value label; give the caller its own argument.
+- none

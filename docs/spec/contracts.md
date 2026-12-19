@@ -3488,7 +3488,13 @@ class Chart(tk.Canvas):
 - Hover shows a tooltip built by the widget (the point's label and values) and calls the hover
   callback with the same payload as select, or `None` when the pointer leaves every mark.
 - `export_png` renders the same marks with Pillow (`ImageDraw`) at `scale` times the size; it does not
-  screenshot the screen.
+  screenshot the screen. `render_image(scale=2)` (W13) returns that Pillow image without encoding
+  it or touching the disk: it is called on the Tk thread (21.6 ms for 4800 x 1600 with 2000 points
+  and 230 markers), and the image may be saved from any thread (the PNG encoder took 199 ms there,
+  so a save never encodes on the Tk thread).
+- `LineSeries` (W13) has `marker` (None | "circle" | "square" | "cross" | "diamond"),
+  `marker_size` 3.5, `filled` True (False: an outline) and `line` True (False: the symbols alone,
+  a marker layer). The legend swatch shows the same symbol. Tests: `tests/plot/test_markers.py`.
 - Drawing must hold the budget in `ui.md`: a widget that would create more than 4,000 canvas items
   for its marks draws them into one Pillow image instead and shows that (see `ScatterChart`).
 - Every `set_*` call with empty arrays shows the empty message.

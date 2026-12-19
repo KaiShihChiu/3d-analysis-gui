@@ -471,6 +471,36 @@ class _Painter:
                 self.line([x, y - d, x + d, y, x, y + d, x - d, y, x, y - d], c, width, capstyle="round")
 
 
+    def marks(self, xs, ys, shape, r, color, filled=True, edge=BG, stroke=1.6):
+        """Symbols of half extent `r` (pixels, already times k) at (xs, ys): `shape` in SYMBOLS.
+        Filled ones carry a thin `edge` outline so marks lying on one another stay apart; hollow
+        ones are a `stroke` (reference width, times k) outline in `color`; a cross is two strokes."""
+        for x, y in zip(xs, ys):
+            if shape == "cross":
+                d = r * 0.9
+                self.line([x - d, y - d, x + d, y + d], color, stroke * 1.15, capstyle="butt")
+                self.line([x - d, y + d, x + d, y - d], color, stroke * 1.15, capstyle="butt")
+            elif shape == "square":
+                if filled:
+                    self.rect(x - r, y - r, x + r, y + r, fill=color, outline=edge, width=0.8)
+                else:
+                    self.rect(x - r, y - r, x + r, y + r, fill="", outline=color, width=stroke)
+            elif shape == "diamond":
+                d = r * 1.25
+                if filled:
+                    self.polygon([x, y - d, x + d, y, x, y + d, x - d, y], color, edge)
+                else:
+                    self.line([x, y - d, x + d, y, x, y + d, x - d, y, x, y - d], color, stroke,
+                              capstyle="round")
+            elif filled:
+                self.oval(x, y, r, fill=color, outline=edge, width=0.8)
+            else:
+                self.oval(x, y, r, fill="", outline=color, width=stroke)
+
+
+SYMBOLS = ("circle", "square", "cross", "diamond")   # the `marker` kinds of a line series
+
+
 class _CanvasPainter(_Painter):
     """Draws onto a `Chart` as canvas items, all carrying `tag` when given."""
     is_canvas = True
@@ -1351,6 +1381,14 @@ class Chart(tk.Canvas):
 
     def export_png(self, path: str, scale: int = 2) -> None:
         """The chart as the screen shows it (its effective size factor), at `scale` times the pixels."""
+        self.render_image(scale).save(path, "PNG")
+
+    def render_image(self, scale: int = 2):
+        """The Pillow RGB image `export_png` writes, not encoded and not on disk.
+
+        Call it on the Tk thread: it reads the widget (size, view, data) and renders with Pillow.
+        The returned image is a separate object that nothing else touches, so `image.save(path)`
+        (the slow PNG encoding) may run in any thread."""
         w, h = self._size()
         w, h = max(w, MIN_SIZE), max(h, MIN_SIZE)
         k_screen, room_screen = self._k, self._room
@@ -1365,7 +1403,7 @@ class Chart(tk.Canvas):
                     self._draw_overlay(p, tr)
         finally:
             self._k, self._room = k_screen, room_screen
-        p.img.save(path, "PNG")
+        return p.img
 
     def set_scale(self, factor: Optional[float]) -> None:
         """This chart's own factor in place of the process's user factor; None follows the process."""
@@ -2113,6 +2151,15 @@ class Chart(tk.Canvas):
                 p.line([x, Y, x + 18 * k, Y], e[1], 2.0, dash=True, capstyle="butt")
             else:
                 p.line([x, Y, x + 16 * k, Y], e[1], 2.5)
+        elif kind == "mark":
+            # a line series' marker: the line piece (when it has a line) with the symbol on it
+            shape, size, filled, has_line = e[4]
+            if has_line:
+                if len(e) > 2 and e[2]:
+                    p.line([x, Y, x + 18 * k, Y], e[1], 2.0, dash=True, capstyle="butt")
+                else:
+                    p.line([x, Y, x + 16 * k, Y], e[1], 2.0)
+            p.marks([x + (8 if has_line else 6) * k], [Y], shape, min(size, 5.0) * k, e[1], filled)
         elif kind in ("ring", "diamond"):
             # a ring as wide as the dot of a group; a diamond of the same half diagonal
             p.hollow([x + 6 * k], [Y], (4.6 if kind == "ring" else 4.2) * k, [e[1]], kind, 1.5)

@@ -4,7 +4,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .core import (AXIS, BG, KIND_AXIS, MUTED, TICK_PX, Chart, Transform, drawing, fmt_value, pad_range)
+from .core import (AXIS, BG, KIND_AXIS, MUTED, SYMBOLS, TICK_PX, Chart, Transform, drawing, fmt_value, pad_range)
 from .palette import blend, categorical
 from .ticks import all_whole
 
@@ -26,6 +26,12 @@ class LineSeries:
     axis: str = "left"                      # 'left' | 'right' (a second y axis, used for TEM over SEM)
     keep_in_legend: bool = False            # an emphasised series that stays listed when the legend
                                             # is cut to "+N more" (the TEM lines); order is kept
+    marker: Optional[str] = None            # None, or "circle" | "square" | "cross" | "diamond": a symbol
+                                            # at every finite point; such a series is drawn on top of
+                                            # the lines and listed in the legend (as emphasised)
+    marker_size: float = 3.5                # half extent of the symbol, reference pixels (times k)
+    filled: bool = True                     # False: an outline only (a cross is always strokes)
+    line: bool = True                       # False: the symbols alone (a marker layer)
 
 
 def finite_runs(mask: np.ndarray) -> List[Tuple[int, int]]:
@@ -98,8 +104,14 @@ class LineChart(Chart):
             y = np.asarray(s.y, dtype=float).ravel()
             x = np.arange(len(y), dtype=float) if s.x is None else np.asarray(s.x, dtype=float).ravel()
             n = min(len(x), len(y))
+            mk = getattr(s, "marker", None)
+            if mk is not None and mk not in SYMBOLS:
+                raise ValueError("marker must be one of %s, not %r" % (", ".join(SYMBOLS), mk))
             out.append({"name": str(s.name), "x": x[:n], "y": y[:n], "color": s.color,
-                        "width": float(s.width or 1.0), "emphasis": bool(s.emphasis),
+                        "marker": mk, "msize": max(0.5, float(getattr(s, "marker_size", 3.5))),
+                        "filled": bool(getattr(s, "filled", True)),
+                        "line": bool(getattr(s, "line", True)),
+                        "width": float(s.width or 1.0), "emphasis": bool(s.emphasis) or mk is not None,
                         "dashed": bool(s.dashed), "axis": "right" if s.axis == "right" else "left",
                         "keep": bool(getattr(s, "keep_in_legend", False))})
         self._series = out
@@ -206,7 +218,16 @@ class LineChart(Chart):
         return self._left_home or (0.0, 1.0, 0.0, 1.0)
 
     def _legend_entries(self):
-        return [(s["name"], s["draw_color"], s["dashed"]) for s in self._series if s["emphasis"]]
+        return [self._entry(s) for s in self._series if s["emphasis"]]
+
+    @staticmethod
+    def _entry(s):
+        """A legend entry: (name, colour, dashed), and for a marker series the 4th and 5th fields
+        "mark" and (shape, size, filled, has_line) so the swatch shows the same symbol."""
+        if s["marker"] is None:
+            return (s["name"], s["draw_color"], s["dashed"])
+        return (s["name"], s["draw_color"], s["dashed"], "mark",
+                (s["marker"], s["msize"], s["filled"], s["line"]))
 
     def _legend_pick(self, fit):
         """The `fit` entries shown when the legend is cut: every kept series first (`keep_in_legend`),
@@ -218,7 +239,7 @@ class LineChart(Chart):
             kept = [i for i, s in enumerate(listed) if s["keep"]][:fit]
             rest = [i for i, s in enumerate(listed) if not s["keep"]][:fit - len(kept)]
             chosen = [listed[i] for i in sorted(kept + rest)]
-        return [(s["name"], s["draw_color"], s["dashed"]) for s in chosen]
+        return [self._entry(s) for s in chosen]
 
     def _right_axis_width(self, p):
         if self._right_home is None:
@@ -294,13 +315,16 @@ class LineChart(Chart):
             else:
                 width = s["width"]
             color = s["draw_color"]
-            for a, b in finite_runs(ok):
+            for a, b in (finite_runs(ok) if s["line"] else []):
                 if b - a >= 2:
                     p.line(np.column_stack([X[a:b], Y[a:b]]).ravel().tolist(), color, width,
                            dash=s["dashed"])
                 else:
                     p.oval(float(X[a]), float(Y[a]), max(1.5, width) * p.k, fill=color)
-            if s["emphasis"]:
+            if s["marker"] is not None:
+                idx = np.nonzero(ok)[0]
+                p.marks(X[idx].tolist(), Y[idx].tolist(), s["marker"], s["msize"] * p.k, color, s["filled"])
+            elif s["emphasis"]:
                 idx = np.nonzero(ok)[0]
                 # markers only where they stand apart, never wider than half the gap between them
                 if spread >= 7 * p.k and len(idx) <= 400:

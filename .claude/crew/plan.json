@@ -7302,7 +7302,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-19T10:53:01",
       "answers": [
         "E-632"
@@ -7311,10 +7311,19 @@
         {
           "n": "1",
           "text": "E-632: a public `Chart.render_image(scale=2)` returns the Pillow image the way `export_png` draws it (same fit, same render, on the Tk thread, about 10 ms) and `export_png` uses it, pinned in tests...",
-          "state": "open",
+          "state": "done",
           "from": "E-632"
         }
-      ]
+      ],
+      "started": "2026-12-19T11:07:46",
+      "runsBefore": 214,
+      "runs": [
+        "20261219-110747-59499a"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-19T11:17:03",
+      "note": "render_image 21.6 ms at 4800x1600; marker kinds and legend swatches; 271 tests OK"
     },
     {
       "id": "W13-ui-save-polish",

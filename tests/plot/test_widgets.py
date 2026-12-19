@@ -87,6 +87,7 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(self.sig(Chart.on_hover), [("callback", None)])
         self.assertEqual(self.sig(Chart.reset_view), [])
         self.assertEqual(self.sig(Chart.export_png), [("path", None), ("scale", 2)])
+        self.assertEqual(self.sig(Chart.render_image), [("scale", 2)])
         self.assertEqual(self.sig(Chart.redraw), [])
 
     def test_widgets(self):
@@ -577,6 +578,30 @@ class ExportTest(TkCase):
         p = os.path.join(folder, "msg.png")
         widgets["box"].export_png(p, scale=1)
         self.assertGreater(len(np.unique(np.asarray(Image.open(p).convert("L")))), 1)
+
+    def test_render_image_is_what_export_png_writes(self):
+        """E-632: `render_image` gives the Pillow image; `export_png` saves exactly it, and the
+        image can be encoded in another thread."""
+        import threading
+        c = self.make(LineChart, 520, 330)
+        c.set_series([LineSeries("a", [1.0, 3.0, 2.0, 4.0], x=[0, 1, 2, 3], emphasis=True),
+                      LineSeries("found", [3.0, 2.0], x=[1, 2], marker="cross", line=False)])
+        folder = tempfile.mkdtemp(prefix="semlab_plot_")
+        self.addCleanup(shutil.rmtree, folder, True)
+        for scale in (1, 2):
+            img = c.render_image(scale)
+            self.assertEqual(img.mode, "RGB")
+            self.assertEqual(img.size, (520 * scale, 330 * scale))
+            p = os.path.join(folder, "e%d.png" % scale)
+            c.export_png(p, scale)
+            self.assertTrue(np.array_equal(np.asarray(img), np.asarray(Image.open(p).convert("RGB"))))
+        before = c.itemcget(c.find_all()[0], "tags") if c.find_all() else ""
+        q = os.path.join(folder, "thread.png")
+        t = threading.Thread(target=lambda: img.save(q, "PNG"))
+        t.start()
+        t.join()
+        self.assertTrue(np.array_equal(np.asarray(img), np.asarray(Image.open(q).convert("RGB"))))
+        self.assertEqual(before, c.itemcget(c.find_all()[0], "tags") if c.find_all() else "")
 
 
 if __name__ == "__main__":
