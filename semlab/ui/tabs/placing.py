@@ -40,7 +40,9 @@ from semlab.ui.widgets.tooltip import Tooltip
 FOLD_HEIGHT = 700           # a page lower than this (screen px; 1280x775: about 540, 2048x1152: about 880) folds
 SIDE_WIDE_AT = 1150         # a tab this wide (theme px; 1920x1080 at 125 %: about 1250) gives the side column ...
 SIDE_WIDE_MIN = 415        # ... this least width (W11-ui-split: the image takes the rest; sentences are cut after a whole
-#                            word with the whole in a tip); narrower windows keep 300
+#                            word with the whole in a tip); narrower windows keep 300. D-59: the image keeps 1100 px at
+#                            1920x1080, so this does not grow: the Refine pane's rows are made to fit it (519 px at 125 %;
+#                            W13-ui-save-polish: the Best point row asked 544 and its Strip spinbox was cut)
 CSV_RING =(255, 212, 59)   # the csv's own positions (level 1): amber rings
 GRID_DOT = (64, 192, 255)   # the image's grid (level 2) and the refined points: blue dots
 NOT_FOUND = (240, 62, 62)   # a position whose structure was not found: a red cross

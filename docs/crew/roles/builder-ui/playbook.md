@@ -124,9 +124,13 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - The Place bar's first line at 1280 x 775 / 125 % is full: `csv_label` is the flexible part (chars=2); the layout
   test counts a label cut when its request exceeds its width, so a label that must stay whole needs room elsewhere.
 - A probe that starts an App needs `if __name__ == "__main__":` (the process pool re-imports `__main__`).
-- `Chart.export_png` runs on the Tk thread (a LineChart made in an unmapped Frame, 1200 x 400 at scale 2): 48-57 ms, 36 of
-  them Pillow's PNG encoder. One chart per Tk pass, the next step chained by `tab.debounce`, not called inside the
-  `draw_turn` fn (`drawn_at` is set after fn returns, so a chain inside it runs in the same pass).
+- A chart's PNG: `chart.render_image(2)` on the Tk thread (about 21 ms, a LineChart in an unmapped Frame, 1200 x 400),
+  `img.save(path, "PNG")` (about 200 ms) in a thread job (`profile_save.save_png`); `export_png` does both on the Tk thread
+  (48-57 ms). One chart per Tk pass, the next step chained by `tab.debounce`, not called inside the `draw_turn` fn
+  (`drawn_at` is set after fn returns, so a chain inside it runs in the same pass).
+- The wide Place tab's side column is a fixed `SIDE_WIDE_MIN` (a pane takes what it is given): a pane's row that asks more is
+  clipped, not widened (the Strip spinbox was half cut). `ProfileSaveTest.whole_in_pane` asserts it per control and size.
+  `SIDE_WIDE_MIN` stays 415 (519 px at 125 %): D-59's 1100 px image at 1920x1080 (`test_imgfeat` test_4) leaves 17 px; make the row fit.
 - The Refine pane's first row has about 200 px for `best_label` at 1920 x 1080: its text is short ("peak top (default)");
   the whole sentence goes into a tip and the files.
 

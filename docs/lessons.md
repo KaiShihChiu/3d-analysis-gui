@@ -3160,3 +3160,38 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261219-102227-b26744#1fbf8f65c7
+
+## L-452 — 2026-12-19 — [crew-builder-ui] The Strip spinbox was cut for two runs because W11-ui-recipe f
+- What: [crew-builder-ui] The Strip spinbox was cut for two runs because W11-ui-recipe fixed the side column's width (a pane takes what it is given) below the Refine row's request, and no test compa [cut here: 40 of 440 characters] => rule: a control in a fixed-width column is asserted inside its pane and given at least its request (`winfo_width >= winfo_reqwidth`, right edge <= pane's) at 1920x1080 and 2048x1152, in the empty state too.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-111743-3db7eb#cacbff37e1
+
+## L-453 — 2026-12-19 — [crew-builder-ui] A Tk-thread stall I had put down to "export_png" was the PNG e
+- What: [crew-builder-ui] A Tk-thread stall I had put down to "export_png" was the PNG encoder (cProfile, last run); with the render alone on the Tk thread (about 20 ms) and the encoder in a job, the max tick lateness fell from 68 to 11 ms => rule: render on the Tk thread, encode and write in a job, and pin the stall with `StallMonitor` + `check_budget` in the test that saves.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-111743-3db7eb#e00b82aac5
+
+## L-454 — 2026-12-19 — [crew-builder-ui] I widened a fixed layout constant (`SIDE_WIDE_MIN` 415 to 440)
+- What: [crew-builder-ui] I widened a fixed layout constant (`SIDE_WIDE_MIN` 415 to 440) to fix one clipped row, read only the tests of the tab's own files as passing, and broke D-59's [cut here: 45 of 445 characters] => rule: before a change to a layout constant (a column width, a minimum) grep tests/ui for the number's owners, run those tests alone, read their printed sizes, and prefer making the content fit over growing the container.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-114514-3858df#5374a7524d
+
+## L-455 — 2026-12-19 — [crew-builder-ui] The Strip spinbox was cut because W11-ui-recipe fixed the side
+- What: [crew-builder-ui] The Strip spinbox was cut because W11-ui-recipe fixed the side column below the Refine row's request and no test compared a control's width with its request => rule: a control in a fixed-width column is asserted inside its pane and given at least its request (`winfo_width >= winfo_reqwidth`) at 1920x1080 and 2048x1152, empty state too.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-114514-3858df#4e7480c182
+
+## L-456 — 2026-12-19 — [crew-builder-ui] A Tk stall put down to `export_png` was the PNG encoder; rende
+- What: [crew-builder-ui] A Tk stall put down to `export_png` was the PNG encoder; render on the Tk thread and encode in a job dropped the max from 68 to 11 ms => rule: render on the Tk thread, encode and write in a job, and pin the stall with `StallMonitor` + `check_budget` in the test that saves.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-114514-3858df#ea230ac2b7

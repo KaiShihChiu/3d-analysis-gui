@@ -581,7 +581,9 @@ class ProfileView(tk.Canvas):
         point = mk["point"]
         other = "centre" if point == "peak" else "peak"
         u = self._start + np.arange(len(v), dtype=np.float64)
-        for kind, shape, rgb, r in (("other", "dot" if other == "peak" else "square", ps.faint(ps.POINT_RGB[other], 0.35), 2),
+        # the other point is a larger hollow ring of its own shape and colour round the filled one (they lie 0.7 px apart on
+        # the fixture: a faint small mark under the other was hidden by it)
+        for kind, shape, rgb, r in (("other", "ring" if other == "peak" else "sq_ring", ps.POINT_RGB[other], 5),
                                     ("use", "dot" if point == "peak" else "square", ps.POINT_RGB[point], 3),
                                     ("lost", "cross", ps.LOST_RGB, 4)):
             col = ps.hex_of(rgb)
@@ -594,7 +596,11 @@ class ProfileView(tk.Canvas):
                     x, y = 14 + tv * span, a * c + b
                 else:
                     x, y = a * c + b, h - 4 - tv * span
-                if shape == "dot":
+                if shape == "ring":
+                    self.create_oval(x - r, y - r, x + r, y + r, outline=col, width=2)
+                elif shape == "sq_ring":
+                    self.create_rectangle(x - r, y - r, x + r, y + r, outline=col, width=2)
+                elif shape == "dot":
                     self.create_oval(x - r, y - r, x + r, y + r, fill=col, outline="")
                 elif shape == "square":
                     self.create_rectangle(x - r, y - r, x + r, y + r, fill=col, outline="")

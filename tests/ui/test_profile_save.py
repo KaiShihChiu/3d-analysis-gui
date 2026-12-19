@@ -43,6 +43,12 @@ class ProfileSaveTest(LinesApp):
         self.open_lines(NAME)
         self.keep_truth_rois(NAME)
         self.assertFalse(self.L()["save"]["enabled"], "Save profile waits for a refinement")
+        self.tab.act_place("side", page="refine")       # the empty state of the Refine step: whole too
+        self.idle()
+        for size in ("1920x1080", "2048x1152"):
+            self.whole_in_pane(size)
+        self.tab.act_place("side", page="lines")
+        self.idle()
         self.refine_stored(NAME)
         L = self.L()
         self.assertEqual(L["point"], "peak")
@@ -251,6 +257,42 @@ class ProfileSaveTest(LinesApp):
         self.assertTrue(S["words"].startswith("Not saved"), S["words"])
         self.assertNotIn(self.tmp, S["words"])
 
+    def whole_in_pane(self, size):
+        """The Refine step's first two rows at `size`: every control inside the pane, none given less than it asks (the Strip
+        spinbox was cut to half its width at 1920 x 1080 from W11-ui-recipe on, and every other test passed)."""
+        from tests.ui.helpers import settle
+        place = self.tab.place
+        self.app.root.geometry(size)
+        self.assertTrue(settle(self.app, rounds=1))
+        pane = place.panes["refine"]
+        self.assertTrue(pane.winfo_ismapped(), "the Refine pane is shown")
+        right = pane.winfo_rootx() + pane.winfo_width()
+        left = pane.winfo_rootx()
+        out = {}
+        for name in ("refine_btn", "take_btn", "save_btn", "best_label", "point_seg", "compare_cb", "strip_sb"):
+            w = getattr(place, name)
+            self.assertTrue(w.winfo_ismapped(), name)
+            x0, x1 = w.winfo_rootx(), w.winfo_rootx() + w.winfo_width()
+            out[name] = (x0, x1, w.winfo_width(), w.winfo_reqwidth())
+            self.assertGreaterEqual(x0, left, "%s starts left of the pane at %s" % (name, size))
+            self.assertLessEqual(x1, right, "%s runs past the pane's right edge at %s: %s, pane to %d" % (name, size, out[name], right))
+            if name != "best_label":          # a CutLabel gives way by design (whole sentence in its tip)
+                self.assertGreaterEqual(w.winfo_width(), w.winfo_reqwidth(), "%s is given less than it asks at %s: %s" % (name, size, out[name]))
+        return out
+
+    def test_8_the_refine_rows_are_whole_inside_the_pane_at_both_sizes(self):
+        self.tab.act_place("side", page="refine")
+        self.idle()
+        for size in ("1920x1080", "2048x1152"):
+            o = self.whole_in_pane(size)
+            say("%s: strip spinbox %s" % (size, o["strip_sb"]))
+        self.app.root.geometry("1280x775")
+        self.idle()
+        self.whole_in_pane("1280x775")
+        self.app.root.geometry("1920x1080")
+        self.idle()
+        self.assertEqual(self.app.errors, [])
+
 
 class WordsAndFilesTest(unittest.TestCase):
     """The pure parts: the words, the file names, the profile csv (no window)."""
@@ -289,6 +331,34 @@ class WordsAndFilesTest(unittest.TestCase):
         self.assertAlmostEqual(float(rows[50][2]), float(v[50]), places=5)
         sm = np.array([float(r[3]) for r in rows])
         self.assertLess(float(np.abs(np.diff(sm)).max()), float(np.abs(np.diff(v)).max()) + 1e-9)
+
+    def test_the_saved_profile_marks_are_symbols_on_the_curve(self):
+        """W13-ui-save-polish: the point in use a filled circle, the other point a larger hollow circle, a line not found a
+        cross, each ON the curve; in the x projection (one point by construction) a single series says so."""
+        import numpy as np
+        from semlab.ui import profile_save as ps
+        v = np.sin(np.arange(300) / 9.0)
+        marks = {"use": np.array([20.0, 80.0, 140.0]), "other": np.array([20.7, 80.7, 140.7]), "lost": np.array([200.0])}
+        c = {"axis": "y", "values": v, "start": 10, "smoothed": None, "smooth_px": None, "marks": marks, "dark": False}
+        ser = ps.profile_series(c, "peak")
+        by = dict((s.name.split(" (")[0], s) for s in ser)
+        self.assertEqual(len(ser), 4, [s.name for s in ser])
+        use, oth, lost = by["peak top, in use"], by["centre, other"], by["not found"]
+        for s in (use, oth, lost):
+            self.assertFalse(s.line, s.name)
+        self.assertEqual((use.marker, use.filled), ("circle", True))
+        self.assertEqual((oth.marker, oth.filled), ("circle", False))
+        self.assertGreater(oth.marker_size, use.marker_size)
+        self.assertEqual(lost.marker, "cross")
+        self.assertTrue(np.allclose(np.asarray(use.y), np.interp(marks["use"], 10 + np.arange(300), v)), "on the curve")
+        self.assertIn("(3)", use.name)
+        self.assertIn("(1)", lost.name)
+        # x: the two points are one; one series, its name says so
+        same = {"use": marks["use"], "other": marks["use"].copy(), "lost": np.array([])}
+        ser = ps.profile_series(dict(c, axis="x", marks=same), "peak")
+        names = [s.name for s in ser]
+        self.assertEqual(len(ser), 3, names)
+        self.assertTrue(any("peak top = centre in x" in n for n in names), names)
 
     def test_the_reasons(self):
         from semlab.ui import profile_save as ps
@@ -376,6 +446,44 @@ class RecipeSaveTest(LinesApp):
         self.assertLess(n, 1 + 5 * 4, "not every site was saved")
         self.assertGreaterEqual(n, 3)
         self.assertEqual(self.app.errors, [])
+
+    def test_3_a_save_of_every_site_does_not_hold_the_tk_thread(self):
+        """W13-ui-save-polish: each profile's PNG is encoded in a job (`Chart.render_image` on the Tk thread, about 20 ms,
+        `image.save` in the thread); before, each chart held the thread 50-68 ms. A save of every site of the recipe, the
+        image with markers too, under a StallMonitor (10 ms ticks); R-1: judged only on a quiet machine."""
+        import time
+        from semlab.runtime import StallMonitor
+        from tests.ui.helpers import check_budget, idle_lateness
+        tab, root = self.tab, self.app.root
+        folder = os.path.join(self.tmp, "saved_stall")
+        os.makedirs(folder)
+        root.geometry("1920x1080")
+        self.idle()
+        before = idle_lateness(root)
+        mon = StallMonitor(root.after, interval_ms=10, cancel=root.after_cancel)
+        mon.start()
+        self.assertTrue(tab.act_place("save_profile", folder=folder, scope="all", image=True))
+        end = time.perf_counter() + 180
+
+        def look():
+            if self.L()["save"]["running"] and time.perf_counter() < end:
+                root.after(20, look)
+            else:
+                root.quit()
+        root.after(20, look)
+        root.mainloop()
+        mon.stop()
+        rep = mon.report()
+        after = idle_lateness(root)
+        self.idle(60)
+        S = self.L()["save"]
+        say("stall during the save of every site: %s | %s" % (StallMonitor.format_report(rep), S["words"]))
+        self.assertTrue(S["words"].startswith("Saved"), S["words"])
+        self.assertEqual(len(os.listdir(folder)), 1 + 5 * 4)
+        self.assertEqual(self.app.errors, [])
+        check_budget(self, rep["over_50ms"] == 0 and rep["max_ms"] < 100.0,
+                     "stall during a save of every site (no tick over 50 ms, max < 100 ms)", [before, after],
+                     readings=[("ui.profile_save_every_site.max", rep["max_ms"], 50.0)])
 
 
 if __name__ == "__main__":

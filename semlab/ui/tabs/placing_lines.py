@@ -293,7 +293,7 @@ class LinesMixin(object):
         P = theme.px
         fr = ttk.Frame(p)
         ttk.Label(fr, text="Best point").pack(side="left")
-        self.point_seg = Segmented(fr, [("peak", "Peak top"), ("centre", "Geometric centre")], value="peak",
+        self.point_seg = Segmented(fr, [("peak", "Peak top"), ("centre", "Centre")], value="peak",
                                    on_change=lambda v: self.act_set_point(v))
         self.point_seg.pack(side="left", padx=(P(3), P(6)))
         self.compare_var = tk.BooleanVar(value=False)
@@ -307,7 +307,7 @@ class LinesMixin(object):
         self.strip_sb.pack(side="left")
         self.strip_sb.bind("<Return>", lambda e=None: self.act_set_strip(self.strip_var.get()))
         self.strip_sb.bind("<FocusOut>", lambda e=None: self.act_set_strip(self.strip_var.get()))
-        Tooltip(fr, lambda e=None: ("Best point: the peak top of each line, or the geometric centre of its extent; both "
+        Tooltip(fr, lambda e=None: ("Best point: the peak top of each line, or the geometric centre of its extent (the button Centre); both "
                                     "are found by one refinement and kept, switching needs no job. The peak top is the "
                                     "default. %s. Compare joins the two points of a line. "
                                     "Strip: the strip's half width in pixels (%d to %d) the line's profile is read "

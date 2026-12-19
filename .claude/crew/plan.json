@@ -7332,8 +7332,14 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
-      "added": "2026-12-19T10:53:02"
+      "status": "done",
+      "added": "2026-12-19T10:53:02",
+      "started": "2026-12-19T11:17:42",
+      "runsBefore": 215,
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-19T11:44:55",
+      "note": "PNG encoded off the Tk thread (max 11.4 ms); symbol markers; Strip spinner whole"
     }
   ]
 }

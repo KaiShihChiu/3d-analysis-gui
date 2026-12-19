@@ -6,7 +6,8 @@ save (`widgets/profilesave.py`), then a save runs as a chain of jobs, never on t
 1. `profile_save.plan_job` (a thread job): the file names and which exist; one question is asked when some do;
 2. for every site, one after the other: `profile_save.save_site_job` (a thread job: the site's image is read alone, its
    profile csv and its rows of `positions_<csv>_<care area>.csv` are written, the image with the markers when asked), then
-   the two profile PNGs, drawn here on the Tk thread one chart per turn (`TabBase.draw_turn`, `export_png`);
+   the two profile PNGs: each chart is rendered here on the Tk thread, one per turn (`TabBase.draw_turn`,
+   `Chart.render_image`, about 20 ms), and its PNG is encoded and written by a thread job (`profile_save.save_png`);
 3. the words: how many files, which folder (its name only).
 
 The progress bar and Cancel are the Place page's own. A cancel leaves what was written so far and says so.
@@ -160,14 +161,21 @@ class SaveMixin(object):
                 from semlab.plot import LineChart
                 st["host"] = tk.Frame(self.app.root)        # never managed, never mapped: the chart is drawn into a file
                 st["chart"] = LineChart(st["host"], width=ps.PNG_SIZE[0], height=ps.PNG_SIZE[1])
-            ps.export_profile(st["chart"], c, st["spec"]["point"])
+            img = ps.render_profile(st["chart"], c, st["spec"]["point"])        # the render only, on this thread
         except Exception as e:  # noqa: BLE001 - said in the words, nothing else is written
             self._save_failed(e)
             return
-        st["written"].append(c["name"])
+        # the PNG encoder (about 200 ms) and the write run in a job; the next chart waits for it, so one image is alive
+        self._submit(ps.save_png, img, c["path"], name="Writing %s" % c["name"], view="save_profile",
+                     on_done=lambda _p, s=st, n=c["name"]: self._save_png_done(s, n),
+                     on_error=lambda e, t: self._save_failed(e))
+
+    def _save_png_done(self, st: Dict[str, Any], name: str) -> None:
+        if st is not self._save:
+            return
+        st["written"].append(name)
         st["pngs"] += 1
-        # the next chart (or site) in a Tk pass of its own: Tk paints and runs its timers in between (a chart's PNG takes
-        # about 50 ms, most of it the PNG encoder inside `export_png`)
+        # the next chart (or site) in a Tk pass of its own: Tk paints and runs its timers in between
         self.tab.debounce("place_save_next", 1, lambda: self._save_draw(st))
 
     # ===================================================================================== the end

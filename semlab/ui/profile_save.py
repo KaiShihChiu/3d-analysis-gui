@@ -10,7 +10,8 @@ Pure parts and thread jobs, no widget (the page is `tabs/placing_save.py`):
 - `plan_job`: the files a save writes, which of them exist;
 - `save_site_job`: one site read on its own (one image at a time, `SiteImages`), its profile csv (x and y), its rows of
   the one `positions_<csv>_<care area>.csv`, the optional image with the markers, and what the page needs to draw the two
-  profile PNGs on the Tk thread (`profile_series`, `export_profile`: semlab.plot's LineChart and its `export_png`).
+  profile PNGs on the Tk thread (`profile_series`, `render_profile`: semlab.plot's LineChart and its `render_image`); the
+  PNG encoder runs in a job (`save_png`), the image with the markers is Pillow's own and is written in the site's job.
 
 Nothing here imports numpy, pandas, PIL or semlab.plot at module level (tests/ui/test_layering.py).
 """
@@ -395,33 +396,28 @@ def profile_series(c: Dict[str, Any], point: str) -> List[Any]:
                               width=1.0, emphasis=True))
     else:
         out.append(LineSeries("profile", v, u, color=PROFILE_INK, width=1.0, emphasis=True))
-    fin = v[np.isfinite(v)]
-    lo, hi = (float(fin.min()), float(fin.max())) if len(fin) else (0.0, 1.0)
     marks = c["marks"]
     other = "centre" if point == "peak" else "peak"
 
-    span = (hi - lo) or 1.0
-    dark = bool(c.get("dark"))
-
-    def stems(name: str, pos: Any, colour: str, full: bool, dashed: bool, width: float) -> Any:
+    def symbols(name: str, pos: Any, colour: str, shape: str, size: float, filled: bool) -> Any:
+        """Symbols standing ON the curve at their positions (no line between them)."""
         pos = np.asarray(pos, dtype=np.float64)
         if not len(pos):
-            return LineSeries("%s (0)" % name, [np.nan], [np.nan], color=colour, width=width, emphasis=True,
-                              dashed=dashed)
-        at = np.interp(pos, u, v)
-        if full:                                    # not found: the whole height, at its csv position
-            lo_, hi_ = np.full(len(pos), lo), np.full(len(pos), hi)
-        elif dark:                                  # a gap (a minimum): a stem standing up from it
-            lo_, hi_ = at, at + 0.25 * span
-        else:                                       # a line (a maximum): a stem from the floor up to its top
-            lo_, hi_ = np.full(len(pos), lo), at
-        x = np.column_stack([pos, pos, np.full(len(pos), np.nan)]).ravel()
-        y = np.column_stack([lo_, hi_, np.full(len(pos), np.nan)]).ravel()
-        return LineSeries("%s (%d)" % (name, len(pos)), y, x, color=colour, width=width, emphasis=True, dashed=dashed)
+            return LineSeries("%s (0)" % name, [np.nan], [np.nan], color=colour, marker=shape, marker_size=size,
+                              filled=filled, line=False)
+        return LineSeries("%s (%d)" % (name, len(pos)), np.interp(pos, u, v), pos, color=colour, width=1.0, marker=shape,
+                          marker_size=size, filled=filled, line=False)
     short = {"peak": "peak top", "centre": "centre"}      # the legend's room is narrow: the names stay whole
-    out.append(stems("%s, other" % short[other], marks["other"], hex_of(faint(POINT_RGB[other], 0.3)), False, False, 0.7))
-    out.append(stems("%s, in use" % short[point], marks["use"], INK[point], False, False, 0.8))
-    out.append(stems("not found", marks["lost"], INK["lost"], True, True, 0.8))
+    same = (c.get("axis") == "x" and len(marks["use"]) == len(marks["other"]) and
+            bool(np.allclose(marks["use"], marks["other"], atol=1e-6)))
+    if same:
+        # the x projection: the peak top and the centre are one point by construction (the x of a line's mark is its
+        # column, the same for both): one series, said in its name
+        out.append(symbols("peak top = centre in x, in use", marks["use"], INK[point], "circle", 3.2, True))
+    else:
+        out.append(symbols("%s, other" % short[other], marks["other"], INK[other], "circle", 5.8, False))
+        out.append(symbols("%s, in use" % short[point], marks["use"], INK[point], "circle", 3.2, True))
+    out.append(symbols("not found", marks["lost"], INK["lost"], "cross", 4.5, False))
     return out
 
 
@@ -429,8 +425,10 @@ def unit_words(nm: Optional[float]) -> str:
     return "pixel; 1 pixel = %g nm" % nm if nm else "pixel; the pixel size is not known"
 
 
-def export_profile(chart: Any, c: Dict[str, Any], point: str) -> None:
-    """Draw one profile on `chart` (a LineChart that was never mapped, `PNG_SIZE`) and write its PNG (`export_png`, scale 2)."""
+def render_profile(chart: Any, c: Dict[str, Any], point: str) -> Any:
+    """Draw one profile on `chart` (a LineChart that was never mapped, `PNG_SIZE`) and return its Pillow image
+    (`Chart.render_image`, scale 2: 2400 x 800 px). Tk thread. The image
+    is a separate object: `save_png` may run in a job thread."""
     nm = c.get("nm_per_px")
     chart.set_scale(1.0)
     with chart.batch():
@@ -438,4 +436,11 @@ def export_profile(chart: Any, c: Dict[str, Any], point: str) -> None:
         chart.set_title(c["title"])
         chart.set_axis_labels("Image %s (%s)" % ("x" if c["axis"] == "x" else "y", unit_words(nm)),
                               "Mean gray value (%s projection)" % c["axis"])
-    chart.export_png(c["path"], scale=2)
+    return chart.render_image(2)
+
+
+def save_png(ctx: Any, img: Any, path: str) -> str:
+    """The PNG encoder and the file write (about 200 ms): a thread job, never the Tk thread."""
+    img.save(path, "PNG")
+    ctx.check()
+    return path
