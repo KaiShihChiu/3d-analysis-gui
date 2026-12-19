@@ -673,6 +673,31 @@ Purpose: fit TEM from SEM features under the three validation schemes and keep t
   TEM: LOWO needs at least 2").
 - Remembered: every setup choice, per workspace.
 
+### 6.1 Image features in the Model tab (as built, W11-ui-recipe and W11-ui-group; decision D-58)
+
+- **The page "Compare with image features"** (`tabs/model_compare.py`). Left: the validation
+  (LODO or LOWO, chosen here, not defaulted), the csv features A, "Also run both (C)", whether
+  the ROIs were chosen on this TEM, Compare and Cancel with what is missing said; and the pairs
+  (a csv feature and the image feature that replaces it in B, each image feature with its screen
+  r; by default the check feature is paired with the image feature of the highest screen r).
+  Right: the variants A, B and C (features, RMSE and R2 each with its interval, the rows every
+  variant ran on said once above), B minus A per fold as a bar chart (blue the lower RMSE,
+  orange the higher) with how many folds improved, and the sentence of `semlab.ml.compare` with
+  the TEM warning when it applies. Each variant uses exactly the features listed: no selection.
+- The three runs are one background job and are kept as three experiments of one comparison
+  group (contracts 2.8). In Experiments they are neighbours; deleting one of them asks first and
+  says in the question what happens to the group (a group of two is dissolved, the other run
+  stays).
+- **Training** with an image feature keeps the recipe's digest on the model; it is refused, with
+  the csv that differ named, when the csv trained on were not made under one digest.
+- **Prediction** (the Models tab's Predict, `predict_jobs.py`) asks `check_prediction` first: a
+  csv whose image features were made under other settings, are stale, are missing or are of
+  another bit depth is refused whole, with the csv, the feature and the difference in words; a
+  site the gate skipped has no prediction for its die and the page counts them; a model without
+  a digest, or with "Bit depth unknown" on one side, predicts with a warning shown and written
+  into the report.
+- Nothing changes size when a result arrives. Tests: `tests/ui/test_recipe.py`.
+
 ## 7. Images
 
 Purpose: see the SEM images by site and turn them into features.
@@ -821,6 +846,79 @@ Judged at 1920 x 1080 and 2048 x 1152 (the owner: larger screens only).
   TEM, no alignment in use or no common row, the reason is said in place of the table.
 - Stale words: a changed ROI, point, placement or image makes the lines set and the tables made
   from it stale, said where they are shown; the same state put back makes them hold.
+
+### 7.3 The main tab "Image features" (as built, W11-ui-split; decision D-59)
+
+Sections 7.1 and 7.2 describe pages that now live here: the Images tab keeps the viewer, the
+thumbnails, Feature sets and the Extract card (statistics, PCA) and nothing else. "Image
+features" is the main tab after Images (`tabs/imgfeat.py`). Judged at 1920 x 1080 and
+2048 x 1152.
+
+```
++-- Folders ------------+-- (1) Place > (2) Refine > (3) Proof > (4) Position features > (5) Recipe and batch --+
+| LOT10 / W01      90   |  Place: stored for LOT10_W01, LE500 (click to go back)                                 |
+| LOT10 / W02      90   |  Refine: 2,268 of 2,280 lines, point in use: peak top                                  |
+| ...                   |  +-- the image, markers, the two profiles -----------+-- this step's controls only --+ |
+|                       |  |                                                   |                               | |
++-----------------------+  +---------------------------------------------------+-------------------------------+ |
+```
+
+- **Left**: the Folders card, the same widget and the same selection as on the Images tab. The
+  csv, care area, site and channel chosen are kept across the two tabs and across the steps.
+- **The step bar** (`widgets/stepbar.py`) is in the card's head: numbered steps left to right in
+  the order of the work, a check on a finished step. A step that cannot be entered yet is shown
+  disabled with the reason in its tooltip (no placement stored, no proof). It replaces the page
+  buttons and the segment "csv | Sites | Lines | Refine | Proof".
+- **Place, Refine and Proof** are one page (`tabs/placing.py` `PlacePage`) that shows the controls
+  of the current step only. A finished step is one line of summary above (what was decided, by
+  whom or what, the number that mattered); a click goes back to it. The pane's size is fixed.
+- In the kind "Lines between bars" the Grid kind's rows of controls are hidden; "Adjust by hand"
+  brings them back. The direction is asked once, in the pane: "csv y: Same | Opposite, csv x: Same
+  | Opposite". It is one fact per csv and care area, used for every site (contracts 1.7,
+  `set_direction`): the images are always taken the same way, and that way need not be the
+  csv's own.
+- **One shown name per channel**, from one function, everywhere: internal is "BSE", topo<N> is
+  "SE <N>", sumExternal is "SumEx". The stored names do not change.
+- **SumEx at the scan.** The registry's scan job passes `sum_external=True`; its progress says
+  so and its warnings are shown. Every page reads a site's image through
+  `Workspace.image_file` (`semlab/ui/siteimage.py`), one site at a time; a SumEx file that is
+  missing is a sentence, never a computation on the Tk thread.
+- Conclusions (the direction and how it was told, the counts, a refusal) are in the normal text
+  colour; only explanations are gray. Tables size their columns once, by content.
+- Layout does not move with data or with a change of step (D-55; `tests/ui/test_layout_stable.py`
+  covers this tab). Tests: `tests/ui/test_imgfeat.py`, `test_placing.py`, `test_placing_lines.py`,
+  `test_lines_rest.py`, `test_lazy_images.py`. Captures:
+  `docs/crew/roles/builder-ui/captures/W11-split/`.
+
+### 7.4 Step 5 "Recipe and batch" (as built, W11-ui-recipe; decision D-58)
+
+`tabs/recipe_page.py`; the Folders column is hidden on this step. Wireframe:
+`docs/wireframes/recipe/round-1`.
+
+- **Left**: the recipes of the care area (name, date, the csv it came from, a short digest, used
+  by n models and n tables) with "Keep as recipe..." (from the csv of the other steps), Rename
+  and Delete (off while a model or a stored table uses it, the reason in its tooltip); what the
+  recipe holds and what it does not; "Run a recipe on csv" (the recipe, "Choose csv...", two
+  switches: leave out the csv that already hold the recipe's features, and only csv of the same
+  care area; Run and Cancel).
+- **Right**: the progress line; one row per csv (state, sites done / skipped, score and chance,
+  lines found of asked, the worst site, seconds, the reason when refused) with "Open on Place
+  page" and "Run refused csv again"; under it the skipped sites of the chosen csv with their
+  reasons. A double click opens the csv, or the site, on the Place step.
+- A run is a chain of jobs, one csv after another: the plan (thread), then per csv prepare
+  (thread: the recipe put on the csv, the sites' readers made), `semlab.ml.apply_to_csv` (the
+  process pool) and store (thread). Cancel stops the csv running and marks the rest cancelled; a
+  csv being stored is stored whole. A csv is refused with its reason (other care area, another
+  bit depth, another image size, direction not told, proof not above chance); a site that fails
+  its own gate is skipped and the csv goes on.
+- Nothing changes size when a run starts or a row arrives. Tests: `tests/ui/test_recipe.py`.
+
+### 7.5 What is not built on these pages
+
+- A profile with the found positions marked cannot be saved as a picture or as numbers: the
+  owner asked for it (2026-12-19, plan item W13-profile-export).
+- 16-bit images have been computed on but nobody has looked at one in the viewer.
+- The Place page's own line for a missing SumEx file has not been walked in the window.
 
 ## 8. Experiments
 

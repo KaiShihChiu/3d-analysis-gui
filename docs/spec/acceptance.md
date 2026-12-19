@@ -479,6 +479,46 @@ driven through its widgets and its `after` loop, with no real mouse.
   a quiet machine; single steps 28.2 to 42.4) and 39.3 ms in the check; the earlier 39.7 to
   79.4 ms had another role at work.
 
+- F12. **Two tabs and the step bar (the owner, 2026-12-18; decision D-59).** "Image features" is
+  a main tab after Images. A folder chosen on one is the choice on the other, and the csv, care
+  area, site and channel are kept across the steps. The step bar shows five steps; one that
+  cannot be entered is disabled and says why. The Place page shows one step's controls and a
+  summary line per finished step; in the kind lines the Grid rows are hidden until "Adjust by
+  hand". A channel has one shown name (BSE, SE 1 to SE 4, SumEx). No widget changes place or size
+  on a step change or when data arrives. Judged at 1920 x 1080 and 2048 x 1152. Tests:
+  `tests/ui/test_imgfeat.py`, `test_layout_stable.py`; in the window `tests/e2e/test_w_place.py`.
+- F13. **The image recipe, from settings to prediction (decision D-58).** On `fsw_recipe`: a
+  recipe kept from one csv runs on the other csv of the care area as a batch, one csv after
+  another, off the Tk thread; each csv ends done or refused with its reason; a site that fails
+  its own gate is skipped with its reason and the csv goes on (the die is skipped, not the
+  wafer). Two csv set up by hand with the same settings carry the same digest. A model trained
+  on image features keeps the digest; training on csv made under two digests is refused and
+  names them. Prediction on a csv whose features were made under other settings is refused with
+  the csv, the feature and what differs; the dies of skipped sites are left out and counted.
+  The comparison A, B, C runs on the same rows and folds and says one sentence by its rule: on
+  five wafers, LOWO, n 540, RMSE A 2.246, B 1.870, C 1.859. The three runs are one group in
+  Experiments. Tests: `tests/data/test_recipe.py`, `tests/ml/test_recipe.py`, `test_groups.py`,
+  `tests/ui/test_recipe.py`, `tests/e2e/test_fsw_recipe_fixture.py`.
+- F14. **16-bit images (the owner, 2026-12-18; decision D-60).** On `fsw_recipe_16bit` (dark
+  level 1200 to 3000, span 42000, read noise 9 counts) the whole pipeline of F13 gives the same
+  verdicts as on 8-bit, on seeds 11, 23, 37 and 41 (LOWO B 1.852 against 1.854 at seed 37). The
+  fingerprint keeps the bit depth: 8-bit features are refused for a 16-bit model and the
+  reverse; a fingerprint kept before W12 says "Bit depth unknown" and agrees with either, with
+  a warning. Tests: `tests/data/test_depth.py`, `tests/e2e/test_fsw_recipe_16bit.py`.
+- F15. **The owner's scale: 2000 x 2000, 16-bit, 90 sites a wafer, 2,280 lines a site.** A batch
+  reads one site's image at a time through a reader that pickles under 400 bytes, for every
+  channel, SumEx included; SumEx is written at the scan (about 12 MB a site) and never computed
+  by a reader. The job's working set grows by 22 MB from 30 to 90 sites; one csv takes 83 to
+  93 s on the Internal channel; a csv shifted by (11, 13) px keeps 90 of 90 sites. Tests:
+  `tests/ml/test_owner_scale.py`, `tests/data/test_image_file.py`, `tests/ui/test_lazy_images.py`,
+  `tests/e2e/test_probe_flat_memory.py`; the probe is `python -m tools.bench.probe_16bit_site`.
+- **Not shown under F12 to F15.** Anything on a real image: every limit was set on simulated
+  ones, and only the owner can run real data. The peak working set of a whole 90-site job after
+  the growth fix (the probe was not run again; before it, 487 to 495 MB). The kind grid's
+  refinement at this scale (it keeps a copy per site). A 16-bit image seen in the viewer. The
+  Place page's line for a missing SumEx file. A recipe kept before the typed settings were
+  stored must be kept again.
+
 ## G. Latency (the owner's first requirement)
 
 Measured with `tools/bench/` using `semlab.runtime.StallMonitor` on the application's own Tk loop. The

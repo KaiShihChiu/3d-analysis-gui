@@ -2184,6 +2184,96 @@ ws.tem_common_rows(tem_dataset_id, dataset_id, columns, carearea=None) -> TemRow
 - The table the window shows from these rows is a screen, not a proof: TEM read here may be the
   TEM a model was fitted to. Tests: `tests/data/test_tem_by_row.py`.
 
+### 1.9 The image recipe, the per-site gate, bit depth and the picklable reader (as built, W11 and W12; decisions D-58, D-60)
+
+Importable from `semlab.data`. The pure part and the words are `semlab/data/recipe.py`; the
+workspace's side is `RecipeMixin` (`semlab/data/recipestore.py`), a base of `Workspace`.
+`SCHEMA_VERSION` is "16": `position_feature` gains `fingerprint_json` and `fingerprint_digest`,
+and the tables `image_recipe`, `recipe_use` and `site_gate` exist. A database of schema 15 is
+migrated on open; its kept feature tables carry no fingerprint and say so ("kept before
+fingerprints existed": compute them again).
+
+**The fingerprint.** Everything that decides what a kept image feature means, for one csv and
+care area, as one plain dict (`FINGERPRINT_VERSION` 1): `version`, `carearea`, `structure`
+('lines' | 'grid' | 'placed'), `channel` (the channel the points were refined on), `placing`
+(roi_x, roi_y, image_size, polarity_x, polarity_y, check, pixel_nm), `refine` (point 'peak' |
+'centre', strip_half, min_match, min_amp, centre_level, smooth_px, x_pitch) and `features` (the
+ROI set, the channels, the norm). `pixel_mode` ('8-bit' | '16-bit', W12) is a key only when the
+bit depth is known.
+
+- `canonical(fp)` is its text (sorted keys, no blanks, numbers to `SIG_DIGITS` 9);
+  `fingerprint_digest(fp)` is sha1 of that text, `DIGEST_LENGTH` 16 hex digits. Two csv set up by
+  hand with the same settings give the same digest, named by a recipe or not.
+- `build_fingerprint(carearea, structure, channel, placing, refine, features, pixel_mode=None)`;
+  `from_text(text)`; `differences(then, now, there="there", here="here")` gives the words field
+  by field ("the point in use is the peak top there and the geometric centre here").
+- **Bit depth.** `depth_word(mode)` turns a Pillow mode into '8-bit', '16-bit' and so on;
+  `fingerprint_depth(fp)`; `strip_depth(fp)`. A fingerprint without `pixel_mode` is "bit depth
+  unknown": its digest is the one it had before W12, and `fingerprints_agree(a, b)` holds when
+  the texts are equal with the depth left out of both whenever one of them has none. A known
+  8-bit against a known 16-bit never agree. `semlab.data.image_mode(path)` reads the mode from
+  the file's header only and keeps it per (path, size, mtime).
+- `Workspace.fingerprint_now(dataset_id, carearea=None, channels=None, norm=None)` gives
+  `FingerprintNow`: the settings as they are now (`fingerprint`, `digest`, `pixel_mode`), the kept
+  table's (`has_table`, `table_digest`, `table_fingerprint`, `stale`), `made_under_these`,
+  `differences` and `words`. `set_position_features` stores the fingerprint with every table.
+
+**Recipes.** A recipe is a fingerprint kept under a name, per care area, never edited in place
+(`NAME_MAX` 60, names unique without regard to case). One ROI set per care area per project
+(D-58; accepted by the owner, D-60).
+
+- `keep_recipe(name, dataset_id, carearea=None, made_by="")`, `recipe(name)`,
+  `recipe_for_digest(digest, carearea=None)`, `recipes(carearea=None)` (a frame of
+  `RECIPE_COLUMNS`), `rename_recipe`, `delete_recipe` (refused while a model or a kept table uses
+  it), `recipe_users`, `register_digest_use(digest, used_by, carearea=None)`,
+  `unregister_digest_use`, `digest_uses`.
+- `ImageRecipe`: `fingerprint`, `digest`, `payload` (what putting it on a csv needs: the ROI set
+  as kept and the placing ROIs), `made_from`, `made_from_id`, `made_at`, `made_by`, `n_tables`,
+  `n_uses`; `pixel_mode()`; `job_arguments()` (what `semlab.ml.CsvJob` takes from a recipe).
+- Putting a recipe on a csv, in the pieces a batch job calls: `recipe_fits(recipe, dataset_id)`
+  gives `RecipeFit` (`kind`: 'ok', 'carearea', 'bit depth', 'image size', 'no image' ...);
+  `apply_recipe(recipe, dataset_id, made_by="", replace_roi_set=True)` gives `RecipeApplied`
+  (`rois_set`, `roi_set_replaced`, `n_tables_stale`, `arguments`, `words`);
+  `recipe_holds(recipe, dataset_id)` gives `RecipeHolds` (`holds`, else `kind` 'none' | 'stale' |
+  'before' | 'other').
+- A recipe kept before `set_refined(..., typed=)` existed does not know which refining settings
+  were typed and which were found by the program: it must be kept again to say so.
+
+**The per-site gate (the owner: skip the die, not the wafer).** `set_site_gates(dataset_id,
+carearea, gates, made_by="")` keeps what `semlab.ml.gate.site_gates` found; `site_gates(...)`
+reads a frame of `GATE_COLUMNS` (site, verdict 'passed' | 'skipped', reason, score, chance, n,
+lines_found, lines_asked, decided_by 'gate' | 'user', set_at, stale); `set_site_verdict` is the
+user's own; `skipped_sites`, `clear_site_gates`, `missing_image_gates(dataset_id, carearea,
+channel)` (a site without its image is skipped with that reason). A skipped site has no rows in
+the feature table: its dies carry no image features, and the load says how many
+(`skipped_words`, `verdict_words`).
+
+**What a model needs at prediction.** `features_ready(dataset_id, carearea, features, digest="",
+fingerprint=None)` gives `FeatureCheck` (`ok`; `kind` 'ok' | 'unchecked' | 'no features' | 'other
+fingerprint' | 'stale' | 'before'; `differences`, `missing`, `left_out` {site: reason},
+`pixel_mode`). `fingerprint_agreement(dataset_ids, carearea=None, features=None)` gives
+`FingerprintAgreement` (`ok`, `digest`, `kinds` per csv, `words`, `pixel_mode`): whether the csv
+trained on hold their features under one digest. Both are handed to `semlab.ml.recipe` (2.8).
+
+**A picklable reader (W12).** `Workspace.image_file(site, channel, dataset_id=None, folder=None,
+crop_bottom=0)` gives `semlab.data.ImageFile` (`path`, `crop`, `label`; under 400 bytes pickled):
+nothing is read when it is made (one query and a file check), and calling it, in any process and
+without the workspace, gives the float32 array `read_channel` gives. Every channel is served,
+sumExternal included: its file is `SumEx_Site_<N>.tiff` in the workspace's derived folder, written
+by the scan with `sum_external=True` or by `build_sum_external(dataset_id=None, folder=None,
+sites=None, cancel=None, progress=None, source_id=None)`. It is never computed by the reader: a
+file that is missing or stale (a Topography file changed) is a `DataError` sentence that says to
+take it again. At the owner's scale (2000 x 2000, 16-bit, 90 sites a wafer, D-60) one SumEx file
+is about 12 MB and a wafer about 1.08 GB.
+
+**With W11, elsewhere in this package.** A collection whose members write positions in um and in
+mm is scaled to the finest unit (`COLLECTION_FACTS_VERSION` "8": `unit_scale` per member, said in
+the collection's words). `set_refined(..., typed=)` and `refine_request(result, channel=None,
+typed=None)` keep which settings of the kind lines the user typed.
+
+Tests: `tests/data/test_recipe.py`, `test_depth.py`, `test_image_file.py`, `test_sumex_file.py`,
+`test_mixed_units.py`.
+
 ---
 
 ## 2. `semlab.ml`
@@ -3266,6 +3356,105 @@ def refine(job: RefineJob, ...) -> RefineResult      # RefineJob.kind='lines' go
 - Measured on qa's `fsw` (1 nm/px, repeat 49 px, 600 lines a site; tests/ml/test_fswlines.py): x
   median 0.06 px; peak top median 0.25 px, 95 % under 0.9 px; centre the same order; 600 lines in
   0.02 s; a start 6 px off lands on no neighbour. The limits were set on simulated images.
+
+### 2.8 Image features in training and prediction: the csv job, the gate, the comparison, groups (as built, W11 and W12; decision D-58)
+
+`semlab.ml` still does not import `semlab.data`: the caller hands in the store's answers of 1.9.
+
+**An image given as a function (`semlab.ml.lazyimg`).** A site's image (`CsvSite.image`,
+`CsvSite.images[channel]`, `GateSite.image`) may be a 2-D array or a function of no argument that
+returns it (`semlab.data.ImageFile` is one). `image_of(v)` gives the array. Each step reads a
+site's image where it needs it and lets it go with its loop, so a job's memory does not grow with
+the number of sites: measured at the owner's scale, the working set grows by 22 MB from 30 to 90
+sites (`tests/ml/test_owner_scale.py`, `tests/e2e/test_probe_flat_memory.py`). The kind grid's
+refinement still keeps a padded copy per site.
+
+**One csv of a recipe as one job (`semlab.ml.csvjob`).** `apply_to_csv(job, cancel=None,
+progress=None)` [process] runs, for the kind lines, the steps of the Place page in order
+(`STAGES`): input, place (`fswlines.propose_lines`), direction (told by the spacings or by the
+score against the check feature; not told: the csv is refused, nothing is guessed), the pooled
+proof (D-51), refine (D-57, both best points, the point in use as the recipe says), the per-site
+gate and the position features of the sites that passed.
+
+- `CsvJob`: `name`, `carearea`, `sites` (a list of `CsvSite`: site, positions, keys, values,
+  image, images, roi_x, roi_y), `image_size`, `arith`, `unit_nm`, `check`, `roiset`, `channels`,
+  `channel`, `norm`, and what a recipe decides (`ImageRecipe.job_arguments()`): the ROIs, the
+  polarities, `pixel_sizes`, `x_pitch`, `smooth_px`, `strip_half`, `point`, `centre_by`,
+  `min_match`, `min_amp`, `centre_level`, `sign_y`, `sign_x`; `shuffles`, `seed`, `expect_size`.
+- `CsvResult`: `state` 'done' | 'refused', `stage`, `reason` (words), `fit`, `proof_level2`,
+  `proof`, `refined`, `gates`, `features`, `sites_done`, `sites_skipped` {site: reason},
+  `lines_found`, `lines_asked`, `worst_site`, `seconds` per stage, `words`. A csv whose own data
+  fail it is returned refused with the reason; `MlError` is for a request that cannot be run at
+  all; `Cancelled` when the caller cancels.
+- Measured on simulated images at the owner's scale (90 sites of 2000 x 2000, 16-bit, 2,280 lines
+  a site): 83 to 93 s on the Internal channel; a csv shifted by (11, 13) px keeps 90 of 90 sites.
+
+**The per-site gate (`semlab.ml.gate`).** After the csv's pooled proof passes, each site gets its
+own verdict: its own score (|r| of the check feature against the mean of a thin box, `ROI_HALF`
+(1, 4), at its refined points) against its own chance level (`CHANCE_PCT` 99 of `SHUFFLES` 1000
+shuffles of the values among the site's positions); its count check (the csv's rows and columns
+against the lines and gaps the image shows); and the share of lines found (`MIN_FOUND` 0.9). A
+site with fewer than `MIN_N` 12 positions is skipped and says so; under `ROUGH_N` 30 it is judged
+with a note. `site_gates(sites, roi_half=ROI_HALF, shuffles=SHUFFLES, seed=0, cancel=None,
+progress=None)` gives a `SiteGate` per `GateSite` (verdict, reason, score, r, chance, n,
+lines_found, lines_asked, found_share, count_ok, reasons, decided_by); `gate_words(gates)`; the
+same seed gives the same verdicts.
+
+**A model remembers its recipe (`semlab.ml.recipe`).** Image features are the names that start
+with `IMAGE_PREFIX` "IMG_" (`image_features_of`).
+
+- Training: `image_recipe_record(features, trained)` gives `FinalModel.image_recipes`,
+  {carearea: {digest, fingerprint, recipe, pixel_mode when known}}, from one `TrainedUnder`
+  (carearea, agreement, fingerprint, recipe, pixel_mode) per care area. `MlError` when the csv
+  trained on do not all carry one digest; the words name the csv that differ.
+  `record_uses(record)` is what the caller registers with the store; `record_words(model)` is the
+  sentence beside the model.
+- Prediction: `check_prediction(model, checks, die_of_site=None)` gives `PredictionCheck`
+  (`needs_image`, `ok`, `predict`, `refused` {csv: words}, `warnings`, `named`, `recipe`,
+  `digest`, `left_out`, `left_out_words`, `words`). A csv is predicted whole or not at all: other
+  settings, stale or missing features, or 8-bit features against a 16-bit model (or the reverse)
+  refuse it, naming the csv, the feature and what differs. A model trained before digests
+  existed, or one side with "Bit depth unknown", predicts with a warning carried into the report.
+  `rows_to_predict(check, csv_names, sites)` is False for the rows of a site the gate left out:
+  the die is skipped, not the wafer.
+
+**Are image features better than the csv's own (`semlab.ml.compare`).**
+`compare_with_images(df, csv_features, image_features, config=None, pairs=None, target="TEM",
+add=True, roi_chosen_on_tem=False, cancel=None, progress=None)` runs A (the csv features), B (each
+paired csv feature replaced by its image feature) and, with `add`, C (A plus the image features)
+on the same rows (those where every feature of every variant and the target have a value: one n,
+the rows lost to it counted) and the same folds (LODO or LOWO as the caller's config says).
+`Comparison` holds `n`, `n_dropped`, `scheme`, `n_folds`, `features`, `results`, `table` (RMSE and
+R2 with intervals), `folds` (per fold, B minus A and C minus A), `tests`, `verdicts`, `sentence`,
+`rule` and `tem_warning`. The rule: the 95 % interval of the mean per-fold RMSE difference,
+paired by fold, Student t on k - 1 degrees of freedom, does not hold 0; under `MIN_FOLDS` 5 the
+sentence says the folds are too few to tell. `TEM_WARNING` is said when the ROI set was chosen on
+a screen against the same TEM. `variant_features(csv_features, image_features, pairs=None,
+add=True)` gives the three lists.
+
+**Comparison groups (`semlab.ml.expgroups`; W11-ml-group).** Any number of runs kept as one group
+with a kind (`KIND_IMAGE` "image comparison", `KIND_PAIR` "level pair"), a role per run (A, B, C)
+and shared facts (`FACT_KEYS`: validation, n, rows_digest, sentence). On the experiment store:
+`save_group(name, kind, members, validation=None, n=None, rows_digest=None, sentence=None,
+facts=None)`, `groups()`, `group(id or key)`, `group_of(exp_id)`, `delete_group(group_id)` (the
+runs stay) and `delete_effect(exp_id)` (a `GroupEffect`: what deleting the run would do, in
+words). At least `MIN_RUNS` 2; deleting a run of a group of two dissolves the group and the other
+run stays. Runs the UI marked before the tables existed are read as legacy groups (`id` None,
+key "legacy:...") and never rewritten. `rows_digest(labels)`: equal rows, equal digest.
+
+**Lines, since W12.** `fswlines._comb_search` moves the best `COMB_STARTS` 8 candidate offsets
+onto their lines. The bounds of `tests/ml/test_fswlines.py` were set on a sweep of 22 seeds: a
+line is lost when its y match is under `MIN_MATCH` 0.5, not for its x. `fswrefine.refine_lines`
+builds the strips again in each pass and `posfeat.jump_table` counts by `np.bincount`, so neither
+holds a strip profile per site or a sites-squared matrix.
+
+Measured on qa's `fsw_recipe` (five wafers, LOWO, n 540): RMSE A 2.246, B 1.870, C 1.859. On the
+16-bit fixture (`fsw_recipe_16bit`: dark level 1200 to 3000, span 42000, read noise 9 counts) the
+verdicts and the scores match the 8-bit ones (LOWO B 1.852 against 1.854 at seed 37). Every limit
+here was set on simulated images; none has been run on a real one.
+
+Tests: `tests/ml/test_recipe.py`, `test_groups.py`, `test_owner_scale.py`, `test_fswlines.py`;
+`tests/e2e/test_fsw_recipe_fixture.py`, `test_fsw_recipe_16bit.py`, `test_probe_flat_memory.py`.
 
 ---
 

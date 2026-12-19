@@ -7256,6 +7256,16 @@
           "from": "E-629"
         }
       ]
+    },
+    {
+      "id": "W13-profile-export",
+      "role": "builder-ui",
+      "title": "Lines: mark the point in use (peak top by default) on image and profiles; save a profile with the found positions as PNG and csv",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-19T10:19:31"
     }
   ]
 }

@@ -301,3 +301,8 @@ Append-only. Written only by `crew decide`; each entry reaches its named roles o
 **Why**: Owner's answers of 2026-12-18. 16-bit sets the SumEx size (about 11.6 MB a site, 2000x2000, 90 sites a wafer) and the fixtures to test on; the ROI limit of D-58 stays; docs/owner-sketches/cases is no longer ignored.
 **Changed**: -
 **Roles**: builder-data, builder-ml, qa
+
+## D-61 — 2026-12-19 — design: Owner 2026-12-19: tests/ui at about 835 s accepted; mixed um/mm scaled by 1000 is as expected; the default best point of lines is the peak top and must be marked; a profile with the found positions can be saved, complete and good to look at; csv and image directions need not agree but are one fixed mapping
+**Why**: Owner's answers of 2026-12-19. Real SEM images and csv are only ever run by the owner: the crew cannot test on them, so what is unproved on real data is said in acceptance F. The direction is already one fact per csv and care area (set_direction). The export is plan item W13-profile-export.
+**Changed**: -
+**Roles**: builder-ui, builder-plot, builder-ml, qa
