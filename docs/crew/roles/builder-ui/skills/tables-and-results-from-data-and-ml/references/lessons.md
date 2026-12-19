@@ -118,3 +118,24 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-105534-9586ba#e763801506
+
+## L-425 — 2026-12-18 — [crew-builder-ui] A model table has no `.warnings`: the collection load's notes
+- What: [crew-builder-ui] A model table has no `.warnings`: the collection load's notes are `prep.warnings`; I coded `getattr(tbl, "warnings")` from the request's wording and the warning room stayed empty => rule: before showing "table.warnings", print where the text lives on the real object in the test (a say line) instead of trusting the name in the request.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-124143-b96507#a4a65b29ed
+
+## L-426 — 2026-12-18 — [crew-builder-ui] The expected 510 rows came from builder-ml's hand-built table,
+- What: [crew-builder-ui] The expected 510 rows came from builder-ml's hand-built table, the UI's recipe gave 540 (W01 made by hand has no gate) => rule: a row count taken from another role's table is checked on the UI's own table by wafer and site before it is pinned; say the difference, do not force it.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-124143-b96507#c9dda7ff55
+
+## L-436 — 2026-12-18 — [crew-builder-ui] A counting reader showed 1 image alive at a read where the ml
+- What: [crew-builder-ui] A counting reader showed 1 image alive at a read where the ml code was said to hold one => rule: prove "one at a time" with a weakref count at each read (alive at read, alive after), not by reading the loop.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-211127-8df7fb#d2a7cb9109

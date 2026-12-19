@@ -125,7 +125,9 @@ Why: fixed sleeps in settle loops were 55 s of a 124 s class. Copying a ready wo
 
 Example: wait with `app.wait_idle` on the held keys instead of `time.sleep(0.5)` in a settle loop; after changing a class's `setUpClass`, run the module's timing tests alone with the check's runner three times and read each `[budget met]` or `[budget not shown]` line.
 
-Lessons: L-348, L-349
+Before you choose what a setUpClass shares, probe each step of it (scan, open, context, close) and let the table of the measurement decide (L-447: sharing a scanned workspace saved 1-2 s a class, not the 3 s expected, because opening a registered workspace costs 3.3 s of the App's own loading; a stub lesson, written from its What).
+
+Lessons: L-348, L-349, L-447
 
 ### Keep a card's size while it is busy or reloading: place busy words, and hold a changing line's height until its new words come
 

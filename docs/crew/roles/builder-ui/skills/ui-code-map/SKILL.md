@@ -144,11 +144,32 @@ Example: `grep -rn "\* 5\|n_tabs\|six" tests/ui` for a tab; `grep -rn "caption\|
 
 Lessons: L-124, L-305, L-341, L-410
 
+### A test that rewrites image files copies the csv and its folder into its own scratch tree, and a shared scanned workspace keeps its data folder as the scan left it
+
+The fixture tree is shared by every test of the process, so a test that rewrites one of its image files changes it for all of them: copy the csv and its folder into the test's own scratch tree first (tests/data/test_depth's `MixedDepthTest` does). A scanned workspace copied from a template lacks what the scan wrote into the data folder (SumEx files), so share it with that folder as the scan left it, and run the module that uses it before the full suite.
+
+Why: ImgFeatFolders.test_4 failed in the full run only, because the copied workspace had no SumEx files (L-446); a rewrite of a shared fixture file would have changed it for every test (L-437). Both are stub lessons, written from their What.
+
+Example: run `tests/ui/test_imgfeat.py` (`ImgFeatFolders`) alone before `checks/builder-ui.py`; a test that rewrites images builds its tree in its own scratch folder.
+
+Lessons: L-437, L-446
+
+### Put new tests on an existing fixture class (a mixin), time them first, and number a mixin's tests apart from the host's
+
+A new test class on the `_Two` fixtures costs a second scan of both workspaces (about 30 s) on a suite that sits at the check's 900 s limit, so put the tests on an existing fixture class as a mixin and time them with a per-test timer before the whole check. A mixin's test names that equal the host class's own silently replace them, so number them apart and list the collected names after the move.
+
+Why: the mixin's `test_1` would have hidden `LazyJobTest.test_1` (L-441); the extra scan was 30 s of a budget with no room (L-440). Stub lessons, written from their What.
+
+Example: `tests/ui/test_lazy_images.py` `LazyJobTest(_SumExTests, _Two)`: after moving tests into `_SumExTests`, grep `def test_` in the mixin and the class and check that no name appears twice.
+
+Lessons: L-440, L-441
+
 ## Before hand-back
 
 - If a run moved or added a feature named here, list it under the handoff's `## Discovered`, so the steward updates this map.
 - A new test that stores project-wide state stands in a class of its own.
+- A mixin moved to a fixture class: its collected test names are unique.
 
 ## References
 
-- `references/lessons.md`: the full lessons of the rules that cite one (L-340; L-220, L-411; L-124, L-305, L-341, L-410); the rest of the map cites no lesson (D-62).
+- `references/lessons.md`: the full lessons of the rules that cite one (L-340; L-220, L-411; L-124, L-305, L-341, L-410; L-437, L-446; L-440, L-441); the rest of the map cites no lesson (D-62).

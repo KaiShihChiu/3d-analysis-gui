@@ -27,7 +27,9 @@ Why: in W3-ui-flow each 1280 fix of the Alignment layout moved "Too small" to an
 
 Example: tests/ui/test_tabs.py `ProjectApp.DPI` sets one class's display factor: `AlignmentRoomTest` (96) and `AlignmentRoom125Test` (120) run the same room tests. `semlab/ui/tabs/alignment.py` `_title_room(key)` compares the chart's own `winfo_height()` with `theme.px(CHART_TITLE_HEIGHT[key])` (fit 155 since W4-ui-budgets, wmap 120, diagram 120) and `_fit_titles` re-decides on `<Configure>`. Alignment at 1280 has the die map, the positions diagram and the fit; after a change to the status card, `walkN/1280x775/02-no-main.png`, `04-main.png` and `05-align-all.png` are each read for all three, and shots.txt says "die map drawn, positions drawn, fit drawn" or names the one that is not. In W3-ui-experiments walk5 read, with the wafers folded: "die map, positions (Row 0 to 29, T1 / T16), fit and candidates are all drawn. No Too small." `tests/ui/test_scope_rows.py` `BarFit` / `BarFit120` (one row, each control whole) and `SmallWindow` / `SmallWindow120` are such pairs; to fit the bar at 120 dpi, `semlab/ui/widgets/contextbar.py` took Care area from 14 to 9 characters, TEM from 18 to 15 and `GAP` from 16 to 12 px (1263 of 1280 px).
 
-Lessons: L-102, L-110, L-128, L-261, L-286, L-304
+A test that asserts layout sets its own window size first (1920x1080 for the roomy case) and settles, so it never inherits the size the test before it left (L-427: a test after test_a inherited 1280x775 and read "cut" labels; a stub lesson, written from its What).
+
+Lessons: L-102, L-110, L-128, L-261, L-286, L-304, L-427
 
 ### Say client or frame with every window size, write the root's winfo size into each walk's state.json, and set the size again after a helper that resizes before measuring
 

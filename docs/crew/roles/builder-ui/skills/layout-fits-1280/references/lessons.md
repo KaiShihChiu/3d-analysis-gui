@@ -244,3 +244,10 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-105534-9586ba#f992356f5a
+
+## L-427 — 2026-12-18 — [crew-builder-ui] A test after test_a inherited the 1280x775 window and read "cu
+- What: [crew-builder-ui] A test after test_a inherited the 1280x775 window and read "cut" labels => rule: a test that asserts layout sets its own size first (1920x1080) and settles.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-124143-b96507#0a60441b6d

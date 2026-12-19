@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-ui-tables-and-results-from-data-and-ml
-description: "Use when the UI changes how it builds a training table, a TEM join, a run config or a prediction and its saved files: open it before the edit, since a wrong table still trains and only its proofs show it."
+description: "Use when the UI builds or shows a training table, a TEM join, load notes or warnings, a run config, a row count from ml, or saved predictions: a wrong table still trains, and only a proof on the real object shows it."
 ---
 
 # tables-and-results-from-data-and-ml
@@ -156,8 +156,19 @@ Example: `semlab/ui/tabs/placing.py` reads `check_var`; a test sets the three re
 
 Lessons: L-394
 
+### Prove a claim about another role's object on the real one: where a field lives, a row count, one image alive at a time
+
+Name a request gives for a field is not where the text lives: print the real object in the test (a say line) before you show it. A row count taken from builder-ml's hand-built table is checked on the UI's own table by wafer and site before it is pinned; say the difference, do not force it. "One image at a time" is proved with a weakref count at each read (alive at read, alive after), not by reading the loop.
+
+Why: a model table has no `.warnings`; the collection load's notes are `prep.warnings`, and `getattr(tbl, "warnings")` left the warning room empty (L-425). The expected 510 rows came from a hand-built table and the UI's recipe gave 540, since W01 made by hand has no gate (L-426). A counting reader showed 1 image alive where ml's code was said to hold one (L-436). All three are stub lessons, written from their What.
+
+Example: in the test print `prep.warnings` next to the table before the room reads it; count rows by wafer and site on `App.prepared(..., training=True)` against the number from ml.
+
+Lessons: L-425, L-426, L-436
+
 ## Before hand-back
 
+- Each number or field taken from another role's object is read on the UI's own object in the test.
 - Grep your change for `prepare_table(` on a collection path: a new one in the Model tab or Predict is a stack, unless it is the `_Whole` fallback with its note.
 - For a per-member change, the handoff quotes the comparison: files equal of all, single-csv targets equal, and the 20-set note list before and after.
 - Each new `notes` entry has a reader that shows it, and a note about every csv stands once in the page notes; each new ml config field is sent and read back by a test.

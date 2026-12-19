@@ -1,0 +1,441 @@
+"""W13-profile-export (decision D-61): the point in use of the lines kind, marked, and "Save profile..." (a profile the user
+can keep and read without the application; only the owner runs real images, so this is how the owner judges the algorithm).
+
+Pure parts and thread jobs, no widget (the page is `tabs/placing_save.py`):
+
+- the words of the point in use ("peak top (default)", "geometric centre (chosen by you)") and the marker colours shared with
+  the image's layers and both profile views;
+- `marker_positions`: where the lines stand on a projection (the point in use, the other point, the lines not found), one
+  mark per csv row (y projection) or csv column (x projection);
+- `plan_job`: the files a save writes, which of them exist;
+- `save_site_job`: one site read on its own (one image at a time, `SiteImages`), its profile csv (x and y), its rows of
+  the one `positions_<csv>_<care area>.csv`, the optional image with the markers, and what the page needs to draw the two
+  profile PNGs on the Tk thread (`profile_series`, `export_profile`: semlab.plot's LineChart and its `export_png`).
+
+Nothing here imports numpy, pandas, PIL or semlab.plot at module level (tests/ui/test_layering.py).
+"""
+import os
+import re
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+POINTS = ("peak", "centre")
+POINT_NAMES = {"peak": "peak top", "centre": "geometric centre"}
+POINT_RGB = {"peak": (64, 192, 255), "centre": (232, 89, 12)}     # the peak top: a blue dot, the centre: an orange square
+LOST_RGB = (240, 62, 62)                                          # not found: a red cross
+# in the saved PNGs the same hues, darker where a thin line has to stand out on white
+INK = {"peak": "#1c7ed6", "centre": "#e8590c", "lost": "#e03131"}
+PROFILE_INK, RAW_INK = "#3c4b5c", "#9aa7b5"
+DEFAULT_MIN_MATCH, DEFAULT_MIN_AMP = 0.5, 0.3
+
+POSITION_COLUMNS = ("csv", "care_area", "site", "row", "col", "csv_x", "csv_y", "csv_local_x", "csv_local_y",
+                    "csv_pixel_x", "csv_pixel_y", "level2_pixel_x", "level2_pixel_y", "peak_top_x", "peak_top_y",
+                    "centre_x", "centre_y", "point_in_use", "x", "y", "found", "match", "height", "reason")
+PNG_SIZE = (1200, 400)          # the chart's size; export_png at scale 2 writes 2400 x 800
+
+
+# --------------------------------------------------------------------------------------------- the words
+
+def point_words(point: str, chosen: bool) -> str:
+    """'peak top (default)' until the user switches; 'geometric centre (chosen by you)' (also 'peak top (chosen by you)' when
+    the user put it back: the default is what nobody chose)."""
+    name = POINT_NAMES.get(point, str(point))
+    return "%s (default)" % name if point == "peak" and not chosen else "%s (chosen by you)" % name
+
+
+def best_words(point: str, chosen: bool) -> str:
+    """The Refine row's label, short because its room is (the row under it says "Best point"): 'peak top (default)', 'centre
+    (chosen by you)'; the whole sentence ('Best point: geometric centre (chosen by you)') stands in the tip and the files."""
+    name = "centre" if point == "centre" else POINT_NAMES.get(point, str(point))
+    return "%s (default)" % name if point == "peak" and not chosen else "%s (chosen by you)" % name
+
+
+def legend_words(point: str) -> str:
+    """The three kinds of marker in words (the best-point label's tip and the image PNG's legend)."""
+    other = "centre" if point == "peak" else "peak"
+    shape = {"peak": "dot", "centre": "square"}
+    return ("%s (%s) is the point in use; the %s (%s) is the other point, fainter; a red cross is a line not found, "
+            "at its csv position" % (POINT_NAMES[point].capitalize(), shape[point], POINT_NAMES[other], shape[other]))
+
+
+def faint(rgb: Sequence[int], share: float = 0.55) -> Tuple[int, int, int]:
+    """`rgb` washed towards white (the other point)."""
+    return tuple(int(round(v + (255 - v) * share)) for v in rgb)        # type: ignore
+
+
+def hex_of(rgb: Sequence[int]) -> str:
+    return "#%02x%02x%02x" % (int(rgb[0]), int(rgb[1]), int(rgb[2]))
+
+
+# --------------------------------------------------------------------------------------------- where the lines stand
+
+def marker_positions(m: Dict[str, Any], axis: str, point: str) -> Dict[str, Any]:
+    """The marks of one site on its projection. `m`: a site of the page's lines set ({peak, centre (n x 2), found, rc: (ROW, COL)
+    or None}). The y projection reads the y of the points and groups them by csv ROW, the x projection the x and the csv COL
+    (the same row has the same height in every column, a profile is pooled over them): one mark per group, the median of the
+    group's found lines. {use, other, lost: sorted pixel arrays}; a group with no line found gives one `lost` mark at the
+    csv's own (level-2) position, which is where a line not found stays."""
+    import numpy as np
+    c = 1 if axis == "y" else 0
+    use = np.asarray(m[point], dtype=np.float64).reshape(-1, 2)
+    oth = np.asarray(m["centre" if point == "peak" else "peak"], dtype=np.float64).reshape(-1, 2)
+    found = np.asarray(m["found"], dtype=bool)
+    rc = m.get("rc")
+    n = len(found)
+    key = None
+    if rc is not None:
+        k = np.asarray(rc[0] if axis == "y" else rc[1])
+        if len(k) == n:
+            key = k.astype(np.int64)
+    if key is None or (key < 0).all():
+        key = np.round(use[:, c] * 2).astype(np.int64)          # no grid cell: one group per half pixel
+    u, o, lost = [], [], []
+    for g in np.unique(key):
+        idx = np.flatnonzero(key == g)
+        f = idx[found[idx] & np.isfinite(use[idx, c])]
+        if len(f):
+            u.append(float(np.median(use[f, c])))
+            v = oth[f, c]
+            v = v[np.isfinite(v)]
+            if len(v):
+                o.append(float(np.median(v)))
+        else:
+            v = use[idx, c]
+            v = v[np.isfinite(v)]
+            if len(v):
+                lost.append(float(np.median(v)))
+    return {"use": np.sort(np.asarray(u)), "other": np.sort(np.asarray(o)), "lost": np.sort(np.asarray(lost))}
+
+
+def reason_of(found: bool, match: float, amp: float, kind: int, args: Dict[str, Any]) -> str:
+    """Why a line is not found, in words ('' when found)."""
+    if found:
+        return ""
+    if kind < 0 or match != match:
+        return "no level-2 point: the comb of the csv's lines did not reach this line"
+    least_m = args.get("min_match")
+    least_a = args.get("min_amp")
+    lm = DEFAULT_MIN_MATCH if least_m is None else float(least_m)
+    la = DEFAULT_MIN_AMP if least_a is None else float(least_a)
+    if match < lm:
+        return "match %.2f is under the least match %.2f" % (match, lm)
+    if amp == amp and amp < la:
+        return "height %.2f is under the least height %.2f" % (amp, la)
+    return "not found"
+
+
+# --------------------------------------------------------------------------------------------- file names
+
+def safe(text: Any) -> str:
+    """A piece of a file name: the csv's shown name, the care area. No path separator, no space, nothing Windows refuses."""
+    s = re.sub(r'[\\/:*?"<>|\s]+', "_", str(text)).strip("._")
+    return s or "x"
+
+
+def names_of(csv: str, ca: str, sites: Sequence[int], with_image: bool) -> Dict[str, Any]:
+    """The file names of a save: {positions, sites: {site: {x_csv, y_csv, x_png, y_png, image}}}; each carries the csv's
+    name, the care area and the site."""
+    stem = "%s_%s" % (safe(csv), safe(ca or "none"))
+    out = {"positions": "positions_%s.csv" % stem, "sites": {}}
+    for s in sites:
+        base = "%s_site%d" % (stem, int(s))
+        d = {"x_csv": "profile_%s_x.csv" % base, "y_csv": "profile_%s_y.csv" % base,
+             "x_png": "profile_%s_x.png" % base, "y_png": "profile_%s_y.png" % base}
+        if with_image:
+            d["image"] = "image_%s.png" % base
+        out["sites"][int(s)] = d
+    return out
+
+
+def all_names(names: Dict[str, Any]) -> List[str]:
+    out = [names["positions"]]
+    for s in sorted(names["sites"]):
+        out.extend(names["sites"][s][k] for k in sorted(names["sites"][s]))
+    return out
+
+
+def plan_job(ctx: Any, folder: str, csv: str, ca: str, sites: Sequence[int], with_image: bool) -> Dict[str, Any]:
+    """What a save would write into `folder`, and which of those files are there already (the page asks once)."""
+    if not os.path.isdir(folder):
+        raise OSError("The folder %r does not exist." % os.path.basename(str(folder).rstrip("\\/")))
+    names = names_of(csv, ca, sites, with_image)
+    every = all_names(names)
+    ctx.check()
+    return {"names": names, "files": every, "existing": [n for n in every if os.path.exists(os.path.join(folder, n))],
+            "folder": folder}
+
+
+# --------------------------------------------------------------------------------------------- one site
+
+def _f(v: Any) -> str:
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return ""
+    return "" if x != x else "%.6g" % x
+
+
+def _align(pos: Any, m: Dict[str, Any]) -> Any:
+    """For each line of the model the index of its row in `pos` (-1 where the csv has none): by SRCROW when the model keeps it,
+    else row for row."""
+    import numpy as np
+    n = len(m["found"])
+    src = m.get("srcrow")
+    if src is None or "SRCROW" not in getattr(pos, "columns", []):
+        idx = np.full(n, -1, dtype=np.int64)
+        k = min(n, len(pos))
+        idx[:k] = np.arange(k)
+        return idx
+    where = dict((int(s), i) for i, s in enumerate(pos["SRCROW"].to_numpy()))
+    return np.array([where.get(int(s), -1) for s in np.asarray(src)], dtype=np.int64)
+
+
+def positions_rows(spec: Dict[str, Any], site: int, m: Dict[str, Any], pos: Any, csv_px: Any,
+                   level2: Any) -> List[List[str]]:
+    """One row per line asked for (the csv's rows of the site): the numbers are the lines set's (`peak`, `centre`, `match`,
+    `amp`, `found`), the csv's own coordinates and pixels beside them."""
+    import numpy as np
+    n = len(m["found"])
+    idx = _align(pos, m)
+    point = spec["point"]
+    use = np.asarray(m[point], dtype=np.float64)
+    pk, ce = np.asarray(m["peak"], dtype=np.float64), np.asarray(m["centre"], dtype=np.float64)
+    nan = float("nan")
+    rc = m.get("rc")
+    rows = []
+    for i in range(n):
+        j = int(idx[i])
+        have = j >= 0
+        row, col = (int(rc[0][i]), int(rc[1][i])) if rc is not None and i < len(rc[0]) else (
+            (int(pos["ROW"].iloc[j]), int(pos["COL"].iloc[j])) if have else (-1, -1))
+        g = (lambda name: float(pos[name].iloc[j]) if have and name in pos.columns else nan)
+        cp = csv_px[j] if csv_px is not None and have and j < len(csv_px) else (nan, nan)
+        l2 = level2[i] if level2 is not None and i < len(level2) else (nan, nan)
+        f = bool(m["found"][i])
+        amp = float(m["amp"][i]) if "amp" in m and i < len(m["amp"]) else nan
+        kind = int(m["kind"][i]) if "kind" in m and i < len(m["kind"]) else 0
+        if not f and (l2 is None or not np.isfinite(l2).all()) and np.isfinite(use[i]).all():
+            l2 = use[i]                      # a line not found stays at level 2: the point in use is it
+        rows.append([spec["csv"], spec["ca"], str(int(site)), str(row), str(col), _f(g("WAFERXREL")), _f(g("WAFERYREL")),
+                     _f(g("XLOCAL")), _f(g("YLOCAL")), _f(cp[0]), _f(cp[1]), _f(l2[0]), _f(l2[1]), _f(pk[i, 0]),
+                     _f(pk[i, 1]), _f(ce[i, 0]), _f(ce[i, 1]), POINT_NAMES[point], _f(use[i, 0]), _f(use[i, 1]),
+                     "yes" if f else "no", _f(m["match"][i]), _f(amp),
+                     reason_of(f, float(m["match"][i]), amp, kind, spec.get("args") or {})])
+    return rows
+
+
+def write_rows(path: str, header: Sequence[str], rows: Sequence[Sequence[str]], append: bool = False) -> None:
+    import csv
+    with open(path, "a" if append else "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        if not append:
+            w.writerow(list(header))
+        w.writerows(rows)
+
+
+def profile_rows(values: Any, start: int, nm: Optional[float], smooth_px: Optional[float]) -> Tuple[List[str], List[List[str]]]:
+    """The profile csv: position (pixel; nm when the pixel size is known), the value and, when the user set a smoothing, the
+    profile smoothed by that Gaussian."""
+    import numpy as np
+    v = np.asarray(values, dtype=np.float64)
+    pos = int(start) + np.arange(len(v))
+    cols = [pos.astype(np.float64)]
+    head = ["position_px"]
+    if nm:
+        cols.append(pos * float(nm))
+        head.append("position_nm")
+    cols.append(v)
+    head.append("value")
+    if smooth_px:
+        from scipy.ndimage import gaussian_filter1d
+        cols.append(gaussian_filter1d(v, float(smooth_px), mode="nearest"))
+        head.append("smoothed_gauss_%gpx" % float(smooth_px))
+    return head, [[("%d" % c[i]) if k == 0 else _f(c[i]) for k, c in enumerate(cols)] for i in range(len(v))]
+
+
+def _font(size: int) -> Any:
+    from PIL import ImageFont
+    for name in ("segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"):
+        try:
+            return ImageFont.truetype(name, size)
+        except (OSError, ValueError):
+            continue
+    return ImageFont.load_default()
+
+
+def image_png(arr: Any, m: Dict[str, Any], point: str, path: str, title: str) -> None:
+    """The site's image with the markers, for the file: the point in use (dot / square), the other point fainter, a red cross
+    where a line was not found; a title above and the legend under the image, never over it."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from semlab.ui import placing_jobs as pj
+    img = pj._stretched(arr).convert("RGB")
+    w, h = img.size
+    d = ImageDraw.Draw(img)
+    r = max(4.0, 0.0038 * max(w, h))
+    lw = max(1, int(round(r / 3)))
+    found = np.asarray(m["found"], dtype=bool)
+    other = "centre" if point == "peak" else "peak"
+
+    def put(pts: Any, kind: str, rgb: Sequence[int]) -> None:
+        for x, y in np.asarray(pts, dtype=np.float64).reshape(-1, 2):
+            if not (np.isfinite(x) and np.isfinite(y)):
+                continue
+            X, Y = x + 0.5, y + 0.5
+            if kind == "dot":
+                d.ellipse([X - r, Y - r, X + r, Y + r], fill=tuple(rgb))
+            elif kind == "square":
+                d.rectangle([X - r, Y - r, X + r, Y + r], fill=tuple(rgb))
+            else:
+                d.line([(X - r * 1.4, Y - r * 1.4), (X + r * 1.4, Y + r * 1.4)], fill=tuple(rgb), width=lw + 1)
+                d.line([(X - r * 1.4, Y + r * 1.4), (X + r * 1.4, Y - r * 1.4)], fill=tuple(rgb), width=lw + 1)
+    shape = {"peak": "dot", "centre": "square"}
+    put(np.asarray(m[other])[found], shape[other], faint(POINT_RGB[other], 0.35))
+    put(np.asarray(m[point])[found], shape[point], POINT_RGB[point])
+    put(np.asarray(m[point])[~found], "cross", LOST_RGB)
+    fs = max(14, int(round(0.016 * max(w, h))))
+    big, small = _font(int(fs * 1.25)), _font(fs)
+    top, bottom = int(fs * 2.6), int(fs * 2.4)
+    out = Image.new("RGB", (w, h + top + bottom), "white")
+    out.paste(img, (0, top))
+    o = ImageDraw.Draw(out)
+    o.text((fs, int(fs * 0.7)), title, fill=(40, 40, 40), font=big)
+    y = top + h + int(fs * 0.7)
+    x = fs
+    for kind, rgb, text in ((shape[point], POINT_RGB[point], "%s, in use" % POINT_NAMES[point]),
+                            (shape[other], faint(POINT_RGB[other], 0.35), "%s, the other point (fainter)" % POINT_NAMES[other]),
+                            ("cross", LOST_RGB, "not found, at its csv position")):
+        cx, cy = x + fs * 0.5, y + fs * 0.6
+        if kind == "dot":
+            o.ellipse([cx - fs * 0.4, cy - fs * 0.4, cx + fs * 0.4, cy + fs * 0.4], fill=tuple(rgb))
+        elif kind == "square":
+            o.rectangle([cx - fs * 0.4, cy - fs * 0.4, cx + fs * 0.4, cy + fs * 0.4], fill=tuple(rgb))
+        else:
+            o.line([(cx - fs * 0.5, cy - fs * 0.5), (cx + fs * 0.5, cy + fs * 0.5)], fill=tuple(rgb), width=3)
+            o.line([(cx - fs * 0.5, cy + fs * 0.5), (cx + fs * 0.5, cy - fs * 0.5)], fill=tuple(rgb), width=3)
+        o.text((x + fs * 1.3, y), text, fill=(40, 40, 40), font=small)
+        x += int(fs * 1.6 + o.textlength(text, font=small) + fs * 1.5) if hasattr(o, "textlength") else int(fs * 20)
+    out.save(path, "PNG")
+
+
+def save_site_job(ctx: Any, ws: Any, spec: Dict[str, Any], site: int, first: bool) -> Dict[str, Any]:
+    """One site of a save (a thread job: it reads the site's image alone, as `SiteImages` gives it): its two profile csv, its
+    rows of the positions csv (the first site starts the file, the others append), the image with the markers when asked,
+    and the data of the two profile PNGs (drawn by the page on the Tk thread: `profile_series`)."""
+    import numpy as np
+    from semlab.ui import placing_jobs as pj
+    from semlab.ui.siteimage import SiteImages
+    site = int(site)
+    folder = spec["folder"]
+    nm = spec["names"]["sites"][site]
+    m = spec["sites"][site]
+    arr = SiteImages(ws, int(spec["did"]), int(spec["crop"])).get(site, spec["channel"])()
+    ctx.check()
+    L = pj.lines_profile_of(arr, spec["roi_x"], spec["roi_y"], spec["pol_x"], spec["pol_y"], spec["x_pitch"],
+                            spec["smooth_px"])
+    ctx.check()
+    px = spec["pixel_nm"]
+    if px is None:
+        ps = pj.site_pixel_size(ws, int(spec["did"]), site).get("pixel_sizes")
+        px = float(ps[0]) if ps else None
+    pos = ws.site_positions(int(spec["did"]), site, carearea=spec["ca"])
+    size = (int(arr.shape[1]), int(arr.shape[0]) + int(spec["crop"] or 0))
+    stored = spec.get("stored")
+    csv_px = pj.placed(pos, stored, size, (spec.get("offsets") or {}).get(site)) if stored is not None else None
+    rows = positions_rows(spec, site, m, pos, csv_px, (spec.get("level2") or {}).get(site))
+    write_rows(os.path.join(folder, spec["names"]["positions"]), POSITION_COLUMNS, rows, append=not first)
+    written = [spec["names"]["positions"]] if first else []
+    charts = []
+    smooth = spec["smooth_px"]
+    for axis in ("x", "y"):
+        if axis == "x":
+            vals, start = L["x_profile"].x, L["x_profile"].x_start
+        else:
+            vals, start = L["y"], L["y_start"]
+        if vals is None:
+            continue
+        head, body = profile_rows(vals, start, px, smooth)
+        write_rows(os.path.join(folder, nm[axis + "_csv"]), head, body)
+        written.append(nm[axis + "_csv"])
+        sm = None
+        if smooth:
+            from scipy.ndimage import gaussian_filter1d
+            sm = gaussian_filter1d(np.asarray(vals, dtype=np.float64), float(smooth), mode="nearest")
+        charts.append({"axis": axis, "values": np.asarray(vals, dtype=np.float64), "start": int(start), "smoothed": sm,
+                       "smooth_px": smooth, "marks": marker_positions(m, axis, spec["point"]),
+                       "dark": (spec["pol_x"] if axis == "x" else spec["pol_y"]) == "dark",
+                       "path": os.path.join(folder, nm[axis + "_png"]), "name": nm[axis + "_png"], "nm_per_px": px,
+                       "title": "%s   care area %s   site %d   %s   %s projection   best point: %s" % (
+                           spec["csv"], spec["ca"] or "(none)", site, spec["channel_label"], axis,
+                           point_words(spec["point"], spec["chosen"]))})
+    if spec.get("with_image"):
+        image_png(arr, m, spec["point"], os.path.join(folder, nm["image"]),
+                  "%s   care area %s   site %d   %s   best point: %s" % (
+                      spec["csv"], spec["ca"] or "(none)", site, spec["channel_label"],
+                      point_words(spec["point"], spec["chosen"])))
+        written.append(nm["image"])
+    ctx.check()
+    n_lost = int((~np.asarray(m["found"], dtype=bool)).sum())
+    return {"site": site, "charts": charts, "written": written, "n_lines": len(rows), "n_lost": n_lost,
+            "words": L.get("words", "")}
+
+
+# --------------------------------------------------------------------------------------------- the profile PNG (Tk thread)
+
+def profile_series(c: Dict[str, Any], point: str) -> List[Any]:
+    """The `semlab.plot.LineSeries` of one profile PNG: the profile (the raw one beside the smoothed one when the user set a
+    smoothing), then the other point's stems (faint), the point in use's stems and the lines not found (dashed, over the full
+    height) at their csv positions. Each is one series with a legend name carrying its count."""
+    import numpy as np
+    from semlab.plot import LineSeries
+    v, u = c["values"], c["start"] + np.arange(len(c["values"]), dtype=np.float64)
+    out = []
+    if c.get("smoothed") is not None:
+        out.append(LineSeries("profile (raw)", v, u, color=RAW_INK, width=0.6, emphasis=True))
+        out.append(LineSeries("profile (smoothed %g px)" % float(c["smooth_px"]), c["smoothed"], u, color=PROFILE_INK,
+                              width=1.0, emphasis=True))
+    else:
+        out.append(LineSeries("profile", v, u, color=PROFILE_INK, width=1.0, emphasis=True))
+    fin = v[np.isfinite(v)]
+    lo, hi = (float(fin.min()), float(fin.max())) if len(fin) else (0.0, 1.0)
+    marks = c["marks"]
+    other = "centre" if point == "peak" else "peak"
+
+    span = (hi - lo) or 1.0
+    dark = bool(c.get("dark"))
+
+    def stems(name: str, pos: Any, colour: str, full: bool, dashed: bool, width: float) -> Any:
+        pos = np.asarray(pos, dtype=np.float64)
+        if not len(pos):
+            return LineSeries("%s (0)" % name, [np.nan], [np.nan], color=colour, width=width, emphasis=True,
+                              dashed=dashed)
+        at = np.interp(pos, u, v)
+        if full:                                    # not found: the whole height, at its csv position
+            lo_, hi_ = np.full(len(pos), lo), np.full(len(pos), hi)
+        elif dark:                                  # a gap (a minimum): a stem standing up from it
+            lo_, hi_ = at, at + 0.25 * span
+        else:                                       # a line (a maximum): a stem from the floor up to its top
+            lo_, hi_ = np.full(len(pos), lo), at
+        x = np.column_stack([pos, pos, np.full(len(pos), np.nan)]).ravel()
+        y = np.column_stack([lo_, hi_, np.full(len(pos), np.nan)]).ravel()
+        return LineSeries("%s (%d)" % (name, len(pos)), y, x, color=colour, width=width, emphasis=True, dashed=dashed)
+    short = {"peak": "peak top", "centre": "centre"}      # the legend's room is narrow: the names stay whole
+    out.append(stems("%s, other" % short[other], marks["other"], hex_of(faint(POINT_RGB[other], 0.3)), False, False, 0.7))
+    out.append(stems("%s, in use" % short[point], marks["use"], INK[point], False, False, 0.8))
+    out.append(stems("not found", marks["lost"], INK["lost"], True, True, 0.8))
+    return out
+
+
+def unit_words(nm: Optional[float]) -> str:
+    return "pixel; 1 pixel = %g nm" % nm if nm else "pixel; the pixel size is not known"
+
+
+def export_profile(chart: Any, c: Dict[str, Any], point: str) -> None:
+    """Draw one profile on `chart` (a LineChart that was never mapped, `PNG_SIZE`) and write its PNG (`export_png`, scale 2)."""
+    nm = c.get("nm_per_px")
+    chart.set_scale(1.0)
+    with chart.batch():
+        chart.set_series(profile_series(c, point))
+        chart.set_title(c["title"])
+        chart.set_axis_labels("Image %s (%s)" % ("x" if c["axis"] == "x" else "y", unit_words(nm)),
+                              "Mean gray value (%s projection)" % c["axis"])
+    chart.export_png(c["path"], scale=2)

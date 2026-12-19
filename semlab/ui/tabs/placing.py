@@ -32,6 +32,7 @@ from semlab.ui import placing_jobs as pj
 from semlab.ui import theme
 from semlab.ui.images_jobs import channel_label
 from semlab.ui.tabs.placing_lines import LinesMixin
+from semlab.ui.tabs.placing_save import SaveMixin
 from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.segmented import Segmented
 from semlab.ui.widgets.tooltip import Tooltip
@@ -46,7 +47,7 @@ NOT_FOUND = (240, 62, 62)   # a position whose structure was not found: a red cr
 BEST = (232, 89, 12)
 
 
-class PlacePage(LinesMixin, object):
+class PlacePage(LinesMixin, SaveMixin, object):
     """Built into the Images tab's main card (its page "place"); the tab forwards `act_place_<name>` and its
     `test_state()["place"]` is `page_state()`."""
 
@@ -102,6 +103,7 @@ class PlacePage(LinesMixin, object):
         self._placed = None         # type: Any
         self._ch_pairs = []         # type: List[tuple]
         self._lines_init()
+        self._save_init()
         self._build()
 
     # ===================================================================================== layout
@@ -374,6 +376,7 @@ class PlacePage(LinesMixin, object):
         self.refine_btn.pack(side="left")
         self.take_btn = ttk.Button(r, text="Take in", width=-4, command=lambda: self.act_take_in())
         self.take_btn.pack(side="left", padx=(P(3), 0))
+        self._build_save_button(r)          # W13 (D-61): Save profile..., in the row that was there
         self.best_label = CutLabel(r, text="Best point: the centre", style="Muted.TLabel")
         self.best_label.pack(side="left", fill="x", expand=True, padx=(P(6), 0))
         # D-57 (W10-ui-fsw-compare): Best point, Compare and the strip's half width; there in both structures
@@ -1984,12 +1987,14 @@ class PlacePage(LinesMixin, object):
         self._say()
 
     def act_cancel(self) -> None:
+        saving = self._save is not None
         for v in ("site", "profile", "pin", "fit_build", "fit", "refine_build", "refine", "score_build", "score",
                   "map_build", "map", "flip_build", "flip", "lines_profile"):
             self.app.jobs.cancel_key(self.tab.key("place_" + v))
+        self._save_cancel()
         self.running.clear()
         self.bar_busy.configure(mode="determinate", value=0.0)
-        self.message = "Cancelled."
+        self.message = self.save_words if saving else "Cancelled."
         self._say()
 
     def _enable(self) -> None:

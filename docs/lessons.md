@@ -3132,3 +3132,31 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261219-024701-45cfd1#43d8430e51
+
+## L-448 — 2026-12-19 — [crew-steward] I put a new rule into layout-fits-1280 and the plan failed by one
+- What: [crew-steward] I put a new rule into layout-fits-1280 and the plan failed by one rule over 15 (also in tables) => rule: count a topic's rules before adding one, and merge the new lesson into the nearest existing rule first.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-102039-ace2bb#1caba7a000
+
+## L-449 — 2026-12-19 — [crew-builder-ui] `TabBase.draw_turn` sets `app.drawn_at` after its fn returns,
+- What: [crew-builder-ui] `TabBase.draw_turn` sets `app.drawn_at` after its fn returns, so a chain started inside the fn ran the next export in the same Tk pass (max stall 106-132 ms instead of 50-68) => rule: chain the next chart or step of a draw sequence with `tab.debounce(name, 1, ...)` after the fn, never by calling `draw_turn` again from inside it.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-102227-b26744#0611f9461c
+
+## L-450 — 2026-12-19 — [crew-builder-ui] My first Refine capture showed the new label cut to "Best poin
+- What: [crew-builder-ui] My first Refine capture showed the new label cut to "Best point: peak top ..." (the word "(default)" the owner asked to see was the part cut), while all the tests passed on the whole text => rule: a text the owner must read in a fixed-room row is read in the 1920 x 1080 capture first and written short enough to be whole there, the long form in the tip.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-102227-b26744#7e5e226e85
+
+## L-451 — 2026-12-19 — [crew-builder-ui] `export_png`'s time was guessed as render time; cProfile showe
+- What: [crew-builder-ui] `export_png`'s time was guessed as render time; cProfile showed 75 % of it in the PNG encoder => rule: profile a per-call cost (cProfile, three calls) before deciding where it can run.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-102227-b26744#1fbf8f65c7

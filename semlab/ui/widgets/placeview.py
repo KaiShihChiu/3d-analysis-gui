@@ -420,6 +420,8 @@ class ProfileView(tk.Canvas):
         self._picked = None         # type: Optional[float]
         self._note = "No profile yet"
         self._dark = False
+        self._marks = None          # type: Any   W13: {"use", "other", "lost": positions, "point": "peak" | "centre"}
+        self._marks_drawn = {"use": 0, "other": 0, "lost": 0}      # the marks inside the view at the last draw
         self._click_cb = on_click
         self.draws = 0
         self.bind("<Configure>", lambda e=None: self.draw(), add="+")
@@ -442,6 +444,19 @@ class ProfileView(tk.Canvas):
         self._picked = None if px is None else float(px)
         self.draw()
 
+    def set_marks(self, marks: Optional[Dict[str, Any]], point: str = "peak", redraw: bool = True) -> None:
+        """W13 (D-61): where the lines of the site stand at the point in use (`use`: a dot for the peak top, a square for the
+        geometric centre), at the other point (`other`, fainter) and where a line was not found (`lost`, a red cross at its
+        csv position). Positions along the profile, in image pixels; None clears them. `redraw` False: the caller draws next
+        (a profile set right after)."""
+        if marks is None and self._marks is None:
+            return
+        self._marks = None if marks is None else {
+            "use": [float(v) for v in marks["use"]], "other": [float(v) for v in marks["other"]],
+            "lost": [float(v) for v in marks["lost"]], "point": point}
+        if redraw:
+            self.draw()
+
     def set_note(self, text: str) -> None:
         self._note = text or ""
         if self._vals is None:
@@ -450,13 +465,18 @@ class ProfileView(tk.Canvas):
     def clear_profile(self, note: str = "No profile yet") -> None:
         self._vals = None
         self._peaks, self._ticks, self._tick_off, self._picked = [], [], [], None
+        self._marks = None
         self._note = note
         self.draw()
 
     def page_state(self) -> Dict[str, Any]:
+        mk = self._marks
         return {"n": 0 if self._vals is None else len(self._vals), "peaks": len(self._peaks),
                 "ticks": len(self._ticks), "off": sum(1 for v in self._tick_off if v), "picked": self._picked,
-                "note": self._note if self._vals is None else ""}
+                "note": self._note if self._vals is None else "",
+                "marks": None if mk is None else {"use": len(mk["use"]), "other": len(mk["other"]),
+                                                  "lost": len(mk["lost"]), "point": mk["point"],
+                                                  "drawn": dict(self._marks_drawn)}}
 
     def _map(self) -> Optional[tuple]:
         vm = self._img_view.view_map(self.axis)
@@ -527,6 +547,7 @@ class ProfileView(tk.Canvas):
             else:
                 x, y = a * c + b, h - 4 - tv * span
                 self.create_polygon(x - 3, y - 5, x + 3, y - 5, x, y - 1, fill=PEAK, outline="")
+        self._draw_marks(v, lo, hi, a, b, w, h, vmin, rng, span)
         # the csv's rows (or columns) as ticks on the side of the image
         for c, off in zip(self._ticks, self._tick_off):
             if not lo - 1 <= c <= hi + 1:
@@ -545,6 +566,42 @@ class ProfileView(tk.Canvas):
             else:
                 x = a * self._picked + b
                 self.create_line(x, 0, x, h, fill=PICK, width=2)
+
+    def _draw_marks(self, v: Any, lo: float, hi: float, a: float, b: float, w: int, h: int, vmin: float, rng: float,
+                    span: float) -> None:
+        """W13: the lines at the point in use (a dot for the peak top, a square for the geometric centre, the colours of the
+        image's markers), at the other point (the same shape, fainter and smaller) and the lines not found (a red cross).
+        Each stands on the curve at its position."""
+        import numpy as np
+        from semlab.ui import profile_save as ps
+        self._marks_drawn = {"use": 0, "other": 0, "lost": 0}
+        mk = self._marks
+        if mk is None:
+            return
+        point = mk["point"]
+        other = "centre" if point == "peak" else "peak"
+        u = self._start + np.arange(len(v), dtype=np.float64)
+        for kind, shape, rgb, r in (("other", "dot" if other == "peak" else "square", ps.faint(ps.POINT_RGB[other], 0.35), 2),
+                                    ("use", "dot" if point == "peak" else "square", ps.POINT_RGB[point], 3),
+                                    ("lost", "cross", ps.LOST_RGB, 4)):
+            col = ps.hex_of(rgb)
+            for c in mk[kind]:
+                if not lo - 1 <= c <= hi + 1:
+                    continue
+                val = float(np.interp(c, u, v))
+                tv = (val - vmin) / rng
+                if self.axis == "y":
+                    x, y = 14 + tv * span, a * c + b
+                else:
+                    x, y = a * c + b, h - 4 - tv * span
+                if shape == "dot":
+                    self.create_oval(x - r, y - r, x + r, y + r, fill=col, outline="")
+                elif shape == "square":
+                    self.create_rectangle(x - r, y - r, x + r, y + r, fill=col, outline="")
+                else:
+                    self.create_line(x - r, y - r, x + r, y + r, fill=col, width=2)
+                    self.create_line(x - r, y + r, x + r, y - r, fill=col, width=2)
+                self._marks_drawn[kind] += 1
 
     def _released(self, e: Any = None) -> None:
         if e is None or self._click_cb is None:

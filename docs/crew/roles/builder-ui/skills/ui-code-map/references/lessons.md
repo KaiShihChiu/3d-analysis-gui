@@ -48,3 +48,31 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-085439-04c3a5#8d9554d1ba
+
+## L-437 — 2026-12-18 — [crew-builder-ui] A test that rewrote a file of the shared fixture tree would ha
+- What: [crew-builder-ui] A test that rewrote a file of the shared fixture tree would have changed it for every test of the process => rule: a test that rewrites image files copies the csv and its folder into its own scratch tree first (as tests/data/test_depth's MixedDepthTest does).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-211127-8df7fb#31179cd11e
+
+## L-440 — 2026-12-18 — [crew-builder-ui] A new test class on the `_Two` fixtures costs a second scan of
+- What: [crew-builder-ui] A new test class on the `_Two` fixtures costs a second scan of both workspaces (about 30 s) on a suite that sits at the check's 900 s limit => rule: put new tests on an existing fixture class (a mixin) and time them with a per-test timer before the whole check.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-223250-7404bb#d6a371932e
+
+## L-441 — 2026-12-18 — [crew-builder-ui] The same mixin test names as the class's own tests silently re
+- What: [crew-builder-ui] The same mixin test names as the class's own tests silently replace them (the mixin's test_1 would have hidden LazyJobTest.test_1) => rule: number a mixin's tests apart from the host's and list the collected names after the move.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-223250-7404bb#151550b5f7
+
+## L-446 — 2026-12-19 — [crew-builder-ui] A scanned workspace copied from a template lacks what the scan
+- What: [crew-builder-ui] A scanned workspace copied from a template lacks what the scan wrote into the data folder (SumEx files): ImgFeatFolders.test_4 failed in the full run only => rule: a shared scanned workspace needs its data folder as the scan left it, and I run the module that uses it before the full suite.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-024701-45cfd1#949f9431cd

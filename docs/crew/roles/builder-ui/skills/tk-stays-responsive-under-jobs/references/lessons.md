@@ -174,3 +174,10 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-105534-9586ba#f41c433594
+
+## L-447 — 2026-12-19 — [crew-builder-ui] Sharing a scanned workspace saved 1-2 s a class, not the 3 s I
+- What: [crew-builder-ui] Sharing a scanned workspace saved 1-2 s a class, not the 3 s I expected, because opening a registered workspace costs 3.3 s of the App's own loading => rule: probe each step of a setUpClass (scan, open, context, close) before choosing what to share; the table of the measurement decides, not the guess.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-024701-45cfd1#43d8430e51

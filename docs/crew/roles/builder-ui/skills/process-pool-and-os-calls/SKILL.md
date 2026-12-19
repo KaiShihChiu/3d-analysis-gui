@@ -1,6 +1,6 @@
 ---
 name: lessons-builder-ui-process-pool-and-os-calls
-description: "Use when you change JobManager's pool, write a probe that can start it, call Win32 through ctypes or name a temp folder the product cleans up: open it before the edit, as a slip there hangs the machine or deletes files and no test fails."
+description: "Use when you change JobManager's pool, hand a function or image reader to a pooled job, start the pool from a probe, call Win32 via ctypes or name a cleaned-up temp folder: a slip hangs the machine, fails to pickle or deletes files."
 ---
 
 # process-pool-and-os-calls
@@ -41,6 +41,16 @@ Why: patching a dataclass the process pool pickles broke pickling.
 Example: in a test of `semlab/runtime/jobs.py` submit a job whose function is a module-level wrapper that stores its arguments and calls the real builder; leave the dataclass as it is.
 
 Lessons: L-387
+
+### An image function for a pooled job is a module-level picklable class holding only a path and the crop
+
+Builder-ml's lazy images reach the UI as functions, but the jobs run in the process pool, and a lambda over the workspace cannot be pickled. Make the reader a module-level class that holds only a path and the crop, resolve the path with one query in the thread job, and read the image in the worker.
+
+Why: a "pass function" over the workspace failed to pickle in the pool (L-435; a stub lesson, written from its What).
+
+Example: `semlab/ui/siteimage.py` `SiteImages` and `size_of(img, crop)` are the UI's side of the site images; a pooled job gets a small class like that, never a closure over `ws`.
+
+Lessons: L-435
 
 ### Declare restype and argtypes for every ctypes handle call and read the side effect back
 

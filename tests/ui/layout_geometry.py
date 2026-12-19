@@ -44,6 +44,8 @@ FIXED = {
                 "place.flip_cb", "place.scale_unit", "place.scale_entry", "place.pixel_entry", "place.pixel_src",
                 # W8-ui-posfeat-rest: "Turn 0 ok" (always there beside Flip), the best point's words
                 "place.turn_ok_btn", "place.best_label",
+                # W13-profile-export (D-61): Save profile... in the Refine pane's first row
+                "place.save_btn",
                 # the Position features page ("posfeat.<attribute>" of tabs/posfeat_page.py PosFeatPage)
                 "posfeat.bar", "posfeat.left", "posfeat.right", "posfeat.roi_panel", "posfeat.keep_btn",
                 "posfeat.act_row", "posfeat.mean_view",

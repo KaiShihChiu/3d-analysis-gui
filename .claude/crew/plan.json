@@ -7264,8 +7264,67 @@
       "wave": "",
       "after": [],
       "needs": "",
+      "status": "done",
+      "added": "2026-12-19T10:19:31",
+      "started": "2026-12-19T10:22:27",
+      "runsBefore": 213,
+      "runs": [
+        "20261219-102227-b26744"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-19T11:07:18",
+      "note": "markers and Save profile built; 3 follow-ups in W13-ui-save-polish"
+    },
+    {
+      "id": "M12-steward-digest",
+      "role": "steward",
+      "title": "Digest builder-ui's loose lessons into its skills (digest due at 10)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-19T10:20:31",
+      "started": "2026-12-19T10:20:38",
+      "runsBefore": 212,
+      "runs": [
+        "20261219-102039-ace2bb"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-19T10:22:13",
+      "note": "10 loose builder-ui lessons placed; check clean"
+    },
+    {
+      "id": "W13-plot-render-image",
+      "role": "builder-plot",
+      "title": "Chart.render_image(scale) returning the Pillow image, and marker kinds on LineSeries with matching legend swatches",
+      "wave": "",
+      "after": [],
+      "needs": "",
       "status": "planned",
-      "added": "2026-12-19T10:19:31"
+      "added": "2026-12-19T10:53:01",
+      "answers": [
+        "E-632"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-632: a public `Chart.render_image(scale=2)` returns the Pillow image the way `export_png` draws it (same fit, same render, on the Tk thread, about 10 ms) and `export_png` uses it, pinned in tests...",
+          "state": "open",
+          "from": "E-632"
+        }
+      ]
+    },
+    {
+      "id": "W13-ui-save-polish",
+      "role": "builder-ui",
+      "title": "Encode saved PNGs off the Tk thread; point markers as shapes; Strip spinner cut at 1920x1080",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-19T10:53:02"
     }
   ]
 }

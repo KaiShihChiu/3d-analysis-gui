@@ -12,7 +12,9 @@ axes against the image is one fact per csv and care area (`set_direction`): the 
 cannot tell, the default stands and two buttons per axis ask the user.
 
 Refine (the Refine page, in both structures): "Best point: Peak top | Geometric centre" (`set_refined_point`, no
-job: both points are found by one refinement and kept), Compare (both points on the image, joined by a line), the
+job: both points are found by one refinement and kept; D-61: the peak top is the default and the words say "(default)",
+then "(chosen by you)"; the point in use is marked on the image and on both profiles, the other point fainter, a line
+not found in red; `tabs/placing_save.py` saves it), Compare (both points on the image, joined by a line), the
 strip's half width (1 to 12 px; a change refines again); the mean line of each kind with both points marked takes the
 mean structure's cell; the list has both y, their difference, the match and found. Nothing moves between Grid and
 Lines, between the points or as results come in (D-55): every widget is there from the start, only its state changes.
@@ -22,6 +24,7 @@ from tkinter import ttk
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from semlab.ui import placing_jobs as pj
+from semlab.ui import profile_save as ps
 from semlab.ui import theme
 from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.segmented import Segmented
@@ -29,9 +32,9 @@ from semlab.ui.widgets.tooltip import Tooltip
 
 ROI_X_COLOR = "#d9b84a"     # the x projection's ROI: a solid amber outline
 ROI_Y_COLOR = "#2f7fd0"     # the y projection's ROI: a dashed blue outline
-PEAK_RGB = (64, 192, 255)   # the peak top: a blue dot
-CENTRE_RGB = (232, 89, 12)  # the geometric centre: an orange square
-LOST_RGB = (240, 62, 62)    # not found: stays at level 2, a red cross
+PEAK_RGB = ps.POINT_RGB["peak"]       # the peak top: a blue dot
+CENTRE_RGB = ps.POINT_RGB["centre"]   # the geometric centre: an orange square
+LOST_RGB = ps.LOST_RGB                # not found: stays at level 2, a red cross
 CSV_RGB = (255, 212, 59)
 LIST_CHUNK = 150            # rows put into the list per Tk pass (a stall over 50 ms is a defect)
 MIN_ROI = 8                 # a ROI is at least this many pixels each way
@@ -97,6 +100,7 @@ class LinesMixin(object):
         self.lines_set = None           # type: Optional[Dict[str, Any]]
         self.refined_raw = None         # type: Any
         self.point = "peak"
+        self.point_chosen = False       # D-61: the peak top is the default; True once the user switched the point
         self.compare = False
         self.strip_half = pj.STRIP_DEFAULT
         self.lines_rc = {}              # type: Dict[int, Any]
@@ -134,6 +138,7 @@ class LinesMixin(object):
         self.roi_note = self.copy_words = self.point_note = ""
         self._point_pending = False
         self._lines_ready = False
+        self.point_chosen = False
         self.adv = dict((k, None) for k in self.adv)
         self.adv_pitch_used, self.adv_msg = None, ""
         self._list_gen += 1
@@ -303,9 +308,11 @@ class LinesMixin(object):
         self.strip_sb.bind("<Return>", lambda e=None: self.act_set_strip(self.strip_var.get()))
         self.strip_sb.bind("<FocusOut>", lambda e=None: self.act_set_strip(self.strip_var.get()))
         Tooltip(fr, lambda e=None: ("Best point: the peak top of each line, or the geometric centre of its extent; both "
-                                    "are found by one refinement and kept, switching needs no job. Compare draws both. "
+                                    "are found by one refinement and kept, switching needs no job. The peak top is the "
+                                    "default. %s. Compare joins the two points of a line. "
                                     "Strip: the strip's half width in pixels (%d to %d) the line's profile is read "
-                                    "over; a change refines again." % (pj.STRIP_MIN, pj.STRIP_MAX)))
+                                    "over; a change refines again." % (ps.legend_words(self.point), pj.STRIP_MIN,
+                                                                       pj.STRIP_MAX)))
         return fr
 
     # ===================================================================================== the structure
@@ -362,6 +369,9 @@ class LinesMixin(object):
             self._lines_set_shown()
         elif not lines:
             self._fill_positions()
+            mean = getattr(self.refined, "mean", None)      # the Grid kind's own words, not the Lines kind's
+            self.best_label.configure(text="Best point: the centre" if mean is None else
+                                      "Best point (%.1f, %.1f)" % tuple(mean.best_point))
         self._say()
 
     def _grid_rows_shown(self) -> None:
@@ -828,6 +838,7 @@ class LinesMixin(object):
         d = self.data
         L = d["lines"]
         px, lp, prof = L["peaks_x"], L["lines"], L["x_profile"]
+        self._profile_marks(redraw=False)       # the new site's marks first: the profiles draw next
         self.xprof.set_profile(prof.x, prof.x_start, px.centres.tolist() if px.found else [], L["pol_x"] == "dark")
         if L["y"] is not None:
             self.yprof.set_profile(L["y"], L["y_start"], lp.centres.tolist() if lp.found else [], L["pol_y"] == "dark")
@@ -1077,6 +1088,8 @@ class LinesMixin(object):
             return False
         changed = point != self.point
         self.point = point
+        if changed:
+            self.point_chosen = True         # D-61: from now on the words say "(chosen by you)"
         self.point_seg.set(point)
         if self.lines_set is None:
             self._lines_shown()
@@ -1087,6 +1100,7 @@ class LinesMixin(object):
         self.line_view.set_point(point)
         self._lines_set_shown()
         self._update_marks()
+        self._profile_marks()
         if changed:
             if self.lines_set.get("stored"):
                 self._submit_point()
@@ -1142,8 +1156,9 @@ class LinesMixin(object):
 
     def _lines_layers(self, site: int, px: Any) -> List[Dict[str, Any]]:
         """The markers of the site on the image under Lines: the csv's positions (amber rings), the point in use (peak top:
-        blue dots, geometric centre: orange squares; a line to the csv's own), with Compare the other point as well and a
-        white line between the two, and a red cross where a line was not found (it stays at level 2)."""
+        blue dots, geometric centre: orange squares; a line to the csv's own), the other point always (D-61: the same
+        shape in its own colour, fainter and smaller; with Compare in full colour with a white line to the point in use),
+        and a red cross where a line was not found (it stays at level 2)."""
         import numpy as np
         m = self.lines_set["sites"][int(site)]
         point = self.point
@@ -1160,6 +1175,10 @@ class LinesMixin(object):
             layers.append({"name": "other point", "px": np.where(found[:, None], oth, np.nan),
                            "rgb": style[other][1], "style": style[other][0], "r": 3.0,
                            "to": np.where(found[:, None], use, np.nan), "line": "#ffffff", "hit": False})
+        else:
+            # D-61: the other point is always there, fainter and smaller, so the two can be compared by eye
+            layers.append({"name": "other point", "px": np.where(found[:, None], oth, np.nan),
+                           "rgb": ps.faint(style[other][1], 0.35), "style": style[other][0], "r": 2.2, "hit": False})
         layers.append({"name": "not found", "px": use[~found], "rgb": LOST_RGB, "style": "cross", "r": 5.0,
                        "hit": False})
         return layers
@@ -1190,20 +1209,42 @@ class LinesMixin(object):
         self._line_tip_text = "\n".join([ml["words"] for ml in m["mean_lines"]] +
                                         ["Strip half width %g px; %d lines, %d not found." % (m["strip_half"], n_all,
                                                                                                n_lost)])
-        note = "Best point: %s" % pj.POINT_WORDS.get(self.point, self.point)
+        note = ps.best_words(self.point, self._point_is_chosen())
         if self.point_note:
             note += "; features at the positions: stale (%s)" % self.point_note
         self.best_label.configure(text=note)
         self.point_seg.set(self.point)
+        self._profile_marks()
         self.strip_var.set(str(int(round(m["strip_half"]))))
         self._fill_lines_list()
         self._enable()
+
+    def _point_is_chosen(self) -> bool:
+        """The point in use is the user's: switched in this window, or a centre kept from before (the default is the peak)."""
+        return bool(self.point_chosen or self.point != "peak")
+
+    def _profile_marks(self, redraw: bool = True) -> None:
+        """D-61: the lines of the site on screen marked on both profiles (the point in use, the other point, the lines not
+        found), from the lines set; cleared when the site has none."""
+        m = None
+        if self.structure == "lines" and self.lines_set is not None and self.site is not None:
+            m = self.lines_set["sites"].get(int(self.site))
+        try:
+            if m is None:
+                self.xprof.set_marks(None, redraw=redraw)
+                self.yprof.set_marks(None, redraw=redraw)
+                return
+            self.xprof.set_marks(ps.marker_positions(m, "x", self.point), self.point, redraw=redraw)
+            self.yprof.set_marks(ps.marker_positions(m, "y", self.point), self.point, redraw=redraw)
+        except tk.TclError:
+            pass
 
     def _lines_results_clear(self) -> None:
         self.lines_set = None
         self.refined_raw = None
         self._list_gen += 1
         self._list_rows = []
+        self._profile_marks()
         try:
             self.line_view.clear()
         except tk.TclError:
@@ -1249,6 +1290,8 @@ class LinesMixin(object):
                 self.lcheck_cb.configure(values=self.check_choices)
             self.lcheck_var.set(self.check or "")
             self.point_seg.set(self.point)
+            if self.structure == "lines" and self.lines_set is None:
+                self.best_label.configure(text=ps.best_words(self.point, self._point_is_chosen()))
             self.compare_var.set(self.compare)
             self.strip_var.set(str(int(self.strip_half)))
         except tk.TclError:
@@ -1280,6 +1323,7 @@ class LinesMixin(object):
             self.point_seg.set_enabled(v, on)
         self.compare_cb.state(st(on))
         self.strip_sb.state(st(on))
+        self._save_enable(on)
         for e in self.adv_entries.values():
             e.state(st(on))
 
@@ -1365,7 +1409,9 @@ class LinesMixin(object):
             "counts": self.lines_count_words, "counts_ok": self.lines_count_ok, "counts_shown": self.counts_label.whole_text,
             "fit": None if self.lines_fit is None else {"sites": len(self.lines_fit.sites),
                                                         "counts_ok": bool(self.lines_fit.counts_ok)},
-            "point": self.point, "compare": self.compare, "strip_half": self.strip_half,
+            "point": self.point, "point_chosen": self._point_is_chosen(),
+            "point_words": ps.point_words(self.point, self._point_is_chosen()), "save": self.save_state(),
+            "compare": self.compare, "strip_half": self.strip_half,
             "set": None if m is None else {"point": m["point"], "strip_half": m["strip_half"], "kinds": m["kinds"],
                                            "sentence": m["sentence"], "stale": m.get("stale", ""),
                                            "stored": bool(m.get("stored")), "sites": sorted(m["sites"]),

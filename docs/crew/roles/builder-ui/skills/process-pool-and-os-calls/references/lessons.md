@@ -34,3 +34,10 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-012210-c26e59#94a08446d9
+
+## L-435 — 2026-12-18 — [crew-builder-ui] builder-ml's lazy images were handed to the UI as "pass functi
+- What: [crew-builder-ui] builder-ml's lazy images were handed to the UI as "pass functions", but the jobs run in the process pool: a lambda over the workspace cannot be pickled => rule: an image function for a pooled job is a module-level picklable class holding only a path and the crop, resolved with one query in the thread job and read in the worker.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-211127-8df7fb#0c5a366f9c

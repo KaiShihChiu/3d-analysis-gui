@@ -124,6 +124,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - The Place bar's first line at 1280 x 775 / 125 % is full: `csv_label` is the flexible part (chars=2); the layout
   test counts a label cut when its request exceeds its width, so a label that must stay whole needs room elsewhere.
 - A probe that starts an App needs `if __name__ == "__main__":` (the process pool re-imports `__main__`).
+- `Chart.export_png` runs on the Tk thread (a LineChart made in an unmapped Frame, 1200 x 400 at scale 2): 48-57 ms, 36 of
+  them Pillow's PNG encoder. One chart per Tk pass, the next step chained by `tab.debounce`, not called inside the
+  `draw_turn` fn (`drawn_at` is set after fn returns, so a chain inside it runs in the same pass).
+- The Refine pane's first row has about 200 px for `best_label` at 1920 x 1080: its text is short ("peak top (default)");
+  the whole sentence goes into a tip and the files.
 
 ## Rules I always follow
 - rewrite handoff.md every run; claim nothing without an artifact
