@@ -7446,8 +7446,10 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
-      "added": "2026-12-20T22:51:15"
+      "status": "running",
+      "added": "2026-12-20T22:51:15",
+      "started": "2026-12-21T00:56:47",
+      "runsBefore": 223
     },
     {
       "id": "W14-ml-grid-memory",
@@ -7456,7 +7458,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-20T23:38:11",
       "answers": [
         "E-645"
@@ -7465,10 +7467,19 @@
         {
           "n": "1",
           "text": "E-645: the peak at 90 sites is within about 2 x the peak at 30, or the memory per site is judged fine for the owner's grids (repeat with `python <scratch>/gridpeak.py N`, a script of mine; ask me t...",
-          "state": "open",
+          "state": "done",
           "from": "E-645"
         }
-      ]
+      ],
+      "started": "2026-12-21T00:56:39",
+      "runsBefore": 222,
+      "runs": [
+        "20261221-005639-093b6d"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-21T01:29:39",
+      "note": "peak 579 MB at 90 sites (was 8734); bit-identical; +11-14 % time with file reads; integration passed"
     }
   ]
 }

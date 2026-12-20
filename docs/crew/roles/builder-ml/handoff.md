@@ -1,21 +1,27 @@
 ## as of
-- run 20261220-215430-b3083a (written by the hook at the hand-back)
-- 2026-12-20 (run id written by the hook at the hand-back)
+- run 20261221-005639-093b6d (written by the hook at the hand-back)
+- 2026-12-21
 ## did
-- **W14-ml-read-curve**: `semlab.ml.read_curve(profile, direction="y", polarity=None, smooth_px=None, x_pitch=None)` in `semlab/ml/fswlines.py`, exported from `semlab.ml` (`__init__` import and `__all__`). It returns the curve the peaks are found on, as a float64 array of the profile's length, turned so that peaks are maxima (dark: negated). y = `line_peaks`' own curve (linear detrend, slow trend out, Gaussian of `smooth_px` or 1/30 pitch); x = `profile_peaks`' curve (linear detrend, Gaussian of a fifth of the pitch, given or found). NaN array where the proposal finds no peaks to read. No existing code changed, so what the refinement finds is the same.
-- What the others are (in the docstring): the x centre is the extent's middle at EDGE_LEVEL on a lighter smoothing; the level-3 refinement (`fswrefine`) matches each line's own strip and reports the line's top, not a maximum of any pooled profile.
-- Test `tests/ml/test_readcurve.py` (5 tests, 12 s) on test_fswlines' fsw fixture (seed 7, 6 sites).
-- Tolerance: y 0.5 px (the parabola's bound; measured worst 0.50) over 48 profiles (bright/dark x smoothing None, 0, 1, 3 px); heights equal the curve's values to 1e-9. x 1.5 px allowed, measured worst 1.03 px (0.93 with the pitch given by hand), the extent middle of a skewed bump. Only seed 7 was run.
+- **W14-ml-grid-memory** (part .1, E-645): done. `refine_positions` kind grid (`semlab/ml/refine.py`) keeps no padded copy and no per-site FFT cache to the end of the call. Each pass over the sites (the mean at level 2, then each round) reads the image (`image_of`), pads it, matches, adds the next mean's patches on the same image, and drops it. The FFT caches of all sites together are held only within one `_Matcher.CACHE_BYTES` (400 MB, shared; sites in order take it while it lasts), else a round makes them again.
+- Also made the search-region build faster, same sums per position: `_chunk` works in blocks of `SUB` = 4 positions (cache-sized; the floor from the chunk's largest square, as before), and `_patches` makes its coordinates in place once. Together this pays for the rebuild.
+- Results identical to the last bit (refined_px, match, found, mean image, settle) at 1, 30 and 90 sites against the old code (np.array_equal, True for all five).
+- Probe (scratch, simulated 2000 x 2000 uint16, 625 positions, pitch 80, function images, one process per count, peak working set via ctypes GetProcessMemoryInfo; psutil is not in .venv):
+  - before: 1 site 305 MB, 30 sites 3051 MB, 90 sites 8734 MB; per site 1.09 / 1.01 / 1.03 s (alone).
+  - after: 1 site 274 MB, 30 sites 576 MB, 90 sites 579 MB; per site 1.14 / 1.15 / 1.18 s. Peak at 90 = 1.0 x the peak at 30.
+  - A/B back to back, 12 sites, function images: before 0.99, 0.99, 1.02 s per site; after 1.10, 1.14, 1.13 s (+11 to +14 %). Same, images given as arrays (no read): before 0.97, 0.97, 0.96; after 0.90, 0.90, 0.94 (-4 to -7 %). So the whole time difference is the two extra reads of each function image per site (rounds = 2: 3 reads, was 1); my probe's read costs 0.08 s each (it makes 4 M noise values), a file read is another number. Timings taken while builder-data ran its tests (CPU shared), the A/B pairs alternating in one session. The 10 % limit is therefore met only when an image is in memory or reads in under about 0.05 s; with the probe's 0.08 s read it is missed by 1 to 4 points.
+- Test `tests/ml/test_refine_memory.py` (3 tests, about 3 s): weakrefs to every padded image (none alive when the next is made, none after; 24 made for 8 sites), the caches of 8 sites within a 2.5-site budget (2 cached, bytes held under the budget), and results identical with cache none vs all kept. Changed `tests/ml/test_refine.py` `LazyImagesTest`: reads are now `sites * (1 + rounds)` (it pinned one read per site).
 ## checks
-- `.venv/Scripts/python.exe -B -m unittest tests.ml.test_readcurve`: `Ran 5 tests in 11.543s`, `OK`. Prints `[read curve y]`, `[read curve x]`, `[read curve timing]` (y 0.25 ms, x 0.17 ms per 2000 samples, budget 20 ms, met).
-- `.venv/Scripts/python.exe checks/builder-ml.py`: `Ran 353 tests in 661.776s`, `OK (skipped=6)`, `OK (builder-ml)`, loop linalg scan OK, groupby scan OK. 661 s of the 780 s limit on a loaded machine (the module adds about 12 s): near it.
-- Not run: the lesson skill scripts other than the check's own; no real SEM image.
+- `.venv/Scripts/python.exe -B -m unittest tests.ml.test_refine_memory tests.ml.test_refine`: first run 1 failure (the old read-count assert, changed); after the change the full check covers both.
+- `.venv/Scripts/python.exe checks/builder-ml.py`: exit 0; printed `OK (builder-ml)`, `OK loop linalg scan: 23 file(s), no linalg or dot call inside a loop`, `OK groupby scan: 23 file(s), 0 finding(s)`, `Ran 356 tests in 513.286s` (builder-data's suite beside it). `[refine timing]` 0.61 to 0.68 s of 2 s.
+- Probe lines as printed: see the numbers under did (one line per count, kept in the scratch folder).
 ## left
-- The x curve is read on the x projection of the ROI as `x_gaps` gives it; a caller pooling x another way gets that curve of what it passes.
-- Seeds other than 7 for the x tolerance not run.
+- The time per site with a function image rises by the extra reads (one per round) and by the rebuilt FFT build; if the owner's file read is slow, the way to avoid it is a larger budget (more memory) or a UI that hands arrays; not done, not asked.
+- semlab.ui callers (placing_jobs) read each ImageFile 1 + rounds times now; `tests/ui/test_lazy_images.py` passes no count of it, not run by me.
+- Seeds other than the probe's one not run; the bit-equality is by the whole arrays at 3 sizes.
 ## Discovered
-- `semlab/ml/fswlines.py` `read_curve` (after `line_peaks`); `tests/ml/test_readcurve.py` (borrows `tests.ml.test_fswlines.wafers()`, so it runs the fixture chain once per process if it runs first).
+- `semlab/ml/refine.py`: `refine_positions` grid loop (passes over sites), `_Matcher(…, cache, keep)`, `_Matcher.cache_bytes`, `SUB`; `tests/ml/test_refine_memory.py`. Probe and old copy of refine.py in the scratch folder (probe.py, env OLD=1 / ARR=1).
 ## Requests
-- to builder-ui: call `semlab.ml.read_curve(profile, "y", polarity, smooth_px)` for the y profile (the same `polarity_y` and `smooth_px` the job used, the pooled profile of `y_profile` or `column_offsets`) and `read_curve(profile, "x", polarity_x, None, x_pitch)` for the x profile; it returns a float64 numpy array of len(profile), peaks as maxima (dark profiles negated, so the values are not the raw grey levels' scale: a trend-free curve around 0), NaN everywhere when no peaks can be read (draw nothing then, leave the csv column empty); MlError for a bad direction, polarity or smoothing outside 0 to 6; cost about 0.25 ms (y) and 0.17 ms (x) for 2000 samples => done when: the csv column `read_on` and the grey line hold this curve against the same positions as `raw`
-## Lessons
 - none
+## Lessons
+- A per-site cache that was fine for one site (a 400 MB cap per site) grew without bound over 90 sites => rule: a cache cap in a loop over sites is one budget for the whole call, and a probe at 1, 30 and 90 sites shows a peak that grows.
+- Splitting an array op into blocks of 4 positions (cache-sized) made the search-region build 30 % faster with the same bits => rule: before accepting a slower rebuild, try the same sums in cache-sized blocks and compare np.array_equal.

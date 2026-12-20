@@ -144,6 +144,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - A search's best |r| (the offset map: 8 ways x 1089 offsets) is judged against the same search on shuffled values
   (`OffsetMap.map_chance`, about 0.45 on 96 positions), never one placement's chance (about 0.2).
 - `fswlines._comb_search`: candidate offsets come in 2 px steps and one 1 px off costs teeth * (1/tau)^2 (76 teeth: 3.3), more than a comb a pair period off that lost two end teeth (2): the best `COMB_STARTS` candidates are all moved onto their lines and the best moved one wins (E-608). Qa's `_csv_site` knows only sites 1..4 (the probe at `--sites 5` or more fails there).
+- Grid refine (W14, E-645): no padded image or FFT cache per site survives its step; every step over sites reads `image_of(s.image)` itself (a function image is read 1 + rounds times), FFT caches share one `_Matcher.CACHE_BYTES`. Memory test `tests/ml/test_refine_memory.py`; probe: 90 sites 2000 x 2000 = 580 MB.
 - Fold notes are counted into warnings by exact text: a note carrying numbers (the alpha-end note,
   prefix `validate._EDGE_NOTE`) is skipped there and summarised per end by `_edge_warnings`.
 

@@ -380,7 +380,9 @@ class LazyImagesTest(unittest.TestCase):
         job = rf.RefineJob(rsites, c.job.pitch_px, c.job.polarity, best_point=c.job.best_point, matrix=c.job.matrix,
                            channel="internal")
         res = rf.refine_positions(job)
-        self.assertEqual(len(reads), len(c.sites))
+        # W14 (E-645): no padded copy is kept between steps, so a function image is read once for the mean at level 2
+        # and once per round (it was once in all, with a padded copy and an FFT cache per site kept to the end)
+        self.assertEqual(len(reads), len(c.sites) * (1 + res.rounds))
         d = max(float(np.nanmax(np.abs(a.refined_px - b.refined_px))) for a, b in zip(res.sites, c.result.sites))
         print("\n[lazy images] %d site fits and %d grid reads through functions: refined points differ by %g px" % (
             len(fits.sites), len(reads), d))

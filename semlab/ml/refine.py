@@ -47,6 +47,7 @@ MIN_MATCH = 0.6             # below this normalised correlation a structure is n
 ROUNDS = 3
 SETTLE_PX = 0.1             # the rounds stop when no place moves more than this
 CHUNK = 64                  # positions matched at once (memory: CHUNK x the search region)
+SUB = 4                # positions whose search regions are summed together (cache-sized blocks)
 
 
 @dataclass(frozen=True)
@@ -180,9 +181,11 @@ def _patches(padded: np.ndarray, margin: int, pts: np.ndarray, hx: int, hy: int)
     from scipy.ndimage import map_coordinates
     dy = np.arange(-hy, hy + 1, dtype=np.float64)
     dx = np.arange(-hx, hx + 1, dtype=np.float64)
-    rr = pts[:, 1, None, None] + margin + dy[None, :, None] + 0 * dx[None, None, :]
-    cc = pts[:, 0, None, None] + margin + dx[None, None, :] + 0 * dy[None, :, None]
-    p = map_coordinates(padded, [rr.ravel(), cc.ravel()], order=1, mode="nearest").reshape(rr.shape)
+    n = len(pts)
+    co = np.empty((2, n, len(dy), len(dx)))                      # the coordinates made in place, once (W14)
+    co[0] = (pts[:, 1, None, None] + margin) + dy[None, :, None]
+    co[1] = (pts[:, 0, None, None] + margin) + dx[None, None, :]
+    p = map_coordinates(padded, co.reshape(2, -1), order=1, mode="nearest").reshape(n, len(dy), len(dx))
     p = p - p.mean(axis=(1, 2), keepdims=True)
     sd = np.sqrt((p * p).mean(axis=(1, 2), keepdims=True))
     return np.where(sd > 0, p / np.where(sd > 0, sd, 1.0), 0.0)
@@ -266,18 +269,25 @@ class _Matcher(object):
     so their FFTs (float32) and window norms (integral images of the region less its mean, float64) are made once,
     in chunks of CHUNK positions, kept while they fit CACHE_BYTES; each round multiplies by the template's FFT."""
 
-    CACHE_BYTES = 400 * 2 ** 20
+    CACHE_BYTES = 400 * 2 ** 20      # the cache of ALL sites together (W14: never one per site)
 
-    def __init__(self, padded: np.ndarray, margin: int, centres: np.ndarray, hx: int, hy: int, rx: int, ry: int):
+    def __init__(self, padded: np.ndarray, margin: int, centres: np.ndarray, hx: int, hy: int, rx: int, ry: int,
+                 cache: Optional[dict] = None, keep: bool = False):
+        """`cache` is the site's own dict, handed in by the job so that the matcher (and the padded image it holds)
+        can be dropped between rounds; `keep` says whether this site's chunks are put in it."""
         from scipy.fft import next_fast_len
         self.padded, self.margin, self.centres = padded, margin, centres
         self.hx, self.hy, self.rx, self.ry = hx, hy, rx, ry
         th, tw = 2 * hy + 1, 2 * hx + 1
         self.h, self.w = 2 * ry + th, 2 * rx + tw
         self.fs = (next_fast_len(self.h, real=True), next_fast_len(self.w, real=True))
-        per = self.fs[0] * (self.fs[1] // 2 + 1) * 8 + (2 * ry + 1) * (2 * rx + 1) * 8
-        self.keep = len(centres) * per <= self.CACHE_BYTES
-        self.cache = {}
+        self.keep = keep
+        self.cache = {} if cache is None else cache
+
+    def cache_bytes(self) -> int:
+        """What this site's cache would hold if every chunk were kept."""
+        per = self.fs[0] * (self.fs[1] // 2 + 1) * 8 + (2 * self.ry + 1) * (2 * self.rx + 1) * 8
+        return len(self.centres) * per
 
     def _chunk(self, c0: int):
         from scipy.fft import rfft2
@@ -288,23 +298,31 @@ class _Matcher(object):
         c = self.centres[c0:c0 + CHUNK]
         rows = (c[:, 1] - ry - self.hy + self.margin)[:, None] + np.arange(self.h)[None, :]
         cols = (c[:, 0] - rx - self.hx + self.margin)[:, None] + np.arange(self.w)[None, :]
-        reg = self.padded[rows[:, :, None], cols[:, None, :]]
-        reg = reg - reg.mean(axis=(1, 2), keepdims=True, dtype=np.float64).astype(np.float32)
-        f = rfft2(reg, s=self.fs)
-        r64 = reg.astype(np.float64)
-        s1 = np.zeros((len(c), self.h + 1, self.w + 1))
-        s2 = np.zeros((len(c), self.h + 1, self.w + 1))
-        np.cumsum(np.cumsum(r64, axis=1), axis=2, out=s1[:, 1:, 1:])
-        np.cumsum(np.cumsum(r64 * r64, axis=1), axis=2, out=s2[:, 1:, 1:])
+        n = len(c)
+        f = np.empty((n, self.fs[0], self.fs[1] // 2 + 1), dtype=np.complex64)
+        var = np.empty((n, 2 * ry + 1, 2 * rx + 1))
+        s1 = np.zeros((SUB, self.h + 1, self.w + 1))
+        s2 = np.zeros((SUB, self.h + 1, self.w + 1))
 
-        def box(s):
-            return (s[:, th:th + 2 * ry + 1, tw:tw + 2 * rx + 1] - s[:, :2 * ry + 1, tw:tw + 2 * rx + 1]
-                    - s[:, th:th + 2 * ry + 1, :2 * rx + 1] + s[:, :2 * ry + 1, :2 * rx + 1])
+        def box(s, k):
+            return (s[:k, th:th + 2 * ry + 1, tw:tw + 2 * rx + 1] - s[:k, :2 * ry + 1, tw:tw + 2 * rx + 1]
+                    - s[:k, th:th + 2 * ry + 1, :2 * rx + 1] + s[:k, :2 * ry + 1, :2 * rx + 1])
 
         area = float(th * tw)
-        b1 = box(s1)
-        var = box(s2) - b1 * b1 / area
-        floor = 1e-12 * float((r64 * r64).max()) * area + 1e-30
+        top = 0.0
+        for j in range(0, n, SUB):          # blocks of SUB positions: the same sums, in cache (per position alone)
+            k = min(SUB, n - j)
+            reg = self.padded[rows[j:j + k, :, None], cols[j:j + k, None, :]]
+            reg = reg - reg.mean(axis=(1, 2), keepdims=True, dtype=np.float64).astype(np.float32)
+            f[j:j + k] = rfft2(reg, s=self.fs)
+            r64 = reg.astype(np.float64)
+            sq = r64 * r64
+            top = max(top, float(sq.max()))
+            np.cumsum(np.cumsum(r64, axis=1), axis=2, out=s1[:k, 1:, 1:])
+            np.cumsum(np.cumsum(sq, axis=1), axis=2, out=s2[:k, 1:, 1:])
+            b1 = box(s1, k)
+            var[j:j + k] = box(s2, k) - b1 * b1 / area
+        floor = 1e-12 * top * area + 1e-30
         norm = np.sqrt(np.maximum(var, floor))
         if self.keep:
             self.cache[c0] = (f, norm)
@@ -382,10 +400,12 @@ def refine_positions(job: RefineJob, cancel=None, progress=None) -> RefineResult
     rx = max(1, int(math.floor(float(job.window) * float(job.pitch_px[0]))))
     ry = max(1, int(math.floor(float(job.window) * float(job.pitch_px[1]))))
     margin = hx + hy + rx + ry + 2
-    pads, starts, oks = [], [], []
+    # W14 (E-645): no site's padded image is kept between steps: each step reads the image (a function reads its file)
+    # as a local inside its loop over sites; the FFT cache of the search regions is kept only while all sites' caches
+    # together fit CACHE_BYTES (a small job), else a round makes them again. The sums run in the same order as before.
+    starts, oks = [], []
     for s in job.sites:
         st = np.asarray(s.start_px, dtype=np.float64).reshape(-1, 2)
-        pads.append(_padded(image_of(s.image), margin))
         starts.append(st)
         oks.append(np.isfinite(st).all(axis=1))
     if not any(o.any() for o in oks):
@@ -394,26 +414,49 @@ def refine_positions(job: RefineJob, cancel=None, progress=None) -> RefineResult
     places = [st[o].copy() for st, o in zip(starts, oks)]
     found = [np.ones(int(o.sum()), dtype=bool) for o in oks]
     match = [np.full(int(o.sum()), np.nan) for o in oks]
-    m, n_used = _mean_of(pads, margin, places, hx, hy)
+    total = np.zeros((2 * hy + 1, 2 * hx + 1))
+    n_used = 0
+    for s, p in zip(job.sites, places):                 # a loop over sites (images)
+        if len(p):
+            total += _patches(_padded(image_of(s.image), margin), margin, p, hx, hy).sum(axis=0)
+            n_used += len(p)
+    m = total / n_used if n_used else total
     bases = [np.floor(st[o] + 0.5).astype(np.int64) for st, o in zip(starts, oks)]
-    matchers = [_Matcher(pad, margin, b, hx, hy, rx, ry) if len(b) else None for pad, b in zip(pads, bases)]
+    caches = [{} for _ in bases]
+    budget = [float(_Matcher.CACHE_BYTES)]
+    keeps = [None] * len(bases)
+    min_match = MIN_MATCH if job.min_match is None else float(job.min_match)
     settle = []
     rounds = 0
     for rnd in range(max(1, int(job.rounds))):         # a loop over rounds (two or three)
         if cancel is not None and cancel():
             raise Cancelled("The refinement was cancelled.")
         new = []
-        for i, (mt_, b) in enumerate(zip(matchers, bases)):   # a loop over sites (images)
-            if mt_ is None:
+        total = np.zeros((2 * hy + 1, 2 * hx + 1))
+        n_used = 0
+        for i, (s, b) in enumerate(zip(job.sites, bases)):   # a loop over sites (images)
+            if not len(b):
                 new.append(np.zeros((0, 2)))
                 continue
+            pad = _padded(image_of(s.image), margin)
+            mt_ = _Matcher(pad, margin, b, hx, hy, rx, ry, caches[i], bool(keeps[i]))
+            if keeps[i] is None:
+                need = mt_.cache_bytes()
+                keeps[i] = mt_.keep = need <= budget[0]
+                if keeps[i]:
+                    budget[0] -= need
             mv, val, inside = _best(mt_.ncc(m), rx, ry)
             new.append(b + mv)
             match[i] = val
-            found[i] = inside & (val >= (MIN_MATCH if job.min_match is None else float(job.min_match)))
-        # the mean again from the found places; every place then moved so that the mean's geometric centre is its
-        # middle pixel (the small picture moved with them, not built again)
-        m, n_used = _mean_of(pads, margin, [p[f] for p, f in zip(new, found)], hx, hy)
+            found[i] = inside & (val >= min_match)
+            # the mean again from the found places (taken before the move below), on the image in hand
+            if found[i].any():
+                total += _patches(pad, margin, new[i][found[i]], hx, hy).sum(axis=0)
+                n_used += int(found[i].sum())
+            del mt_, pad
+        # every place then moved so that the mean's geometric centre is its middle pixel (the small picture moved
+        # with them, not built again)
+        m = total / n_used if n_used else total
         c = _centre_of(m, job.polarity)
         shift = np.array([c[0] - hx, c[1] - hy])
         new = [p + shift for p in new]
