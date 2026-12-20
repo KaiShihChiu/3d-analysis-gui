@@ -14,7 +14,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from semlab.data import (AlignmentSpec, TemRows, Workspace, WorkspaceError, add_local_coords, feature_points, load_tem_csv,
+from semlab.data import (AlignmentSpec, DataError, TemRows, Workspace, WorkspaceError, add_local_coords, feature_points, load_tem_csv,
                          position_grid, search_alignment, sniff_tem_csv)
 from tests.data import synth
 from tests.data import test_lines_points as LP
@@ -182,6 +182,72 @@ class TemByRowTest(unittest.TestCase):
         with self.assertRaises(WorkspaceError):
             self.ws.tem_common_rows(self.tid, did, ["TEM"], CA)
 
+    def test_6b_where_halves_the_rows_the_same_r_as_by_hand(self):
+        """W14-data-rows-level2 (D-48): `where=` on tem_by_row / tem_common_rows. SITE 1 holds 600 of the csv's 1200 rows
+        and 30 of its 60 TEM rows: dropped rows are in no count; n and r are those of the 30 rows computed by hand."""
+        self.align_all()
+        did = self.ids[NAMES[0]]
+        where = {"SITE": [1]}
+        full = self.ws.tem_common_rows(self.tid, did, [CHECK, "GLR_BSW_L0"], CA)
+        self.assertEqual((full.n, full.where, full.where_words), (60, [], "every row"))
+        df = self.ws.load_sem_dataset(did, carearea=CA).df.set_index("SRCROW")
+        tem_all = self.ws.tem_by_row(self.tid, did, CA)
+        # by hand: the rows of SITE 1 that have both columns and TEM
+        hand = pd.DataFrame({CHECK: df[CHECK], "GLR_BSW_L0": df["GLR_BSW_L0"], "TEM": tem_all})
+        hand = hand[(df["SITE"] == 1).reindex(hand.index)].dropna()
+        got = self.ws.tem_common_rows(self.tid, did, [CHECK, "GLR_BSW_L0"], CA, where=where)
+        self.assertEqual(got.n, len(hand))
+        self.assertEqual(got.n, 30)
+        self.assertLess(got.n, full.n)
+        self.assertEqual(sorted(got.rows.index.tolist()), sorted(hand.index.tolist()))
+        self.assertEqual(list(got.rows.columns), [CHECK, "GLR_BSW_L0", "TEM"])
+        r_hand = float(np.corrcoef(hand[CHECK].to_numpy(), hand["TEM"].to_numpy())[0, 1])
+        r_got = float(np.corrcoef(got.rows[CHECK].to_numpy(), got.rows["TEM"].to_numpy())[0, 1])
+        self.assertEqual(r_got, r_hand)                                  # the same numbers, so the same r to the last bit
+        # dropped rows are in no count
+        self.assertEqual((got.counts[CHECK], got.counts["TEM"], got.with_tem[CHECK]), (600, 30, 30))
+        self.assertEqual(got.where, [["SITE", ["1"]]])
+        self.assertEqual(got.where_words, "SITE = 1")
+        s = self.ws.tem_by_row(self.tid, did, CA, where=where)
+        self.assertEqual((len(s), s.attrs["n"], s.attrs["n_rows"], s.attrs["where"]), (600, 30, 600, [["SITE", ["1"]]]))
+        self.assertTrue((df.loc[s.index, "SITE"] == 1).all())
+        pd.testing.assert_series_equal(s.dropna(), tem_all[tem_all.index.isin(s.index)].dropna(), check_names=True)
+        # no condition (None, {}) is every row, as before
+        for none in (None, {}):
+            pd.testing.assert_series_equal(self.ws.tem_by_row(self.tid, did, CA, where=none), tem_all)
+            again = self.ws.tem_common_rows(self.tid, did, [CHECK, "GLR_BSW_L0"], CA, where=none)
+            self.assertEqual((again.n, again.where, again.counts), (60, [], full.counts))
+        # a value on one side (text) and a condition naming the two sites keep what they keep
+        both = self.ws.tem_common_rows(self.tid, did, [CHECK], CA, where={"SITE": "1, 2".split(", ")})
+        self.assertEqual(both.n, 60)
+        other = self.ws.tem_common_rows(self.tid, did, [CHECK], CA, where={"SITE": ["2"]})
+        self.assertEqual(other.n + self.ws.tem_common_rows(self.tid, did, [CHECK], CA, where=where).n, 60)
+        print("\n[W14 rows where] SITE 1 keeps %d of %d rows: n %d of %d, r %.4f (by hand %.4f), counts %s"
+              % (s.attrs["n_rows"], len(tem_all), got.n, full.n, r_got, r_hand, got.counts), end="")
+
+    def test_6c_where_fails_as_the_other_reads(self):
+        """A column the csv lacks: DataError; a condition that keeps no row: WorkspaceError (what load_sem_dataset(where=)
+        raises); a condition that is no mapping: DataError. The no-alignment reason is still said under a condition."""
+        self.align_all()
+        did = self.ids[NAMES[0]]
+        for call in (lambda w: self.ws.tem_by_row(self.tid, did, CA, where=w),
+                     lambda w: self.ws.tem_common_rows(self.tid, did, [CHECK], CA, where=w)):
+            with self.assertRaises(DataError) as c:
+                call({"NO_SUCH_COLUMN": ["x"]})
+            self.assertIn("NO_SUCH_COLUMN", str(c.exception))
+            with self.assertRaises(WorkspaceError) as c:
+                call({"SITE": [99]})
+            self.assertIn("SITE", str(c.exception))
+            with self.assertRaises(DataError):
+                call(["SITE", 1])
+        with self.assertRaises(WorkspaceError):
+            self.ws.load_sem_dataset(did, carearea=CA, where={"SITE": [99]})          # the other read's own failure
+        s = self.ws.tem_by_row(None, did, CA, where={"SITE": [1]})
+        self.assertEqual((len(s), s.attrs["n"], s.attrs["reason"]), (600, 0, "No TEM is chosen."))
+        got = self.ws.tem_common_rows(None, did, [CHECK], CA, where={"SITE": [1]})
+        self.assertEqual((got.n, got.reason, got.where), (0, "No TEM is chosen.", [["SITE", ["1"]]]))
+        self.assertEqual(got.counts[CHECK], 600)
+
     def test_7_cost_cold_and_warm(self):
         """The job's cost on a fresh workspace over the same files: cold = site book built from the caches (the csv is
         read, the facts built), warm = the book in memory."""
@@ -238,6 +304,20 @@ class ImageFeaturesTest(LP._Fsw):
         table = pd.DataFrame({"SRCROW": keys, "SITE": sites, "IMG_internal_core_mean": val})
         sig = {"roiset_digest": rs.digest(), "channels": [LP.CHANNEL], "norm": "raw"}
         return self.ws.set_position_features(self.did, CA, table, signature=sig, refined=True, made_by="test")
+
+    def test_common_rows_with_image_features_under_a_condition(self):
+        """W14-data-rows-level2: an image feature column is cut by the same condition (the rows of SITE 1 only)."""
+        truth = self.p["tem"]["by_csv"][LP.CSV]["numbers"]
+        self.assertTrue(self.keep())
+        img = "IMG_internal_core_mean"
+        site1 = set(int(x) for x in self.e["sites"]["1"]["srcrow"])
+        want = sorted(set(truth["srcrow"]) & site1)
+        got = self.ws.tem_common_rows(self.tid, self.did, [CHECK, img], CA, where={"SITE": [1]})
+        self.assertEqual(sorted(got.rows.index.tolist()), want)
+        self.assertEqual(got.n, len(want))
+        self.assertLess(got.n, truth["n"])
+        self.assertEqual(got.counts[img], len(site1))             # the dropped rows are in no count
+        self.assertEqual(got.where, [["SITE", ["1"]]])
 
     def test_common_rows_with_image_features(self):
         truth = self.p["tem"]["by_csv"][LP.CSV]["numbers"]

@@ -267,7 +267,7 @@ class OldWorkspaceTest(_Three):
         con.close()
         type(self).ws = Workspace(self.path)
         ws = self.ws
-        self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], "16")
+        self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], "17")
         now = ws.refined_points(d, CA, align=False)
         self.assertEqual((now.digest, now.stale, now.point, now.structure), (was.digest, "", "peak", "lines"))
         self.assertIsNone(ws.rois(d, CA))

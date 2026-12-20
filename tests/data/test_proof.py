@@ -388,7 +388,7 @@ class OldWorkspaceTest(unittest.TestCase):
             con.commit()
             con.close()
             ws = Workspace(root)
-            self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], "16")
+            self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], "17")
             self.assertEqual(len(ws.placement_proofs()), 0)
             ws.close()
         finally:

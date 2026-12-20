@@ -117,7 +117,7 @@ class ColumnsTest(_Fsw):
         con.close()
         type(self).ws = Workspace(self.path)
         ws = self.ws
-        self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], "16")
+        self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], "17")
         rp = ws.refined_points(self.did, CA, align=False)
         self.assertEqual(rp.structure, "lines")
         self.assertIsNone(rp.lines["columns"])

@@ -23,7 +23,9 @@ class TemRows:
     TEM to compare with ("No TEM is chosen.", "No alignment is in use ...", "The TEM ... is of another csv ...",
     "The alignment places no TEM ...") or, when TEM is there, why no row has them all. `counts`: {column: rows where
     it has a value, 'TEM': rows with TEM}; `with_tem`: {column: rows where it and TEM have a value} (what the
-    column alone would count). `alignment`: [(group key, label, origin)] of the alignment in use."""
+    column alone would count). `alignment`: [(group key, label, origin)] of the alignment in use. `where`
+    (W14-data-rows-level2, D-48): the rows condition the rows were read under, `rows.where_key` form ([] for every row
+    of the care area); `where_words` says it in words ("every row" or "SITE = 1, 2, 3")."""
     rows: pd.DataFrame
     n: int
     reason: str = ""
@@ -32,9 +34,15 @@ class TemRows:
     with_tem: Dict[str, int] = field(default_factory=dict)
     alignment: List[Tuple[str, str, str]] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    where: List[Any] = field(default_factory=list)
 
     def __bool__(self) -> bool:
         return self.n > 0
+
+    @property
+    def where_words(self) -> str:
+        from .rows import where_words
+        return where_words(self.where)
 
 
 def _norm_tem(tem: pd.DataFrame) -> pd.DataFrame:

@@ -507,7 +507,7 @@ class OldWorkspaceTest(unittest.TestCase):
             con.commit()
             con.close()
             ws = Workspace(root)
-            self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], "16")
+            self.assertEqual(ws._one("SELECT value FROM meta WHERE key = 'schema_version'")[0], "17")
             self.assertEqual(ws._query("SELECT scale_x, unit_nm, set_at FROM placement"), [(1000.0, None, "then")])
             self.assertEqual((len(ws.roi_sets()), len(ws.position_feature_sets())), (0, 0))
             self.assertEqual(list(ws.placements().columns)[-1], "unit_nm")

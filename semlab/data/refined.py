@@ -18,6 +18,7 @@ The request (`refine_request(result, channel=None)`): either builder-ml's `Refin
                 "refined_px": [[x, y], ...],      # n x 2 pixels (col, row of pixel centres); NaN for none
                 "move_px": [[dx, dy], ...],       # n x 2 pixels: refined minus the csv's position
                 "move_units": [[dx, dy], ...],    # n x 2 csv units (through the placement's matrix); NaN for none
+                "level2_px": [[x, y], ...],       # optional (W14): n x 2 pixels, the level-2 points the refinement started from; kept as given, NaN when not given
                 "match": [...],                   # n: the normalised correlation; NaN without a level-2 point
                 "found": [...]}, ...],            # n bools
      # optional, kept as they are: "summary" (text), "rounds" (int), "settle_px" (list of float),
@@ -69,7 +70,9 @@ class RefinedSite:
     `stored` (n bool: the position has a stored point; all True in the stored order), `stale` ('' or why this site's
     points are not to be used: its own offset or its image files changed). Of a set of the kind `lines` also (None on
     a grid set): `peak_px`, `centre_px` (n x 2: the two point sets; `refined_px` and the moves are the one in use),
-    `line_kind` (n int64, -1 without a level-2 point), `amp` (n float64)."""
+    `line_kind` (n int64, -1 without a level-2 point), `amp` (n float64). `level2_px` (W14-data-rows-level2; n x 2
+    pixels, in the order of the refined points): the level-2 points the refinement started from, NaN where it had none
+    and on every site of a set stored before it was kept; None on a site whose arrays were not read."""
     site: int
     srcrow: np.ndarray
     refined_px: np.ndarray
@@ -83,6 +86,7 @@ class RefinedSite:
     centre_px: Optional[np.ndarray] = None
     line_kind: Optional[np.ndarray] = None
     amp: Optional[np.ndarray] = None
+    level2_px: Optional[np.ndarray] = None
 
 
 @dataclass
@@ -230,10 +234,12 @@ def refine_request(result, channel: Optional[str] = None, typed: Optional[Mappin
         found = np.asarray(_get(s, "found", None) if _get(s, "found", None) is not None else np.zeros(n, bool))
         if match.shape != (n,) or found.reshape(-1).shape != (n,):
             raise DataError("Site %d: match and found have one value per position (%d)." % (site, n))
+        l2 = _get(s, "level2_px", None)
         sites.append(RefinedSite(site, srcrow, _pairs(_get(s, "refined_px"), n, "refined_px", site),
                                  _pairs(_get(s, "move_px"), n, "move_px", site),
                                  _pairs(_get(s, "move_units"), n, "move_units", site),
-                                 np.ascontiguousarray(match), found.reshape(-1).astype(bool), np.ones(n, dtype=bool)))
+                                 np.ascontiguousarray(match), found.reshape(-1).astype(bool), np.ones(n, dtype=bool),
+                                 level2_px=None if l2 is None else _pairs(l2, n, "level2_px", site)))
     if not sites:
         raise DataError("A refinement holds at least one site.")
     lines = _get(result, "lines", None)
@@ -401,6 +407,7 @@ def pack(site: RefinedSite, alt: Optional[Tuple[np.ndarray, np.ndarray]] = None)
            "move_units": np.ascontiguousarray(site.move_units, dtype="<f8").tobytes(),
            "match": np.ascontiguousarray(site.match, dtype="<f8").tobytes(),
            "found": np.ascontiguousarray(site.found, dtype=np.uint8).tobytes()}
+    out["level2_px"] = b"" if site.level2_px is None else np.ascontiguousarray(site.level2_px, dtype="<f8").tobytes()
     if site.peak_px is None or alt is None:
         out.update({k: b"" for k in LINES_BLOBS})
         return out
@@ -415,6 +422,7 @@ def pack(site: RefinedSite, alt: Optional[Tuple[np.ndarray, np.ndarray]] = None)
 
 BLOBS = ("srcrow", "refined_px", "move_px", "move_units", "match", "found")
 LINES_BLOBS = ("peak_px", "centre_px", "line_kind", "amp", "alt_move_px", "alt_move_units")
+LEVEL2_BLOBS = ("level2_px",)      # W14-data-rows-level2: not in the digest (a set stored before keeps its digest)
 
 
 def unpack(site: int, n: int, blobs: Sequence[bytes], stale: str = "", point: str = "", point0: str = ""
@@ -422,7 +430,10 @@ def unpack(site: int, n: int, blobs: Sequence[bytes], stale: str = "", point: st
     """A RefinedSite from the blobs in BLOBS' order, then LINES_BLOBS' when given (`n` positions). `point` ('peak' |
     'centre', '' on a grid set) is the point in use: `refined_px` and the moves are that set's; `point0` the point the
     base blobs' own moves are of (the other's are the alt_ blobs)."""
-    b = dict(zip(BLOBS + LINES_BLOBS, blobs))
+    b = dict(zip(BLOBS + LINES_BLOBS + LEVEL2_BLOBS, blobs))
+    raw2 = b.get("level2_px") or b""
+    level2 = (np.frombuffer(raw2, dtype="<f8").reshape(n, 2).astype(np.float64) if len(raw2) == n * 16 and n
+              else np.full((n, 2), np.nan))      # a site stored before the level-2 points were kept: NaN
     base = dict(refined_px=np.frombuffer(b["refined_px"], dtype="<f8").reshape(n, 2).astype(np.float64),
                 move_px=np.frombuffer(b["move_px"], dtype="<f8").reshape(n, 2).astype(np.float64),
                 move_units=np.frombuffer(b["move_units"], dtype="<f8").reshape(n, 2).astype(np.float64))
@@ -440,7 +451,7 @@ def unpack(site: int, n: int, blobs: Sequence[bytes], stale: str = "", point: st
     return RefinedSite(int(site), np.frombuffer(b["srcrow"], dtype="<i8").astype(np.int64), base["refined_px"],
                        base["move_px"], base["move_units"], np.frombuffer(b["match"], dtype="<f8").astype(np.float64),
                        np.frombuffer(b["found"], dtype=np.uint8).astype(bool), np.ones(n, dtype=bool), stale,
-                       **lines)
+                       level2_px=level2, **lines)
 
 
 def digest(channel: str, best_point: Tuple[float, float], packed: Sequence[Tuple[int, Dict[str, bytes]]],
@@ -494,4 +505,5 @@ def aligned(site: RefinedSite, srcrow: np.ndarray) -> RefinedSite:
         extra = dict(peak_px=take(site.peak_px, 2), centre_px=take(site.centre_px, 2), line_kind=kind,
                      amp=take(site.amp, 1))
     return RefinedSite(site.site, srcrow.copy(), take(site.refined_px, 2), take(site.move_px, 2),
-                       take(site.move_units, 2), take(site.match, 1), found, hit, site.stale, **extra)
+                       take(site.move_units, 2), take(site.match, 1), found, hit, site.stale,
+                       level2_px=None if site.level2_px is None else take(site.level2_px, 2), **extra)

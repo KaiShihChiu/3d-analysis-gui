@@ -40,7 +40,7 @@ from .recipestore import (IMAGE_RECIPE_TABLE, RECIPE_USE_TABLE, SITE_GATE_TABLE,
 from .posfeat import (BLOBS as PF_BLOBS, POSFEAT_STORE_VERSION, POSITION_SET_COLUMNS, ROI_SET_COLUMNS, RoiSetRecord,
                       StoredPositionFeatures, features_request, held_words, pack as pf_pack, refused_words,
                       roiset_digest, roiset_request, stale_words as pf_stale_words, table_digest, unpack as pf_unpack)
-from .refined import (BLOBS, LINES_ARGS, LINES_BLOBS, POINTS, REFINED_VERSION, RefinedPoints, RefinedSite, aligned, digest,
+from .refined import (BLOBS, LEVEL2_BLOBS, LINES_ARGS, LINES_BLOBS, POINTS, REFINED_VERSION, RefinedPoints, RefinedSite, aligned, digest,
                       lines_info, other_moves, pack, point_digest, refine_request, unpack)
 from .direction import DirectionRecord, direction_request, scores_of
 from .rois import (RoiProposal, RoiRecord, changed_words as roi_changed_words, held_words as roi_held_words, roi_from,
@@ -59,7 +59,10 @@ from .semcsv import SemTable, _check_roles, rename_features, sniff_csv
 from .errors import SemCsvError
 from .labels import CsvLabels, clean_label, label_clash
 
-SCHEMA_VERSION = "16"  # 16 (W11-data-recipe, D-58): `position_feature` gains `fingerprint_json` / `fingerprint_digest` ('' on every
+SCHEMA_VERSION = "17"  # 17 (W14-data-rows-level2): `refine_site` gains the blob `level2_px` (the level-2 points the refined ones
+#                       started from, n x 2 float64; empty on every site stored before: read back as NaN), added in place.
+#                       Not in the set's digest and REFINED_VERSION is unchanged: no old set goes stale
+#                       16 (W11-data-recipe, D-58): `position_feature` gains `fingerprint_json` / `fingerprint_digest` ('' on every
 #                       table kept before: "no fingerprint") and `skipped_json` ('{}'), added in place; tables `image_recipe`
 #                       (a named fingerprint per care area), `recipe_use` (models that use a digest) and `site_gate` (the
 #                       per-site verdicts of a csv and care area). Nothing older changes
@@ -203,7 +206,7 @@ REFINE_SITE_TABLE = """CREATE TABLE IF NOT EXISTS refine_site (
   srcrow BLOB NOT NULL, refined_px BLOB NOT NULL, move_px BLOB NOT NULL, move_units BLOB NOT NULL,
   match BLOB NOT NULL, found BLOB NOT NULL, peak_px BLOB NOT NULL DEFAULT x'', centre_px BLOB NOT NULL DEFAULT x'',
   line_kind BLOB NOT NULL DEFAULT x'', amp BLOB NOT NULL DEFAULT x'', alt_move_px BLOB NOT NULL DEFAULT x'',
-  alt_move_units BLOB NOT NULL DEFAULT x'', PRIMARY KEY (set_id, site))"""
+  alt_move_units BLOB NOT NULL DEFAULT x'', level2_px BLOB NOT NULL DEFAULT x'', PRIMARY KEY (set_id, site))"""
 # schema 14 (D-57, W10-data-two-points): the direction of a csv's axes against its image, one per SEM csv and care area
 # (semlab.data.direction); scores_json [[sign_y, sign_x, |r|, chance]]
 LINES_DIRECTION_TABLE = """CREATE TABLE IF NOT EXISTS lines_direction (
@@ -1166,6 +1169,7 @@ class Workspace(RecipeMixin):
         self._migrate_unit_column(con)
         self._migrate_lines_columns(con)
         self._migrate_fingerprint_columns(con)
+        self._migrate_level2_column(con)
         if not (need_file or need_image):
             return
         try:
@@ -1272,6 +1276,17 @@ class Workspace(RecipeMixin):
                     if cols and add.split()[0] not in cols:
                         with self._write() as c:
                             c.execute("ALTER TABLE %s ADD COLUMN %s" % (table, add))
+        except sqlite3.Error as e:
+            raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
+
+    def _migrate_level2_column(self, con) -> None:
+        """Schema 17 (W14-data-rows-level2): `refine_site` gains `level2_px` (empty on every stored site: read back as
+        NaN). Added in place with a constant default: every row, key and digest is kept, no set goes stale."""
+        try:
+            cols = [r[1] for r in con.execute("PRAGMA table_info(refine_site)").fetchall()]
+            if cols and "level2_px" not in cols:
+                with self._write() as c:
+                    c.execute("ALTER TABLE refine_site ADD COLUMN level2_px BLOB NOT NULL DEFAULT x''")
         except sqlite3.Error as e:
             raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
 
@@ -3840,7 +3855,8 @@ class Workspace(RecipeMixin):
 
     # W9-data-tem-by-row (E-535, brief W9-tem-correlations): TEM on the rows of one csv, under the alignment in use
 
-    def tem_by_row(self, tem_dataset_id: Optional[int], dataset_id: int, carearea: Optional[str] = None) -> pd.Series:
+    def tem_by_row(self, tem_dataset_id: Optional[int], dataset_id: int, carearea: Optional[str] = None,
+                   where: Optional[Dict[str, Sequence[str]]] = None) -> pd.Series:
         """The TEM value of each row of SEM csv `dataset_id` in care area `carearea` (None: the csv's only one), under
         the alignment in use: a Series named 'TEM' indexed by SRCROW (the csv's 0-based data row, sorted; every row of
         the care area is in it), NaN where the row is paired with no TEM value (no TEM at its die, its position
@@ -3855,10 +3871,16 @@ class Workspace(RecipeMixin):
         value on a row of this csv ..."), `n` (rows with a value), `n_rows`, `alignment` [(group key, label,
         origin)], `warnings` (an alignment that is not on this csv's grid, ...). The positions of the rows come from
         the csv's site book (the collection facts and table cache; at most SITE_BOOKS kept in memory), so a call after
-        the first for a csv and care area costs a TEM read, the stored alignments and one merge. A condition on rows
-        (D-48) is not applied: every row of the care area. [thread]"""
+        the first for a csv and care area costs a TEM read, the stored alignments and one merge. `where` (D-48,
+        W14-data-rows-level2): {column: values}, the scope's rows condition; only the rows of the care area that
+        `load_sem_dataset(dataset_id, carearea=, where=)` keeps are in the Series, in `n` and in `n_rows` (the TEM is
+        paired on the whole csv as before, then the rows left out are dropped); a column the rows lack raises DataError
+        and a condition that keeps no row WorkspaceError, as that load does. None or {}: every row of the care area.
+        `attrs["where"]` says the condition (`rows.where_key`, [] for none). [thread]"""
         self._need("sem_dataset", dataset_id, "SEM dataset")
         ca = self._csv_carearea(dataset_id, carearea)
+        sets = where_sets(where)
+        kept = self._kept_srcrows(dataset_id, ca, sets)
         book = self._site_book(int(dataset_id), ca)
         src = book.df[SRCROW].to_numpy(dtype=np.int64)
         order = np.argsort(src, kind="mergesort")
@@ -3890,27 +3912,46 @@ class Workspace(RecipeMixin):
                     if not np.isfinite(values).any():
                         reason = ("The alignment in use places no TEM value on a row of csv %s in care area %s%s"
                                   % (name, ca or "(none)", " (" + warnings[0] + ")" if warnings else "."))
-        out = pd.Series(values[order], index=pd.Index(src[order], name=SRCROW), name=TEM, dtype=np.float64)
+        srt, vals = src[order], values[order]
+        if kept is not None:                          # W14-data-rows-level2 (D-48): the rows the condition keeps only
+            sel = np.isin(srt, kept)
+            srt, vals = srt[sel], vals[sel]
+            if not reason and tem_dataset_id is not None and not np.isfinite(vals).any():
+                reason = ("The alignment in use places no TEM value on a row of csv %s in care area %s where %s."
+                          % (self._csv_name(dataset_id) or str(dataset_id), ca or "(none)", where_words(sets)))
+        out = pd.Series(vals, index=pd.Index(srt, name=SRCROW), name=TEM, dtype=np.float64)
         out.attrs.update({"dataset_id": int(dataset_id), "tem_dataset_id": None if tem_dataset_id is None else int(tem_dataset_id),
-                          "carearea": ca, "reason": reason, "n": int(np.isfinite(values).sum()), "n_rows": int(len(src)),
-                          "alignment": used, "warnings": warnings, "unmatched": unmatched})
+                          "carearea": ca, "reason": reason, "n": int(np.isfinite(vals).sum()), "n_rows": int(len(srt)),
+                          "alignment": used, "warnings": warnings, "unmatched": unmatched, "where": where_key(sets)})
         return out
 
+    def _kept_srcrows(self, dataset_id: int, ca: str, sets: Dict[str, set]) -> Optional[np.ndarray]:
+        """W14-data-rows-level2 (D-48): the SRCROW of the csv's rows in care area `ca` that the condition `sets` keeps,
+        read as every other read of the csv reads it (`load_sem_dataset(..., where=)`): a column the rows lack raises
+        DataError, a condition that keeps no row WorkspaceError. None for no condition."""
+        if not sets:
+            return None
+        t = self.load_sem_dataset(int(dataset_id), carearea=ca, where=sets)
+        return np.unique(pd.to_numeric(t.df[SRCROW]).to_numpy(dtype=np.int64))
+
     def tem_common_rows(self, tem_dataset_id: Optional[int], dataset_id: int, columns: Sequence[str],
-                        carearea: Optional[str] = None) -> TemRows:
+                        carearea: Optional[str] = None, where: Optional[Dict[str, Sequence[str]]] = None) -> TemRows:
         """The rows of csv `dataset_id` (care area `carearea`, None: the csv's only one) where every column of `columns`
         and TEM (`tem_by_row`) have a value: a `TemRows` with `rows` (indexed by SRCROW; the columns, then 'TEM'), `n`,
         `reason`, `counts` and `with_tem` per column (and `counts['TEM']`). A column is a feature of the csv (the
         site book's values) or one of the kept image features at the positions (`position_features`: the table in use;
         one that is stale or not kept raises WorkspaceError saying so). `n` 0 gives `reason`: why there is no TEM
         ("No TEM is chosen.", no alignment in use, TEM of another csv: `tem_by_row`'s), else that no row has a value in
-        every column. [thread]"""
+        every column. `where` (D-48, W14-data-rows-level2): {column: values}, the scope's rows condition, read as
+        `tem_by_row(where=)` reads it: the rows it drops are not in `rows`, `n`, `counts` or `with_tem`; a column the
+        rows lack raises DataError, a condition that keeps no row WorkspaceError. `TemRows.where` says the condition
+        (`rows.where_key`, [] for none; `where_words` in words). [thread]"""
         cols = [str(c) for c in columns]
         if not cols:
             raise WorkspaceError("columns names at least one column.")
         if TEM in cols or len(set(cols)) != len(cols):
             raise WorkspaceError("columns are different names of the csv's features or image features, never 'TEM' itself.")
-        tem = self.tem_by_row(tem_dataset_id, dataset_id, carearea)
+        tem = self.tem_by_row(tem_dataset_id, dataset_id, carearea, where=where)
         ca = tem.attrs["carearea"]
         book = self._site_book(int(dataset_id), ca)
         csv_cols = [c for c in cols if c in book.features]
@@ -3945,7 +3986,7 @@ class Workspace(RecipeMixin):
             reason = ("No row has a value in all of %s and TEM (rows with TEM: %d; with TEM and each column: %s)."
                       % (", ".join(cols), counts[TEM], ", ".join("%s %d" % (c, with_tem[c]) for c in cols)))
         return TemRows(frame.loc[keep], int(keep.sum()), reason, cols, counts, with_tem, list(tem.attrs["alignment"]),
-                       list(tem.attrs["warnings"]))
+                       list(tem.attrs["warnings"]), list(tem.attrs.get("where") or []))
 
     def append_tem_values(self, tem_dataset_id: int, values: pd.DataFrame) -> pd.DataFrame:
         """Add another file's long-form rows to a TEM dataset (one TEM csv per wafer). Structure names must
@@ -5364,7 +5405,7 @@ class Workspace(RecipeMixin):
                         and (load == "all" or not (rp.stale or r.stale))]
                 if not take:
                     continue
-                got = self._query("SELECT site, n, " + ", ".join(BLOBS + LINES_BLOBS) + " FROM refine_site WHERE "
+                got = self._query("SELECT site, n, " + ", ".join(BLOBS + LINES_BLOBS + LEVEL2_BLOBS) + " FROM refine_site WHERE "
                                   "set_id = ? AND site IN (%s)" % ", ".join("?" * len(take)), [rp.set_id] + take)
                 point0 = str((rp.lines or {}).get("point0", ""))
                 for r in got:
@@ -5500,7 +5541,7 @@ class Workspace(RecipeMixin):
             packed.append((int(s.site), b))
             files = self._stamps(self._channel_paths(imgs.get(int(s.site), []), req.channel, int(s.site)))
             site_rows.append((int(s.site), len(s.srcrow), off[0], off[1], json.dumps(files)) +
-                             tuple(sqlite3.Binary(b[k]) for k in BLOBS + LINES_BLOBS))
+                             tuple(sqlite3.Binary(b[k]) for k in BLOBS + LINES_BLOBS + LEVEL2_BLOBS))
         dg = digest(req.channel, req.best_point, packed, lines)
         at = _now()
         if lines is not None:                          # D-57: the base digest, then the one with the point in use
@@ -5526,7 +5567,7 @@ class Workspace(RecipeMixin):
                                req.point, json.dumps(lines if lines is not None else {})))
             sid = int(cur.lastrowid)
             con.executemany("INSERT INTO refine_site(set_id, site, n, offset_x, offset_y, files_json, " +
-                            ", ".join(BLOBS + LINES_BLOBS) + ") VALUES (?, ?, ?, ?, ?, ?" + ", ?" * 12 + ")",
+                            ", ".join(BLOBS + LINES_BLOBS + LEVEL2_BLOBS) + ") VALUES (?, ?, ?, ?, ?, ?" + ", ?" * 13 + ")",
                             [(sid,) + r for r in site_rows])
         return self.refined_points(dataset_id, ca, channel=req.channel, align=False)
 

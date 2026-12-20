@@ -376,7 +376,7 @@ class OldRecordTest(_TwoDepths):
         """No schema or version moves: the store's schema is the one of W11 (16) and a table's stored fingerprint without
         `depth` (every one kept before) reads as unknown; the rows of the other fixtures' kept tables are untouched."""
         from semlab.data import store as S
-        self.assertEqual(S.SCHEMA_VERSION, "16")
+        self.assertEqual(S.SCHEMA_VERSION, "17")
         self.assertEqual(strip_depth({"pixel_mode": "8-bit", "x": 1}), {"x": 1})
         self.old("LOT11_W01", 8)
         t = self.ws.position_features(self.ids["LOT11_W01"], CA)

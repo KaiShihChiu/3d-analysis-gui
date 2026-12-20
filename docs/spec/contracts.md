@@ -2163,8 +2163,8 @@ hold over the text above where they differ:
 **TEM by row (W9): the rows on which old and new features are compared with TEM.**
 
 ```python
-ws.tem_by_row(tem_dataset_id, dataset_id, carearea=None) -> pd.Series                    # [thread]
-ws.tem_common_rows(tem_dataset_id, dataset_id, columns, carearea=None) -> TemRows        # [thread]
+ws.tem_by_row(tem_dataset_id, dataset_id, carearea=None, where=None) -> pd.Series        # [thread]
+ws.tem_common_rows(tem_dataset_id, dataset_id, columns, carearea=None, where=None) -> TemRows  # [thread]
     # TemRows: rows (indexed by SRCROW: the columns asked, then 'TEM'), n, reason, columns,
     #   counts {column: rows with a value, 'TEM': rows with TEM}, with_tem {column: rows with it and
     #   TEM}, alignment [(group key, label, origin)], warnings; bool(TemRows) is n > 0
@@ -2179,8 +2179,12 @@ ws.tem_common_rows(tem_dataset_id, dataset_id, columns, carearea=None) -> TemRow
   feature or a kept position feature (1.7); a position feature table that is stale or not kept
   raises WorkspaceError with the reason. `n` 0 comes with `reason` in words (no TEM chosen, no
   alignment in use, the TEM is another csv's, no row has them all).
-- The care-area rule holds: one csv and one care area per call. Not applied: the "Rows" condition
-  of the data scope (`where=`); the caller gets every row of the care area.
+- The care-area rule holds: one csv and one care area per call. Since W14 (owner, 2026-12-20) both
+  take the data scope's "Rows" condition as `where=` ({column: values}; None or {}: every row of
+  the care area). A dropped row is in no `rows`, `n`, `counts` or `with_tem`. A column the csv
+  lacks raises DataError and a condition that keeps no row raises WorkspaceError, as
+  `load_sem_dataset(where=)` does. The condition read under is `TemRows.where` (in words:
+  `where_words`) and `attrs["where"]` of the Series.
 - The table the window shows from these rows is a screen, not a proof: TEM read here may be the
   TEM a model was fitted to. Tests: `tests/data/test_tem_by_row.py`.
 
@@ -2188,7 +2192,10 @@ ws.tem_common_rows(tem_dataset_id, dataset_id, columns, carearea=None) -> TemRow
 
 Importable from `semlab.data`. The pure part and the words are `semlab/data/recipe.py`; the
 workspace's side is `RecipeMixin` (`semlab/data/recipestore.py`), a base of `Workspace`.
-`SCHEMA_VERSION` is "16": `position_feature` gains `fingerprint_json` and `fingerprint_digest`,
+`SCHEMA_VERSION` is "17" since W14: `refine_site.level2_px` is added in place (the level-2 points
+each refined point started from, `RefinedSite.level2_px`, (n, 2) pixels, NaN on a set stored
+before; not in the digest, so no stored set goes stale; about 3.1 MiB at 90 sites of 2,280 lines).
+Schema "16": `position_feature` gains `fingerprint_json` and `fingerprint_digest`,
 and the tables `image_recipe`, `recipe_use` and `site_gate` exist. A database of schema 15 is
 migrated on open; its kept feature tables carry no fingerprint and say so ("kept before
 fingerprints existed": compute them again).

@@ -7348,10 +7348,17 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-20T21:54:10",
       "started": "2026-12-20T21:54:23",
-      "runsBefore": 217
+      "runsBefore": 217,
+      "runs": [
+        "20261220-223123-e0c99c"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-20T23:01:26",
+      "note": "where= on the TEM reads; level-2 stored (schema 17); integration passed after the limit went 540 to 780 s"
     },
     {
       "id": "W14-ml-read-curve",
@@ -7382,7 +7389,9 @@
       "status": "planned",
       "added": "2026-12-20T21:54:11",
       "answers": [
-        "E-638"
+        "E-638",
+        "E-640",
+        "E-641"
       ],
       "parts": [
         {
@@ -7390,8 +7399,30 @@
           "text": "E-638: the csv column `read_on` and the grey line hold this curve against the same positions as `raw`",
           "state": "open",
           "from": "E-638"
+        },
+        {
+          "n": "2",
+          "text": "E-640: the page's table n equals the n of the other tabs for the same scope and a condition that keeps nothing shows the sentence",
+          "state": "open",
+          "from": "E-640"
+        },
+        {
+          "n": "3",
+          "text": "E-641: after reopening a workspace the positions csv of a set refined after this change has level2_pixel_x/y filled and one of an older set is blank",
+          "state": "open",
+          "from": "E-641"
         }
       ]
+    },
+    {
+      "id": "W14-data-suite-time",
+      "role": "builder-data",
+      "title": "tests/data back under 450 s: one shared workspace for the per-wafer tests; one scan for the two csv_label proofs",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-20T22:51:15"
     }
   ]
 }
