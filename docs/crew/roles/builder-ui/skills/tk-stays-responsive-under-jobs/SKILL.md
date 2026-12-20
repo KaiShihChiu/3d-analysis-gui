@@ -10,7 +10,7 @@ The Tk thread shares the GIL with every thread job. Code that is fast when idle 
 ## Do first
 
 - Plain worker loops, heavy numbers in the pool, incremental redraws; `test_state` fields O(1).
-- Draw only the shown, sized page, one chart draw per Tk pass (`draw_turn`); busy words placed, line heights held.
+- Draw only the shown, sized page, one chart draw per Tk pass (`draw_turn`); busy words placed, line heights held; chain the next draw with `debounce`; profile first, encode PNGs in a job.
 - Stall fix: coarse A/B first, ask after one round; `check_budget` + `SEMLAB_BUDGET_LOG`; a quiet miss counts.
 
 ## Rules
@@ -85,7 +85,7 @@ Example: `semlab/ui/app.py` `tab_stack`, `park_hidden_tabs()` and `shows(widget)
 
 Lessons: L-303, L-312, L-311
 
-### Judge a timing only from a quiet baseline with check_budget, keep every verdict in the budget log, and count a quiet miss as a miss
+### Judge a timing only from a quiet baseline with check_budget, keep every verdict in the budget log, and count a quiet miss as a miss; run a one-off outlier alone first and the full check once more, and quote both results
 
 Take an idle baseline around the measurement and pass it to `check_budget`. It fails on a quiet machine and skips under load. Keep the measured time at or under half the budget, and say in the handoff whether the machine was quiet. A miss while the baseline was quiet counts as a miss, even if probes do not reproduce it: report it with its numbers, probe for the cause, and start the five-in-a-row again from zero. Only a run whose baseline shows load is set aside. For a proof over several checks, set `SEMLAB_BUDGET_LOG` to one file per run in the scratch folder before `checks/builder-ui.py`, and quote p99 and max of each timing test from those files: a passing test leaves no number anywhere else.
 
@@ -93,9 +93,11 @@ Why: other roles' tests drove the machine to 100 % CPU, and timing tests failed 
 
 In W6-ui-after-scope the proof of three green checks in a row needed each run's p99 and max, and the check's log held none for a passing test; with `SEMLAB_BUDGET_LOG` set the table of runs A-D came from the four logs.
 
+A timing test that fails once in the full check is run alone first and the full check once more; the handoff quotes both results, never one of them (L-462, a stub lesson, written from its What: an Images-tab timing test failed once at 74 ms in the full check and passed alone and in the second full run).
+
 Example: the VirtualTable repaint budget (max 32 ms) skipped at 47 % CPU instead of failing; `check_budget` prints `[budget met]` or `[budget not shown]` with both baselines (`baseline_text`) every time, so the log says which it was. In W3-ui-tabs-e the tab-switch paint sat at its 50 ms limit, passed in the role's last check, then missed at integration on a quiet machine: a number at its limit has no margin. tests/ui/helpers.py `_budget_log` appends every verdict, met ones too, to the file `SEMLAB_BUDGET_LOG` names; checks/_common.py sets it to a temp file when the caller did not (a caller's own is kept) and prints each verdict as a "BUDGET" line.
 
-Lessons: L-16, L-162, L-297
+Lessons: L-16, L-162, L-297, L-462
 
 ### Keep test_state to O(1) fields, and A/B the three-jobs stall test against a before tree when a listing path or test_state changes
 
@@ -139,13 +141,25 @@ Example: `semlab/ui/widgets/card.py` `Card.set_busy` shows the words through `Ca
 
 Lessons: L-295
 
-### Run a deferred chart draw through TabBase.draw_turn, so one Tk pass runs at most one chart draw
+### Run a deferred chart draw through TabBase.draw_turn, so one Tk pass runs at most one chart draw, and chain the next step of a draw sequence with tab.debounce after the fn, never by calling draw_turn again inside it
 
-A chart draw that runs late (a job's result, a hidden tab catching up) goes through `self.draw_turn(name, fn)`. When another draw of any tab ended less than `DRAW_GAP_S` before, it waits for the next Tk pass (a 1 ms debounce, the latest wins), so Tk paints and runs its timers between the two.
+A chart draw that runs late (a job's result, a hidden tab catching up) goes through `self.draw_turn(name, fn)`. When another draw of any tab ended less than `DRAW_GAP_S` before, it waits for the next Tk pass (a 1 ms debounce, the latest wins), so Tk paints and runs its timers between the two. `draw_turn` sets `app.drawn_at` only after its fn returns, so a chain started inside the fn runs the next draw in the same pass: start the next chart or step with `tab.debounce(name, 1, ...)` after the fn.
 
-Why: the main asked for this practice to stand on its own. In W6-ui-after-scope the Features late map and the die diagram's job result drew back to back in one Tk pass and held the Tk thread 117 ms in StallWithRealJobsTest, while each alone took 58 ms.
+Why: the main asked for this practice to stand on its own. In W6-ui-after-scope the Features late map and the die diagram's job result drew back to back in one Tk pass and held the Tk thread 117 ms in StallWithRealJobsTest, while each alone took 58 ms. L-449 (a stub lesson, written from its What): a chain started inside the fn ran the next export in the same Tk pass, max stall 106-132 ms instead of 50-68.
 
-Example: `semlab/ui/tabs/base.py` `DRAW_GAP_S = 0.004` and `TabBase.draw_turn`; `semlab/ui/tabs/features.py` `_map_draw` and `_diagram_draw` run through it.
+Example: `semlab/ui/tabs/base.py` `DRAW_GAP_S = 0.004` and `TabBase.draw_turn`; `semlab/ui/tabs/features.py` `_map_draw` and `_diagram_draw` run through it. A sequence of chart exports calls `self.debounce("export_next", 1, step)` as its last line, not `self.draw_turn("export_next", step)`.
+
+Lessons: L-449
+
+### Profile a per-call cost (cProfile, three calls) before deciding where it can run; render a chart on the Tk thread, encode and write in a job, and pin the stall with StallMonitor and check_budget in the test that saves
+
+Before you move a slow call to a job or call it a render cost, run cProfile on three calls and read where the time goes. For a chart save, the render stays on the Tk thread and the encode and the file write run in a job. The test that saves holds `StallMonitor` and `check_budget` on the Tk thread's lateness while the job runs.
+
+Why: `export_png`'s time was guessed as render time; cProfile showed 75 % of it in the PNG encoder. With the render alone on the Tk thread (about 20 ms) and the encoder in a job, the max tick lateness fell from 68 to 11 ms. L-451, L-453 and L-456 are stub lessons, written from their What (L-453 and L-456 say the same).
+
+Example: a scratch `python -m cProfile -s cumtime probe.py` that calls the chart's export three times; then the save test wraps the job in `StallMonitor(schedule=root.after, interval_ms=10, cancel=root.after_cancel)` and `check_budget`, as in the stall report of `StallWithRealJobsTest`. Write the probe again each run.
+
+Lessons: L-451, L-453, L-456
 
 ### To capture a running state, hold the job with an Event and draw with update() only, never settle
 

@@ -7487,6 +7487,75 @@
       "achieved": 1,
       "closed": "2026-12-21T01:29:39",
       "note": "peak 579 MB at 90 sites (was 8734); bit-identical; +11-14 % time with file reads; integration passed"
+    },
+    {
+      "id": "W14-ui-small-fixes",
+      "role": "builder-ui",
+      "title": "Against TEM: the empty table's words when the Rows condition keeps no row; saved PNG: right axis title, grey line readable",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-21T06:52:28",
+      "started": "2026-12-21T06:54:38",
+      "runsBefore": 225,
+      "runs": [
+        "20261221-065438-3b3f54"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-21T07:37:12",
+      "note": "empty-table words fixed; PNG right-axis title waits for builder-plot; integration passed"
+    },
+    {
+      "id": "M13-steward-digest",
+      "role": "steward",
+      "title": "Digest builder-ui's loose lessons into its lesson skills",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-21T06:52:49",
+      "started": "2026-12-21T06:52:55",
+      "runsBefore": 224,
+      "runs": [
+        "20261221-065256-c71583"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-21T06:54:29",
+      "note": "11 loose lessons merged into existing topics; --check clean"
+    },
+    {
+      "id": "W14-ui-read-on-axis",
+      "role": "builder-ui",
+      "title": "Saved profile PNG: the right axis titled; the read-on line seen clearly beside the raw profile",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-21T07:22:23"
+    },
+    {
+      "id": "W14-plot-right-title",
+      "role": "builder-plot",
+      "title": "LineChart: a title for the right axis, in the tick grey, its room counted so the legend stays outside",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-21T07:22:27",
+      "answers": [
+        "E-651"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-651: a `LineChart` takes a right-axis title (e.g. `set_axis_labels(x, y, y_right=\"\")`), drawn rotated beside the right tick labels in the same grey as the ticks, its room counted in `_margins_ext...",
+          "state": "open",
+          "from": "E-651"
+        }
+      ]
     }
   ]
 }

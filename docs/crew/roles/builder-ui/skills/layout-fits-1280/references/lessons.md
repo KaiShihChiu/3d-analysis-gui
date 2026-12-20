@@ -251,3 +251,38 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-124143-b96507#0a60441b6d
+
+## L-450 — 2026-12-19 — [crew-builder-ui] My first Refine capture showed the new label cut to "Best poin
+- What: [crew-builder-ui] My first Refine capture showed the new label cut to "Best point: peak top ..." (the word "(default)" the owner asked to see was the part cut), while all the tests passed on the whole text => rule: a text the owner must read in a fixed-room row is read in the 1920 x 1080 capture first and written short enough to be whole there, the long form in the tip.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-102227-b26744#7e5e226e85
+
+## L-452 — 2026-12-19 — [crew-builder-ui] The Strip spinbox was cut for two runs because W11-ui-recipe f
+- What: [crew-builder-ui] The Strip spinbox was cut for two runs because W11-ui-recipe fixed the side column's width (a pane takes what it is given) below the Refine row's request, and no test compa [cut here: 40 of 440 characters] => rule: a control in a fixed-width column is asserted inside its pane and given at least its request (`winfo_width >= winfo_reqwidth`, right edge <= pane's) at 1920x1080 and 2048x1152, in the empty state too.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-111743-3db7eb#cacbff37e1
+
+## L-454 — 2026-12-19 — [crew-builder-ui] I widened a fixed layout constant (`SIDE_WIDE_MIN` 415 to 440)
+- What: [crew-builder-ui] I widened a fixed layout constant (`SIDE_WIDE_MIN` 415 to 440) to fix one clipped row, read only the tests of the tab's own files as passing, and broke D-59's [cut here: 45 of 445 characters] => rule: before a change to a layout constant (a column width, a minimum) grep tests/ui for the number's owners, run those tests alone, read their printed sizes, and prefer making the content fit over growing the container.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-114514-3858df#5374a7524d
+
+## L-455 — 2026-12-19 — [crew-builder-ui] The Strip spinbox was cut because W11-ui-recipe fixed the side
+- What: [crew-builder-ui] The Strip spinbox was cut because W11-ui-recipe fixed the side column below the Refine row's request and no test compared a control's width with its request => rule: a control in a fixed-width column is asserted inside its pane and given at least its request (`winfo_width >= winfo_reqwidth`) at 1920x1080 and 2048x1152, empty state too.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-114514-3858df#4e7480c182
+
+## L-460 — 2026-12-21 — [crew-builder-ui] The legend of `semlab.plot.LineChart` lists emphasised series
+- What: [crew-builder-ui] The legend of `semlab.plot.LineChart` lists emphasised series only and draws them thick, so a thin named line needs a no-value emphasised series for its entry, and a legend name over 28 letters is cut => rule: check a new named series in the rendered PNG legend, not only in the series list, and keep its name under 28 letters.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-234847-79a615#e066741783

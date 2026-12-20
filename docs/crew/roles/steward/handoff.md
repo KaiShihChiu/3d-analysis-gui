@@ -1,20 +1,17 @@
 ## as of
-- run 20261219-102039-ace2bb (written by the hook at the hand-back)
+- run 20261221-065256-c71583 (written by the hook at the hand-back)
 ## did
-- M12-steward-digest: placed builder-ui's 10 loose lessons in docs/crew/roles/builder-ui/skills/plan.json, no new topic, nothing retired, always topics unchanged (three). L-447 into the settle/timing rule of tk-stays-responsive-under-jobs; L-427 into the first rule of layout-fits-1280; L-435 as a new rule in process-pool-and-os-calls; L-425, L-426, L-436 as one new rule in tables-and-results-from-data-and-ml; L-437 with L-446 and L-440 with L-441 as two new rules in ui-code-map.
-- Rewrote the `when` of process-pool-and-os-calls (now names pooled functions and image readers, under 240 characters) and of tables-and-results-from-data-and-ml (names load notes, row counts from ml and the real-object proof, under 240).
-- Wrote the new rules into the five SKILL.md files (Why, Example, Lessons) and added a hand-back line to tables and ui-code-map.
+- M13-steward-digest: placed builder-ui's 11 loose lessons in docs/crew/roles/builder-ui/skills/plan.json, no new topic, nothing retired, always topics unchanged (three). L-449 into the draw_turn rule and L-451, L-453, L-456 as one new rule in tk-stays-responsive-under-jobs; L-462 into its timing rule; L-461 into the no-walk-beside-the-suite rule of edit-and-prove-a-change; L-450, L-452 + L-455, L-454, L-460 into four existing rules of layout-fits-1280.
+- Rewrote the matching headings, bodies and Lessons lines in the three SKILL.md files; fixed one stale heading in layout-fits-1280; added short do-first text to tk and layout (layout still 7 lines).
 ## checks
-- `crew skills builder-ui --plan`: OK plan, 8 topics, 150 lessons, 0 retired (after cutting two `when` texts under 240 characters). `--plan --apply` added the lessons to the five topics' references.
-- `crew skills builder-ui --check`: "OK lesson skills: every one is a complete skill"; `crew skills builder-ui`: 150 lessons, 150 in a skill, 0 loose.
-- Code names in the new rules checked by grep: `SiteImages`, `size_of` (semlab/ui/siteimage.py), `ImgFeatFolders` (tests/ui/test_imgfeat.py), `LazyJobTest(_SumExTests, _Two)` (tests/ui/test_lazy_images.py).
+- `crew skills builder-ui --plan`: OK plan, 8 topic(s), 161 lesson(s), 0 retired; `--plan --apply` added the lessons to the three topics' references.
+- `crew skills builder-ui --check`: "OK lesson skills: every one is a complete skill"; `crew skills builder-ui`: 161 lessons, 161 in a skill, 0 loose.
 ## left
-- All 10 lessons are stubs: the Whys of the new rules come from the What only and say so. The Examples of L-425, L-426 and L-435 are generic (what to print or count, not a line of code read); replace when the archive fills them, then `--plan --apply` again.
-- No eval case or grader added for the new rules; rules.md of builder-ui not changed.
-- layout-fits-1280, ui-code-map and widget-subclass-and-close are named in nearly every run but the three always slots are taken; left as it is.
+- All 11 lessons are stubs: the Whys come from the What only and say so. L-460 has no example from a run. No eval case added; builder-ui rules.md not changed; skill_names.py not run over the new text.
+- `crew` is not on PATH in the shell: run it as `python ~/.claude/skills/agent-crew/scripts/crew.py`.
 ## Discovered
 - none
 ## Requests
 - none
 ## Lessons
-- I put a new rule into layout-fits-1280 and the plan failed by one rule over 15 (also in tables) => rule: count a topic's rules before adding one, and merge the new lesson into the nearest existing rule first.
+- `crew` was not on PATH in Bash or PowerShell => rule: call `python ~/.claude/skills/agent-crew/scripts/crew.py skills <role> ...` from Bash.

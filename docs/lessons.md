@@ -3265,3 +3265,24 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261221-005647-d45646#c21e82d55d
+
+## L-467 — 2026-12-21 — [crew-steward] `crew` was not on PATH in Bash or PowerShell => rule: call `pytho
+- What: [crew-steward] `crew` was not on PATH in Bash or PowerShell => rule: call `python ~/.claude/skills/agent-crew/scripts/crew.py skills <role> ...` from Bash.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-065256-c71583#2b7abac571
+
+## L-468 — 2026-12-21 — [crew-builder-ui] `test_9_` with `SEMLAB_CAPTURE_DIR` overwrote the "before" pic
+- What: [crew-builder-ui] `test_9_` with `SEMLAB_CAPTURE_DIR` overwrote the "before" picture I had just moved into place, since the test writes its own no-curve "before_" there => rule: copy a before picture out of the capture dir (or set the dir to scratch) before any rerun of a test that writes the same names, and regenerate from the old constants only in scratch.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-065438-3b3f54#9247fe4dbf
+
+## L-469 — 2026-12-21 — [crew-builder-ui] A shell `cd` plus a relative or `$VAR` path made the owned-pat
+- What: [crew-builder-ui] A shell `cd` plus a relative or `$VAR` path made the owned-path guard refuse a capture-dir write => rule: name capture paths whole from the drive root, no `cd`, no variable.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-065438-3b3f54#19966e6ea0

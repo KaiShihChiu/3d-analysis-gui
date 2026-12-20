@@ -58,7 +58,9 @@ def cell_tip(table: Any, e: Any) -> Optional[str]:
         return None
     at = table.cell_at(e.x, e.y)
     if at is None:
-        return None
+        # an empty table's text, cut to its width: whole here (W14-ui-small-fixes)
+        whole = table.empty_whole() if getattr(table, "cut_empty", False) else ""
+        return whole if whole and table.body.itemcget(table._msg_id, "text") != whole else None
     row, j = at
     col = table.columns[j]
     value = table._rows[row][j]
@@ -90,6 +92,7 @@ class PosFeatPage(object):
         self.dirty = False
         self.table_page = "corr"
         self.tem_meta = None        # type: Optional[Dict[str, Any]]   what the TEM table was made of (W9)
+        self._tem_asked = (None, None)   # (the TEM, the Rows condition) the last table was asked for
         self.tem_res = None         # type: Optional[Dict[str, Any]]   its rows, text and numbers
         self.tem_dirty = False
         self.page_words = {"corr": "", "tem": "", "jump": ""}   # type: Dict[str, str]
@@ -206,7 +209,8 @@ class PosFeatPage(object):
             Column("n", "n", width=P(36), anchor="e"), Column("chance", "Chance", width=P(50), anchor="e"),
             Column("above", "Above", width=P(64))],
             jobs=self.app.jobs, show_filter=False, selectmode="browse",
-            empty_text="Choose a TEM in the data scope: the features against it come here", job_name="TEM")
+            empty_text=fj.EMPTY_NO_TEM, job_name="TEM")
+        self.tem_table.cut_empty = True        # W14-ui-small-fixes: what is the case, in the table's own width
         for t in (self.corr_table, self.tem_table, self.jump_table):
             # D-59 point 3: the columns are as wide as their content needs (fixed from the font and the longest
             # name, never from the rows: D-55), side by side, and the table is no wider than they are: the
@@ -623,6 +627,7 @@ class PosFeatPage(object):
         tem = self.app.state.tem_dataset
         from semlab.ui.scope import rows as scope_rows
         where = scope_rows(self.app)            # D-48: the scope's Rows condition, as every other tab reads it
+        self._tem_asked = (tem, where)
         self._submit(fj.tem_build_job, self.app.ws, did, ca, tem, where, name="The features against TEM", view="tem_build",
                      on_done=lambda r: self._tem_built(r, did, ca), on_error=lambda e, t: self._tem_failed(e))
 
@@ -633,6 +638,8 @@ class PosFeatPage(object):
         from semlab.data import DataError, WorkspaceError
         # the data layer's sentence (a condition that keeps no row, a column the csv lacks) stands as it is
         self.page_words["tem"] = str(exc) if isinstance(exc, (DataError, WorkspaceError)) else "Not read: %s" % exc
+        tem, where = self._tem_asked
+        self.tem_table.set_empty_text(fj.tem_empty_text(tem, exc=exc, where=where))
         self._show_words()
 
     def _tem_built(self, r: Dict[str, Any], did: int, ca: str) -> None:
@@ -641,6 +648,7 @@ class PosFeatPage(object):
         meta = r["meta"]
         self.tem_meta = meta
         self.page_words["tem"] = fj.tem_words(meta)
+        self.tem_table.set_empty_text(fj.tem_empty_text(meta["tem_id"], meta=meta))
         self._show_words()
         if r["job"] is None:
             self._submit(fj.tem_rows_job, meta, None, name="The TEM table", view="tem_rows",
@@ -786,6 +794,8 @@ class PosFeatPage(object):
                 "where": dict(self.tem_meta.get("where") or {}), "head": fj.rows_head(self.tem_meta)},
             "tem_words": self.page_words["tem"], "tem_words_shown": self.table_words.shown_text(),
             "tem_words_cut": self.table_words.is_cut(),
+            "tem_empty": self.tem_table.empty_whole(), "tem_empty_shown": self.tem_table.body.itemcget(
+                self.tem_table._msg_id, "text"),
             "tem_chosen": self.app.state.tem_dataset,
             "running": dict(self.running), "timing": dict(self.timing),
             "buttons": dict((k, not getattr(self, k).instate(["disabled"])) for k in (

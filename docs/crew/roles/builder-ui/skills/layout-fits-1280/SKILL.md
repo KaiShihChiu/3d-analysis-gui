@@ -14,12 +14,12 @@ The 1280x775 window is short and every test passes whatever it looks like: chart
 - Read the capture's right edge: buttons, toolbars and table columns must end inside it.
 - One chart per page (a `Segmented` page bar); on a short tab a note under a chart is one line and lists fold before a chart shrinks; a hidden chart's row gets weight 0. Texts that never show together share one slot or a title line before a new row is reserved.
 - Fold thresholds and scale-grown minimums from measured tab heights (`theme.px`); a container whose children all fold keeps a 1 px slave; a sash is measured again after each move.
-- A `<Configure>` handler must settle: a toggling scroll bar's width stays reserved; run the whole tests/ui after the change.
+- A `<Configure>` handler must settle: a toggling scroll bar's width stays reserved; run the whole tests/ui after the change. Before a layout constant changes, grep tests/ui for its owners and run them alone; a control in a fixed-width column has `winfo_width >= winfo_reqwidth`.
 - Set a font with `font=` on the widget; check every style change in a capture. A squashed chart: row weights and spare height first; a crowded bar label gets a small `chars`, then `test_layout_stable`.
 
 ## Rules
 
-### Walk and test 1280x775 at 96 and 120 dpi and read every chart of the tab in every capture and its left_out; Too small there fails the walk
+### Walk and test 1280x775 at 96 and 120 dpi and read every chart of the tab in every capture and its left_out; Too small there fails the walk; check a new named series in the rendered PNG legend, with its name under 28 letters
 
 A layout change is read for the whole tab, not for the chart you changed: open every capture of every step at 1280x775 and 2048x1152 and write each chart's state in shots.txt, including the transient states (pooled best shown, suggestions open, search options open, status table shown) and an alignment in use or none (skill edit-and-prove-a-change: every state). Walk 1280x775 twice, at 96 dpi (100 %) and at 120 dpi (125 %, the factor this machine and qa's App run at): a room finding from a qa log is called fixed or not reproduced only after both, and a new chart is walked at both before its tests are called done. Read each chart's `shown.left_out` in the walk log beside its `what`: a legend or caption the chart left out is a failure even when nothing says "Too small". The tests follow the walk: a fit test (the top bar, a room, a small window) gets a 120 dpi subclass beside its 96 one, since a control that fits at 96 dpi can take a second row at 120. A chart that decides whether to keep its title decides from its own height, not from its card's. "Too small" at the reference size, 1280x775, is a failure of the walk, fixed in the same run; a new page or tab gets this walk before its tests are called done.
 
@@ -29,7 +29,9 @@ Example: tests/ui/test_tabs.py `ProjectApp.DPI` sets one class's display factor:
 
 A test that asserts layout sets its own window size first (1920x1080 for the roomy case) and settles, so it never inherits the size the test before it left (L-427: a test after test_a inherited 1280x775 and read "cut" labels; a stub lesson, written from its What).
 
-Lessons: L-102, L-110, L-128, L-261, L-286, L-304, L-427
+The legend of `semlab.plot.LineChart` lists emphasised series only and draws them thick, so a thin named line needs a no-value emphasised series for its entry, and a legend name over 28 letters is cut. Read a new named series in the rendered PNG legend, not only in the series list (L-460, a stub lesson, written from its What; no example from a run yet).
+
+Lessons: L-102, L-110, L-128, L-261, L-286, L-304, L-427, L-460
 
 ### Say client or frame with every window size, write the root's winfo size into each walk's state.json, and set the size again after a helper that resizes before measuring
 
@@ -45,7 +47,7 @@ Why (L-395): a helper that cycled both sizes left the window at the last size, a
 
 Lessons: L-296, L-395
 
-### Keep a Configure-driven layout from rocking: reserve a toggling scroll bar's width, and run the whole tests/ui after the change
+### Keep a Configure-driven layout from rocking: reserve a toggling scroll bar's width, and run the whole tests/ui after the change; before changing a layout constant grep tests/ui for its owners, run them alone, read their printed sizes, and prefer fitting the content over growing the container
 
 A handler bound to `<Configure>` (a fit, a fold, a sash refit) must not change the size it reads. The common loop is a scrolled column: its scroll bar shows, the column gets narrower and wraps taller, the bar goes, the column gets wider and shorter, for ever. Give the bar's grid column a minsize of the bar's width so the content's width never depends on the bar. Targeted tests and walks do not show such a loop; after any change to a `<Configure>` handler, run the whole tests/ui through `checks/builder-ui.py` before hand-back. When it hangs, faulthandler stacks show only `update`: write again a sitecustomize.py on PYTHONPATH that counts Tk callbacks per function and logs the sizes the looping handler reads.
 
@@ -53,7 +55,9 @@ Why: in W6-ui-small the Run row pinned under the Model setup canvas passed every
 
 Example: `semlab/ui/tabs/model.py` `_fit_setup` keeps the bar's column with `outer.columnconfigure(1, minsize=sbw)`, so the setup pane is about 14 px (at 96 dpi) wider when no bar shows; check10 and check11 were green after it.
 
-Lessons: L-280, L-281
+A layout constant (a column width, a minimum) is changed the same way: grep tests/ui for the number's owners, run those tests alone, read their printed sizes, and make the content fit before growing the container. L-454 (a stub lesson, written from its What): `SIDE_WIDE_MIN` widened from 415 to 440 to fix one clipped row broke D-59's layout, and only the tab's own tests had been read as passing.
+
+Lessons: L-280, L-281, L-454
 
 ### Walk a fixture with more rows than a table's fold when the table grows with its rows
 
@@ -85,7 +89,7 @@ Example: `semlab/ui/tabs/model.py` keeps the cross and reference lines in one ro
 
 Lessons: L-330
 
-### Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %; size a new toolbar control from the layout test's measured need, make a fixed column the widest pane's request, and move a table to the page's width when the least column widths exceed its pane
+### Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %; size a new toolbar control from the layout test's measured need and take the gap from paddings, and move a table to the page's width when the least column widths exceed its pane; assert a control in a fixed-width column inside its pane with winfo_width >= winfo_reqwidth at 1920x1080 and 2048x1152, empty state too
 
 A grid column of weight 0 grows to its widest child and pushes everything to its right off the window: size what goes in it for 1280 at the owner's 125 % (one button per line, `wraplength` on labels). A toolbar wider than the window gets a second row. In a table, the long free-text column goes last, so the short numeric columns the owner reads stay in view. Read the right edge of every 1280 capture.
 
@@ -99,7 +103,9 @@ Why: in W3-ui-flow two suggestion buttons per line widened column 0 of Alignment
 
 Example: the Alignment status columns are ordered R2 here, check, Own best, then the long STR label, with `fit_columns()` after every fill; the head line wraps in the room left (`_wrap_status_head`).
 
-Lessons: L-104, L-123, L-370, L-371, L-408, L-415
+A control in a fixed-width column is asserted inside its pane and given at least its request: `winfo_width() >= winfo_reqwidth()` and its right edge at most the pane's, at 1920x1080 and 2048x1152, in the empty state too (L-452, L-455, stub lessons, written from their What: the Strip spinbox was cut for two runs because W11-ui-recipe fixed the side column below the Refine row's request and no test compared a control's width with its request).
+
+Lessons: L-104, L-123, L-370, L-371, L-408, L-415, L-452, L-455
 
 ### Give a new screen a layout class on a fixture that fills it, with empty, loading, loaded, error and long-name states, before it is called done
 
@@ -111,7 +117,7 @@ Example: a class beside tests/ui/test_layout_stable.py that opens the page on th
 
 Lessons: L-356
 
-### Test a text fit against the label's drawn text and its style's padding, read the capture's last character, not only is_cut(), and give a text that must stay whole its own full-width row
+### Test a text fit against the label's drawn text and its style's padding, read the capture's last character, not only is_cut(), and give a text that must stay whole its own full-width row; read a text the owner must see in the 1920x1080 capture first and write it whole there, the long form in the tip
 
 A fit test compares the label's drawn text against the room its style leaves, padding included, and the walk reads the last character of the text in the capture. A text that must stay whole (a note beside a Segmented) gets its own full-width row, and its test reads the cut state (`cut == []`), not just the text.
 
@@ -121,7 +127,9 @@ Why: the status message counted as whole (is_cut False, qa's test passed on that
 
 Example: `semlab/ui/widgets/cutlabel.py` `CutLabel` on the status line: a test that sets a message as long as the room and reads the drawn text, then the capture of the bar's right end, beside `is_cut()`.
 
-Lessons: L-369, L-419
+A text the owner must read in a fixed-room row is read in the 1920x1080 capture first and written short enough to be whole there, with the long form in the tip. L-450 (a stub lesson, written from its What): the Refine label was cut to "Best point: peak top ..." and the word "(default)" the owner asked to see was the part cut, while every test passed on the whole text.
+
+Lessons: L-369, L-419, L-450
 
 ### Set fold thresholds and scale-grown minimums from the tab heights the walk measures, not from window sizes
 

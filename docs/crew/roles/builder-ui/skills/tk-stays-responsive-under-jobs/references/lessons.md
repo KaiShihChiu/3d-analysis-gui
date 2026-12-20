@@ -181,3 +181,38 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261219-024701-45cfd1#43d8430e51
+
+## L-449 — 2026-12-19 — [crew-builder-ui] `TabBase.draw_turn` sets `app.drawn_at` after its fn returns,
+- What: [crew-builder-ui] `TabBase.draw_turn` sets `app.drawn_at` after its fn returns, so a chain started inside the fn ran the next export in the same Tk pass (max stall 106-132 ms instead of 50-68) => rule: chain the next chart or step of a draw sequence with `tab.debounce(name, 1, ...)` after the fn, never by calling `draw_turn` again from inside it.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-102227-b26744#0611f9461c
+
+## L-451 — 2026-12-19 — [crew-builder-ui] `export_png`'s time was guessed as render time; cProfile showe
+- What: [crew-builder-ui] `export_png`'s time was guessed as render time; cProfile showed 75 % of it in the PNG encoder => rule: profile a per-call cost (cProfile, three calls) before deciding where it can run.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-102227-b26744#1fbf8f65c7
+
+## L-453 — 2026-12-19 — [crew-builder-ui] A Tk-thread stall I had put down to "export_png" was the PNG e
+- What: [crew-builder-ui] A Tk-thread stall I had put down to "export_png" was the PNG encoder (cProfile, last run); with the render alone on the Tk thread (about 20 ms) and the encoder in a job, the max tick lateness fell from 68 to 11 ms => rule: render on the Tk thread, encode and write in a job, and pin the stall with `StallMonitor` + `check_budget` in the test that saves.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-111743-3db7eb#e00b82aac5
+
+## L-456 — 2026-12-19 — [crew-builder-ui] A Tk stall put down to `export_png` was the PNG encoder; rende
+- What: [crew-builder-ui] A Tk stall put down to `export_png` was the PNG encoder; render on the Tk thread and encode in a job dropped the max from 68 to 11 ms => rule: render on the Tk thread, encode and write in a job, and pin the stall with `StallMonitor` + `check_budget` in the test that saves.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-114514-3858df#ea230ac2b7
+
+## L-462 — 2026-12-21 — [crew-builder-ui] A timing test of the Images tab failed once in the full check
+- What: [crew-builder-ui] A timing test of the Images tab failed once in the full check (74 ms) and passed alone and in the second full run => rule: a one-off outlier is run alone first and the full check once more, both results quoted, never one of them.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-234847-79a615#26de081748

@@ -412,6 +412,31 @@ def tem_build_job(ctx: Any, ws: Any, did: int, ca: str, tem_id: Optional[int], w
     return {"meta": meta, "job": job}
 
 
+EMPTY_NO_TEM = "Choose a TEM in the data scope: the features against it come here"
+EMPTY_NO_ROW = 'The Rows condition keeps no row of this csv: change or clear "Rows" in the data scope'
+EMPTY_NO_COLUMN = 'The Rows condition names a column this csv lacks: change or clear "Rows" in the data scope'
+
+
+def tem_empty_text(tem_id: Optional[int], meta: Optional[Dict[str, Any]] = None, exc: Any = None,
+                   where: Any = None) -> str:
+    """What the empty TEM table says (W14-ui-small-fixes), by what is the case: no TEM chosen (`EMPTY_NO_TEM`); the scope's
+    Rows condition keeps no row (`EMPTY_NO_ROW`) or names a column the csv lacks (`EMPTY_NO_COLUMN`), both said to change or
+    clear it; any other reason is the job's own (`meta["reason"]`: no alignment in use, the TEM of another csv, no row with
+    every column) or the error's."""
+    from semlab.data import DataError, WorkspaceError
+    if tem_id is None:
+        return EMPTY_NO_TEM
+    if exc is not None:
+        if where and isinstance(exc, WorkspaceError):
+            return EMPTY_NO_ROW
+        if where and isinstance(exc, DataError):
+            return EMPTY_NO_COLUMN
+        return "Not read: %s" % exc
+    if meta is not None and int(meta["n"]) == 0:
+        return str(meta["reason"] or "No row has TEM.")
+    return EMPTY_NO_TEM
+
+
 def tem_rows_job(ctx: Any, meta: Dict[str, Any], df: Any) -> Dict[str, Any]:
     """The rows of the TEM table (`CorrelationTable.table` of the common rows, or none when no row has TEM): the csv's
     reference rows first (the check feature first), then the image features by |r|. [(feature, read at, r, n, chance,

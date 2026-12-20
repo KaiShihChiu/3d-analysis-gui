@@ -141,15 +141,15 @@ Example: W6-ui-small's walks ran on a scratch tree, the run-start semlab/data wi
 
 Lessons: L-282
 
-### Run no walk or probe while the suite or the check runs
+### Run no walk or probe while the suite or the check runs, and start checks/builder-ui.py with timeout 3000000 at once, never a timeout under its 15 minutes
 
-A walk, a probe or a second suite beside `checks/builder-ui.py` or the tests/ui suite loads the machine the suite times, and its waits time out. Run them before or after, and name in the handoff what else ran beside the suite (other roles' checks included).
+A walk, a probe or a second suite beside `checks/builder-ui.py` or the tests/ui suite loads the machine the suite times, and its waits time out. Run them before or after, and name in the handoff what else ran beside the suite (other roles' checks included). Start the check in the background with `timeout` 3000000 from the first call: a `timeout` under the check's 15 minutes stops it half way. If a run of yours must go, kill only the PID tree you started.
 
-Why: in W4-ui-budgets the suite with the role's own walks beside it took 1154.9 s with 1 failure and 1 error (NamesTest setUpClass `wait_idle(60)` timed out; a combo read empty); the same 21 tests passed alone in 88 s.
+Why: in W4-ui-budgets the suite with the role's own walks beside it took 1154.9 s with 1 failure and 1 error (NamesTest setUpClass `wait_idle(60)` timed out; a combo read empty); the same 21 tests passed alone in 88 s. L-461 is a stub lesson, written from its What: a background command with a `timeout` under the check's 15 minutes was going to be stopped half way.
 
-Example: start the walk script, wait for it to end, then run `.venv\Scripts\python.exe checks\builder-ui.py`; not both in two background shells. The handoff says "suite alone; builder-ml's check ran beside it from 10:12" when that is what happened.
+Example: start the walk script, wait for it to end, then run `.venv\Scripts\python.exe checks\builder-ui.py` with `timeout` 3000000; not both in two background shells. The handoff says "suite alone; builder-ml's check ran beside it from 10:12" when that is what happened.
 
-Lessons: L-263
+Lessons: L-263, L-461
 
 ### After a scan option changes which files exist, re-read every test that names a path
 

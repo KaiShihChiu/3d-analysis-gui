@@ -539,6 +539,35 @@ class LinesRestTest(LinesApp):
         self.assertTrue(P["tem_words"], P)
         self.assertNotIn("Not read", P["tem_words"])
         self.assertEqual(app.errors, [])
+        # W14-ui-small-fixes: the empty table says what is the case (not "Choose a TEM"), in a fixed slot, cut, whole in its tip
+        from semlab.ui import posfeat_jobs as fj
+        self.assertEqual(P["tem_empty"], fj.EMPTY_NO_ROW)
+        self.assertIn('change or clear "Rows"', P["tem_empty"])
+        self.assertNotIn("Choose a TEM", P["tem_empty"])
+        self.assertNotIn("Choose a TEM", P["tem_empty_shown"])
+        say("keeps no row: empty text %r, drawn %r" % (P["tem_empty"], P["tem_empty_shown"]))
+        tbl = tab.posfeat.tem_table
+        cut = P["tem_empty_shown"] != P["tem_empty"]
+        if cut:
+            self.assertTrue(P["tem_empty_shown"].endswith("\u2026"), P["tem_empty_shown"])
+        from semlab.ui.tabs.posfeat_page import cell_tip
+        tip = cell_tip(tbl, type("E", (), {"x": 5, "y": 5})())
+        self.assertEqual(tip, P["tem_empty"] if cut else None)
+        # a text longer than the slot (another reason's sentence) is cut with an ellipsis, whole in the tip
+        long = "No row has every column; " * 8
+        tbl.set_empty_text(long)
+        P = self.P()
+        self.assertNotEqual(P["tem_empty_shown"], long)
+        self.assertTrue(P["tem_empty_shown"].endswith("\u2026"), P["tem_empty_shown"])
+        self.assertEqual(P["tem_empty"], long)
+        self.assertEqual(cell_tip(tbl, type("E", (), {"x": 5, "y": 5})()), long)
+        tbl.set_empty_text(fj.EMPTY_NO_ROW)
+        # a column the csv lacks: its own words
+        app.set_context(where={"NO_SUCH_COLUMN": ["1"]})
+        self.idle(300)
+        P = self.P()
+        say("a column the csv lacks: empty text %r" % P["tem_empty"])
+        self.assertEqual(P["tem_empty"], fj.EMPTY_NO_COLUMN)
         # every row again: the table of before
         app.set_context(where={})
         self.idle(300)
@@ -547,6 +576,26 @@ class LinesRestTest(LinesApp):
         self.assertEqual(T["where"], {})
         self.assertIn("Rows: all rows of the care area; n = %d" % all_n, T["words"])
         self.assertEqual(app.errors, [])
+
+    def test_8ab_the_empty_text_of_each_state(self):
+        """W14-ui-small-fixes: no TEM chosen keeps its words; a condition that keeps no row and a column the csv lacks say so
+        and to change or clear Rows; the other reasons (no alignment, the TEM of another csv, no row with every column)
+        are the job's own `meta["reason"]`; each text fits one fixed line cut by the table, the whole in its tip."""
+        from semlab.data import DataError, WorkspaceError
+        from semlab.ui import posfeat_jobs as fj
+        where = {"SITE": ["1"]}
+        self.assertEqual(fj.tem_empty_text(None), "Choose a TEM in the data scope: the features against it come here")
+        self.assertEqual(fj.tem_empty_text(None, exc=WorkspaceError("x"), where=where), fj.EMPTY_NO_TEM)
+        self.assertEqual(fj.tem_empty_text(3, exc=WorkspaceError("x"), where=where), fj.EMPTY_NO_ROW)
+        self.assertEqual(fj.tem_empty_text(3, exc=DataError("x"), where=where), fj.EMPTY_NO_COLUMN)
+        self.assertEqual(fj.tem_empty_text(3, exc=DataError("boom"), where={}), "Not read: boom")
+        for why in ("No alignment is in use for this csv (Alignment tab).", "The TEM dataset has no value for this csv.",
+                    "No row has a value in every column."):
+            self.assertEqual(fj.tem_empty_text(3, meta={"n": 0, "reason": why}), why)
+        self.assertEqual(fj.tem_empty_text(3, meta={"n": 5, "reason": ""}), fj.EMPTY_NO_TEM)
+        for t in (fj.EMPTY_NO_ROW, fj.EMPTY_NO_COLUMN):
+            self.assertIn('"Rows"', t)
+            self.assertNotIn("Choose a TEM", t)
 
     def test_8b_with_no_tem_chosen_the_column_says_why(self):
         app, tab = self.app, self.tab

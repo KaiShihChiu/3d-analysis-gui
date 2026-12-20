@@ -202,3 +202,10 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-065618-a2f19f#c5d5222364
+
+## L-461 — 2026-12-21 — [crew-builder-ui] A background command with a `timeout` under the check's 15 min
+- What: [crew-builder-ui] A background command with a `timeout` under the check's 15 minutes was going to be stopped half way => rule: start `checks/builder-ui.py` with `timeout` 3000000 at once; if a run of mine must go, kill only the PID tree I started.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-234847-79a615#ebf444222b

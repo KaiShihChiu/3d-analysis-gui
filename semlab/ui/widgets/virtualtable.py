@@ -296,6 +296,7 @@ class VirtualTable(ttk.Frame):
         # (data row, column index, event) -> True when the click was taken (the selection is left alone)
         self.on_cell_click = None         # type: Optional[Callable[[int, int, Any], bool]]
         self._empty_text = empty_text
+        self.cut_empty = False            # True: the empty text is cut to the body's width, the whole in `empty_whole()`
         self._busy_text = ""
         self._repaint_pending = False
         self._filter_after = None
@@ -523,6 +524,10 @@ class VirtualTable(ttk.Frame):
     def set_empty_text(self, text: str) -> None:
         self._empty_text = text
         self.repaint()
+
+    def empty_whole(self) -> str:
+        """The whole empty text ('' while rows are shown); `cut_empty` tables may draw it cut."""
+        return "" if len(self._view) else str(self._empty_text)
 
     # ------------------------------------------------------------------ sort and filter
 
@@ -1169,6 +1174,9 @@ class VirtualTable(ttk.Frame):
                         cache[j + 1] = ""
         msg = "" if n else (self._empty_text if not self._filter.strip() or not len(rows)
                             else "No row matches the filter")
+        if msg and self.cut_empty:
+            # W14-ui-small-fixes (D-55): a fixed slot, the width the table was built to; the whole text is the tip
+            msg = self._fit(msg, max(1, min(self.body.winfo_width(), int(self._col_x()[-1]))), self._char_w)
         if b.itemcget(self._msg_id, "text") != msg:
             b.itemconfigure(self._msg_id, text=msg)
         self.last_repaint_ms = (time.perf_counter() - t0) * 1000.0
