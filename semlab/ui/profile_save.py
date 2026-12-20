@@ -233,9 +233,34 @@ def write_rows(path: str, header: Sequence[str], rows: Sequence[Sequence[str]], 
         w.writerows(rows)
 
 
-def profile_rows(values: Any, start: int, nm: Optional[float], smooth_px: Optional[float]) -> Tuple[List[str], List[List[str]]]:
-    """The profile csv: position (pixel; nm when the pixel size is known), the value and, when the user set a smoothing, the
-    profile smoothed by that Gaussian."""
+READ_ON = "read_on"
+READ_ON_NAME = "curve the peaks are read on"
+READ_ON_INK = "#8c8c8c"
+
+
+def read_on_curve(values: Any, axis: str, polarity: Optional[str], smooth_px: Optional[float],
+                  x_pitch: Optional[float] = None) -> Any:
+    """W14-ui-follow-ups C (E-638): `semlab.ml.read_curve` of a pooled profile with the arguments the refinement used (the y
+    profile: `polarity_y` and the owner's smoothing; the x profile: `polarity_x` and the pitch typed by hand, else found):
+    a float64 array of the profile's length (its values are on another scale than the profile: detrended, a dark profile
+    turned over), NaN everywhere when no peaks can be read, None when the curve cannot be asked for."""
+    import numpy as np
+    from semlab.ml import read_curve
+    from semlab.ml.errors import MlError
+    v = np.asarray(values, dtype=np.float64)
+    try:
+        if axis == "y":
+            return np.asarray(read_curve(v, "y", polarity, smooth_px), dtype=np.float64)
+        return np.asarray(read_curve(v, "x", polarity, None, x_pitch), dtype=np.float64)
+    except MlError:
+        return None
+
+
+def profile_rows(values: Any, start: int, nm: Optional[float], smooth_px: Optional[float],
+                 read_on: Any = None) -> Tuple[List[str], List[List[str]]]:
+    """The profile csv: position (pixel; nm when the pixel size is known), the value, when the user set a smoothing the
+    profile smoothed by that Gaussian, and `read_on` (the curve the peaks are read on, `read_on_curve`; a column of empty
+    cells when it is all NaN or None)."""
     import numpy as np
     v = np.asarray(values, dtype=np.float64)
     pos = int(start) + np.arange(len(v))
@@ -250,7 +275,43 @@ def profile_rows(values: Any, start: int, nm: Optional[float], smooth_px: Option
         from scipy.ndimage import gaussian_filter1d
         cols.append(gaussian_filter1d(v, float(smooth_px), mode="nearest"))
         head.append("smoothed_gauss_%gpx" % float(smooth_px))
+    ro = np.full(len(v), np.nan) if read_on is None or len(read_on) != len(v) else np.asarray(read_on, dtype=np.float64)
+    cols.append(ro)
+    head.append(READ_ON)
     return head, [[("%d" % c[i]) if k == 0 else _f(c[i]) for k, c in enumerate(cols)] for i in range(len(v))]
+
+
+def stored_level2(ws: Any, spec: Dict[str, Any], site: int, m: Dict[str, Any]) -> Any:
+    """W14-ui-follow-ups B (E-641): the level-2 pixels of `site` from the store, for a save with no live refinement (a
+    reopened workspace): an (n x 2) array in the order of the lines set `m` (by SRCROW when the set keeps it, else row for
+    row), NaN where there is none (every site of a set stored before the points were kept), None when the store holds no
+    set. The store is read once per save (`spec["_level2_store"]`); a thread job."""
+    import numpy as np
+    got = spec.get("_level2_store")
+    if got is None:
+        rp = ws.refined_points(int(spec["did"]), spec["ca"], channel=spec.get("channel"), align=False)
+        got = {}
+        if rp is not None:
+            for s, r in rp.sites.items():
+                if r.level2_px is not None:
+                    got[int(s)] = (np.asarray(r.srcrow, dtype=np.int64), np.asarray(r.level2_px, dtype=np.float64))
+        spec["_level2_store"] = got
+    if int(site) not in got:
+        return None
+    src, l2 = got[int(site)]
+    n = len(m["found"])
+    out = np.full((n, 2), np.nan)
+    ms = m.get("srcrow")
+    if ms is None:
+        k = min(n, len(l2))
+        out[:k] = l2[:k]
+        return out
+    where = dict((int(s), i) for i, s in enumerate(src))
+    for i, s in enumerate(np.asarray(ms)):
+        j = where.get(int(s), -1)
+        if j >= 0:
+            out[i] = l2[j]
+    return out
 
 
 def _font(size: int) -> Any:
@@ -342,7 +403,10 @@ def save_site_job(ctx: Any, ws: Any, spec: Dict[str, Any], site: int, first: boo
     size = (int(arr.shape[1]), int(arr.shape[0]) + int(spec["crop"] or 0))
     stored = spec.get("stored")
     csv_px = pj.placed(pos, stored, size, (spec.get("offsets") or {}).get(site)) if stored is not None else None
-    rows = positions_rows(spec, site, m, pos, csv_px, (spec.get("level2") or {}).get(site))
+    l2 = (spec.get("level2") or {}).get(site)
+    if l2 is None:                  # no live refinement of this site (a reopened workspace): the points the store kept
+        l2 = stored_level2(ws, spec, site, m)
+    rows = positions_rows(spec, site, m, pos, csv_px, l2)
     write_rows(os.path.join(folder, spec["names"]["positions"]), POSITION_COLUMNS, rows, append=not first)
     written = [spec["names"]["positions"]] if first else []
     charts = []
@@ -354,7 +418,11 @@ def save_site_job(ctx: Any, ws: Any, spec: Dict[str, Any], site: int, first: boo
             vals, start = L["y"], L["y_start"]
         if vals is None:
             continue
-        head, body = profile_rows(vals, start, px, smooth)
+        if axis == "x":
+            ro = read_on_curve(vals, "x", spec["pol_x"], None, spec.get("x_pitch"))
+        else:
+            ro = read_on_curve(vals, "y", spec["pol_y"], smooth)
+        head, body = profile_rows(vals, start, px, smooth, ro)
         write_rows(os.path.join(folder, nm[axis + "_csv"]), head, body)
         written.append(nm[axis + "_csv"])
         sm = None
@@ -362,7 +430,7 @@ def save_site_job(ctx: Any, ws: Any, spec: Dict[str, Any], site: int, first: boo
             from scipy.ndimage import gaussian_filter1d
             sm = gaussian_filter1d(np.asarray(vals, dtype=np.float64), float(smooth), mode="nearest")
         charts.append({"axis": axis, "values": np.asarray(vals, dtype=np.float64), "start": int(start), "smoothed": sm,
-                       "smooth_px": smooth, "marks": marker_positions(m, axis, spec["point"]),
+                       "read_on": ro, "smooth_px": smooth, "marks": marker_positions(m, axis, spec["point"]),
                        "dark": (spec["pol_x"] if axis == "x" else spec["pol_y"]) == "dark",
                        "path": os.path.join(folder, nm[axis + "_png"]), "name": nm[axis + "_png"], "nm_per_px": px,
                        "title": "%s   care area %s   site %d   %s   %s projection   best point: %s" % (
@@ -396,6 +464,15 @@ def profile_series(c: Dict[str, Any], point: str) -> List[Any]:
                               width=1.0, emphasis=True))
     else:
         out.append(LineSeries("profile", v, u, color=PROFILE_INK, width=1.0, emphasis=True))
+    ro = c.get("read_on")
+    if ro is not None and len(ro) == len(v) and np.isfinite(np.asarray(ro, dtype=np.float64)).any():
+        # its values are detrended (and turned over for a dark profile): its own scale, the chart's right axis, so the raw
+        # profile keeps the left one whole
+        out.append(LineSeries(READ_ON, np.asarray(ro, dtype=np.float64), u, color=READ_ON_INK, width=0.5, axis="right"))
+        # the chart lists emphasised series only and draws those thick: its legend entry is a series of no values (the right
+        # axis' tick labels take its grey; the legend cuts a name over 28 letters), the thin line itself is the one above
+        out.append(LineSeries(READ_ON_NAME, np.full(len(v), np.nan), u, color=READ_ON_INK, width=0.5, emphasis=True,
+                              axis="right"))
     marks = c["marks"]
     other = "centre" if point == "peak" else "peak"
 

@@ -126,7 +126,7 @@ class Tab(TabBase):
 
     def refresh(self, changed: Any) -> None:
         self.refreshes += 1
-        if {"tem_dataset", "*"} & set(changed):
+        if {"tem_dataset", "where", "*"} & set(changed):          # D-48: the Rows condition is the table's too
             self.posfeat.tem_changed()
         if "wafer" in changed or "*" in changed:
             self.folders.follow_wafer()

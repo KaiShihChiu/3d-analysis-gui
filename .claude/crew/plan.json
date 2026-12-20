@@ -7395,7 +7395,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-20T21:54:11",
       "answers": [
         "E-638",
@@ -7407,28 +7407,37 @@
         {
           "n": "1",
           "text": "E-638: the csv column `read_on` and the grey line hold this curve against the same positions as `raw`",
-          "state": "open",
+          "state": "done",
           "from": "E-638"
         },
         {
           "n": "2",
           "text": "E-640: the page's table n equals the n of the other tabs for the same scope and a condition that keeps nothing shows the sentence",
-          "state": "open",
+          "state": "done",
           "from": "E-640"
         },
         {
           "n": "3",
           "text": "E-641: after reopening a workspace the positions csv of a set refined after this change has level2_pixel_x/y filled and one of an older set is blank",
-          "state": "open",
+          "state": "done",
           "from": "E-641"
         },
         {
           "n": "4",
           "text": "E-644: `tests/ui/fixtures.py` `use_sample_tree(preset, seed=7)` handles a preset whose folder holds its own truth.json: if `sample_data/<preset>/truth.json` exists, put `synth._TREES[(preset, seed)...",
-          "state": "open",
+          "state": "done",
           "from": "E-644"
         }
-      ]
+      ],
+      "started": "2026-12-20T23:48:47",
+      "runsBefore": 221,
+      "runs": [
+        "20261220-234847-79a615"
+      ],
+      "expected": 4,
+      "achieved": 4,
+      "closed": "2026-12-21T00:56:13",
+      "note": "all four parts built; integration passed, 395 tests; empty-table text with no row kept is still wrong"
     },
     {
       "id": "W14-data-suite-time",

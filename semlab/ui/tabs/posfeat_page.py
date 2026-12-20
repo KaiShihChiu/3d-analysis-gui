@@ -621,14 +621,18 @@ class PosFeatPage(object):
         self.tem_dirty = False
         did, ca = int(self.did), self.ca
         tem = self.app.state.tem_dataset
-        self._submit(fj.tem_build_job, self.app.ws, did, ca, tem, name="The features against TEM", view="tem_build",
+        from semlab.ui.scope import rows as scope_rows
+        where = scope_rows(self.app)            # D-48: the scope's Rows condition, as every other tab reads it
+        self._submit(fj.tem_build_job, self.app.ws, did, ca, tem, where, name="The features against TEM", view="tem_build",
                      on_done=lambda r: self._tem_built(r, did, ca), on_error=lambda e, t: self._tem_failed(e))
 
     def _tem_failed(self, exc: Any) -> None:
         self.tem_meta = None
         self.tem_res = None
         self.tem_table.set_rows([])
-        self.page_words["tem"] = "Not read: %s" % exc
+        from semlab.data import DataError, WorkspaceError
+        # the data layer's sentence (a condition that keeps no row, a column the csv lacks) stands as it is
+        self.page_words["tem"] = str(exc) if isinstance(exc, (DataError, WorkspaceError)) else "Not read: %s" % exc
         self._show_words()
 
     def _tem_built(self, r: Dict[str, Any], did: int, ca: str) -> None:
@@ -778,7 +782,10 @@ class PosFeatPage(object):
                 "alignment": list(self.tem_meta["alignment"]), "words": self.page_words["tem"],
                 "rows": [] if self.tem_res is None else list(self.tem_res["rows"]),
                 "numbers": [] if self.tem_res is None else list(self.tem_res["numbers"]),
-                "sentence": self.tem_sentence.whole_text, "shown": self.tem_table.winfo_ismapped()},
+                "sentence": self.tem_sentence.whole_text, "shown": self.tem_table.winfo_ismapped(),
+                "where": dict(self.tem_meta.get("where") or {}), "head": fj.rows_head(self.tem_meta)},
+            "tem_words": self.page_words["tem"], "tem_words_shown": self.table_words.shown_text(),
+            "tem_words_cut": self.table_words.is_cut(),
             "tem_chosen": self.app.state.tem_dataset,
             "running": dict(self.running), "timing": dict(self.timing),
             "buttons": dict((k, not getattr(self, k).instate(["disabled"])) for k in (

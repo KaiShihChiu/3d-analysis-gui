@@ -504,6 +504,50 @@ class LinesRestTest(LinesApp):
         self.assertEqual(sorted(rows.rows.index.tolist()), sorted(num["srcrow"]))
         self.shot("posfeat_tem")
 
+    def test_8aa_against_tem_follows_the_rows_condition_of_the_scope(self):
+        """W14-ui-follow-ups A (D-48): the table reads the scope's Rows under `where=`; its head line says the condition and
+        the one n; the condition that keeps nothing, and a column the csv lacks, show the data layer's sentence; every row
+        again gives the table of before."""
+        app, ws, tab = self.app, self.app.ws, self.tab
+        did = self.ids[NAME]
+        tid = int(ws.tem_datasets()["id"].iloc[0])
+        all_n = self.P()["tem"]["n"]
+        self.assertIn("Rows: all rows of the care area; n = %d" % all_n, self.P()["tem"]["words"])
+        sites = sorted(int(s) for s in TRUTH["csv"][NAME]["sites"])
+        keep = [str(sites[0])]                 # the fixture has two sites: one is the half of the rows
+        app.set_context(where={"SITE": keep})
+        self.idle(300)
+        self.assertEqual(app.errors, [])
+        T = self.P()["tem"]
+        self.assertEqual(T["where"], {"SITE": keep})
+        want = ws.tem_common_rows(tid, did, [CHECK] + list(T["img"]), CA, where={"SITE": keep})
+        say("Rows SITE in %s: n %d (all rows %d); words %r" % (keep, T["n"], all_n, T["words"]))
+        self.assertEqual(T["n"], want.n)
+        self.assertLess(T["n"], all_n)
+        self.assertEqual(T["head"], "Rows: SITE = %s; n = %d" % (", ".join(keep), want.n))
+        self.assertTrue(T["words"].startswith(T["head"]), T["words"])
+        self.assertTrue(all(r[3] in (want.n, "-") for r in T["rows"]), T["rows"])      # the one n of the table
+        # the line is one fixed line: cut, the whole text in the tooltip
+        self.assertEqual(self.P()["tem_words"], T["words"])
+        self.shot("posfeat_tem_rows_condition")
+        # a condition that keeps no row: the data layer's sentence, as it is
+        app.set_context(where={"SITE": ["no-such-site"]})
+        self.idle(300)
+        self.shot("posfeat_tem_rows_keeps_none")
+        P = self.P()
+        say("a condition that keeps nothing: %r" % P["tem_words"])
+        self.assertTrue(P["tem_words"], P)
+        self.assertNotIn("Not read", P["tem_words"])
+        self.assertEqual(app.errors, [])
+        # every row again: the table of before
+        app.set_context(where={})
+        self.idle(300)
+        T = self.P()["tem"]
+        self.assertEqual(T["n"], all_n)
+        self.assertEqual(T["where"], {})
+        self.assertIn("Rows: all rows of the care area; n = %d" % all_n, T["words"])
+        self.assertEqual(app.errors, [])
+
     def test_8b_with_no_tem_chosen_the_column_says_why(self):
         app, tab = self.app, self.tab
         app.state.set(tem_dataset=None)

@@ -187,7 +187,7 @@ class ProfileSaveTest(LinesApp):
         self.assertTrue(all(r["level2_pixel_x"] != "" for r in rows), "this session's refinement has the level-2 grid")
         # the profile csv: position and value (no smoothing was set: no smoothed column)
         px = read_csv(os.path.join(folder, "profile_%s_site%d_x.csv" % (stem, site)))
-        self.assertEqual(list(px[0])[:1] + list(px[0])[-1:], ["position_px", "value"])
+        self.assertEqual(list(px[0])[:1] + list(px[0])[-2:], ["position_px", "value", "read_on"])      # W14: + the curve read on
         self.assertGreater(len(px), 100)
         self.assertEqual(self.app.errors, [])
 
@@ -293,6 +293,82 @@ class ProfileSaveTest(LinesApp):
         self.idle()
         self.assertEqual(self.app.errors, [])
 
+    def test_9_the_profile_csv_holds_the_curve_the_peaks_are_read_on(self):
+        """W14-ui-follow-ups C (E-638): a fourth column `read_on` is `semlab.ml.read_curve` of the profile with the arguments the
+        job used, against the same positions as `value`."""
+        import numpy as np
+        from semlab.ml import read_curve
+        folder = os.path.join(self.tmp, "saved", "one")
+        place = self.tab.place
+        stem = "%s_%s" % (NAME, CA)
+        py = read_csv(os.path.join(folder, "profile_%s_site%d_y.csv" % (stem, place.site)))
+        px = read_csv(os.path.join(folder, "profile_%s_site%d_x.csv" % (stem, place.site)))
+        self.assertEqual(list(py[0])[-1], "read_on")
+        self.assertEqual(list(px[0])[-1], "read_on")
+        v = np.array([float(r["value"]) for r in py])
+        want = read_curve(v, "y", place.pol_y, place.adv["smooth_px"])
+        got = np.array([float(r["read_on"]) if r["read_on"] != "" else np.nan for r in py])
+        say("y read_on: %d samples, %d finite, range %.3g to %.3g (value %.3g to %.3g)" % (
+            len(got), int(np.isfinite(got).sum()), np.nanmin(got), np.nanmax(got), v.min(), v.max()))
+        self.assertTrue(np.isfinite(want).any(), "the fixture's y profile has peaks to read")
+        self.assertTrue(np.allclose(got, want, atol=1e-4 * max(1.0, float(np.nanmax(np.abs(want)))), equal_nan=True))
+        self.assertEqual(len(got), len(v))
+        out = os.environ.get("SEMLAB_CAPTURE_DIR")
+        if out:          # the pictures: this save's y and x PNG, and the same save without the curve (the picture before)
+            import shutil
+            from unittest import mock
+            from semlab.ui import profile_save as ps
+            os.makedirs(out, exist_ok=True)
+            before = self.out("before")
+            with mock.patch.object(ps, "read_on_curve", lambda *a, **k: None):
+                self.save(before, scope="site")
+            for a in "xy":
+                name = "profile_%s_site%d_%s.png" % (stem, place.site, a)
+                shutil.copyfile(os.path.join(folder, name), os.path.join(out, "after_%s" % name))
+                shutil.copyfile(os.path.join(before, name), os.path.join(out, "before_%s" % name))
+            for a in "xy":
+                shutil.copyfile(os.path.join(folder, "profile_%s_site%d_%s.csv" % (stem, place.site, a)),
+                                os.path.join(out, "profile_%s_site%d_%s.csv" % (stem, place.site, a)))
+
+    def test_a_after_a_reopen_the_stored_level2_points_fill_the_positions_csv(self):
+        """W14-ui-follow-ups B (E-641): no live refinement after the workspace is opened again; the level-2 columns come from
+        the store and equal what the session that refined wrote (test_5's save of every site)."""
+        import numpy as np
+        from semlab.ui.app import App
+        ws_path = os.path.join(self.tmp, "ws")
+        stem = "%s_%s" % (NAME, CA)
+        live = read_csv(os.path.join(self.out("all"), "positions_%s.csv" % stem))
+        self.assertTrue(live and all(r["level2_pixel_x"] != "" for r in live), "the live save has them (precondition)")
+        rp = self.app.ws.refined_points(self.ids[NAME], CA)
+        self.assertTrue(all(np.isfinite(r.level2_px).any() for r in rp.sites.values()), "the store holds them (precondition)")
+        self.app.close()
+        self.app.jobs.shutdown(wait=True)
+        type(self).app = App(workspace=ws_path, test_mode=True)
+        self.assertTrue(self.app.wait_idle(60))
+        type(self).tab = self.app.tab("imgfeat")
+        self.app.select_tab("imgfeat")
+        self.idle()
+        self.tab.test_action("reload")
+        self.idle()
+        ds = self.app.ws.sem_datasets()
+        type(self).ids = dict(zip(ds["name"], (int(x) for x in ds["id"])))
+        self.open_lines(NAME, check=None)
+        self.assertIsNone(self.tab.place.refined_raw, "no live refinement after a reopen")
+        S = self.save(self.out("reopened"), scope="all")
+        say("after the reopen: %s" % S["words"])
+        got = read_csv(os.path.join(self.out("reopened"), "positions_%s.csv" % stem))
+        self.assertEqual(len(got), len(live))
+        key = lambda r: (int(r["site"]), int(r["row"]), int(r["col"]))          # noqa: E731
+        want = dict((key(r), r) for r in live)
+        n_filled = 0
+        for r in got:
+            w = want[key(r)]
+            for c in ("level2_pixel_x", "level2_pixel_y"):
+                self.assertEqual(r[c], w[c], (key(r), c))
+                n_filled += r[c] != ""
+        self.assertEqual(n_filled, 2 * len(live))
+        self.assertEqual(self.app.errors, [])
+
 
 class WordsAndFilesTest(unittest.TestCase):
     """The pure parts: the words, the file names, the profile csv (no window)."""
@@ -323,10 +399,16 @@ class WordsAndFilesTest(unittest.TestCase):
         from semlab.ui import profile_save as ps
         v = np.sin(np.arange(200) / 7.0)
         head, rows = ps.profile_rows(v, 10, None, None)
-        self.assertEqual(head, ["position_px", "value"])
+        self.assertEqual(head, ["position_px", "value", "read_on"])
         self.assertEqual((rows[0][0], rows[-1][0], len(rows)), ("10", "209", 200))
+        self.assertEqual(set(r[2] for r in rows), {""}, "no curve: the column is empty")
         head, rows = ps.profile_rows(v, 10, 0.5, 2.0)
-        self.assertEqual(head, ["position_px", "position_nm", "value", "smoothed_gauss_2px"])
+        self.assertEqual(head, ["position_px", "position_nm", "value", "smoothed_gauss_2px", "read_on"])
+        ro = np.linspace(-1.0, 1.0, 200)
+        _h, with_ro = ps.profile_rows(v, 10, 0.5, 2.0, ro)
+        self.assertAlmostEqual(float(with_ro[100][4]), float(ro[100]), places=5)
+        _h, nan_ro = ps.profile_rows(v, 10, None, None, np.full(200, np.nan))
+        self.assertEqual(set(r[2] for r in nan_ro), {""}, "all NaN: the column is empty")
         self.assertEqual(float(rows[4][1]), 7.0)
         self.assertAlmostEqual(float(rows[50][2]), float(v[50]), places=5)
         sm = np.array([float(r[3]) for r in rows])
@@ -359,6 +441,29 @@ class WordsAndFilesTest(unittest.TestCase):
         names = [s.name for s in ser]
         self.assertEqual(len(ser), 3, names)
         self.assertTrue(any("peak top = centre in x" in n for n in names), names)
+
+    def test_the_curve_read_on_is_a_thin_grey_line_on_its_own_axis(self):
+        """W14-ui-follow-ups C: its values are detrended (another scale than the profile), so it stands on the chart's right
+        axis and the raw profile keeps the left one; nothing is drawn when no peaks could be read."""
+        import numpy as np
+        from semlab.ui import profile_save as ps
+        v = 150.0 + 20.0 * np.sin(np.arange(300) / 9.0)
+        marks = {"use": np.array([20.0]), "other": np.array([21.0]), "lost": np.array([])}
+        c = {"axis": "y", "values": v, "start": 10, "smoothed": None, "smooth_px": None, "marks": marks, "dark": False,
+             "read_on": np.sin(np.arange(300) / 9.0)}
+        ser = ps.profile_series(c, "peak")
+        got = [s for s in ser if s.name == "read_on"]
+        self.assertEqual(len(got), 1, [s.name for s in ser])
+        self.assertEqual((got[0].axis, got[0].color, got[0].line, got[0].emphasis), ("right", ps.READ_ON_INK, True, False))
+        self.assertLess(got[0].width, 1.0)
+        self.assertTrue(np.allclose(np.asarray(got[0].y), c["read_on"]))
+        entry = [s for s in ser if s.name == "curve the peaks are read on"]
+        self.assertEqual(len(entry), 1, "the legend lists emphasised series only: its entry")
+        self.assertTrue(entry[0].emphasis and not np.isfinite(np.asarray(entry[0].y)).any())
+        self.assertEqual(sorted(s.name for s in ser if s.axis == "right"), sorted([got[0].name, entry[0].name]))
+        none = ps.profile_series(dict(c, read_on=np.full(300, np.nan)), "peak")
+        self.assertFalse(any(s.name in ("read_on", "curve the peaks are read on") for s in none))
+        self.assertEqual(len(ps.profile_series(dict(c, read_on=None), "peak")), len(none))
 
     def test_the_reasons(self):
         from semlab.ui import profile_save as ps

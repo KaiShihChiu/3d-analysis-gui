@@ -3216,3 +3216,24 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261220-230154-bf84ec#231806dacd
+
+## L-460 — 2026-12-21 — [crew-builder-ui] The legend of `semlab.plot.LineChart` lists emphasised series
+- What: [crew-builder-ui] The legend of `semlab.plot.LineChart` lists emphasised series only and draws them thick, so a thin named line needs a no-value emphasised series for its entry, and a legend name over 28 letters is cut => rule: check a new named series in the rendered PNG legend, not only in the series list, and keep its name under 28 letters.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-234847-79a615#e066741783
+
+## L-461 — 2026-12-21 — [crew-builder-ui] A background command with a `timeout` under the check's 15 min
+- What: [crew-builder-ui] A background command with a `timeout` under the check's 15 minutes was going to be stopped half way => rule: start `checks/builder-ui.py` with `timeout` 3000000 at once; if a run of mine must go, kill only the PID tree I started.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-234847-79a615#ebf444222b
+
+## L-462 — 2026-12-21 — [crew-builder-ui] A timing test of the Images tab failed once in the full check
+- What: [crew-builder-ui] A timing test of the Images tab failed once in the full check (74 ms) and passed alone and in the second full run => rule: a one-off outlier is run alone first and the full check once more, both results quoted, never one of them.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-234847-79a615#26de081748

@@ -97,8 +97,9 @@ class SaveMixin(object):
         return True
 
     def _save_level2(self, sites: List[int]) -> Dict[int, Any]:
-        """The level-2 pixels of this session's refinement ({site: n x 2}); empty after a reopen (the store keeps the points
-        found and the moves, not the level-2 grid)."""
+        """The level-2 pixels of this session's refinement ({site: n x 2}); empty after a reopen. A site with none here takes
+        its level-2 points from the store (`ws.refined_points(...).sites[site].level2_px`, NaN stays blank) in the site's
+        save job (`profile_save.stored_level2`): the read is a job's, never the Tk thread's (W14-ui-follow-ups B)."""
         import numpy as np
         rr = self.refined_raw
         if rr is None:

@@ -89,14 +89,35 @@ def use_sample_tree(preset, seed=7):
         sys.path.insert(0, ROOT)
     from tests.data import synth
     sample = os.path.join(ROOT, "sample_data")
-    if (preset, seed) in synth._TREES or not os.path.isdir(os.path.join(sample, preset)):
+    if (preset, seed) in synth._TREES:
+        return False
+    own = os.path.join(sample, preset, "truth.json")
+    if os.path.isfile(own):
+        # W14-ui-follow-ups D (E-644): a preset whose folder holds its own truth.json (the kept 16-bit sample): the tree's
+        # root is that folder, so `os.path.join(root, "fsw_recipe")` is its csv / images / tem folder, as fixture_tree gives
+        with open(own, encoding="utf-8") as fh:
+            truth = json.load(fh)
+        synth._TREES[(preset, seed)] = (os.path.join(sample, preset), truth)
+        _said("[fixtures] %s: the kept sample_data/%s (read, not generated)" % (preset, preset))
+        return True
+    if not os.path.isdir(os.path.join(sample, preset)):
+        _said("[fixtures] %s: sample_data/%s is absent, the tree is generated" % (preset, preset))
         return False
     with open(os.path.join(sample, "truth.json"), encoding="utf-8") as fh:
         truth = json.load(fh)
     if preset not in truth:
         return False
     synth._TREES[(preset, seed)] = (sample, truth)
+    _said("[fixtures] %s: the kept sample_data (read, not generated)" % preset)
     return True
+
+
+_SAMPLE_SAID = []        # the lines `use_sample_tree` says: which path ran (the suite's log keeps them)
+
+
+def _said(line):
+    _SAMPLE_SAID.append(line)
+    sys.stderr.write(line + "\n")
 
 
 def live_dir(name):

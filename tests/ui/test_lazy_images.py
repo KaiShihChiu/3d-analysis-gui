@@ -24,7 +24,9 @@ from tests.data.test_recipe import CA, _roiset
 
 from tests.ui.fixtures import use_sample_tree
 
-use_sample_tree("fsw_recipe")      # W12-ui-suite-time: the 8-bit tree is sample_data's, not generated again (26 s); the 16-bit one is
+use_sample_tree("fsw_recipe")      # W12-ui-suite-time: the 8-bit tree is sample_data's, not generated again (26 s)
+use_sample_tree("fsw_recipe_16bit")      # W14 (E-644): the 16-bit one is the kept sample_data/fsw_recipe_16bit (its own truth.json); absent: generated
+# (use_sample_tree says on stderr which of the two paths ran)
 CHECK = "GLR_FSW_L0"
 CROP = 6
 

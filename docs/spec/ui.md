@@ -913,10 +913,34 @@ features" is the main tab after Images (`tabs/imgfeat.py`). Judged at 1920 x 108
   its own gate is skipped and the csv goes on.
 - Nothing changes size when a run starts or a row arrives. Tests: `tests/ui/test_recipe.py`.
 
-### 7.5 What is not built on these pages
+### 7.5 Saving a profile, and "Against TEM" under the Rows condition (as built, W13 and W14; decision D-61)
 
-- A profile with the found positions marked cannot be saved as a picture or as numbers: the
-  owner asked for it (2026-12-19, plan item W13-profile-export).
+- **The point in use is marked** on the Refine step: on the image and on both profiles, the
+  point in use, the other point and a line not found each have their own mark. The line beside
+  the buttons reads "peak top (default)" or "centre (chosen by you)". The segment is
+  "Peak top | Centre" (the full words are in the tooltip).
+- **"Save profile..."** (Refine step; `semlab/ui/profile_save.py`, `tabs/placing_save.py`,
+  `widgets/profilesave.py`): one site or every site, as a job that can be cancelled; the PNG is
+  rendered by `Chart.render_image` and encoded off the Tk thread. It writes
+  `positions_<csv>_<care area>.csv` (one row a line: the csv's pixel, the level-2 point, peak top,
+  centre, found or not), `profile_<csv>_<care area>_site<N>_<x|y>.csv` (`position`, `raw`,
+  `smoothed`, `read_on`) and the same name `.png` (2400 x 800, title, units, the legend outside
+  the plot), and on request `image_..._site<N>.png` with the marks. In the PNG the point in use is
+  a filled dot, the other point a hollow ring, a line not found a cross; the curve the peaks are
+  read on (`semlab.ml.read_curve`, column `read_on`) is a thin grey line on its own right axis.
+  The level-2 columns are read from the store when no live result is at hand (schema 17), so
+  they are filled after a reopen; a set stored before schema 17 leaves them blank.
+- **"Against TEM" obeys the data scope's Rows condition** (owner, 2026-12-20). The head line says
+  the condition and the one n ("Rows: SITE = 1; n = 30 positions with TEM", or "Rows: all rows of
+  the care area; n = ..."); a condition that keeps no row is the data layer's own sentence. The
+  table is built again when the condition changes.
+- Tests: `tests/ui/test_profile_save.py`, `test_lines_rest.py`, `test_imgfeat.py`. Captures:
+  `docs/crew/roles/builder-ui/captures/W13-profile-export/` and `W14-follow-ups/`.
+- Known: with a condition that keeps no row the empty table still says "Choose a TEM in the data
+  scope"; the right axis of the saved PNG has no title; nothing here was run on real images.
+
+### 7.6 What is not built on these pages
+
 - 16-bit images have been computed on but nobody has looked at one in the viewer.
 - The Place page's own line for a missing SumEx file has not been walked in the window.
 

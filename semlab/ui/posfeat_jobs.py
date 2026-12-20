@@ -336,15 +336,20 @@ def short_reason(reason: str) -> str:
     return "no TEM rows" if r else ""
 
 
-def tem_build_job(ctx: Any, ws: Any, did: int, ca: str, tem_id: Optional[int]) -> Dict[str, Any]:
+def tem_build_job(ctx: Any, ws: Any, did: int, ca: str, tem_id: Optional[int], where: Any = None) -> Dict[str, Any]:
     """The table of the csv's features and the kept image features against TEM, all on the same rows (`tem_common_rows`
     under the alignment in use; nothing is searched). {meta, job}: `job` the `CorrelationJob` of those rows (None when
     no row has TEM and every column: the `reason` says why), `meta` what the page shows (the rows' order, the point each
-    image feature is read at, the one n, the alignment's words)."""
+    image feature is read at, the one n, the alignment's words, the scope's Rows condition `where` it was read under:
+    W14-ui-follow-ups, D-48). A condition that keeps no row, or names a column the csv lacks, raises the data layer's
+    sentence (WorkspaceError, DataError): the page shows it as it is."""
     import numpy as np
     import pandas as pd
     from semlab.data import WorkspaceError
     from semlab.ml.posfeat import CorrelationJob
+    from semlab.ui.project import where_kw
+    from semlab.ui.rows import clean_where, where_words
+    wk = where_kw(where)
     refs = reference_features(ws, int(did), ca, tem_id)
     check = check_feature(ws, int(did), ca, tem_id)
     note, img, point, structure = "", [], "", ""
@@ -372,25 +377,28 @@ def tem_build_job(ctx: Any, ws: Any, did: int, ca: str, tem_id: Optional[int]) -
     tr = None
     if cols:
         try:
-            tr = ws.tem_common_rows(tem_id, int(did), cols, ca)
+            tr = ws.tem_common_rows(tem_id, int(did), cols, ca, **wk)
         except WorkspaceError as e:
             if img:
                 note, img = str(e), []
                 cols = list(refs)
-                tr = ws.tem_common_rows(tem_id, int(did), cols, ca) if cols else None
+                tr = ws.tem_common_rows(tem_id, int(did), cols, ca, **wk) if cols else None
             else:
                 raise
     if tr is None:
-        s = ws.tem_by_row(tem_id, int(did), ca)
+        s = ws.tem_by_row(tem_id, int(did), ca, **wk)
         meta_reason, n, align, warn = str(s.attrs["reason"]) or "The csv has no feature to compare with TEM.", 0, \
             list(s.attrs["alignment"]), list(s.attrs["warnings"])
         counts, with_tem = {}, {}
+        said = where_words(where)
     else:
         meta_reason, n, align, warn = str(tr.reason), int(tr.n), list(tr.alignment), list(tr.warnings)
         counts, with_tem = dict(tr.counts), dict(tr.with_tem)
+        said = str(tr.where_words)
     meta = {"dataset_id": int(did), "carearea": ca, "tem_id": tem_id, "refs": refs, "check": check, "img": img, "cols": cols,
             "n": n, "reason": meta_reason if n == 0 else "", "alignment": align, "warnings": warn, "note": note,
-            "point": point, "structure": structure, "counts": counts, "with_tem": with_tem}
+            "point": point, "structure": structure, "counts": counts, "with_tem": with_tem,
+            "where": clean_where(where), "where_words": said}
     job = None
     if tr is not None and n > 0:
         rows = tr.rows
@@ -433,13 +441,22 @@ def tem_rows_job(ctx: Any, meta: Dict[str, Any], df: Any) -> Dict[str, Any]:
     return {"rows": rows, "numbers": nums}
 
 
+def rows_head(meta: Dict[str, Any]) -> str:
+    """The rows the table was read on, in words, and its one n: "Rows: SITE = 1, 2; n = 412" (D-48);
+    "Rows: all rows of the care area; n = 412" without a condition."""
+    said = "all rows of the care area" if not meta.get("where") else str(meta.get("where_words") or "")
+    return "Rows: %s; n = %d" % (said, int(meta["n"]))
+
+
 def tem_words(meta: Dict[str, Any]) -> str:
-    """The one n of the table, or why there is none, with the alignment's label and what was left out."""
+    """The table's head line: the rows condition and the one n (`rows_head`), or why there is none, with the alignment's
+    label and what was left out. One fixed line on the page (cut, the whole in its tip)."""
     n = int(meta["n"])
+    head = rows_head(meta)
     if n == 0:
-        out = meta["reason"] or "No TEM rows."
+        out = "%s. %s" % (head, meta["reason"] or "No TEM rows.")
     else:
-        out = "n = %d positions with TEM" % n
+        out = "%s positions with TEM" % head
         if meta["alignment"]:
             out += " (alignment: %s)" % "; ".join(str(a[1]) for a in meta["alignment"][:2])
         out += "."
