@@ -31,6 +31,8 @@ from semlab.data import (SUM_EXTERNAL, DataError, Placement, Workspace, Workspac
 from semlab.data import store as S
 from tests.data import synth
 
+load_tests = synth.prefetching("placed")       # the trees below are written by child processes at once
+
 TOPO = ("topo1", "topo2", "topo3", "topo4")
 PX_TOL = 0.01          # the done-when: place() against the truth's positions_px
 MATRIX_TOL = 1e-6      # the done-when: the two-point fit against the truth's matrix, relative

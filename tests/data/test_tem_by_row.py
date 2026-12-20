@@ -19,6 +19,8 @@ from semlab.data import (AlignmentSpec, DataError, TemRows, Workspace, Workspace
 from tests.data import synth
 from tests.data import test_lines_points as LP
 
+load_tests = synth.prefetching("fsw")       # the trees below are written by child processes at once
+
 CA = "LE500"
 CHECK = "GLR_FSW_L0"
 NAMES = ["LOT10_W01", "LOT10_W02", "LOT10_W03"]

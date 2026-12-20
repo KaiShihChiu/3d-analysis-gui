@@ -19,6 +19,8 @@ from semlab.data.collfacts import COLLECTION_FACTS_VERSION
 from tests.data import synth
 from tests.data.test_few_dies import KEYS, few_tem
 
+load_tests = synth.prefetching("per_wafer_edge")       # the trees below are written by child processes at once
+
 FACTS = os.path.join("cache", "tables", "facts")
 
 
@@ -220,8 +222,7 @@ class PerWaferEdgeTest(_Base):
             m = sniff_tem_csv(path).mapping
             m.default_lot, m.default_wafer = key.split("|")
             parts.append(load_tem_csv(path, m))
-        cls.ws = Workspace(os.path.join(cls.dir, "ws"))
-        cls.ws.scan_source(cls.ws.add_source(os.path.join(root, "sem")))
+        cls.ws = Workspace(synth.workspace_copy("per_wafer_edge", os.path.join(cls.dir, "ws")))   # a copy of the shared one
         cls.tem = synth.on_collection(cls.ws, pd.concat(parts, ignore_index=True))   # W5: the collection's wafers
 
     def test_both_care_areas(self):

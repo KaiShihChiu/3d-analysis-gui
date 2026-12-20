@@ -21,6 +21,8 @@ from semlab.data import (ALL_SEM, AlignmentError, AlignmentSpec, TemMapping, Wor
 from semlab.data.schema import DATASET, WAFERID_CSV
 from tests.data import synth
 
+load_tests = synth.prefetching("per_wafer")       # the trees below are written by child processes at once
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.join(os.path.dirname(os.path.dirname(HERE)), "sample_data")
 KEYS = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
@@ -434,7 +436,7 @@ class OneFlowTest(_Base):
 
     def test_per_wafer(self):
         root, truth = synth.fixture_tree("per_wafer")              # shared, read only
-        ws = self.open(os.path.join(root, "sem"))
+        ws = self.ws = Workspace(synth.workspace_copy("per_wafer", os.path.join(self.dir, "ws")))   # this test writes: its own copy
         by_ids, assigned = [], []
         for key in truth["wafer_order"]:
             e = truth["wafers"][key]

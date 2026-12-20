@@ -22,6 +22,8 @@ from semlab.data.recipe import depth_word, strip_depth
 from tests.data import synth
 from tests.data.test_recipe import CA, NAMES, SITES, _Recipe, _roiset
 
+load_tests = synth.prefetching("fsw_recipe", "fsw_recipe_16bit")       # the trees below are written by child processes at once
+
 # the digest of the fingerprint of LOT11_W01 `prepare("LOT11_W01")` of test_recipe, made by the code before W12 (a scratch
 # copy of HEAD e244820, run under .venv): the fingerprint without `depth` is that text, so its digest is that
 OLD_DIGEST = "81449a4801319e2b"

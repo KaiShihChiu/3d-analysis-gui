@@ -25,6 +25,8 @@ from tests.data import synth
 from tests.data.test_pos_features import _roiset
 from tests.data.test_proof import _score
 
+load_tests = synth.prefetching("fsw")       # the trees below are written by child processes at once
+
 CSV = "LOT10_W01"
 CA = "LE500"
 SITES = [1, 2]

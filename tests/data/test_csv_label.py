@@ -8,6 +8,7 @@ sem/, with display names on two csv the collection's facts, the modelling tables
 the TEM matching equal those of before to the last value, no file of the cache is written again, and a workspace
 that had the display names before its first load builds the same numbers and the same cache file names. TEM that
 names a csv finds it by the csv's own name; TEM naming the display name matches nothing."""
+import operator
 import os
 import shutil
 import sqlite3
@@ -23,6 +24,8 @@ from semlab.data import (ALL_SEM, CsvLabels, Workspace, WorkspaceError, build_di
 from semlab.data import store as S
 from tests.data import synth
 from tests.data.test_few_dies import aligns_for
+
+load_tests = synth.prefetching("by_dataset")       # the trees below are written by child processes at once
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SAMPLE = os.path.join(ROOT, "sample_data")
@@ -126,6 +129,49 @@ def _numbers(ws, tid, carearea, one_id, out_dir):
     }
 
 
+def _same_frame(a, b):
+    """True when `pd.testing.assert_frame_equal(a, b, check_exact=True)` would pass, by a read of each column in C loops
+    (the pandas assertion walks object and categorical cells in Python: 13 of the 23 s of a proof). It answers True only
+    when it is sure: same columns, index, dtypes, categories; numbers equal (NaN with NaN); other cells equal by `==` with
+    a missing value matching a missing value. Anything else (also an error) is False, and the caller then runs pandas'
+    assertion, which tells what differs (or passes, when this read was the stricter)."""
+    try:
+        if a.shape != b.shape or not a.columns.equals(b.columns) or not a.index.equals(b.index) \
+                or list(a.dtypes) != list(b.dtypes):
+            return False
+        for i in range(a.shape[1]):
+            x, y = a.iloc[:, i], b.iloc[:, i]
+            if isinstance(x.dtype, pd.CategoricalDtype):
+                if not x.cat.categories.equals(y.cat.categories) or x.cat.ordered != y.cat.ordered or \
+                        not np.array_equal(x.cat.codes.to_numpy(), y.cat.codes.to_numpy()):
+                    return False
+                continue
+            xv, yv = x.to_numpy(), y.to_numpy()
+            if xv.dtype.kind in "fc":
+                if not np.array_equal(xv, yv, equal_nan=True):
+                    return False
+            elif xv.dtype.kind in "biuSU":
+                if not np.array_equal(xv, yv):
+                    return False
+            elif xv.dtype.kind in "Mm":
+                nx = np.isnat(xv)
+                if not np.array_equal(nx, np.isnat(yv)) or not np.array_equal(xv[~nx], yv[~nx]):
+                    return False
+            elif xv.dtype.kind == "O":
+                nx, ny = pd.isna(xv), pd.isna(yv)
+                if not np.array_equal(nx, ny):
+                    return False
+                xs, ys = xv[~nx], yv[~nx]
+                eq = np.fromiter(map(operator.eq, xs, ys), dtype=bool, count=len(xs))   # a cell that is not a bool raises
+                if not bool(np.all(eq)):
+                    return False
+            else:
+                return False
+        return True
+    except Exception:
+        return False
+
+
 class _Proof(object):
     """Mixed into a TestCase: `tree()` gives (sem folder, TEM csv, care area, the two csv to name, one csv alone)."""
 
@@ -144,7 +190,8 @@ class _Proof(object):
         n = 0
         for k in a:
             if isinstance(a[k], pd.DataFrame):
-                pd.testing.assert_frame_equal(a[k], b[k], check_exact=True, obj="%s %s" % (what, k))
+                if not _same_frame(a[k], b[k]):          # the C-loop read first; pandas' assertion on any doubt
+                    pd.testing.assert_frame_equal(a[k], b[k], check_exact=True, obj="%s %s" % (what, k))
                 n += a[k].size
             elif k == "facts":
                 self.assertIsNone(_same(a[k], b[k]), what)
@@ -224,6 +271,45 @@ class _Proof(object):
               "(%d cells) and %d saved files equal; %d cache files not written again; a cold workspace with the names "
               "gives the same numbers and file names" % (self.what, ", ".join(named), cells, len(before["files"]),
                                                           len(snap)), end="")
+
+
+class SameFrameTest(unittest.TestCase):
+    """The quick read the proofs compare frames with answers as pandas' exact assertion does: True for equal frames (NaN
+    with NaN, None with NaN), False for one changed cell of each kind, a dtype, a category, a column name or the index."""
+
+    def frame(self):
+        return pd.DataFrame({"f": [1.5, np.nan, 3.0], "i": [1, 2, 3], "o": ["a", None, "c"], "m": [1, "x", np.nan],
+                             "c": pd.Categorical(["u", "v", "u"], categories=["u", "v"]),
+                             "b": [True, False, True], "t": pd.to_datetime(["2020-01-01", "2020-01-02", None])})
+
+    def test_equal_and_each_difference(self):
+        a = self.frame()
+        b = self.frame()
+        self.assertTrue(_same_frame(a, b))
+        pd.testing.assert_frame_equal(a, b, check_exact=True)
+        b = self.frame()
+        b.loc[1, "o"] = np.nan                                             # None against NaN: pandas' assertion passes it too
+        self.assertEqual(_same_frame(a, b), True)
+        pd.testing.assert_frame_equal(a, b, check_exact=True)
+        for what, change in (("float", lambda d: d.__setitem__("f", [1.5, np.nan, 3.0000001])),
+                             ("nan moved", lambda d: d.__setitem__("f", [np.nan, 1.5, 3.0])),
+                             ("int", lambda d: d.__setitem__("i", [1, 2, 4])),
+                             ("text", lambda d: d.__setitem__("o", ["a", None, "d"])),
+                             ("text missing", lambda d: d.__setitem__("o", ["a", "b", "c"])),
+                             ("mixed", lambda d: d.__setitem__("m", [1, "y", np.nan])),
+                             ("category value", lambda d: d.__setitem__("c", pd.Categorical(["u", "u", "u"], categories=["u", "v"]))),
+                             ("category set", lambda d: d.__setitem__("c", pd.Categorical(["u", "v", "u"], categories=["u", "v", "w"]))),
+                             ("bool", lambda d: d.__setitem__("b", [True, True, True])),
+                             ("time", lambda d: d.__setitem__("t", pd.to_datetime(["2020-01-01", "2020-01-03", None]))),
+                             ("dtype", lambda d: d.__setitem__("i", [1.0, 2.0, 3.0])),
+                             ("name", lambda d: d.rename(columns={"i": "j"}, inplace=True)),
+                             ("index", lambda d: setattr(d, "index", [0, 1, 5])),
+                             ("row", lambda d: d.drop(index=2, inplace=True))):
+            b = self.frame()
+            change(b)
+            self.assertFalse(_same_frame(a, b), what)
+            with self.assertRaises(AssertionError, msg=what):
+                pd.testing.assert_frame_equal(a, b, check_exact=True)
 
 
 class ByDatasetProofTest(_Proof, unittest.TestCase):

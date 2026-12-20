@@ -31,6 +31,8 @@ from semlab.data import store as S
 from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
 
+load_tests = synth.prefetching("real", "by_dataset")       # the trees below are written by child processes at once
+
 OLD_IMAGE_FOLDER = """CREATE TABLE image_folder_old (
   folder TEXT PRIMARY KEY, wafer_id INTEGER REFERENCES wafer(id),
   wafer_source TEXT NOT NULL DEFAULT 'none' CHECK (wafer_source IN ('none','path','user')))"""

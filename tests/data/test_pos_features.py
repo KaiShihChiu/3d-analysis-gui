@@ -31,6 +31,8 @@ from tests.data import synth
 from tests.data.test_proof import _own_tree, _score
 from tests.data.test_refined import CSV, _placement, _result, _tree
 
+load_tests = synth.prefetching("real")       # the trees below are written by child processes at once
+
 CHANNELS = ["internal", "topo1"]
 CA = "LE500"
 SITES = [1, 2, 3]

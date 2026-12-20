@@ -17,6 +17,8 @@ from semlab.data.collfacts import COLLECTION_FACTS_VERSION
 from semlab.data.store import DIES_VERSION, FACTS_VERSION, KEYS_VERSION, META_VERSION
 from tests.data import synth
 
+load_tests = synth.prefetching("per_wafer", "per_wafer_edge")       # the trees below are written by child processes at once
+
 KEYS = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]
 KEPT = "the location groups read otherwise on the dies with TEM alone"
 ALL_ROWS = "every row is read"
@@ -374,7 +376,7 @@ class PerWaferTest(_Base):
             m = sniff_tem_csv(path).mapping
             m.default_lot, m.default_wafer = key.split("|")
             parts.append(few_tem(load_tem_csv(path, m), 4))
-        self.open(os.path.join(root, "sem"))
+        self.ws = Workspace(synth.workspace_copy(preset, os.path.join(self.dir, "ws")))    # a copy of the shared, scanned one
         return pd.concat(parts, ignore_index=True)
 
     def test_per_wafer(self):

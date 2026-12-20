@@ -4,29 +4,126 @@ Die pitch 10 x 12, lower-left corner of die (xi, yi) at (10 xi, 12 yi). Group A:
 x = 1 + 0.8 c, y = 2 + 1.5 r. Group B: one column of 4 at x = 7.5, y = 1 + 2 k. Group C: one point (5, 9).
 TEM follows row 0 of group A through a profile that is neither monotonic nor symmetric."""
 import atexit
+import concurrent.futures
 import copy
 import os
+import pickle
 import shutil
+import subprocess
+import sys
 import tempfile
+import threading
 
 import numpy as np
 import pandas as pd
 
 _TREES = {}     # (preset, seed) -> (root, truth): one fixture tree a process
+_FUTURES = {}   # (preset, seed) -> (root, future of the truth): a tree a child process is writing (`prefetch`)
+_POOL = []      # the one thread pool a process starts: each thread waits for one child process
+_LOCK = threading.RLock()
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_CHILD = ("import pickle, sys\n"
+          "from tools.synth import make_fixtures\n"
+          "truth = make_fixtures(sys.argv[1], preset=sys.argv[2], seed=int(sys.argv[3]))\n"
+          "with open(sys.argv[4], 'wb') as fh:\n"
+          "    pickle.dump(truth, fh)\n")
+WORKERS = 4     # trees written at once (the 90 s of the suite's seven heavy trees, one after the other, are what it saves)
+
+
+def _child_truth(top, root, preset, seed):
+    """The truth of a tree written by a child process (same code, same seed: the tree a test of this process would write)."""
+    pkl = os.path.join(top, preset + ".truth.pkl")
+    subprocess.run([sys.executable, "-B", "-c", _CHILD, root, preset, str(seed), pkl], cwd=_ROOT, check=True,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    with open(pkl, "rb") as fh:
+        return pickle.load(fh)
+
+
+def _root_of(preset, seed):
+    top = tempfile.mkdtemp(prefix="semlab_tree_")
+    atexit.register(shutil.rmtree, top, True)
+    return top, os.path.join(top, preset)
+
+
+def prefetch(*presets, seed=7):
+    """Start writing these trees in child processes (WORKERS at once) so the tests that read them find them written: the
+    seven heavy trees took 90 s one after the other inside the first test to want each. Nothing is waited for here;
+    `fixture_tree` takes the tree when asked (and writes it itself if its child failed). SEMLAB_NO_PREFETCH=1 turns it off."""
+    if os.environ.get("SEMLAB_NO_PREFETCH"):
+        return
+    with _LOCK:
+        if not _POOL:
+            _POOL.append(concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS))
+        for preset in presets:
+            if (preset, seed) in _TREES or (preset, seed) in _FUTURES:
+                continue
+            top, root = _root_of(preset, seed)
+            _FUTURES[(preset, seed)] = (root, _POOL[0].submit(_child_truth, top, root, preset, seed))
+
+
+def prefetching(*presets, seed=7):
+    """A module's `load_tests = synth.prefetching("per_wafer")`: the loader calls it for a module it loads by name or by
+    discovery (not for one another module only imports from), and the module's trees start being written."""
+    def load_tests(loader, tests, pattern):
+        prefetch(*presets, seed=seed)
+        return tests
+    return load_tests
 
 
 def fixture_tree(preset, seed=7):
     """(root, truth) of `tools.synth.make_fixtures(preset, seed)`, written once a test process and shared (each
     per_wafer tree took 7 s and five tests wrote one: the suite's 240 s budget). The tree is read only: a test that
     changes a file writes a tree of its own."""
-    hit = _TREES.get((preset, seed))
+    key = (preset, seed)
+    with _LOCK:
+        hit = _TREES.get(key)
+        pending = None if hit else _FUTURES.pop(key, None)
+    if hit is None and pending is not None:
+        root, fut = pending
+        try:
+            hit = (root, fut.result())
+        except Exception:                       # the child failed: write the tree here, as before prefetch
+            shutil.rmtree(root, ignore_errors=True)
+        with _LOCK:
+            if hit is not None:
+                _TREES[key] = hit
     if hit is None:
         from tools.synth import make_fixtures
-        top = tempfile.mkdtemp(prefix="semlab_tree_")
-        atexit.register(shutil.rmtree, top, True)
-        root = os.path.join(top, preset)
-        hit = _TREES[(preset, seed)] = (root, make_fixtures(root, preset=preset, seed=seed))
+        top, root = _root_of(preset, seed)
+        hit = (root, make_fixtures(root, preset=preset, seed=seed))
+        with _LOCK:
+            _TREES[key] = hit
     return hit[0], copy.deepcopy(hit[1])
+
+_MASTERS = {}   # (preset, seed) -> folder of a workspace that scanned the tree's sem folder and read each care area's whole collection
+
+
+def workspace_copy(preset, dest, seed=7, careareas=("500", "1000")):
+    """Folder `dest` holds a copy of the workspace of `fixture_tree(preset)`'s sem folder, made once a process: scanned, and
+    the whole collection of each care area read once (the member tables, keys and summaries of those loads are in its cache,
+    as they are in the test's workspace once its first load has run; the facts of a `dies=` load and the collection facts
+    are not: a test builds them). The master is never opened by a test, so a test that writes (a TEM dataset, a collection
+    setting, a cache file) writes into its copy and no test depends on another or on the order. Returns `dest`."""
+    from semlab.data import ALL_SEM, Workspace
+    key = (preset, seed)
+    with _LOCK:
+        master = _MASTERS.get(key)
+        if master is None:
+            root, _ = fixture_tree(preset, seed)
+            top = tempfile.mkdtemp(prefix="semlab_master_")
+            atexit.register(shutil.rmtree, top, True)
+            master = os.path.join(top, "ws")
+            ws = Workspace(master)
+            try:
+                ws.scan_source(ws.add_source(os.path.join(root, "sem")))
+                for ca in careareas:
+                    ws.load_sem_collection(ALL_SEM, carearea=ca)
+            finally:
+                ws.close()
+            _MASTERS[key] = master
+    shutil.copytree(master, dest)
+    return dest
+
 
 A_FEATURES = ["GLR_FSW_L0", "GLR_BSW_L0", "GLR_TCD_L0", "GLR_BCD_L0", "GLR_HGT_L0", "GLR_SWA_L0"]
 B_FEATURES = ["EDGE_RGH_L1", "EDGE_LWR_L1", "EDGE_LER_L1", "EDGE_CDU_L1"]

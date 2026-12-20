@@ -18,6 +18,8 @@ from semlab.data.features import LOCAL_FRAME
 from tests.data import synth
 from tests.data.test_few_dies import ALL_ROWS, KEPT, KEYS, aligns_for, few_tem
 
+load_tests = synth.prefetching("per_wafer_edge")       # the trees below are written by child processes at once
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SAMPLE = os.path.join(ROOT, "sample_data")
 
@@ -252,7 +254,7 @@ class PerWaferEdgeTest(_Base):
             m.default_lot, m.default_wafer = key.split("|")
             parts.append(few_tem(load_tem_csv(path, m), 4))
         tem = pd.concat(parts, ignore_index=True)
-        ws = self.open(os.path.join(root, "sem"))
+        ws = self.ws = Workspace(synth.workspace_copy("per_wafer_edge", os.path.join(self.dir, "ws")))   # a copy of the shared one
         for ca in ("500", "1000"):
             whole, few, _ = same_with_facts(self, ws, tem, carearea=ca, features="union")
             self.assertLess(len(few.df), len(whole.df) // 4)

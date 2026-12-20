@@ -24,6 +24,8 @@ from tests.data import synth
 from tests.data.test_recipe import CA, _Recipe, _refine_result
 from tests.data.test_tem_by_row import _align
 
+load_tests = synth.prefetching("fsw_recipe")       # the trees below are written by child processes at once
+
 CHECK = "GLR_FSW_L0"
 FIVE = ["LOT11_W01", "LOT11_W02", "LOT11_W03", "LOT11_W04", "LOT11_W06"]
 MM = ["LOT11_W02", "LOT11_W04"]

@@ -28,6 +28,8 @@ from semlab.data.features import group_key
 from tests._timing import check_budget, quiet_baseline
 from tests.data import synth
 
+load_tests = synth.prefetching("placed_approx", "real")       # the trees below are written by child processes at once
+
 CSV = "LOT07_W01"
 CHANNEL = "topo1"
 

@@ -8,6 +8,7 @@ Fixture: qa's `fsw_recipe` preset (tools.synth through `synth.fixture_tree`, tru
 area LE500, 4 sites of 600 lines each, images 1381 x 831 (LOT11_W05: 1441 x 881, case d), LOT11_W01 site 2 without
 Topography3 (case e). The refinement is made from the truth (the points where the csv has them), the feature tables are
 made of plain numbers: semlab.data does not import semlab.ml, and what is tested is what the store keeps and says."""
+import copy
 import dataclasses
 import os
 import shutil
@@ -26,7 +27,10 @@ from tests.data import synth
 from tests.data.test_lines_points import _direction
 from tests.data.test_proof import _score
 
+load_tests = synth.prefetching("fsw_recipe")       # the trees below are written by child processes at once
+
 CA = "LE500"
+_REFINED = {}      # (tree, csv, sites, job arguments) -> the job's result: see real_refine
 SITES = [1, 2, 3, 4]
 NAMES = ["LOT11_W0%d" % i for i in range(1, 9)]
 RX = (40, 30, 1300, 790)
@@ -142,7 +146,14 @@ class _Recipe(unittest.TestCase):
     def real_refine(self, name, sites=("1", "2"), **kw):
         """builder-ml's own `RefineResult` of csv `name` (the batch job of `semlab.ml.csvjob`, run on the preset's images
         of `sites`, about 0.4 s a site), with `kw` the job's arguments (strip_half, window, x_pitch, ...). Skips the test
-        when semlab.ml or Pillow is not there."""
+        when semlab.ml or Pillow is not there. The job is run once for the same csv, sites and arguments a process (it reads
+        the preset's images only, 1.4 s a run; the suite asked for the same run 6 times) and each caller gets its own copy."""
+        key = (self.root, name, tuple(sites), tuple(sorted(kw.items())))
+        if key not in _REFINED:
+            _REFINED[key] = self._real_refine(name, sites, **kw)
+        return copy.deepcopy(_REFINED[key])
+
+    def _real_refine(self, name, sites, **kw):
         try:
             from PIL import Image
             from semlab.data import placement as P

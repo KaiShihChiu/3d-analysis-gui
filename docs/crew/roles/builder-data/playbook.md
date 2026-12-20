@@ -137,7 +137,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
 - Wafers (D-41, D-45, W5): a collection is `wafer_by` 'dataset' (default; WAFERID = csv name, `name:id` for a csv of
   several, WAFERID_CSV kept) or 'ids' (today's rules). TEM reaches a collection only through `Workspace.tem_for`; tests
   of the ids rules pin `synth.by_ids(ws)`, others pass raw TEM through `synth.on_collection(ws, tem)`. The data suite
-  runs near the check's 300 s (202 s at W5): qa presets come from `synth.fixture_tree(preset)` (one tree a process).
+  runs near the check's limit (346 s at W14-data-suite-time): qa presets come from `synth.fixture_tree(preset)` (one tree a process);
+  a module that reads trees says `load_tests = synth.prefetching("preset", ...)` (child processes write them at once; the
+  loader calls it for a module loaded by name or discovery only); a per-wafer test copies the scanned workspace with
+  `synth.workspace_copy(preset, dest)`; per-test times: a timing runner in scratch (`unittest` result class), never by guess.
   One csv alone (W5-data-single-csv) is the collection id `-dataset_id` (`one_csv_collection`, ALL_SEM's rule):
   `load_sem_dataset`, `tem_for/tem_coverage(dataset_id=)` and `alignments()` spell wafers so; `load_sem` keeps cells.
 - Units (W11-data-mixed-units, E-594): a collection compares positions in one unit. `Workspace._unit_factors` gives

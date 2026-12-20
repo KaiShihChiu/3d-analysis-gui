@@ -3237,3 +3237,31 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261220-234847-79a615#26de081748
+
+## L-463 — 2026-12-21 — [crew-builder-ml] A per-site cache that was fine for one site (a 400 MB cap per
+- What: [crew-builder-ml] A per-site cache that was fine for one site (a 400 MB cap per site) grew without bound over 90 sites => rule: a cache cap in a loop over sites is one budget for the whole call, and a probe at 1, 30 and 90 sites shows a peak that grows.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-005639-093b6d#fa9806f5fc
+
+## L-464 — 2026-12-21 — [crew-builder-ml] Splitting an array op into blocks of 4 positions (cache-sized)
+- What: [crew-builder-ml] Splitting an array op into blocks of 4 positions (cache-sized) made the search-region build 30 % faster with the same bits => rule: before accepting a slower rebuild, try the same sums in cache-sized blocks and compare np.array_equal.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-005639-093b6d#6a225ad593
+
+## L-465 — 2026-12-21 — [crew-builder-data] The last run named the 140 s of set-up as "generated more th
+- What: [crew-builder-data] The last run named the 140 s of set-up as "generated more than once" and the plan item named sharing a workspace (75 s), but the profile sho [cut here: 62 of 462 characters] => rule: split the wall time by the timing result class (per test and per class set-up) and by a profile of the biggest test before choosing what to share; run independent heavy set-ups (trees) in child processes while the first tests run.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-005647-d45646#3f778242db
+
+## L-466 — 2026-12-21 — [crew-builder-data] The two csv_label proofs spent 13 of 23 s in pandas' `assert
+- What: [crew-builder-data] The two csv_label proofs spent 13 of 23 s in pandas' `assert_frame_equal` over object and categorical columns, not in the product => rule: profile a slow proof test before touching its fixtures; a faster equality read is allowed only with the pandas assertion kept as its fall-back and a test with one planted difference of each kind.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-005647-d45646#c21e82d55d

@@ -23,6 +23,8 @@ from semlab.data.features import LOCAL_FRAME
 from tests.data import synth
 from tests.data.test_few_dies import aligns_for
 
+load_tests = synth.prefetching("by_dataset")       # the trees below are written by child processes at once
+
 NAMES = ["W%02d_LE" % i for i in range(1, 7)]
 TOOLS = ["ETCH-%02d" % (3 + 2 * i) for i in range(6)]
 KEYS = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]

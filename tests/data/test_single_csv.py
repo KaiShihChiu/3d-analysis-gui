@@ -19,6 +19,8 @@ from semlab.data import (ALL_SEM, AlignmentSpec, Workspace, WorkspaceError, add_
 from semlab.data.schema import WAFERID_CSV
 from tests.data import synth
 
+load_tests = synth.prefetching("by_dataset")       # the trees below are written by child processes at once
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.join(os.path.dirname(os.path.dirname(HERE)), "sample_data")
 KEYS = ["LOTID", "WAFERID", "XINDEX", "YINDEX"]

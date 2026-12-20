@@ -13,6 +13,8 @@ import numpy as np
 from semlab.data import DataError, ImageFile, SUM_EXTERNAL, Workspace
 from tests.data import synth
 
+load_tests = synth.prefetching("fsw_recipe", "fsw_recipe_16bit")       # the trees below are written by child processes at once
+
 
 class ImageFileTest(unittest.TestCase):
     @classmethod

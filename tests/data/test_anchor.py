@@ -23,6 +23,8 @@ from semlab.data import (ALL_SEM, AlignmentError, AlignmentSpec, SeriesAnchor, W
 from semlab.data.schema import DIE_KEYS, ORD
 from tests.data import synth
 
+load_tests = synth.prefetching("per_wafer")       # the trees below are written by child processes at once
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SAMPLE = os.path.join(ROOT, "sample_data")
 MAIN = "GLR_FSW_L0"
