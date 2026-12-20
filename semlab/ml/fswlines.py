@@ -378,6 +378,76 @@ def line_peaks(profile, polarity: str = "bright", start: int = 0, smooth_px: Opt
     return LinePeaks(centres, sm[idx], float(pitch), sp, True, words, int(start), n)
 
 
+def read_curve(profile, direction: str = "y", polarity: Optional[str] = None, smooth_px: Optional[float] = None,
+               x_pitch: Optional[float] = None) -> np.ndarray:
+    """The curve the peaks of a pooled profile are found on (what a profile csv or picture can show as "the curve the
+    peaks are read on"), the profile's length, float64, turned so that the peaks are its MAXIMA (a 'dark' profile is
+    turned over: its values are the negative of the detrended profile's). The arguments are the ones the proposal used.
+
+    `direction` 'y' (the lines; `polarity` default 'bright'; the pooled profile of `y_profile` or `column_offsets`):
+    `line_peaks`' own curve: the profile's linear trend out (`profiles._detrend`), the slow trend out (a Gaussian of
+    `TREND_SHARE` of the pitch), then a Gaussian of `smooth_px` (None: `SMOOTH_SHARE` of the pitch; 0: none). Its
+    local maxima are the peaks, a parabola through three samples gives each to a fraction of a pixel (within 0.5 px of
+    the sample); `LinePeaks.heights` are this curve's values there. `x_pitch` is not used.
+    `direction` 'x' (the gaps; `polarity` default 'dark'; `x_gaps`' profile): `profiles.profile_peaks`' curve: the
+    linear trend out, then a Gaussian of a fifth of the pitch (`x_pitch`, the pitch given by hand, else the found one;
+    `smooth_px` is not used: the owner's smoothing serves the lines only). Its local maxima are the peaks found, but
+    a reported centre of an x peak is the middle of the bump's extent at `profiles.EDGE_LEVEL` of its height, on a
+    lighter smoothing (`min(1, pitch / 20)` px): up to 1.03 px from the maximum on qa's fsw gaps (the test allows 1.5).
+
+    Other curves the refinement reads and this does not return: the sub-pixel step of each peak (the same curve,
+    three samples); the x extent middle just named; the level-3 refinement (`fswrefine`), which matches each line's
+    own strip against a mean line and reports the line's top, not a maximum of any pooled profile; `smooth_px`
+    of `fswrefine` is the match's smoothing of the strips, a different curve.
+
+    NaN everywhere (no maxima to speak of) where the proposal finds no peaks to read: a profile with fewer than 60
+    samples (y) or too short for two peaks (x), with NaN in it (y), flat, or without a repeat (the autocorrelation under
+    `profiles.MIN_REPEAT` at the pitch). A direction or polarity not known, or a smoothing out of 0 to 6, raises
+    `MlError`. Cost: 0.4 ms (y) and 0.3 ms (x) for 2000 samples (an autocorrelation by FFT, one or two Gaussians)."""
+    from scipy.ndimage import gaussian_filter1d
+    if direction not in ("x", "y"):
+        raise MlError("A direction is 'x' or 'y', not %r." % (direction,))
+    pol = polarity if polarity is not None else ("bright" if direction == "y" else "dark")
+    if pol not in POLARITIES:
+        raise MlError("A polarity is 'bright' or 'dark', not %r." % (polarity,))
+    p = np.asarray(profile, dtype=np.float64).ravel()
+    n = len(p)
+    nan = np.full(n, np.nan)
+    if direction == "y":
+        if smooth_px is not None:
+            _sigma(smooth_px, 1.0)                                       # the range
+        if n < 60 or not np.isfinite(p).all():
+            return nan
+        q = pf._detrend(p)
+        if pol == "dark":
+            q = -q
+        if not float(np.abs(q).max()) > 0:
+            return nan
+        pitch, reg = pf._pitch(q, pf.MIN_PITCH_PX)
+        if not (pitch == pitch) or reg < pf.MIN_REPEAT:
+            return nan
+        flat = q - gaussian_filter1d(q, max(4.0, TREND_SHARE * pitch), mode="nearest")
+        sig = _sigma(smooth_px, pitch)
+        return gaussian_filter1d(flat, sig, mode="nearest") if sig > 0 else flat
+    if n < 2 * pf.MIN_PEAKS * pf.MIN_PITCH_PX / 2 or not np.isfinite(p).any():
+        return nan
+    q = pf._detrend(p)
+    if pol == "dark":
+        q = -q
+    if not float(np.abs(q).max()) > 0:
+        return nan
+    if x_pitch is not None:
+        pitch = float(x_pitch)
+        if not (pf.MIN_PITCH_PX <= pitch <= n / 2.0):
+            raise MlError("A pitch given by hand is between %.0f and %.0f px (half the profile), not %r." % (
+                pf.MIN_PITCH_PX, n / 2.0, x_pitch))
+    else:
+        pitch, reg = pf._pitch(q, pf.MIN_PITCH_PX)
+        if not (pitch == pitch) or reg < pf.MIN_REPEAT:
+            return nan
+    return pf._smooth(q, pitch / 5.0)
+
+
 def _spacing_words(sp: np.ndarray) -> str:
     """'20.6 and 28.4' for spacings that alternate between two groups, else 'about 24.5'."""
     if not len(sp):

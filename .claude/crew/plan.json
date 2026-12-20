@@ -7340,6 +7340,58 @@
       "achieved": 0,
       "closed": "2026-12-19T11:44:55",
       "note": "PNG encoded off the Tk thread (max 11.4 ms); symbol markers; Strip spinner whole"
+    },
+    {
+      "id": "W14-data-rows-level2",
+      "role": "builder-data",
+      "title": "Against TEM reads take where=; the stored refined set keeps the level-2 points (docs/briefs/W14-follow-ups.md A, B)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "running",
+      "added": "2026-12-20T21:54:10",
+      "started": "2026-12-20T21:54:23",
+      "runsBefore": 217
+    },
+    {
+      "id": "W14-ml-read-curve",
+      "role": "builder-ml",
+      "title": "A public function for the curve the peaks are read on, with a test (docs/briefs/W14-follow-ups.md C)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-20T21:54:11",
+      "started": "2026-12-20T21:54:29",
+      "runsBefore": 218,
+      "runs": [
+        "20261220-215430-b3083a"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-20T22:20:08",
+      "note": "read_curve built; integration passed, 353 tests"
+    },
+    {
+      "id": "W14-ui-follow-ups",
+      "role": "builder-ui",
+      "title": "Against TEM under the Rows condition; level-2 from the store; read_on column and line (W14-follow-ups.md)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-20T21:54:11",
+      "answers": [
+        "E-638"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-638: the csv column `read_on` and the grey line hold this curve against the same positions as `raw`",
+          "state": "open",
+          "from": "E-638"
+        }
+      ]
     }
   ]
 }
