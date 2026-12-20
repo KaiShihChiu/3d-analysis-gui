@@ -3195,3 +3195,24 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261219-114514-3858df#ea230ac2b7
+
+## L-457 — 2026-12-20 — [crew-builder-data] The check's 540 s test limit was exceeded (suite 640 s alone
+- What: [crew-builder-data] The check's 540 s test limit was exceeded (suite 640 s alone) while builder-ml ran at the same time => rule: when the check prints a time-out only, run the discover command alone, quote both lines and ask for a quiet rerun, never call it a pass.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-215423-1daf22#54ef67637c
+
+## L-458 — 2026-12-20 — [crew-qa] I used `$s` scratch variables and a `cd` in shell calls and the guard
+- What: [crew-qa] I used `$s` scratch variables and a `cd` in shell calls and the guard refused them at once => rule: from the start write full literal scratch paths, and make scratch scripts with the Write tool, not by shell redirection.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-230154-bf84ec#dbe20b96ca
+
+## L-459 — 2026-12-20 — [crew-qa] My first assertion of the kept sample's image size ignored the designe
+- What: [crew-qa] My first assertion of the kept sample's image size ignored the designed LOT11_W05 case d (1441 x 881) and failed 40 s into the run => rule: when a test walks a fixture's files, list the truth's designed exceptions first and run the cheap half of the test before the 40 s regeneration.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-230154-bf84ec#231806dacd

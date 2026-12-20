@@ -7243,7 +7243,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-19T03:52:55",
       "answers": [
         "E-629"
@@ -7252,10 +7252,19 @@
         {
           "n": "1",
           "text": "E-629: `tests.data.synth.fixture_tree(\"fsw_recipe_16bit\")` equals it file for file (as `fsw_recipe` does), so tests/ui can take it instead of generating it (29 s of the suite; `fixtures.use_sample_...",
-          "state": "open",
+          "state": "done",
           "from": "E-629"
         }
-      ]
+      ],
+      "started": "2026-12-20T23:01:54",
+      "runsBefore": 220,
+      "runs": [
+        "20261220-230154-bf84ec"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-20T23:48:21",
+      "note": "kept 16-bit sample and its test; probe rerun: 384/391 MB at 90 sites; integration passed"
     },
     {
       "id": "W13-profile-export",
@@ -7391,7 +7400,8 @@
       "answers": [
         "E-638",
         "E-640",
-        "E-641"
+        "E-641",
+        "E-644"
       ],
       "parts": [
         {
@@ -7411,6 +7421,12 @@
           "text": "E-641: after reopening a workspace the positions csv of a set refined after this change has level2_pixel_x/y filled and one of an older set is blank",
           "state": "open",
           "from": "E-641"
+        },
+        {
+          "n": "4",
+          "text": "E-644: `tests/ui/fixtures.py` `use_sample_tree(preset, seed=7)` handles a preset whose folder holds its own truth.json: if `sample_data/<preset>/truth.json` exists, put `synth._TREES[(preset, seed)...",
+          "state": "open",
+          "from": "E-644"
         }
       ]
     },
@@ -7423,6 +7439,27 @@
       "needs": "",
       "status": "planned",
       "added": "2026-12-20T22:51:15"
+    },
+    {
+      "id": "W14-ml-grid-memory",
+      "role": "builder-ml",
+      "title": "Grid-kind refinement at 90 sites: no padded copy or FFT cache kept per site (qa: 9.2 GB peak)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-20T23:38:11",
+      "answers": [
+        "E-645"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-645: the peak at 90 sites is within about 2 x the peak at 30, or the memory per site is judged fine for the owner's grids (repeat with `python <scratch>/gridpeak.py N`, a script of mine; ask me t...",
+          "state": "open",
+          "from": "E-645"
+        }
+      ]
     }
   ]
 }
