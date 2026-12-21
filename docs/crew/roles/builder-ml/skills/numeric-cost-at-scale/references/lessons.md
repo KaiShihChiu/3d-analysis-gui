@@ -76,3 +76,31 @@
 - How to apply: when the check times out, time the changed tests' share in one process, the old build against the new, and quote every total with its CPU baseline; bring a SEMLAB_SLOW move or a new limit to main with those numbers instead of cutting tests first.
 - Rule: Read a timing with its load: quote the CPU baseline beside each total and the other suite's result in a paired run, and on a check timeout time the changed tests' share in one process, old build against new, before cutting anything
 - Source: handoff-rule of run 20261215-194449-cc8c80#63f219d108
+
+## L-444 — 2026-12-19 — [crew-builder-ml] The first fix (strips freed) left the traced peak at 327 MB be
+- What: [crew-builder-ml] The first fix (strips freed) left the traced peak at 327 MB because the peak was in another stage (`jump_table`'s one-hot matrix, quadratic in the sites), and the per-stage "held now" number [cut here: 15 of 415 characters] => rule: for a growth hunt, record the traced current at each stage and the stack at the traced maximum (polling thread), and look at the peak's place at both sizes before and after each fix.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-011212-7fae18#446de863ea
+
+## L-445 — 2026-12-19 — [crew-builder-ml] A one-hot matrix times a value matrix (`onehot.T @ v`) is posi
+- What: [crew-builder-ml] A one-hot matrix times a value matrix (`onehot.T @ v`) is positions x groups of floats: it grows with the square of the sites and its sums are not bit-reproducible => rule: group sums by `np.bincount(weights=...)` per column, never a one-hot product, when positions and groups both grow with the sites.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261219-011212-7fae18#25a24a5841
+
+## L-463 — 2026-12-21 — [crew-builder-ml] A per-site cache that was fine for one site (a 400 MB cap per
+- What: [crew-builder-ml] A per-site cache that was fine for one site (a 400 MB cap per site) grew without bound over 90 sites => rule: a cache cap in a loop over sites is one budget for the whole call, and a probe at 1, 30 and 90 sites shows a peak that grows.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-005639-093b6d#fa9806f5fc
+
+## L-464 — 2026-12-21 — [crew-builder-ml] Splitting an array op into blocks of 4 positions (cache-sized)
+- What: [crew-builder-ml] Splitting an array op into blocks of 4 positions (cache-sized) made the search-region build 30 % faster with the same bits => rule: before accepting a slower rebuild, try the same sums in cache-sized blocks and compare np.array_equal.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-005639-093b6d#6a225ad593

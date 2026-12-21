@@ -49,13 +49,19 @@ class GateSite:
     """One site for `site_gates`: `image` (2-D, the channel the points were refined on, data bar cut off), `points_px`
     (n x 2 (col, row): the refined points, `RefinedSite.refined_px`), `values` (n: the check feature at each position),
     `found` (n bools: the refinement found the position; None: every finite point), `counts` (`LinesFit.counts[i]`: csv
-    rows, lines shown, csv columns, gaps shown; None: not known, no count check)."""
+    rows, lines shown, csv columns, gaps shown; None: not known, no count check), `grid` (W15: n bools, True where the
+    position is placed by the grid and not measured: it is not a position the refinement could have found, so it is out of
+    the share found; None: none), `grid_counts` (rows, columns the site has placed by the grid: a site whose numbers are not
+    those the other sites have, by the median, is skipped: the same comb sits on every die, so one with more rows of its
+    own placed by the grid has lost a line; None: not known)."""
     site: int
     image: np.ndarray
     points_px: np.ndarray
     values: np.ndarray
     found: Optional[np.ndarray] = None
     counts: Optional[Tuple[int, int, int, int]] = None
+    grid: Optional[np.ndarray] = None
+    grid_counts: Optional[Tuple[int, int]] = None
 
 
 @dataclass(frozen=True)
@@ -65,7 +71,8 @@ class SiteGate:
     percentile of |r| over the site's own shuffles; NaN when not read), `n` (positions read), `lines_found` (lines the
     image shows, None without counts), `lines_asked` (rows the csv has, None without counts), `found_share` (positions
     the refinement found / positions), `count_ok`, `small` ('' or 'few': n under MIN_N, 'rough': under ROUGH_N),
-    `reasons` (each failing check on its own), `decided_by` ('gate')."""
+    `reasons` (each failing check on its own), `decided_by` ('gate'), `n_grid` (W15: positions placed by the grid, not
+    measured: not scored, not counted in the share found)."""
     site: int
     verdict: str
     reason: str
@@ -80,6 +87,7 @@ class SiteGate:
     small: str = ""
     reasons: List[str] = field(default_factory=list)
     decided_by: str = "gate"
+    n_grid: int = 0
 
     @property
     def passed(self) -> bool:
@@ -163,7 +171,8 @@ def site_score(image, points_px, values, found=None, half: Tuple[int, int] = ROI
     return r, chance, n, 0.0
 
 
-def _verdict(g: GateSite, r: float, chance: float, n: int, n_pos: int, n_found: int, shuffles: int) -> SiteGate:
+def _verdict(g: GateSite, r: float, chance: float, n: int, n_pos: int, n_found: int, shuffles: int, n_grid: int = 0,
+             grid_note: str = "") -> SiteGate:
     reasons: List[str] = []
     ok_count = True
     lines_found = lines_asked = None
@@ -176,6 +185,9 @@ def _verdict(g: GateSite, r: float, chance: float, n: int, n_pos: int, n_found: 
         if cols != gaps:
             ok_count = False
             reasons.append("the csv has %d columns, the image shows %d gaps" % (cols, gaps))
+    if grid_note:
+        ok_count = False
+        reasons.append(grid_note)
     share = float(n_found) / float(n_pos) if n_pos else 0.0
     if n_pos and share < MIN_FOUND:
         reasons.append("the refinement found %d of the %d positions (%.0f %%, under %.0f %%)" % (
@@ -195,15 +207,19 @@ def _verdict(g: GateSite, r: float, chance: float, n: int, n_pos: int, n_found: 
             reasons.append("the score %.2f is not above chance %.2f" % (score, chance))
     if reasons:
         return SiteGate(int(g.site), "skipped", "; ".join(reasons), score, r, chance, n, lines_found, lines_asked, share,
-                        ok_count, small, reasons)
+                        ok_count, small, reasons, "gate", n_grid)
     words = "the score %.2f is above chance %.2f (99th percentile of %d shuffles within the site, %d positions)" % (
         score, chance, shuffles, n)
     if g.counts is not None:
         words += "; %d rows and %d columns as the image shows" % (g.counts[0], g.counts[2])
     words += "; %.0f %% of the positions found" % (100.0 * share)
+    if n_grid:
+        words += "; %d position%s placed by the grid, not measured: left out of the score and the share" % (
+            n_grid, "" if n_grid == 1 else "s")
     if small == "rough":
         words += "; only %d positions: the score is rough" % n
-    return SiteGate(int(g.site), "passed", words, score, r, chance, n, lines_found, lines_asked, share, True, small, [])
+    return SiteGate(int(g.site), "passed", words, score, r, chance, n, lines_found, lines_asked, share, True, small, [],
+                    "gate", n_grid)
 
 
 def site_gates(sites: Sequence[GateSite], roi_half: Tuple[int, int] = ROI_HALF, shuffles: int = SHUFFLES, seed: int = 0,
@@ -211,15 +227,24 @@ def site_gates(sites: Sequence[GateSite], roi_half: Tuple[int, int] = ROI_HALF, 
     """The verdict of each site (the module says how), in the order given. `seed` is added to the site's number so that
     every site has its own shuffles; the same seed gives the same verdicts. `cancel`, `progress`: plain callables."""
     out: List[SiteGate] = []
+    gcs = [tuple(int(v) for v in g.grid_counts) for g in sites if g.grid_counts is not None]
+    typical = None                                                 # what most sites have placed by the grid (rows, columns)
+    if gcs:
+        typical = (sorted(c[0] for c in gcs)[(len(gcs) - 1) // 2], sorted(c[1] for c in gcs)[(len(gcs) - 1) // 2])
     for k, g in enumerate(sites):                                  # a loop over sites
         if cancel is not None and cancel():
             raise Cancelled("The per-site gate was cancelled.")
         pts = np.asarray(g.points_px, dtype=np.float64).reshape(-1, 2)
-        n_pos = int(len(pts))
+        n_grid = 0 if g.grid is None else int(np.asarray(g.grid, dtype=bool).sum())
+        n_pos = int(len(pts)) - n_grid
+        note = ""
+        if typical is not None and g.grid_counts is not None and tuple(int(v) for v in g.grid_counts) != typical:
+            note = ("this die has %d rows and %d columns placed by the grid, the other dies %d and %d: a line or gap is "
+                    "missing or extra here" % (tuple(int(v) for v in g.grid_counts) + typical))
         fnd = np.isfinite(pts).all(axis=1) if g.found is None else (np.asarray(g.found, dtype=bool).ravel()
                                                                     & np.isfinite(pts).all(axis=1))
         r, chance, n, _ = site_score(image_of(g.image), pts, g.values, fnd, roi_half, shuffles, int(seed) + int(g.site))
-        out.append(_verdict(g, r, chance, n, n_pos, int(fnd.sum()), int(shuffles)))
+        out.append(_verdict(g, r, chance, n, n_pos, int(fnd.sum()), int(shuffles), n_grid, note))
         if progress is not None:
             progress((k + 1) / float(len(sites)), "gate of site %d: %s" % (int(g.site), out[-1].verdict))
     return out

@@ -226,3 +226,79 @@ are too many and too messy."
    noise. Find the cause before changing anything: the new drawing (`placeview._paint`, a Pillow picture at 3x) or
    the content-fitted trees of part H are the first suspects; measure, say which, and fix it so the check passes on
    a quiet machine. Do not raise the budget.
+
+## L. The tables outside the left panes have no horizontal bar either (builder-ui)
+
+The owner, looking at the Registry in the running app and pointing at the bottom right: "missing horizontal
+scroll?". Part H was written as "every table in a left pane", so nine lists got the bar and these did not:
+
+- Registry: the **Collections** table at the bottom (`registry.py` `self.colls`: Name, Members, A wafer is, Wafers,
+  Dies; its Members column stretches, so a long member list is cut with no way to see it) and anything of the
+  **TEM datasets** row below it that can be cut.
+- The right-side trees of the Image features pages: the Place page's sites and positions trees, the Position
+  features page's ROI tree.
+- Any other table main or you find; list in the hand-back every table of the app and say for each whether it has
+  the bar now, and why not where it has none.
+
+Same rule as part H: the bar always shown (its room kept, nothing moves), columns as wide as their content, the
+pane's own width unchanged, Shift and the wheel scrolls it. Captures at 1920x1080 of the Registry's Collections
+table with a long member list and of one right-side tree.
+
+The window the app opens at is NOT a fault: the owner was asked and answered that their screenshot's cut left and
+bottom edges were their snipping tool's crop. Nothing to clamp, nothing to measure.
+
+## M. The comb is the user's to set, and moving it must be instant (builder-ml, then builder-ui)
+
+The owner, with the app open on the fsw sample (ROI x 107,42 to 1172,804; "30 of 30 lines used; 16 of 18 gaps used;
+left out: 1st and 2nd from the left; 4 of 20 columns without a gap get no point; moved 2 ...", and in red "the csv
+has 20 columns but the ROI's x profile shows 18 gaps: the comb is laid as it is, the columns without a gap are not
+placed"):
+
+- "After the ROI is drawn it still cannot be aligned to the csv. This is not good enough."
+- "Why does moving it need another alignment?"
+- "Is it not just plus or minus a number of rows or columns, plus moving the starting row / column, to line it up?"
+
+The owner's model is the right one and the program must follow it. Three parts:
+
+1. **A shift is instant (builder-ml, then builder-ui).** Today `act_shift` goes through `_say_changed` into
+   `act_propose_lines`, so one arrow press runs the whole proposal over every site again. The comb is rigid: a shift
+   by whole lines or gaps changes which found peak each csv row or column is matched to, nothing else. Offer a call
+   that re-lays the comb on the peaks already read and returns the new placement and readings, without searching
+   again and without reading an image; the page draws it at once. Say what it costs (measure on 90 sites).
+2. **Rows and columns the ROI does not cover are placed by the grid, not dropped (builder-ml).** With 18 gaps for
+   20 csv columns the comb's scale and offset are known, so every csv column's position is known; today 4 columns
+   "get no point". Place them from the comb (the csv's own spacing), marked as placed by the grid and not measured,
+   so the user sees which they are; the refinement treats them as it treats any position whose match fails and
+   never invents a measured value. Keep `placed_all`, the counts sentence and the gate honest about the difference.
+   Main decided this against the earlier "never a guessed point" rule, which was main's own wording: a position laid
+   by the regular grid is not a guess, it is the placement, and the owner asked for it.
+3. **The user sets the comb directly (builder-ml, then builder-ui).** Besides leaving single peaks out, the user
+   says per axis: which found peak the first csv row / column sits on (the start), and how many are used. That is
+   the owner's "plus or minus the count, plus move the start". It is stored with the say (builder-data has the four
+   numbers already; add what is needed in the same place, same rules for dropping it).
+
+## N. The lines on the image, and the Check picker (builder-ui)
+
+- The owner: "remove the lines altogether". The edge ticks of round 4 are still too much on a real image (their
+  capture: a dense green ladder down the right edge). Nothing is drawn over the image unless the user asks: the
+  "Lines" control is off by default and covers the edge ticks too. Clicks keep working on the profiles, which is
+  where the peaks are anyway; when the control is on, the image takes clicks as it does now.
+- The owner, pointing at the "Check" picker: "what is this feature choice for?". It picks the csv feature whose
+  values are scored to tell which way the csv's axes run against the image. The name says nothing: label it so it
+  reads as what it does (for example "Direction by") with a tip saying how it is used and that the program picks
+  it, and put the sentence that reports the score ("Told by the score against ...") where it is seen.
+
+## O. The pixel readout shows the display value, not the file's (builder-ui)
+
+The owner hovered over the image on the Place page and read "x 124, y 73 / value: 255", and asked whether that is a
+scale error. It is not an alignment fault, but the readout is wrong to show it: both the Place page
+(`placing.py` `self.img.set_image(d["display"])`) and the Images tab (`images.py`, the `stretch_job` result) give
+`semlab/plot/imageview.py` the contrast-stretched 8-bit copy, so `_tip_text` reads 0 to 255 from the display, not
+the file. Everything at or above the chosen upper percentile reads 255 and everything at or below the lower one
+reads 0; on a 16-bit file the true value may be tens of thousands.
+
+Wanted: the readout says the file's own value (the array both pages already hold: `d["arr"]`, `loaded["arr"]`),
+with the display value after it so the stretch can still be judged - for example "x 124, y 73 / value 48712
+(display 255)"; for an 8-bit file one number is enough. NaN and a pixel outside the array say so. It must not read
+the array on the Tk thread if that is slow at 2000 x 2000 (one pixel is cheap, but say what you did). A test on a
+16-bit array where the true value and the display value differ.

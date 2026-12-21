@@ -72,8 +72,9 @@ class LayAxisTest(unittest.TestCase):
         self.assertEqual(int(np.isnan(c.peak_of_row).sum()), 1)
         np.testing.assert_allclose(c.peak_of_row[:7], p[3:10])
         self.assertTrue(np.isnan(c.peak_of_row[7]))
-        self.assertEqual(rd.n_no_line, 1)
-        self.assertIn("1 of 8 rows without a line get no point (8th from the top)", rd.words)
+        self.assertEqual((rd.n_no_line, rd.n_grid), (0, 1))                     # W15: placed by the grid, not dropped
+        self.assertAlmostEqual(float(rd.place_px[7]), 190.0 + 10.0, places=6)    # one spacing past the last line
+        self.assertIn("1 of 8 rows by the grid, not measured (8th from the top)", rd.words)
         c, rd = fl.lay_axis(self.ROWS, p[:8], h[:8], 10.0, -1.0, shift=1)           # gaps: right and left
         self.assertEqual(int(np.isnan(c.peak_of_row).sum()), 1)
         g, rg = fl.lay_axis(self.ROWS, p, h, 10.0, 1.0, shift=1, axis="gaps")
@@ -90,7 +91,8 @@ class LayAxisTest(unittest.TestCase):
         np.testing.assert_allclose(np.delete(c.peak_of_row, 3), np.delete(p, 3))
         self.assertEqual(rd.status[3], fl.LEFT_OUT)
         self.assertIn("7 of 8 lines used; left out: 4th from the top (yours)", rd.words)
-        self.assertEqual(rd.n_no_line, 1)
+        self.assertEqual((rd.n_no_line, rd.n_grid), (0, 1))
+        self.assertAlmostEqual(float(rd.place_px[3]), float(p[3]), places=6)      # the grid puts it where its line stands
         # a little off still finds it (0.3 of a spacing), half a spacing or more does not
         c, rd = fl.lay_axis(self.ROWS, p, h, 10.0, 1.0, leave_out=[float(q[3]) + 3.0])
         self.assertEqual(rd.n_left_out, 1)
@@ -117,7 +119,8 @@ class LayAxisTest(unittest.TestCase):
             with self.assertRaises(MlError, msg=str(kw)):
                 fl._say_of(job)
         ok = fl._say_of(fl.LinesJob([], (10, 10), None, leave_out_y=[1, 2.5], shift_x=-2))
-        self.assertEqual(ok, {"leave_out_y": (1.0, 2.5), "shift_y": 0, "leave_out_x": (), "shift_x": -2})
+        self.assertEqual(ok, {"leave_out_y": (1.0, 2.5), "shift_y": 0, "start_y": None, "start_row_y": 0, "count_y": None,
+                              "leave_out_x": (), "shift_x": -2, "start_x": None, "start_row_x": 0, "count_x": None})
 
 
 # ------------------------------------------------------------------------------------------------ the chain
@@ -224,9 +227,11 @@ class FreeCountsTest(unittest.TestCase):
         self.assertEqual(shifts, [1, 1])
 
     def test_a_line_left_out_in_the_middle(self):
-        """The user leaves out the 15th line (any line, not the end): its row gets no point, the other 29 rows are on their
-        own lines as in the full fit, the sentence says it, and the result reads 'not all placed'. The place is the one the
-        reading gave (`q_px`): the same number leaves out the 15th line on the other site, too."""
+        """The user leaves out the 15th line (any line, not the end): its row is placed by the grid (W15: the comb's own
+        place, not measured; before it had no point), the other 29 rows are on their own lines as in the full fit, the
+        sentence says it, and `placed_all` (every row on a line) reads False. The place is the one the reading gave
+        (`q_px`): the same number leaves out the 15th line on the other site, too."""
+        errs = []
         for name, w in two():
             ry0 = w.fit.readings[0][0]
             q = float(ry0.q_px[14])
@@ -239,16 +244,26 @@ class FreeCountsTest(unittest.TestCase):
                 row_of_line = int(w.fit.readings[i][0].row_of_peak[14])
                 gone = lab == row_of_line
                 self.assertTrue(gone.any())
-                ref[gone, 1] = np.nan
-                same_points(self, sf.grid_px, ref, "%s site %d" % (name, i))
-                self.assertEqual((ry.n_used, ry.n_no_line), (29, 1))
+                # the 29 rows on their lines are the full fit's bit for bit; the row of the line left out is the comb's place
+                same_points(self, np.where(gone[:, None], 0.0, sf.grid_px), np.where(gone[:, None], 0.0, ref),
+                            "%s site %d" % (name, i))
+                self.assertTrue(np.isfinite(sf.grid_px).all())
+                self.assertTrue(((~fit.measured[i]) == gone).all())
+                err = float(np.abs(sf.grid_px[gone, 1] - ref[gone, 1]).max())
+                errs.append(err)
+                self.assertLess(err, 1.0, "the grid's place of the line left out is within a pixel of where it stands")
+                self.assertEqual((ry.n_used, ry.n_no_line, ry.n_grid), (29, 0, 1))
+                self.assertEqual(fit.grid_counts[i], (1, 0))
                 self.assertEqual(fit.used_counts[i], (30, 30, 20, 20))        # the csv's counts hold: no more lines than rows
             self.assertFalse(fit.placed_all)
+            self.assertTrue(fit.positioned_all)
             self.assertTrue(fit.counts_ok)
             if name == "LOT10_W01":
                 print("\n[say middle] %s" % fit.say_words)
-            self.assertIn("29 of 30 lines used; left out: 15th from the top (yours); 1 of 30 rows without a line get no "
-                          "point", fit.say_words[0])
+            self.assertIn("29 of 30 lines used; left out: 15th from the top (yours); 1 of 30 rows by "
+                          "the grid, not measured", fit.say_words[0])
+        print("[say middle grid] the grid's place of the 15th line less the line's own place in the full fit: max %.2f px "
+              "(per site and wafer: %s)" % (max(errs), ["%.2f" % e for e in errs]))
 
     def test_the_shift_by_one(self):
         """The comb moved one line down the image: each row takes the next line, the last row has none (and none is made
@@ -268,16 +283,19 @@ class FreeCountsTest(unittest.TestCase):
                         want[1:] = lines[:-1]
                     np.testing.assert_array_equal(cy.peak_of_row[order], want, "%s %d" % (name, sh))
                     self.assertEqual(fit.readings[i][0].shift, sh)
-                    self.assertEqual(int(np.isnan(sf.grid_px[:, 1]).sum()), 20)      # one row of 20 columns
+                    self.assertEqual(int((~fit.measured[i]).sum()), 20)              # one row of 20 columns by the grid
+                    self.assertEqual(int(np.isnan(sf.grid_px).sum()), 0)
                 self.assertFalse(fit.placed_all)
+                self.assertTrue(fit.positioned_all)
                 if name == "LOT10_W01":
                     print("\n[say shift] %+d: %s | distance of the teeth from their lines: median %.1f px, max %.1f px" % (
                         sh, fit.say_words[0], float(np.nanmedian(np.abs(fit.combs[0][0].distance_px))),
                         float(np.nanmax(np.abs(fit.combs[0][0].distance_px)))))
 
     def test_fewer_lines_found_than_asked(self):
-        """29 lines for 30 rows (a y ROI cut above the last line): said as today, the row without a line gets no point,
-        the fit goes on; `placed_all` False, `used_counts` keeps the gate's refusal (30 rows against 29 lines)."""
+        """29 lines for 30 rows (a y ROI cut above the last line): said as today, the fit goes on, the row without a line is
+        placed by the grid (W15, not measured); `placed_all` False (not every row stands on a line), `positioned_all` True,
+        `used_counts` counts the row the grid placed (30 rows, 30), this site's grid count is 1 row and the other's 0."""
         w = T.wafers()["LOT10_W01"]
         s = w.sites[0]
         last = float(np.max(s.peak[~s.wiped]))
@@ -287,12 +305,15 @@ class FreeCountsTest(unittest.TestCase):
                  for q in w.sites]
         fit = run(w, sites)
         ry, _ = fit.readings[0]
-        self.assertEqual((ry.n_found, ry.n_asked, ry.n_used, ry.n_no_line), (29, 30, 29, 1))
+        self.assertEqual((ry.n_found, ry.n_asked, ry.n_used, ry.n_no_line, ry.n_grid), (29, 30, 29, 0, 1))
         self.assertFalse(fit.placed_all)
-        self.assertEqual(fit.used_counts[0], (30, 29, 20, 20))
+        self.assertTrue(fit.positioned_all)
+        self.assertEqual(fit.used_counts[0], (30, 30, 20, 20))
         self.assertEqual(fit.used_counts[1], (30, 30, 20, 20))
-        self.assertIn("1 of 30 rows without a line get no point", fit.say_words[0])
-        self.assertEqual(int(np.isnan(fit.sites[0].grid_px[:, 1]).sum()), 20)
+        self.assertEqual(fit.grid_counts, [(1, 0), (0, 0)])
+        self.assertIn("1 of 30 rows by the grid, not measured", fit.say_words[0])
+        self.assertEqual(int(np.isnan(fit.sites[0].grid_px[:, 1]).sum()), 0)
+        self.assertEqual(int((~fit.measured[0]).sum()), 20)
         print("\n[say fewer] %s" % fit.say_words[0])
 
     def test_a_site_off_by_a_third_of_a_pitch(self):
@@ -337,7 +358,7 @@ class FreeCountsTest(unittest.TestCase):
                   int(ok.sum()), [tuple(round(v, 1) for v in sf.offset) for sf in fit.sites]))
         self.assertLess(abs(float(move[:, 0].mean()) - 20.0), 0.6)
         self.assertLess(abs(float(move[:, 1].mean()) - 16.0), 0.6)
-        self.assertEqual(int(ok.sum()), 580)
+        self.assertEqual(int(ok.sum()), 600)                     # the 15th line left out is placed by the grid, not dropped
         # the csv cut to the middle 28 rows: the lines at the ends are the ones not used, on both sites
         ca, _ = cut_site(a, rows=range(1, 29), roi=False)
         cb, _ = cut_site(b, rows=range(1, 29), roi=False)
@@ -356,7 +377,8 @@ class RefinementTest(unittest.TestCase):
         rsites = []
         for s, sf, rows in zip(w.sites, fit.sites, fit.rows):
             csv_px = np.asarray(T.P.place(s.xy, fit.placement, s.size, T.P.site_centre(s.xy), sf.offset))
-            rsites.append(rf.RefineSite(s.site, s.image, sf.grid_px, csv_px, s.srcrow, rows))
+            m = fit.measured[len(rsites)]
+            rsites.append(rf.RefineSite(s.site, s.image, sf.grid_px, csv_px, s.srcrow, rows, None if m.all() else m))
         return rf.refine_positions(rf.RefineJob(rsites, T.PITCH, matrix=fit.placement.matrix(), kind="lines"))
 
     def test_a_row_without_a_point_moves_no_kind(self):
@@ -373,9 +395,10 @@ class RefinementTest(unittest.TestCase):
                 both = np.asarray(rs.found) & np.asarray(ref.sites[i].found)
                 d = np.linalg.norm(np.asarray(rs.refined_px)[both] - np.asarray(ref.sites[i].refined_px)[both], axis=1)
                 diffs.append(d)
-                gone = np.isnan(fit.sites[i].grid_px[:, 1])
+                gone = ~fit.measured[i]                          # placed by the grid: not read, not found, kept where it is
                 self.assertEqual(int(gone.sum()), 20, label)
                 self.assertFalse(np.asarray(rs.found)[gone].any(), label)
+                np.testing.assert_array_equal(np.asarray(rs.refined_px)[gone], fit.sites[i].grid_px[gone], label)
             d = np.concatenate(diffs)
             worst[label] = (float(np.median(d)), float(np.percentile(d, 99)), float(d.max()), len(d))
             # the same lines on the same kinds give the same points to the strip match's own noise: a swapped kind would
@@ -386,9 +409,11 @@ class RefinementTest(unittest.TestCase):
 
 
 class ChanceTest(unittest.TestCase):
-    def test_the_score_on_the_points_used_and_its_chance(self):
-        """The placement score reads the points that exist: a line left out takes its 20 positions out, a csv cut to 28
-        rows has 560. The chance level (99th percentile of the shuffles) moves with the count: printed with the score."""
+    def test_the_score_on_the_points_measured_and_its_chance(self):
+        """The placement score (csvjob's proofs and the gate) reads the positions that were measured: a line left out takes
+        its 20 positions out (W15: they are placed by the grid, `fit.measured` False, passed as `found`), a csv cut to 28
+        rows has 560, so the count and the chance level are those of before W15, to the shuffles' own noise. The same
+        points read with the grid-placed ones put back are printed beside (not asserted to be equal: n is 1200)."""
         from semlab.ml.placescore import ScoreJob, ScoreSite, placement_score
         w = T.wafers()["LOT10_W02"]
         out = []
@@ -396,14 +421,18 @@ class ChanceTest(unittest.TestCase):
                 w.fit.readings[0][0].q_px[14])]}, None), ("csv cut to 28 rows", {}, range(1, 29))):
             sites, keeps = zip(*[cut_site(s, rows=rows) for s in w.sites])
             fit = run(w, list(sites), **kw)
-            ss = [ScoreSite(s.site, s.image, sf.grid_px, np.asarray(f, dtype=np.float64).reshape(-1, 1))
-                  for s, sf, f in zip(w.sites, fit.sites, [s.values for s in sites])]
-            sc = placement_score(ScoreJob(ss, [T.CHECK], (59.0, 49.0), T.CHECK, fl.SCORE_HALF, "site", 400, 0))
-            out.append((label, sc.n, round(float(sc.score), 3), round(float(sc.chance_p99), 3), sc.above))
-            self.assertTrue(sc.above, label)
-        print("\n[say chance] (what, positions read, |r|, chance p99, above): %s" % out)
-        self.assertLess(out[1][1], out[0][1])
-        self.assertLess(out[2][1], out[1][1])
+            vals = [np.asarray(s.values, dtype=np.float64).reshape(-1, 1) for s in sites]
+            for what, found in (("measured", fit.measured), ("with the grid's", None)):
+                ss = [ScoreSite(s.site, s.image, sf.grid_px, v, None if found is None else found[i])
+                      for i, (s, sf, v) in enumerate(zip(w.sites, fit.sites, vals))]
+                sc = placement_score(ScoreJob(ss, [T.CHECK], (59.0, 49.0), T.CHECK, fl.SCORE_HALF, "site", 400, 0))
+                out.append((label, what, sc.n, round(float(sc.score), 3), round(float(sc.chance_p99), 3), sc.above))
+                self.assertTrue(sc.above, (label, what))
+        print("\n[say chance] (what, positions read, n, |r|, chance p99, above): %s" % out)
+        by = {(o[0], o[1]): o for o in out}
+        self.assertLess(by[("15th line left out", "measured")][2], by[("full csv", "measured")][2])
+        self.assertLess(by[("csv cut to 28 rows", "measured")][2], by[("15th line left out", "measured")][2])
+        self.assertEqual(by[("15th line left out", "with the grid's")][2], by[("full csv", "measured")][2])
 
 
 def tearDownModule():

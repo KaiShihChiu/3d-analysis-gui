@@ -568,6 +568,7 @@ def rigid_comb(u: np.ndarray, peaks: np.ndarray, scale: float, sign: float, tau:
 # ------------------------------------------------------------------------------------------------ the user's say
 
 USED, LEFT_OUT, NOT_USED = 0, 1, 2     # `AxisReading.status`: a tooth reached it; the user left it out; found, no tooth
+MEASURED, GRID, NONE = 0, 1, 2         # `AxisReading.row_state`: on a found line; placed by the comb's own spacing; no place
 
 
 @dataclass(frozen=True)
@@ -579,7 +580,14 @@ class AxisReading:
     tooth that reached it, -1 without), `n_found`, `n_asked` (the csv's rows or columns), `n_used`, `n_left_out`
     (the user's), `n_not_used`, `n_no_line` (csv rows or columns with no line or gap: they get no point), `shift` (whole
     lines moved, the user's), `runs` (how many runs of lines fit equally well, 1: one; the program took the one on the
-    higher lines), `words` ('30 of 32 lines used; left out: 1st and 32nd from the top (yours)')."""
+    higher lines), `words` ('30 of 32 lines used; left out: 1st and 32nd from the top (yours)').
+
+    W15 (comb by hand): `place_px` (per csv row, in the comb's order: where the row lies on the image along this axis: the
+    found line's own place where a tooth reached one, else the comb's tick (placed by the grid), NaN where even the tick lies
+    outside the image), `row_state` (per csv row MEASURED, GRID or NONE: draw the three differently), `n_grid` (rows placed
+    by the grid), `n_no_line` is now the rows with no place at all (outside the image), `start`, `start_row` and `count` (the
+    user's; None when not set), `places` (fewer lines than rows: how many places the comb fits equally well, the program's
+    own is one of them; 1 otherwise)."""
     axis: str
     peaks_px: np.ndarray
     q_px: np.ndarray
@@ -594,6 +602,13 @@ class AxisReading:
     shift: int
     runs: int
     words: str
+    place_px: Optional[np.ndarray] = None
+    row_state: Optional[np.ndarray] = None
+    n_grid: int = 0
+    start: Optional[float] = None
+    count: Optional[int] = None
+    start_row: int = 0
+    places: int = 1
 
 
 def _ordinal(n: int) -> str:
@@ -601,15 +616,41 @@ def _ordinal(n: int) -> str:
 
 
 def _ordinals(ns: Sequence[int]) -> str:
-    t = [_ordinal(int(n)) for n in ns]
-    return t[0] if len(t) == 1 else ", ".join(t[:-1]) + " and " + t[-1]
+    """'1st', '1st and 2nd', '1st, 2nd and 30th'; a run of three or more in a row is '3rd to 9th'."""
+    ns = [int(n) for n in ns]
+    parts, i = [], 0
+    while i < len(ns):
+        j = i
+        while j + 1 < len(ns) and ns[j + 1] == ns[j] + 1:
+            j += 1
+        if j - i >= 2:
+            parts.append("%s to %s" % (_ordinal(ns[i]), _ordinal(ns[j])))
+        else:
+            parts.extend(_ordinal(n) for n in ns[i:j + 1])
+        i = j + 1
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
-def _shift_comb(comb: RigidComb, peaks: np.ndarray, j: int, tau: float) -> RigidComb:
+def _rebuild(comb: RigidComb, a: float, tick: np.ndarray, t: np.ndarray, got: np.ndarray, peaks: np.ndarray,
+             tau: float) -> RigidComb:
+    """The comb of offset `a`, teeth at `tick` (relative teeth `t`) with `got` the peak each tooth stands on (NaN: none)."""
+    valid = np.isfinite(got)
+    on = int(valid.sum())
+    lo = int(np.searchsorted(peaks, tick.min() - tau))
+    hi = int(np.searchsorted(peaks, tick.max() + tau, side="right"))
+    cost = float(_comb_costs(np.array([a]), t, peaks, tau)[0]) if len(peaks) else float("inf")
+    return RigidComb(a, comb.sign, comb.scale, got, cost, on, comb.n_rows, comb.n_peaks, max(0, (hi - lo) - on),
+                     np.where(valid, tick - got, np.nan), tick)
+
+
+def _shift_comb(comb: RigidComb, peaks: np.ndarray, j: int, tau: float, fill: bool = False) -> RigidComb:
     """The comb moved by `j` whole peaks (+: towards higher pixels): each tooth that reached a peak takes the peak `j`
-    places on in `peaks` (NaN past the last or the first: no point); a tooth with no peak stays without. The offset is
-    then the mean distance of the teeth from their new peaks (the rigid comb's own move), so on lines that are not
-    evenly spaced the distances say what the shift cost."""
+    places on in `peaks` (NaN past the last or the first). The offset is then the mean distance of the teeth from their
+    new peaks (the rigid comb's own move), so on lines that are not evenly spaced the distances say what the shift cost.
+    `fill` False (what the search of runs uses): a tooth with no peak stays without. `fill` True (the user's shift, W15):
+    a tooth that has no peak by that rule (one that had none, one pushed past the last peak) takes the peak its place on
+    the moved comb is within a tooth's reach of (not one another tooth stands on), else it is left to the grid; with no
+    tooth on a peak to measure the move by, the comb moves by `j` times the median spacing of the peaks."""
     if not j or not np.isfinite(comb.offset):
         return comb
     reached = np.isfinite(comb.peak_of_row)
@@ -618,14 +659,83 @@ def _shift_comb(comb: RigidComb, peaks: np.ndarray, j: int, tau: float) -> Rigid
     valid = reached & (new >= 0) & (new < len(peaks))
     got = np.where(valid, peaks[np.clip(new, 0, max(len(peaks) - 1, 0))], np.nan)
     t = comb.tick_px - comb.offset
-    a = comb.offset + (float(np.mean(got[valid] - comb.tick_px[valid])) if valid.any() else 0.0)
+    if valid.any():
+        a = comb.offset + float(np.mean(got[valid] - comb.tick_px[valid]))
+    elif fill and len(peaks) > 1:
+        a = comb.offset + int(j) * float(np.median(np.diff(peaks)))
+    else:
+        a = comb.offset
     tick = a + t
-    on = int(valid.sum())
-    lo = int(np.searchsorted(peaks, tick.min() - tau))
-    hi = int(np.searchsorted(peaks, tick.max() + tau, side="right"))
-    cost = float(_comb_costs(np.array([a]), t, peaks, tau)[0]) if len(peaks) else float("inf")
-    return RigidComb(a, comb.sign, comb.scale, got, cost, on, comb.n_rows, comb.n_peaks, max(0, (hi - lo) - on),
-                     np.where(valid, tick - got, np.nan), tick)
+    if fill:
+        got = _take_near(tick, peaks, got, tau)
+    return _rebuild(comb, a, tick, t, got, peaks, tau)
+
+
+def _take_near(tick: np.ndarray, peaks: np.ndarray, got: np.ndarray, tau: float) -> np.ndarray:
+    """`got` (NaN: no peak) where a tooth with none takes the peak nearest its place within `tau`, unless a tooth stands there."""
+    rest = ~np.isfinite(got)
+    if not rest.any() or not len(peaks):
+        return got
+    d, jn = _nearest(tick, peaks)
+    taken = np.searchsorted(peaks, got[~rest])
+    take = rest & (d <= tau) & ~np.isin(jn, taken)
+    return np.where(take, peaks[jn], got)
+
+
+def _start_comb(comb: RigidComb, peaks: np.ndarray, at_px: float, row: int, tau: float) -> RigidComb:
+    """The comb moved so that its tooth number `row` (0: the first, the lowest pixel, whatever csv row that is; counted up
+    the image) stands at `at_px` (a pixel of the image), every tooth then takes the peak within a tooth's reach of its place,
+    and the offset is made the mean distance of those teeth from their peaks (two rounds, as the search does)."""
+    if not np.isfinite(comb.offset) or not len(peaks):
+        return comb
+    t = comb.tick_px - comb.offset
+    a = float(at_px) - float(np.sort(t)[min(int(row), len(t) - 1)])
+    for _ in range(2):
+        d, jn = _nearest(a + t, peaks)
+        near = d <= tau
+        if not near.any():
+            break
+        a += float(np.mean(peaks[jn][near] - (a + t)[near]))
+    tick = a + t
+    d, jn = _nearest(tick, peaks)
+    got = np.where(d <= tau, peaks[jn], np.nan)
+    return _rebuild(comb, a, tick, t, got, peaks, tau)
+
+
+def _count_comb(comb: RigidComb, peaks: np.ndarray, n: int, tau: float) -> RigidComb:
+    """Only the first `n` teeth that stand on a peak, from the lowest pixel up, keep it; the others are left to the grid."""
+    reached = np.isfinite(comb.peak_of_row)
+    if int(reached.sum()) <= n or not np.isfinite(comb.offset):
+        return comb
+    order = np.argsort(comb.tick_px, kind="mergesort")
+    keep = np.zeros(len(reached), dtype=bool)
+    keep[order] = np.cumsum(reached[order]) <= n
+    got = np.where(keep & reached, comb.peak_of_row, np.nan)
+    return _rebuild(comb, comb.offset, comb.tick_px, comb.tick_px - comb.offset, got, peaks, tau)
+
+
+def _best_block(best: RigidComb, peaks: np.ndarray, n: int, tau: float) -> Tuple[RigidComb, int]:
+    """Fewer peaks than rows and every peak reached: the block of consecutive teeth that stands on the peaks can start at any
+    of the n - m + 1 teeth, and on evenly spaced lines the cost of each differs by noise only, so each site's own noise
+    draws another block (the same stored place would then be another line on each site). The blocks that reach every
+    peak at a cost within TIE_COST of the best compete; the one with as many teeth before the first peak as after the last
+    (the ROI drawn with a margin each side) wins, the first of two alike: the same block on every site. Returns that comb and
+    how many blocks fit. It is the REFERENCE the user's places are measured from (`AutoComb.ref_offset`); the proposal is
+    still the comb of the search (`best`), unchanged."""
+    m = len(peaks)
+    free = n - m
+    order = np.argsort(best.tick_px, kind="mergesort")
+    own = int(np.flatnonzero(np.isfinite(best.peak_of_row[order]))[0])
+    fit = []
+    for i0 in range(free + 1):
+        c = best if i0 == own else _start_comb(best, peaks, float(peaks[0]), i0, tau)
+        if c.on_peaks == m and c.cost <= best.cost + TIE_COST and not (
+                np.abs(c.distance_px[np.isfinite(c.distance_px)]) > tau).any():
+            fit.append((i0, c))
+    if len(fit) <= 1:
+        return best, 1
+    pick = min(fit, key=lambda f: (abs(2 * f[0] - free), f[0]))
+    return (best if pick[0] == own else pick[1]), len(fit)
 
 
 def _best_run(u: np.ndarray, peaks: np.ndarray, heights: np.ndarray, scale: float, sign: float) -> Tuple[RigidComb, int]:
@@ -672,8 +782,37 @@ def _best_run(u: np.ndarray, peaks: np.ndarray, heights: np.ndarray, scale: floa
     return min(alike, key=room), len(found)
 
 
+@dataclass(frozen=True)
+class AutoComb:
+    """The program's own comb of one axis (`auto_axis`): `comb`, `runs` (how many runs of lines fit equally, more lines than
+    rows), `ref_offset` (the offset the user's places are measured from: `comb.offset`, except with fewer lines than rows,
+    where the comb's block of teeth on the lines is drawn by each site's noise among as many that fit as well, and the
+    reference is the most central block, the same on every site), `places` (how many blocks fit as well; 1)."""
+    comb: RigidComb
+    runs: int
+    ref_offset: float
+    places: int = 1
+
+
+def auto_axis(u, peaks, heights, scale: float, sign: float) -> AutoComb:
+    """The program's own comb of one axis: `lay_axis`'s start, without the user's say. It is what a change of the say does not
+    change, so a caller that re-lays often keeps it (`lay_axis(auto=...)`)."""
+    u = np.asarray(u, dtype=np.float64)
+    peaks = np.asarray(peaks, dtype=np.float64)
+    heights = np.asarray(heights, dtype=np.float64) if heights is not None else np.zeros(len(peaks))
+    if len(heights) != len(peaks):
+        heights = np.zeros(len(peaks))
+    comb, runs = _best_run(u, peaks, heights, scale, sign)
+    n, m = len(u), len(peaks)
+    if m < n and m > 0 and np.isfinite(comb.offset) and comb.on_peaks == m:
+        ref, places = _best_block(comb, peaks, n, _tau_of(u, scale))
+        return AutoComb(comb, runs, float(ref.offset), int(places))
+    return AutoComb(comb, runs, float(comb.offset))
+
+
 def lay_axis(u, peaks, heights, scale: float, sign: float, leave_out: Sequence[float] = (), shift: int = 0,
-             axis: str = "lines") -> Tuple[RigidComb, AxisReading]:
+             axis: str = "lines", start: Optional[float] = None, count: Optional[int] = None,
+             extent: Optional[float] = None, auto=None, start_row: int = 0) -> Tuple[RigidComb, AxisReading]:
     """One axis of one site: the csv rows `u` as a rigid comb on the found `peaks` (ascending pixels, `heights` each one's
     height), `scale` pixels per unit, `sign` as `rigid_comb`. The comb the program proposes is `rigid_comb` (more peaks
     than rows: the best run, `_best_run`). The user's say on top of it, both plain numbers, the same for every site of a
@@ -683,19 +822,32 @@ def lay_axis(u, peaks, heights, scale: float, sign: float, leave_out: Sequence[f
     MATCH_SHARE of the smallest csv spacing; a place no peak is near leaves nothing out. The comb is laid again on the
     peaks that are left. Pixels from the comb's middle hold on every site because each site's comb lies where its own
     lines are: a site 5 px or 15 px off the others has the same places;
-    `shift`: whole lines (gaps) the comb is then moved: +1 one found line further down the image (right), -1 up (left).
-    The peaks left out are passed over, a row whose line lies past the last found peak gets no point (NaN) and none is
-    guessed. The scale and the direction are not touched by the user's say.
-    Returns (the RigidComb as laid, its `n_peaks` the lines found whatever was left out; the `AxisReading`)."""
+    `start` and `start_row` (W15): the place (as `leave_out`, pixels from the middle of the program's own comb) of a found
+    peak, and the number of the comb's tooth that stands on it, counted up the image from the first (the lowest pixel: the
+    csv's first row when `sign` is +1, its last when -1; 0 the first). The comb is laid with that tooth there and every
+    other tooth takes the peak within a tooth's reach of its place: 'the first row sits on this line' is `start_row` 0, 'the
+    ROI misses the first two rows, the first line is row 3' is `start_row` 2. None: the program's own run;
+    `shift`: whole lines (gaps) the comb is then moved: +1 one found line further down the image (right), -1 up (left); a
+    tooth with no peak by that move takes the one its place now lies at, else is left to the grid;
+    `count` (W15): at most this many teeth, from the first one that stands on a peak, keep a peak (the rows or columns used);
+    the others are left to the grid. None: all.
+    The peaks left out are passed over. A row or column without a peak is PLACED BY THE GRID (`row_state` GRID): its tooth's
+    place on the comb, not a measured value (`place_px`); NaN (`row_state` NONE) only where that place lies outside the image
+    (`extent` pixels along this axis; None: not asked). The scale and the direction are not touched by the user's say.
+    `auto` (the result of `auto_axis` for the same arguments): given, the program's own comb is not searched again, so that
+    a change of the say costs no search.
+    Returns (the RigidComb as laid, its `n_peaks` the lines found whatever was left out, its `peak_of_row` NaN where no
+    peak was reached (grid or none); the `AxisReading`)."""
     from dataclasses import replace
     u = np.asarray(u, dtype=np.float64)
     peaks = np.asarray(peaks, dtype=np.float64)
     heights = np.asarray(heights, dtype=np.float64) if heights is not None else np.zeros(len(peaks))
     if len(heights) != len(peaks):
         heights = np.zeros(len(peaks))
-    auto, runs = _best_run(u, peaks, heights, scale, sign)
+    au = auto if auto is not None else auto_axis(u, peaks, heights, scale, sign)
+    auto, runs, ref = au.comb, au.runs, au.ref_offset
     comb, kept = auto, peaks
-    q = peaks - auto.offset if len(peaks) else np.zeros(0)
+    q = peaks - ref if len(peaks) else np.zeros(0)
     drop = np.zeros(len(peaks), dtype=bool)
     tol = MATCH_SHARE * (_tau_of(u, scale) / TOOTH_SHARE)
     for v in leave_out:
@@ -707,8 +859,13 @@ def lay_axis(u, peaks, heights, scale: float, sign: float, leave_out: Sequence[f
     if drop.any():
         kept = peaks[~drop]
         comb, runs = _best_run(u, kept, heights[~drop], scale, sign)
+    tau = _tau_of(u, scale)
+    if start is not None:
+        comb = _start_comb(comb, kept, float(ref) + float(start), int(start_row), tau) if np.isfinite(ref) else comb
     if shift:
-        comb = _shift_comb(comb, kept, int(shift), _tau_of(u, scale))
+        comb = _shift_comb(comb, kept, int(shift), tau, fill=True)
+    if count is not None:
+        comb = _count_comb(comb, kept, int(count), tau)
     comb = replace(comb, n_peaks=len(peaks))
     got = comb.peak_of_row[np.isfinite(comb.peak_of_row)]
     status = np.full(len(peaks), NOT_USED, dtype=np.int8)
@@ -718,9 +875,14 @@ def lay_axis(u, peaks, heights, scale: float, sign: float, leave_out: Sequence[f
     for i in np.flatnonzero(np.isfinite(comb.peak_of_row)):
         row_of[int(np.searchsorted(peaks, comb.peak_of_row[i]))] = int(i)
     n_used, n_out, n_not = int((status == USED).sum()), int(drop.sum()), int((status == NOT_USED).sum())
-    no_line = np.flatnonzero(~np.isfinite(comb.peak_of_row))
-    rd = AxisReading(axis, peaks, q, status, row_of, len(peaks), len(u), n_used, n_out, n_not, len(no_line), int(shift),
-                     int(runs), "")
+    reached = np.isfinite(comb.peak_of_row)
+    tick = comb.tick_px
+    inside = np.isfinite(tick) if extent is None else (np.isfinite(tick) & (tick >= 0) & (tick <= float(extent) - 1.0))
+    state = np.where(reached, MEASURED, np.where(inside, GRID, NONE)).astype(np.int8)
+    place = np.where(reached, comb.peak_of_row, np.where(inside, tick, np.nan))
+    rd = AxisReading(axis, peaks, q, status, row_of, len(peaks), len(u), n_used, n_out, n_not, int((state == NONE).sum()),
+                     int(shift), int(runs), "", place, state, int((state == GRID).sum()),
+                     None if start is None else float(start), None if count is None else int(count), int(start_row), int(au.places) if drop.sum() == 0 else 1)
     return comb, replace(rd, words=_axis_words(rd, comb))
 
 
@@ -736,11 +898,18 @@ def _axis_words(rd: AxisReading, comb: RigidComb) -> str:
             out.append("%s from the %s (%s)" % (_ordinals(at), side, who))
     if out:
         w += "; left out: " + "; ".join(out)
-    if rd.n_no_line:
-        order = np.argsort(comb.tick_px, kind="mergesort")
-        at = np.flatnonzero(~np.isfinite(comb.peak_of_row[order])) + 1
-        w += "; %d of %d %s without a %s get no point (%s from the %s)" % (
-            rd.n_no_line, rd.n_asked, rows, one, _ordinals(at), side)
+    order = np.argsort(comb.tick_px, kind="mergesort")
+    for st, n, text in ((GRID, rd.n_grid, "of %d %s by the grid, not measured" % (rd.n_asked, rows)),
+                        (NONE, rd.n_no_line, "%s outside the image get no point" % rows)):
+        if n:
+            at = np.flatnonzero(rd.row_state[order] == st) + 1
+            w += "; %d %s" % (n, text)
+            if n <= 6:                                          # which ones, when they are few (`row_state` says it for any)
+                w += " (%s from the %s)" % (_ordinals(at), side)
+    if rd.start is not None:
+        w += "; %s %d set on a %s (yours)" % (rows[:-1], rd.start_row + 1, one)
+    if rd.count is not None:
+        w += "; at most %d %s used (yours)" % (rd.count, rows)
     if rd.shift:
         w += "; moved %d %s %s (yours)" % (abs(rd.shift), one if abs(rd.shift) == 1 else noun,
                                           ("right" if gaps else "down") if rd.shift > 0 else ("left" if gaps else "up"))
@@ -843,7 +1012,12 @@ class LinesJob:
     W15, the user's say (plain numbers, the same for every site of the csv and care area; `lay_axis` says what they do):
     `leave_out_y`, `leave_out_x` (places of found lines / gaps to leave out: pixels from the middle of the program's own
     comb, as `AxisReading.q_px` gives them; any line, not only at the ends), `shift_y`, `shift_x` (whole lines / gaps the
-    comb is moved after that: + down (right), - up (left)). More lines found than the csv has rows is no refusal."""
+    comb is moved after that: + down (right), - up (left)). More lines found than the csv has rows is no refusal.
+
+    W15, the comb by hand (`lay_axis` says what they do; None: the program's own): `start_y`, `start_x` (the place, pixels from
+    the middle of the program's own comb, of a found peak) with `start_row_y`, `start_row_x` (the number, 0 the first, counted
+    up the image, of the comb's tooth, the csv row or column, that stands on it), `count_y`, `count_x` (at most this many rows
+    / columns keep a measured line or gap; the others are placed by the grid)."""
     sites: List[LinesSite]
     image_size: Tuple[int, int]
     arith: pf.Arithmetic
@@ -864,6 +1038,12 @@ class LinesJob:
     shift_y: int = 0
     leave_out_x: Sequence[float] = ()
     shift_x: int = 0
+    start_y: Optional[float] = None
+    count_y: Optional[int] = None
+    start_x: Optional[float] = None
+    count_x: Optional[int] = None
+    start_row_y: int = 0
+    start_row_x: int = 0
 
 
 @dataclass(frozen=True)
@@ -886,7 +1066,14 @@ class LinesFit:
     1st and 32nd from the top (yours); 20 of 20 gaps used'), `used_counts` (per site like `counts`, but the lines (gaps)
     that count are the found ones when no more than the rows (columns), and the rows (columns) when more were found and
     every row (column) has one: what the per-site gate reads), `say` ({'leave_out_y', 'shift_y', 'leave_out_x',
-    'shift_x'}: the user's say the fit was made with)."""
+    'shift_x', 'start_y', 'start_row_y', 'count_y', 'start_x', 'start_row_x', 'count_x'}: the user's say the fit was made with).
+
+    W15, the comb by hand: `positioned_all` (every fitted site has a place for every csv row and column: on a line or gap
+    or placed by the grid; False when a place lies outside the image or no site was fitted; what the UI goes on with),
+    `measured` (per site, None for one not fitted: n bools, True where the position's row AND column stand on a found
+    line / gap; False where a point of `sites[i].grid_px` is placed by the grid, or NaN), `grid_counts` (per site (rows,
+    columns) placed by the grid), `basis` (what `relay_lines` needs to lay the comb again on the peaks already read; opaque).
+    `placed_all` keeps its meaning (every row and column stands on a found line or gap, none placed by the grid)."""
     placement: Any
     rotation: float
     flip: str
@@ -904,6 +1091,10 @@ class LinesFit:
     say_words: List[str] = field(default_factory=list)
     used_counts: List[Optional[Tuple[int, int, int, int]]] = field(default_factory=list)
     say: dict = field(default_factory=dict)
+    positioned_all: bool = False
+    measured: List[Optional[np.ndarray]] = field(default_factory=list)
+    grid_counts: List[Optional[Tuple[int, int]]] = field(default_factory=list)
+    basis: Any = None
 
 
 @dataclass
@@ -954,7 +1145,7 @@ def _words_counts(site: int, r: _Read) -> Tuple[List[str], bool]:
     elif nl != n_rows:
         ok = False
         out.append("site %d: the csv has %d rows but the y profile of the ROI shows %d lines (%s): the comb is laid "
-                   "as it is, the rows without a line are not placed" % (
+                   "as it is, rows without a line are placed by the grid" % (
                        site, n_rows, nl, "one too few" if nl == n_rows - 1 else "not the same number"))
     if ng > n_cols:
         ok = False
@@ -963,15 +1154,18 @@ def _words_counts(site: int, r: _Read) -> Tuple[List[str], bool]:
     elif ng != n_cols:
         ok = False
         out.append("site %d: the csv has %d columns but the x profile of the ROI shows %d gaps: the comb is laid "
-                   "as it is, the columns without a gap are not placed" % (site, n_cols, ng))
+                   "as it is, columns without a gap are placed by the grid" % (site, n_cols, ng))
     return out, ok
 
 
-def _grid_of(r: _Read, row: RigidComb, col: RigidComb) -> np.ndarray:
+def _grid_of(r, row: RigidComb, col: RigidComb, fill=None) -> np.ndarray:
     """The level-2 points (col, row) per position: the comb's lines and gaps; where the columns were found not to line
-    up (`ColumnOffsets.used`) each point's row carries its column's offset."""
+    up (`ColumnOffsets.used`) each point's row carries its column's offset. `fill` (W15: (rows' `AxisReading.place_px`,
+    columns'), None: only the lines and gaps the teeth stand on): the places of the rows and columns that no tooth reached
+    are the comb's own (placed by the grid) and NaN only where they lie outside the image. `r` has `axes` and `columns`."""
     ar, ac = r.axes
-    g = np.array(pf.grid_points(row.peak_of_row, col.peak_of_row, ar.labels, ac.labels), dtype=np.float64)
+    g = np.array(pf.grid_points(row.peak_of_row if fill is None else fill[0],
+                                col.peak_of_row if fill is None else fill[1], ar.labels, ac.labels), dtype=np.float64)
     co = r.columns
     if co is not None and co.used:
         cx = col.peak_of_row
@@ -1121,29 +1315,220 @@ def _unfitted(r: _Read) -> pf.SiteFit:
 
 
 MAX_SHIFT = 40
+SAY_KEYS = ("leave_out_y", "shift_y", "start_y", "start_row_y", "count_y",
+            "leave_out_x", "shift_x", "start_x", "start_row_x", "count_x")
+_NO_SAY = {"leave_out_y": (), "shift_y": 0, "start_y": None, "start_row_y": 0, "count_y": None,
+           "leave_out_x": (), "shift_x": 0, "start_x": None, "start_row_x": 0, "count_x": None}
 
 
-def _say_of(job: LinesJob) -> dict:
-    """The user's say of a job as plain numbers: {'leave_out_y': tuple of floats, 'shift_y': int, 'leave_out_x', 'shift_x'};
-    MlError for what is not a number, or a shift of more than MAX_SHIFT lines."""
+def _check_say(d) -> dict:
+    """The user's say as plain numbers from a mapping with the keys of SAY_KEYS (a missing one is 'not set'):
+    {'leave_out_y': tuple of floats, 'shift_y': int, 'start_y': float or None, 'count_y': int or None, ... x};
+    MlError for what is not a number, a shift of more than MAX_SHIFT lines, or a count under 1."""
     out = {}
     for ax in ("y", "x"):
-        lo = getattr(job, "leave_out_" + ax)
-        sh = getattr(job, "shift_" + ax)
+        noun = "lines" if ax == "y" else "gaps"
+        lo, sh = d.get("leave_out_" + ax, ()), d.get("shift_" + ax, 0)
+        st, ct, sr = d.get("start_" + ax), d.get("count_" + ax), d.get("start_row_" + ax, 0)
         try:
             vals = tuple(float(v) for v in (lo if lo is not None else ()))
         except (TypeError, ValueError):
-            raise MlError("The places of the %s to leave out are numbers (pixels from the comb's middle), not %r." % (
-                "lines" if ax == "y" else "gaps", lo))
+            raise MlError("The places of the %s to leave out are numbers (pixels from the comb's middle), not %r." % (noun, lo))
         if not all(math.isfinite(v) for v in vals):
-            raise MlError("The places of the %s to leave out are finite numbers." % ("lines" if ax == "y" else "gaps"))
+            raise MlError("The places of the %s to leave out are finite numbers." % noun)
         if isinstance(sh, bool) or not isinstance(sh, (int, np.integer)) and not (isinstance(sh, float) and sh == int(sh)):
-            raise MlError("A shift is a whole number of %s, not %r." % ("lines" if ax == "y" else "gaps", sh))
+            raise MlError("A shift is a whole number of %s, not %r." % (noun, sh))
         if abs(int(sh)) > MAX_SHIFT:
-            raise MlError("A shift is at most %d %s, not %r." % (MAX_SHIFT, "lines" if ax == "y" else "gaps", sh))
+            raise MlError("A shift is at most %d %s, not %r." % (MAX_SHIFT, noun, sh))
+        if st is not None:
+            try:
+                st = float(st)
+            except (TypeError, ValueError):
+                raise MlError("The start of the %s is a place in pixels from the comb's middle (or None), not %r." % (noun, st))
+            if isinstance(d.get("start_" + ax), bool) or not math.isfinite(st):
+                raise MlError("The start of the %s is a finite number (or None), not %r." % (noun, d.get("start_" + ax)))
+        if isinstance(sr, bool) or not isinstance(sr, (int, np.integer)) and not (isinstance(sr, float) and sr == int(sr)):
+            raise MlError("The number of the %s the start sits on is a whole number, not %r." % (
+                "row" if ax == "y" else "column", sr))
+        if not 0 <= int(sr) <= 10000:
+            raise MlError("The number of the %s the start sits on is 0 or more, not %r." % ("row" if ax == "y" else "column", sr))
+        if ct is not None:
+            if isinstance(ct, bool) or not isinstance(ct, (int, np.integer)) and not (isinstance(ct, float) and ct == int(ct)):
+                raise MlError("The number of %s used is a whole number (or None), not %r." % ("rows" if ax == "y" else "columns", ct))
+            if int(ct) < 1:
+                raise MlError("At least one %s is used, not %r." % ("row" if ax == "y" else "column", ct))
+            ct = int(ct)
         out["leave_out_" + ax] = vals
         out["shift_" + ax] = int(sh)
-    return out
+        out["start_" + ax] = st
+        out["start_row_" + ax] = int(sr)
+        out["count_" + ax] = ct
+    return {k: out[k] for k in SAY_KEYS}
+
+
+def _say_of(job: LinesJob) -> dict:
+    """The user's say of a job as plain numbers (`_check_say` of the job's eight fields)."""
+    return _check_say({k: getattr(job, k) for k in SAY_KEYS})
+
+
+@dataclass
+class _Basis:
+    """What one site's reading leaves for laying the comb again (no image in it): the csv's axes, the peaks and their heights,
+    the positions, and the program's own combs once made (`auto`)."""
+    site: int
+    unfitted: Optional[pf.SiteFit] = None
+    xy: Optional[np.ndarray] = None
+    centre: Optional[Tuple[float, float]] = None
+    axes: Optional[Tuple[pf.CsvAxis, pf.CsvAxis]] = None
+    columns: Optional[ColumnOffsets] = None
+    lines_peaks: Optional[np.ndarray] = None
+    lines_heights: Optional[np.ndarray] = None
+    gaps_peaks: Optional[np.ndarray] = None
+    gaps_heights: Optional[np.ndarray] = None
+    auto: Optional[tuple] = None
+
+
+@dataclass
+class _Frame:
+    """What a whole fit decided and a new say does not change: the scale, the signs, the turn and flip, the arithmetic, the
+    image's size, the direction, and the words that came before the sites' own."""
+    k: float
+    sy: float
+    sx: float
+    rot: float
+    flip: str
+    arith: Any
+    size: Tuple[int, int]
+    os_: Any
+    direction: Direction
+    words: List[str]
+
+
+def _basis_of(r: _Read, arith) -> _Basis:
+    if r.why:
+        return _Basis(int(r.site.site), unfitted=_unfitted(r))
+    xy = pf._xy(r.site.positions)
+    return _Basis(int(r.site.site), None, xy, tuple(float(v) for v in arith.site_centre(xy)), r.axes, r.columns,
+                  np.asarray(r.lines.centres, dtype=np.float64), np.asarray(r.lines.heights, dtype=np.float64),
+                  np.asarray(r.x_peaks.centres, dtype=np.float64), np.asarray(r.x_peaks.heights, dtype=np.float64))
+
+
+def _lay_basis(b: _Basis, k: float, sy: float, sx: float, say: dict, size: Tuple[int, int], auto=None):
+    """(rows' comb, columns' comb, lines' reading, gaps' reading, the program's own combs (kept in `b.auto` by the caller))."""
+    w, h = int(size[0]), int(size[1])
+    au = auto if auto is not None else b.auto
+    if au is None:
+        au = (auto_axis(b.axes[0].values, b.lines_peaks, b.lines_heights, k, sy),
+              auto_axis(b.axes[1].values, b.gaps_peaks, b.gaps_heights, k, sx))
+    cy, ry = lay_axis(b.axes[0].values, b.lines_peaks, b.lines_heights, k, sy, say["leave_out_y"], say["shift_y"], "lines",
+                      say["start_y"], say["count_y"], h, au[0], say["start_row_y"])
+    cx, rx = lay_axis(b.axes[1].values, b.gaps_peaks, b.gaps_heights, k, sx, say["leave_out_x"], say["shift_x"], "gaps",
+                      say["start_x"], say["count_x"], w, au[1], say["start_row_x"])
+    return cy, cx, ry, rx, au
+
+
+def _lay_sites(fr: _Frame, bases: List[_Basis], say: dict) -> LinesFit:
+    """The comb of every site laid on the peaks already read under the user's `say`, and everything that follows from the combs:
+    the placement and each site's own offset through the caller's arithmetic, the level-2 points, the words, the counts.
+    `propose_lines` ends with this and `relay_lines` is this alone: no search, no image."""
+    w, h = int(fr.size[0]), int(fr.size[1])
+    k = fr.k
+    words = list(fr.words)
+    fits, combs, readings, say_words, measured, grid_counts = [], [], [], [], [], []
+    placement = None
+    first_off = None
+    for b in bases:
+        if b.unfitted is not None:
+            fits.append(b.unfitted)
+            combs.append(None)
+            readings.append(None)
+            measured.append(None)
+            grid_counts.append(None)
+            continue
+        cy, cx, ry, rx, b.auto = _lay_basis(b, k, fr.sy, fr.sx, say, fr.size)
+        combs.append((cy, cx))
+        readings.append((ry, rx))
+        grid_counts.append((int(ry.n_grid), int(rx.n_grid)))
+        say_words.append("site %d: %s; %s" % (b.site, ry.words, rx.words))
+        lr, lc = b.axes[0].labels, b.axes[1].labels
+        measured.append((lr >= 0) & (lc >= 0) & (ry.row_state[np.maximum(lr, 0)] == MEASURED)
+                        & (rx.row_state[np.maximum(lc, 0)] == MEASURED))
+        p0 = fr.arith.Placement(k, k, float(fr.rot), fr.flip, 0.0, 0.0)
+        base = np.asarray(fr.arith.place(b.xy, p0, (w, h), b.centre), dtype=np.float64)
+        want_r = np.where(lr >= 0, cy.peak_of_row[np.maximum(lr, 0)], np.nan)
+        want_c = np.where(lc >= 0, cx.peak_of_row[np.maximum(lc, 0)], np.nan)
+        d_row = want_r - base[:, 1]
+        d_col = want_c - base[:, 0]
+        if not (np.isfinite(d_row).any() and np.isfinite(d_col).any()):
+            fits.append(pf.SiteFit(b.site, (float("nan"), float("nan")), 0, cy.n_rows, 0, cx.n_rows,
+                                   float("nan"), float("nan"), False, np.full((len(b.xy), 2), np.nan),
+                                   "site %d: no tooth found a line" % b.site))
+            continue
+        off = (float(np.nanmean(d_col)), float(np.nanmean(d_row)))
+        if first_off is None:
+            first_off = off
+            placement = fr.arith.Placement(k, k, float(fr.rot), fr.flip, off[0], off[1])
+        own = (off[0] - first_off[0], off[1] - first_off[1])
+        res = np.concatenate([(d_col - off[0])[np.isfinite(d_col)], (d_row - off[1])[np.isfinite(d_row)]])
+        rms = float(np.sqrt(np.mean(res ** 2))) if len(res) else float("nan")
+        worst = float(np.abs(res).max()) if len(res) else float("nan")
+        miss_r, miss_c = cy.n_rows - cy.on_peaks, cx.n_rows - cx.on_peaks
+        ok = not (miss_r or miss_c)
+        wd = "site %d: offset (%+.1f, %+.1f) px; %d of %d rows on lines and %d of %d columns on gaps, %.1f px rms%s" % (
+            b.site, own[0], own[1], cy.on_peaks, cy.n_rows, cx.on_peaks, cx.n_rows, rms,
+            "" if ok else " - %d row%s and %d column%s without a line or gap" % (
+                miss_r, "" if miss_r == 1 else "s", miss_c, "" if miss_c == 1 else "s"))
+        g = _grid_of(b, cy, cx, (ry.place_px, rx.place_px))
+        n_grid_pos = int((np.isfinite(g).all(axis=1) & ~measured[-1]).sum())
+        if n_grid_pos:
+            wd += "; %d position%s placed by the grid, not measured" % (n_grid_pos, "" if n_grid_pos == 1 else "s")
+        fits.append(pf.SiteFit(b.site, own, cy.on_peaks, cy.n_rows, cx.on_peaks, cx.n_rows, rms, worst, ok, g, wd))
+        words.append(wd)
+    counts, used_counts, rows = [], [], []
+    for b, c, rd in zip(bases, combs, readings):
+        if b.unfitted is not None or c is None:
+            counts.append(None)
+            used_counts.append(None)
+            rows.append(None)
+            continue
+        n_rows, n_lines, n_cols, n_gaps = (len(b.axes[0].values), len(b.lines_peaks), len(b.axes[1].values),
+                                           len(b.gaps_peaks))
+        counts.append((n_rows, n_lines, n_cols, n_gaps))
+        rows.append(np.asarray(b.axes[0].labels))
+        old_y = n_rows if n_lines > n_rows and c[0].on_peaks == n_rows else n_lines
+        old_x = n_cols if n_gaps > n_cols and c[1].on_peaks == n_cols else n_gaps
+        used_counts.append((n_rows, old_y if rd[0].n_grid == 0 else n_rows - rd[0].n_no_line,
+                            n_cols, old_x if rd[1].n_grid == 0 else n_cols - rd[1].n_no_line))
+    fitted = [(sf, b) for sf, b in zip(fits, bases) if b.unfitted is None]
+    placed_all = bool(fits) and bool(fitted) and all(sf.ok for sf, _b in fitted)
+    positioned_all = bool(fitted) and all(np.isfinite(np.asarray(sf.offset, dtype=float)).all() and rd[0].n_no_line == 0
+                                          and rd[1].n_no_line == 0 for (sf, _b), rd in zip(fitted, [r for r in readings if r is not None]))
+    return LinesFit(placement, float(fr.rot), fr.flip, fr.os_, fr.direction, fits, combs, _counts_ok(bases, counts), words,
+                    [None if b.unfitted is not None else b.columns for b in bases], counts, rows, placed_all, readings,
+                    say_words, used_counts, dict(say), positioned_all, measured, grid_counts, (fr, bases))
+
+
+def _counts_ok(bases: List[_Basis], counts) -> bool:
+    return all(c[0] == c[1] and c[2] == c[3] for c in counts if c is not None)
+
+
+def relay_lines(fit: LinesFit, **say) -> LinesFit:
+    """[process] The comb of every site laid again under another say, on the peaks the fit already read: no search for the
+    peaks, the scale or the direction, and no image read (an image is not even in `fit`). `say` are the keys of the user's
+    say (`leave_out_y`, `shift_y`, `start_y`, `count_y` and the four of x); a key not given keeps the fit's own value
+    (`fit.say`), so `relay_lines(fit, shift_y=2)` moves only that. Returns a new `LinesFit` equal, field by field, to what
+    `propose_lines` returns for the same say and the same direction given; the direction, the scale and the words about
+    them are the fit's (they were told with the say the fit was made with). MlError for a fit that has no sites fitted or
+    that `propose_lines` did not make, and for a say that is not numbers."""
+    if fit.basis is None:
+        raise MlError("No site was fitted (or this fit was not made by propose_lines): the comb cannot be laid again.")
+    unknown = sorted(set(say) - set(SAY_KEYS))
+    if unknown:
+        raise MlError("Not a part of the say: %s (the parts are %s)." % (", ".join(unknown), ", ".join(SAY_KEYS)))
+    d = dict(fit.say)
+    d.update(say)
+    fr, bases = fit.basis
+    return _lay_sites(fr, bases, _check_say(d))
 
 
 def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
@@ -1153,8 +1538,9 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
     fitted on the lines of every site and snapped to a candidate pixel size where the fit cannot tell it,
     `profiles.one_scale`), the direction (`propose_direction`), and the placement the data layer stores, each site's own
     offset relative to the first fitted site. A count that does not hold (rows against lines, columns against gaps) is
-    said in `words`; the comb is laid as it is and a tooth without a line gives NaN. `cancel`, `progress`: plain
-    callables."""
+    said in `words`; the comb is laid as it is and a row or column without a line is placed by the grid (W15, not
+    measured; `LinesFit.measured` says which). `relay_lines` lays the comb again under another say without searching.
+    `cancel`, `progress`: plain callables."""
     if job.polarity_x not in POLARITIES or job.polarity_y not in POLARITIES:
         raise MlError("A polarity is 'bright' or 'dark', not %r and %r." % (job.polarity_x, job.polarity_y))
     if not job.sites:
@@ -1168,14 +1554,11 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
     if (ar, ac) == (0, 1):
         words.append("Turn 90 by the counts: the csv's x holds as many values as the y profile has lines.")
     good = [r for r in reads if not r.why]
-    counts_ok = True
     for r in reads:
         if r.why:
             words.append("site %d: not fitted: %s" % (r.site.site, r.why))
         else:
-            w, ok = _words_counts(r.site.site, r)
-            words.extend(w)
-            counts_ok = counts_ok and ok
+            words.extend(_words_counts(r.site.site, r)[0])
     for r in reads:
         if r.columns is not None and not r.why:
             words.append("site %d: %s" % (r.site.site, r.columns.words))
@@ -1183,7 +1566,8 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
         return LinesFit(None, 0.0, "none", None,
                         Direction(-1.0, 1.0, False, False, "", {}, job.check, "No site was fitted."),
                         [_unfitted(r) for r in reads], [None] * len(reads), False, words, [None] * len(reads), [None] * len(reads),
-                        [None] * len(reads), False, [None] * len(reads), [], [None] * len(reads), dict(say))
+                        [None] * len(reads), False, [None] * len(reads), [], [None] * len(reads), dict(say),
+                        False, [None] * len(reads), [None] * len(reads), None)
     if cancel is not None and cancel():
         raise Cancelled("The fit of the lines was cancelled.")
     # the scale: searched on the first fitted site, then the csv fitted on the lines of every site
@@ -1191,18 +1575,17 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
     k0, _c = fit_scale(r0.axes[0].values, r0.lines.centres, r0.axes[1].values, r0.x_peaks.centres, job.pixel_sizes)
     if progress is not None:
         progress(0.4, "scale %.6g px per unit" % k0)
+    bases = [_basis_of(r, job.arith) for r in reads]
+    by_site = {b.site: b for b in bases}
+    size = (int(job.image_size[0]), int(job.image_size[1]))
 
     def laid(r: _Read, k: float, sy: float, sx: float, with_say: bool = True):
         """(rows' comb, columns' comb, lines' reading, gaps' reading); the scale search is laid without the user's say."""
-        ly, lx = (say["leave_out_y"], say["leave_out_x"]) if with_say else ((), ())
-        hy, hx = (say["shift_y"], say["shift_x"]) if with_say else (0, 0)
-        cy, ry = lay_axis(r.axes[0].values, r.lines.centres, r.lines.heights, k, sy, ly, hy, "lines")
-        cx, rx = lay_axis(r.axes[1].values, r.x_peaks.centres, r.x_peaks.heights, k, sx, lx, hx, "gaps")
-        return cy, cx, ry, rx
+        return _lay_basis(by_site[int(r.site.site)], k, sy, sx, say if with_say else _NO_SAY, size)
 
     parts, names = [], []
     for r in good:
-        cy, cx, _ry, _rx = laid(r, k0, 1.0, 1.0, False)
+        cy, cx, _ry, _rx, _au = laid(r, k0, 1.0, 1.0, False)
         for comb, ax, nm in ((cy, r.axes[0], "rows"), (cx, r.axes[1], "columns")):
             ok = np.isfinite(comb.peak_of_row)
             if ok.sum() >= 2:
@@ -1223,66 +1606,8 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
     words.append(direction.words)
     sy, sx = direction.sign_y, direction.sign_x
     rot, flip = _orientation(job.arith, ar, sy, ac, sx)
-    # the placement and each site's own offset, through the caller's arithmetic
-    w, h = int(job.image_size[0]), int(job.image_size[1])
-    fits, combs, readings, say_words = [], [], [], []
-    placement = None
-    first_off = None
-    for r in reads:
-        if r.why:
-            fits.append(_unfitted(r))
-            combs.append(None)
-            readings.append(None)
-            continue
-        cy, cx = combs_of(r, sy, sx)
-        ry, rx = cache[(r.site.site, sy, sx)][2:]
-        combs.append((cy, cx))
-        readings.append((ry, rx))
-        say_words.append("site %d: %s; %s" % (r.site.site, ry.words, rx.words))
-        xy = pf._xy(r.site.positions)
-        centre = tuple(float(v) for v in job.arith.site_centre(xy))
-        p0 = job.arith.Placement(k, k, float(rot), flip, 0.0, 0.0)
-        base = np.asarray(job.arith.place(xy, p0, (w, h), centre), dtype=np.float64)
-        want_r = np.where(r.axes[0].labels >= 0, cy.peak_of_row[np.maximum(r.axes[0].labels, 0)], np.nan)
-        want_c = np.where(r.axes[1].labels >= 0, cx.peak_of_row[np.maximum(r.axes[1].labels, 0)], np.nan)
-        d_row = want_r - base[:, 1]
-        d_col = want_c - base[:, 0]
-        if not (np.isfinite(d_row).any() and np.isfinite(d_col).any()):
-            fits.append(pf.SiteFit(r.site.site, (float("nan"), float("nan")), 0, cy.n_rows, 0, cx.n_rows,
-                                   float("nan"), float("nan"), False, np.full((len(xy), 2), np.nan),
-                                   "site %d: no tooth found a line" % r.site.site))
-            continue
-        off = (float(np.nanmean(d_col)), float(np.nanmean(d_row)))
-        if first_off is None:
-            first_off = off
-            placement = job.arith.Placement(k, k, float(rot), flip, off[0], off[1])
-        own = (off[0] - first_off[0], off[1] - first_off[1])
-        res = np.concatenate([(d_col - off[0])[np.isfinite(d_col)], (d_row - off[1])[np.isfinite(d_row)]])
-        rms = float(np.sqrt(np.mean(res ** 2))) if len(res) else float("nan")
-        worst = float(np.abs(res).max()) if len(res) else float("nan")
-        miss_r, miss_c = cy.n_rows - cy.on_peaks, cx.n_rows - cx.on_peaks
-        ok = not (miss_r or miss_c)
-        wd = "site %d: offset (%+.1f, %+.1f) px; %d of %d rows on lines and %d of %d columns on gaps, %.1f px rms%s" % (
-            r.site.site, own[0], own[1], cy.on_peaks, cy.n_rows, cx.on_peaks, cx.n_rows, rms,
-            "" if ok else " - %d row%s and %d column%s without a line or gap" % (
-                miss_r, "" if miss_r == 1 else "s", miss_c, "" if miss_c == 1 else "s"))
-        fits.append(pf.SiteFit(r.site.site, own, cy.on_peaks, cy.n_rows, cx.on_peaks, cx.n_rows, rms, worst, ok,
-                               _grid_of(r, cy, cx), wd))
-        words.append(wd)
-    counts = [None if r.why else (len(r.axes[0].values), len(r.lines.centres), len(r.axes[1].values),
-                                  len(r.x_peaks.centres)) for r in reads]
-    used_counts = []
-    for r, c in zip(reads, combs):
-        if r.why or c is None:
-            used_counts.append(None)
-            continue
-        n_rows, n_lines, n_cols, n_gaps = len(r.axes[0].values), len(r.lines.centres), len(r.axes[1].values), \
-            len(r.x_peaks.centres)
-        used_counts.append((n_rows, n_rows if n_lines > n_rows and c[0].on_peaks == n_rows else n_lines,
-                            n_cols, n_cols if n_gaps > n_cols and c[1].on_peaks == n_cols else n_gaps))
-    placed_all = bool(fits) and any(not r.why for r in reads) and all(
-        sf.ok for sf, r in zip(fits, reads) if not r.why)
-    return LinesFit(placement, float(rot), flip, os_, direction, fits, combs, counts_ok, words,
-                    [None if r.why else r.columns for r in reads], counts,
-                    [None if r.why else np.asarray(r.axes[0].labels) for r in reads], placed_all, readings, say_words,
-                    used_counts, dict(say))
+    for b in bases:                                      # the program's own combs of the way taken, made while the direction was told
+        if (b.site, sy, sx) in cache:
+            b.auto = cache[(b.site, sy, sx)][4]
+    fr = _Frame(k, sy, sx, float(rot), flip, job.arith, size, os_, direction, words)
+    return _lay_sites(fr, bases, say)

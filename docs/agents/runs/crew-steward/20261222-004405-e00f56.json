@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "run_id": "20261222-004405-e00f56",
+  "agent_id": "a00ef5f33fa62857f",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-21T16:44:04.553000+00:00",
+  "ended": "2026-12-21T16:45:26.287000+00:00",
+  "duration_s": 81,
+  "messages": 11,
+  "tools": {
+    "Read": 5,
+    "Bash": 6,
+    "Edit": 1,
+    "Write": 1
+  },
+  "skills": {},
+  "tokens": {
+    "input": 22,
+    "output": 10106,
+    "cache_read": 518744,
+    "cache_create": 54098,
+    "total": 582970
+  },
+  "peak_context": 62929,
+  "start_context": 17698,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 45231,
+  "model_s": 71.4,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.0,
+    "read": 1.3,
+    "edit": 1.5,
+    "wait": 0.0,
+    "shell": 7.5,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 0,
+    "read": 5,
+    "edit": 2,
+    "wait": 0,
+    "shell": 6,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": null,
+  "growth_by_kind": {
+    "read": 28178,
+    "check": 0,
+    "tool": 1983,
+    "model": 9253,
+    "prompt": 5817,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.5,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 13952,
+    "chars": 34945,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 41,
+  "tool_calls": {
+    "Read": 5,
+    "Bash": 6,
+    "Edit": 1,
+    "Write": 1
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 63,
+    "model_s": 56.6,
+    "requests": 7,
+    "searches": 1,
+    "reads": 5,
+    "read_files": 5,
+    "tokens_in": {
+      "total": 42491,
+      "read_search": 28178,
+      "reads": 27430,
+      "searches": 748
+    },
+    "path": "docs/crew/roles/builder-ml/skills/numeric-cost-at-scale/skill.md"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-ml/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 254,
+        "delivered": 254,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ml/skills/numeric-cost-at-scale/SKILL.md",
+        "first": 1,
+        "last": 78,
+        "delivered": 78,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ml/skills/placing-csv-on-an-image/SKILL.md",
+        "first": 1,
+        "last": 187,
+        "delivered": 187,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-ml/skills/plan.json",
+        "first": 1,
+        "last": 103,
+        "delivered": 103,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      }
+    ],
+    "searches": 1,
+    "search_batches": 1,
+    "search_requests": 1,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 2,
+      "succeeded": 2,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797871507.516
+    },
+    "unknown": 3,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 0,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 3,
+    "output_lines": {
+      "examined": 668,
+      "attributed": 641
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

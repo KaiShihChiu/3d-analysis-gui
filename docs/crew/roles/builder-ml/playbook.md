@@ -14,8 +14,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   (also `test_select`, `test_imgfeat`, `test_experiments`, `test_imports`).
 - The tests print the numbers the brief asks for: `[leakage]` R2 per scheme (must stay < 0.2),
   `[group A]` R2 and selection frequency per scheme, `[batched]` max difference, `[timing]` seconds.
-- Warnings sweep: `python -B -W default -m unittest discover -s tests/ml -t .` should print none
-  (a deprecation warning means an API that older or newer releases lack).
+- Warnings sweep: `python -B -W default -m unittest discover -s tests/ml -t .` should print none (a deprecation = an API releases lack).
 - Scale (contracts 2.2 Scale): `tests/ml/test_scale.py` times 30,000 rows (`[scale]` lines); the
   `forward` budget test runs only with `SEMLAB_SLOW=1` (bash: `SEMLAB_SLOW=1 .venv/Scripts/python.exe
   -B -m unittest tests.ml.test_scale`). A timing on fewer rows does not count.
@@ -30,7 +29,7 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   (`[E17]`), `test_scale.SelectionRecordScaleTest` (`[scale k]`, `[scale record]` overhead < 5 %).
 - Combination numbers must equal `run_validation` with selection none to 1e-8: `_check_rows` in
   test_combos reruns rows; keep missing values and fold-constant columns in those tests.
-- The tests in the check: 344 tests in 483 s on a shared machine (2026-12-18, with another suite beside; 349 s the run before) of the 780 s limit in `checks/builder-ml.py` (`test_seconds=780`): say it when a run nears it.
+- The tests in the check: 389 tests in 685 to 713 s on a shared machine (2026-12-22, with builder-ui beside; 667 s the run before) of the 780 s limit in `checks/builder-ml.py` (`test_seconds=780`): say it when a run nears it.
   A new slow test goes behind SEMLAB_SLOW. Time the modules before hand-back.
 - Every time budget goes through `tests/_timing.py` (E-132): `timed(...)` or one `quiet_baseline()`
   pair per test (each costs 1 s), `check_budget` / `tests/ml/_budgets.check_budgets` (several budgets) as
@@ -39,28 +38,20 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   (`[scale D-25]`, `[scale curve]`, `[scale D-30]`); unequal wafers from `frames.wafers_frame((8, 1, 3, ...))`.
 - D-26 registry and formula: `test_registry` (`[E19]`: every style through `evaluate_formula` equals
   `predict` to 1e-9, with awkward names); D-30 alpha and D-32 keep/main feature: `test_alpha_main`.
-- Alpha at an end of the grid: `test_alpha_main.AlphaEdgeTest` (`[alpha end]`) and `[scale alpha end]`
-  in test_scale (main's D-30 case: 5 folds lower/flat, 3 upper/falling, pinned).
-- D-52/D-53 placement by profiles: `tests/ml/test_profiles.py` (about 8 s) on qa's `placed` preset, made once a
-  process with `tools.synth.make_fixtures(root, preset="placed")` in a temp folder; prints `[profiles scale]`,
-  `[profiles pin]`, `[profiles sites]`, `[profiles turn]`, `[profiles approximate]`, `[profiles timing]`.
-- D-53 level 3 and the turn by counts: `tests/ml/test_refine.py` (about 12 s) on qa's `placed_approx` preset (E-470's
-  lines a to g, 4257 whole structures); prints `[refine whole]`, `[refine wiped]`, `[refine far row]`, `[refine flip]`,
-  `[refine blank]`, `[refine turn]`, `[refine best point]`, `[refine moves]`, `[refine timing]` (2048 px, budget 2 s).
-- D-51 placement score: `tests/ml/test_placescore.py` (about 20 s; uses test_profiles' and test_refine's fixtures and chains);
-  prints `[score truth]`, `[score wrong]`, `[map peak]`, `[map smooth]`, `[map null]`, `[map flip]`, `[score sites]`,
-  `[score approx]`, `[score mean structure]`, `[score timing]`; `[score scale]` (30,000 positions) only with SEMLAB_SLOW=1.
-- D-50 part C position features: `tests/ml/test_posfeat.py` (about 10 s; uses test_placescore's `areas()` and test_refine's
-  chains); prints `[posfeat driver]`, `[posfeat offset]`, `[posfeat jump]`, `[posfeat approx]`, `[posfeat timing]`
+- Alpha at an end of the grid: `test_alpha_main.AlphaEdgeTest` (`[alpha end]`), `[scale alpha end]` in test_scale (main's D-30 case).
+- D-52/D-53 placement by profiles: `tests/ml/test_profiles.py` (about 8 s) on qa's `placed` preset, made once a process with
+  `tools.synth.make_fixtures(root, preset="placed")` in a temp folder; prints `[profiles ...]`.
+- D-53 level 3 and the turn by counts: `tests/ml/test_refine.py` (about 12 s) on qa's `placed_approx` preset (E-470's lines a to g);
+  prints `[refine ...]` lines, `[refine timing]` (2048 px, budget 2 s).
+- D-51 placement score: `tests/ml/test_placescore.py` (about 20 s; uses test_profiles' and test_refine's fixtures); prints `[score ...]`, `[map ...]`;
+  `[score scale]` (30,000 positions) only with SEMLAB_SLOW=1.
+- D-50 part C position features: `tests/ml/test_posfeat.py` (about 10 s; uses test_placescore's `areas()` and test_refine's chains); prints `[posfeat ...]`
   (budgets 2 s / 1 s); `[posfeat scale]` (30,000 positions) only with SEMLAB_SLOW=1.
 - The pin's scale (E-521): `tests/ml/test_pinscale.py` (about 7 s) prints `[pin scale approx]`, `[pin scale disturbed]`,
   `[pin scale far row]`, `[pin scale off candidate]`, `[pin scale words]`, `[pin scale timing]`.
 - D-58 image recipe: `tests/ml/test_recipe.py` (about 40 s; qa's `fsw_recipe` made once a process, seed `SEMLAB_RECIPE_SEED` default 11): the per-csv job `csvjob.apply_to_csv`, the gate (`gate.py`), the model record and the check at prediction (`recipe.py`), A/B/C (`compare.py`). `SEMLAB_SLOW=1` adds the false-skip rate over five more seeds (about 170 s). Prints `[recipe csv]`, `[recipe gate truth]`, `[recipe cases]`, `[recipe compare fsw]`, `[recipe scale]`, `[recipe false skip]`.
 - Owner's scale (D-60: 2000 x 2000, 30 gaps x 76 lines, 90 sites): `tests/ml/test_owner_scale.py` (about 60 s; sites drawn in memory from qa's generator, helpers `draw`, `run_shifts`): the shift sweep (`[owner scale sweep]`, kept to 28 px in y and 45 px in x), a wrong field of view refused, and the freed images (`[owner scale freed]`, `[owner scale peak]`). A scale feature needs a test at 76 teeth, not at 20.
-- An image of a site may be a function without argument (`lazyimg.image_of`): every step reads it as a local inside its loop over sites. A new step over sites calls `image_of(s.image)` in the loop and never keeps the array in a list.
-- A model's record per care area may carry `pixel_mode` (builder-data's field; `recipe.PIXEL_MODE`); `validate._recipe_fields` keeps it through to_dict/from_dict; absent = unknown.
 - Groups of runs (E-589): `semlab/ml/expgroups.py` (tables `experiment_group`, `experiment_group_member`, made beside the old ones on open); `ExperimentStore.save_group/groups/group/group_of/delete_group/delete_effect`, `delete` returns a `GroupEffect` (a group left with one run is dissolved); the UI's old tags "comparison <group>" and `data["pair"]` are read as legacy groups (id None). Tests `tests/ml/test_groups.py` (1 s).
-- The image feature that works is a difference: the strip across a line minus a ground ROI beside it (`IMG_x_strip3_minus_dn` r 0.76 with TEM); the plain strip mean follows the file's gain and trend (r 0.40) and loses to the csv's own feature.
 
 ## Conventions
 - Every fact computed from data (median, mean/std, selection, alpha) comes from the training rows of a
@@ -145,7 +136,11 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   (`OffsetMap.map_chance`, about 0.45 on 96 positions), never one placement's chance (about 0.2).
 - `fswlines._comb_search`: candidate offsets come in 2 px steps and one 1 px off costs teeth * (1/tau)^2 (76 teeth: 3.3), more than a comb a pair period off that lost two end teeth (2): the best `COMB_STARTS` candidates are all moved onto their lines and the best moved one wins (E-608). Qa's `_csv_site` knows only sites 1..4 (the probe at `--sites 5` or more fails there).
 - Grid refine (W14, E-645): no padded image or FFT cache per site survives its step; every step over sites reads `image_of(s.image)` itself (a function image is read 1 + rounds times), FFT caches share one `_Matcher.CACHE_BYTES`. Memory test `tests/ml/test_refine_memory.py`; probe: 90 sites 2000 x 2000 = 580 MB.
-- W15 free counts (`fswlines.lay_axis`, `LinesJob.leave_out_y/x`, `shift_y/x`, `LinesFit.readings/say_words/used_counts/placed_all`): more lines found than rows is no refusal; the user's say is plain numbers (leave-out = pixels from the middle of the program's own comb, shift = whole lines), the same for every site. Equal counts are pinned bit for bit by `tests/ml/golden/fsw_equal_counts.npz` (`fswsay_golden`, `[say golden]`); `tests/ml/test_fswsay.py` (about 70 s, 2 wafers for the slow cases). Kinds of line in `fswrefine` are read over every csv row (`_every_row`), so a row without a point shifts none.
+- W15 comb (`fswlines.lay_axis`, `relay_lines`, `AxisReading`; say = leave_out, shift, start, start_row, count per axis, `LinesJob`/`CsvJob`): the say is plain numbers,
+  the same for every site, places in pixels from a REFERENCE comb (`AutoComb.ref_offset`: the most central block when fewer lines than rows; the proposal stays the search's own).
+  A row/column without a line is placed by the grid (`row_state` GRID, `LinesFit.measured` False): found False in refinement and gate, not scored (`RefineSite.measured`),
+  `placed_all` = every row on a line (old meaning), `positioned_all` = every row has a place. `relay_lines(fit, **say)` lays again with no image and no search (90 sites 0.07 s).
+  Pinned bit for bit: `golden/fsw_equal_counts.npz` (`test_fswsay.GoldenTest`) and `golden/fsw_unequal_counts.npz` (`test_fswcomb.UntouchedTest`); tests `test_fswsay` (70 s), `test_fswcomb` (100 s).
 - Fold notes are counted into warnings by exact text: a note carrying numbers (the alpha-end note,
   prefix `validate._EDGE_NOTE`) is skipped there and summarised per end by `_edge_warnings`.
 

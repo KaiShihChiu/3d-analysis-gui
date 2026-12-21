@@ -244,7 +244,8 @@ class LevelsTest(unittest.TestCase):
 
     def test_counts_that_do_not_hold_are_said(self):
         """30 rows asked, 29 lines in the ROI (a y ROI that stops above the last line): said in the words, the comb is laid
-        as it is, the row without a line is NaN and nothing is worked around."""
+        as it is, the row without a line is placed by the grid (W15: its point is the comb's own place, `measured` False,
+        not a measured one; before W15 it was NaN)."""
         w = wafers()["LOT10_W01"]
         s = w.sites[0]
         last = float(np.max(s.peak[~s.wiped]))
@@ -259,7 +260,9 @@ class LevelsTest(unittest.TestCase):
         self.assertFalse(fit.counts_ok)
         self.assertIn("the csv has 30 rows but the y profile of the ROI shows 29 lines", text)
         self.assertEqual(fit.sites[0].rows_on, 29)
-        self.assertEqual(int(np.isnan(fit.sites[0].grid_px[:, 1]).sum()), 20)       # one row of 20 columns
+        self.assertEqual(int(np.isnan(fit.sites[0].grid_px[:, 1]).sum()), 0)        # every position has a place ...
+        self.assertEqual(int((~fit.measured[0]).sum()), 20)                         # ... 20 of them (one row) by the grid
+        self.assertEqual(fit.grid_counts[0], (1, 0))
         self.assertFalse(fit.sites[0].ok)
         self.assertEqual(fit.sites[1].rows_on, 30)
 

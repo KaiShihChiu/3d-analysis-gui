@@ -31,7 +31,9 @@
         {"rule": "Never pay a decomposition or BLAS call per candidate, fold or feature in a loop: batch, carry updates or downdate", "lessons": ["L-37", "L-58"]},
         {"rule": "Run numeric probes with BLAS threads at 1 and under timeout", "lessons": ["L-25"]},
         {"rule": "Check a test's budgets together and last, and read every timing with its CPU baseline and load", "lessons": ["L-221", "L-222", "L-255"]},
-        {"rule": "Make key labels once per distinct value and prove a GIL claim with a 1 ms sleeper thread", "lessons": ["L-237", "L-238"]}
+        {"rule": "Make key labels once per distinct value and prove a GIL claim with a 1 ms sleeper thread", "lessons": ["L-237", "L-238"]},
+        {"rule": "Hunt memory growth with the traced current at each stage and the stack at the traced maximum at two sizes, group sums by bincount never a one-hot product, and give a cache one budget for a whole loop over sites", "lessons": ["L-444", "L-445", "L-463"]},
+        {"rule": "Before accepting a slower rebuild of an array op, try the same sums in cache-sized blocks and compare with np.array_equal", "lessons": ["L-464"]}
       ],
       "lessons": []
     },
@@ -70,21 +72,20 @@
       "tools": [],
       "keywords": ["staggered", "ground mask", "bare ground", "prominence", "seed", "profile_peaks","pitch_px", "_pitch", "_extent_centres", "EDGE_LEVEL", "comb_fit", "pin(", "fit_sites", "_order_lines", "_fit_scale", "PEN_SKIP", "refine_positions", "_Matcher", "placement_score", "offset_map", "map_chance", "MAP_MIN_SHARE", "roi_means", "summed-area", "_sat", "placed_approx"],
       "rules": [
-        {"rule": "Locate a structure by the middle of its extent near its foot, and measure peak minus truth per row before tuning", "lessons": ["L-313"]},
-        {"rule": "Take a profile's pitch as the shortest strong repeat that the best repeat is a multiple of", "lessons": ["L-319"]},
-        {"rule": "Match csv rows to the image's lines by order from one anchor with one scale, and move the whole comb", "lessons": ["L-314", "L-318"]},
-        {"rule": "Charge every fit of rows to lines for each line with a peak that it passes over", "lessons": ["L-320"]},
-        {"rule": "Judge a search's best against the same search on shuffled values, never one placement's chance", "lessons": ["L-324"]},
-        {"rule": "Score a map cell only when most of its positions are read", "lessons": ["L-325"]},
+        {"rule": "Locate a structure by the middle of its extent near its foot, measure peak minus truth per row before tuning, and take a profile's pitch as the shortest strong repeat that the best repeat is a multiple of", "lessons": ["L-313", "L-319"]},
+        {"rule": "Match csv rows to the image's lines by order from one anchor with one scale, move the whole comb, and charge every fit for each line with a peak it passes over", "lessons": ["L-314", "L-318", "L-320"]},
+        {"rule": "Judge a search's best against the same search on shuffled values, never one placement's chance, and score a map cell only when most of its positions are read", "lessons": ["L-324", "L-325"]},
         {"rule": "In a pooled correlation count each side only over groups where both sides vary", "lessons": ["L-327"]},
         {"rule": "Hoist what does not change between rounds of an image pass, and time each step of one call; time a summed-area table against a direct gather before choosing it", "lessons": ["L-321", "L-326", "L-334"]},
-        {"rule": "Never divide a feature by the value of the same ROI a norm subtracted a level from", "lessons": ["L-333"]},
+        {"rule": "Read an image feature as a difference with a ground ROI beside the line, sized to the structure, and print it beside the perfect reader's number; never divide by the value of the ROI a norm subtracted a level from", "lessons": ["L-333", "L-404", "L-405"]},
         {"rule": "Compute a fit's standard error on the fixture before building its fix, and take an outside fact only within that error", "lessons": ["L-361"]},
-        {"rule": "Take kinds of line from the csv's own row spacing in px, and every step that uses the rows' places (ground mask) per column when columns can differ", "lessons": ["L-377", "L-386"]},
+        {"rule": "Take kinds of line from the csv's own row spacing in px, every step that uses the rows' places per column when columns can differ, test a feature that lets rows go missing by leaving a middle row out, and break a tie of equal runs by something the same on every site", "lessons": ["L-377", "L-386", "L-475", "L-477"]},
         {"rule": "Set a found/not-found threshold from the same search on bare ground (99th percentile), and report both tails", "lessons": ["L-376"]},
         {"rule": "Centre a planted far case by the other rows only, and test a bound at a start offset the window can hold", "lessons": ["L-362", "L-378"]},
         {"rule": "Decide a whole-csv property once from all sites pooled with a cut-free statistic, bound a signal by a multiple of chance, and set a floor between real lines and noise bumps measured on 3+ seeds", "lessons": ["L-397", "L-398"]},
-        {"rule": "Bound a tail by a percentile plus a wider absolute max, compare a mean with the truth's own mean, and run a fixture module on three named seeds before calling a bound honest", "lessons": ["L-392"]}
+        {"rule": "Bound a tail by a percentile plus a wider absolute max, compare a mean with the truth's own mean, sweep 20+ seeds before calling a seed failure a defect or a bound honest, and print which line, assert and quantity failed", "lessons": ["L-392", "L-439"]},
+        {"rule": "Refine the best several candidates of a coarse search, not one, and test a scale feature at the owner's count of 76 teeth", "lessons": ["L-432"]},
+        {"rule": "Store a user's pick of a found peak as a place in pixels measured from the site's own comb, never as an ordinal in the found list", "lessons": ["L-476"]}
       ],
       "lessons": []
     },
@@ -98,5 +99,7 @@
       "lessons": []
     }
   ],
-  "retired": {}
+  "retired": {
+    "L-406": "About the shell hook refusing a heredoc with a backslash: a crew-wide tooling rule (write code through Write/Edit), not an ML situation; it belongs to no builder-ml topic."
+  }
 }

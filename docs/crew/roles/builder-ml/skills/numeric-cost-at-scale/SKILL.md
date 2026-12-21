@@ -65,6 +65,26 @@ Example: `semlab/ml/validate.py` `_label_codes(s) -> (codes, labels)` (distinct 
 
 Lessons: L-237, L-238
 
+### Hunt memory growth with the traced current per stage and the stack at the peak, group by bincount, and give a cache one budget for a loop over sites
+
+Record the traced current memory at each stage and the stack at the traced maximum (a polling thread), at two sizes, before and after each fix: the first fix often moves the peak to another stage. Sum by group with `np.bincount(weights=...)` per column, never a one-hot matrix product, when positions and groups both grow with the sites. A cache cap in a loop over sites is one budget for the whole call; probe at 1, 30 and 90 sites.
+
+Why: freeing the strips left the traced peak at 327 MB because the peak was in `jump_table`'s one-hot matrix, quadratic in the sites, and the per-stage "held now" number hid it (L-444); a one-hot product `onehot.T @ v` is positions x groups of floats and its sums are not bit-reproducible (L-445); a per-site cache capped at 400 MB per site grew without bound over 90 sites (L-463; all from their Whats).
+
+Example: a probe that prints the traced current after each stage of a call at 30 and 90 sites, with the stack of the maximum, under `timeout`.
+
+Lessons: L-444, L-445, L-463
+
+### Before accepting a slower rebuild of an array op, try the same sums in cache-sized blocks
+
+Split the op into blocks of a few positions (4 here) and compare the result with `np.array_equal` to the unblocked one.
+
+Why: blocks of 4 positions made the search-region build 30 % faster with the same bits (L-464, from its What).
+
+Example: the search-region build of `semlab/ml/refine.py`: time blocked against unblocked and assert equal arrays.
+
+Lessons: L-464
+
 ## Before hand-back
 
 - `python -I docs/crew/roles/builder-ml/skills/numeric-cost-at-scale/scripts/loop_linalg_scan.py --repo .` prints OK (a loop that must stay carries `# linalg-ok: <reason>`); the check runs it as a step.

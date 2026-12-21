@@ -3482,3 +3482,59 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261221-225557-446b4b#dc3c26e3ce
+
+## L-498 — 2026-12-22 — [crew-steward] `crew` was not on PATH in either shell => rule: call `python ~/.c
+- What: [crew-steward] `crew` was not on PATH in either shell => rule: call `python ~/.claude/skills/agent-crew/scripts/crew.py <args>`.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-003414-5a3f12#5e71a34a39
+
+## L-499 — 2026-12-22 — [crew-steward] I edited plan.json with a python heredoc script, against R-154 =>
+- What: [crew-steward] I edited plan.json with a python heredoc script, against R-154 => rule: use the Edit tool for plan.json.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-004405-e00f56#835d3782ec
+
+## L-500 — 2026-12-22 — [crew-builder-ml] With fewer lines than rows the search drew a different block o
+- What: [crew-builder-ml] With fewer lines than rows the search drew a different block of [cut here: 155 of 554 characters] => rule: a place stored from a site's own comb must be measured from a reference comb that the site's noise does not draw (the most central of the blocks that fit as well); keep the proposal as it was when the instruction is that untouched results stay bit for bit, and prove it against a golden made by the old code.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-004550-8d776f#f0973f47bc
+
+## L-501 — 2026-12-22 — [crew-builder-ml] An existing UI label test (2 lines, cut at 1920x1080) broke on
+- What: [crew-builder-ml] An existing UI label test (2 lines, cut at 1920x1080) broke on a words sentence that grew by two phrases => rule: when a words sentence changes, run the UI label test that shows it (read only) before hand-back and shorten (drop ordinals beyond 6 rows) rather than leave the break to the UI.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-004550-8d776f#d060929c2d
+
+## L-502 — 2026-12-22 — [crew-builder-ml] A golden made before a change cannot be made again afterwards
+- What: [crew-builder-ml] A golden made before a change cannot be made again afterwards => rule: when the settings-untouched claim reaches cases the golden does not hold (unequal counts), copy the old tree to scratch with `git archive` and make the second golden from it before editing further, then pin it with the allowed differences listed.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-004550-8d776f#0153ed11fe
+
+## L-503 — 2026-12-22 — [crew-builder-ui] The live tree went red in tests of lines pages I never touched
+- What: [crew-builder-ui] The live tree went red in tests of lines pages I never touched, differently on each run, while another role had uncommitted edits in semlab/ml => rule: when a suite fails in code outside my paths, first run the same tests on a HEAD copy with only my files overlaid (git archive, sample_data as a junction, also tools/), and name the other role's modified files from git status.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-003551-1a4349#38df4923bf
+
+## L-504 — 2026-12-22 — [crew-builder-ui] A test file that imports another test class by name gets that
+- What: [crew-builder-ui] A test file that imports another test class by name gets that class's tests run again by discovery => rule: import the module (`from tests.ui import test_x as lh`) and take the methods from it.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-003551-1a4349#3586e53183
+
+## L-505 — 2026-12-22 — [crew-builder-ui] A background command with a timeout under the run's length is
+- What: [crew-builder-ui] A background command with a timeout under the run's length is killed with no result => rule: give a 25-minute suite run a timeout of at least 3000000 ms from the start.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-003551-1a4349#f959de50a2

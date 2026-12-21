@@ -3401,6 +3401,27 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit        
     #   points, never a guessed one. used_counts is what the per-site gate reads (fewer found than asked
     #   still skips the site). The kinds of line are decided over every csv row. Equal counts: bit-identical
     #   to before (tests/ml/golden). Thresholds set on simulated images only.
+    # W15 round 2 (the owner: "why does moving it need another alignment? is it not plus or minus a count plus
+    #   moving the start?").
+    #   `relay_lines(fit, **say)` lays the comb of every site of a LinesFit again under another say
+    #   (leave_out_*, shift_*, start_*, start_row_*, count_* per axis) on the peaks the fit already read: no peak
+    #   search, no image, no direction; the result equals propose_lines with the same say and the direction given
+    #   (a direction change still needs propose_lines). Measured at 90 sites of 2000 x 1960 px, 76 lines x 30 gaps:
+    #   propose_lines about 11.6 s, relay_lines 0.06 to 0.09 s (0.20 to 0.25 s with a line left out).
+    #   `start_*` is a place in pixels from the reference comb's middle (AxisReading.q_px) of a found peak and
+    #   `start_row_*` the tooth (counted up the image from 0) on it; `count_*` keeps the first that many measured
+    #   teeth; the places are the same for every site of a csv and care area, while `shift_*` is relative to each
+    #   site's own proposal, so with fewer lines found than rows `start_*` is the setting that holds on all sites.
+    #   Order of application: leave out, start, shift, count.
+    #   A csv row or column with no line or gap is placed by the grid: its point in SiteFit.grid_px is the comb's
+    #   place (AxisReading.row_state GRID, LinesFit.measured False), never a measured value; NaN only where the
+    #   place is off the image (NONE). `placed_all`: every row and column stands on a found line or gap;
+    #   `positioned_all`: every row and column has a place, measured or by the grid - that is what the UI goes on
+    #   with. A position placed by the grid is not read by the refinement (found False, kept at its place), not
+    #   scored by the placement proofs or the per-site gate and not counted in its share found; a die whose number
+    #   of grid-placed rows or columns differs from the median of the dies is skipped, with its own reason.
+    #   RefineSite.measured (optional n bools; False = placed by the grid), GateSite.grid and grid_counts,
+    #   SiteGate.n_grid. Settings untouched: bit-identical to before (two golden sets, 75 and 126 arrays).
     # Direction: sign_y, sign_x, decided_y, decided_x, by ('given' | 'spacings' | 'score' | ''),
     #   scores {(sign_y, sign_x): (|r|, chance_p99)}, check, words, chance_95
 def refine(job: RefineJob, ...) -> RefineResult      # RefineJob.kind='lines' goes to fswrefine.refine_lines

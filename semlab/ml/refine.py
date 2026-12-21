@@ -62,6 +62,9 @@ class RefineSite:
     csv_px: np.ndarray
     keys: Optional[np.ndarray] = None
     rows: Optional[np.ndarray] = None            # kind 'lines': each position's csv row (any ids; None: from start_px)
+    measured: Optional[np.ndarray] = None        # kind 'lines' (W15): n bools, False = `start_px` is placed by the grid, not
+                                                 # measured: not read, not in the mean line, kept as it is with found False
+                                                 # (as a position whose match fails); None: every finite start is read
 
 
 @dataclass(frozen=True)

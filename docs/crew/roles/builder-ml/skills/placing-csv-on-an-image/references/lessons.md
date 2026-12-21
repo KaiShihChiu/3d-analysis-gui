@@ -146,3 +146,52 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-054625-314e3e#69ca77811f
+
+## L-404 — 2026-12-18 — [crew-builder-ml] A first real-pipeline reading of the image feature (the plain
+- What: [crew-builder-ml] A first real-pipeline reading of the image feature (the plain strip mean, r 0.40) lost to the csv's own feature while qa's perfect reader won, and the fault was the reader [cut here: 19 of 419 characters] => rule: before saying an image feature is worse than the csv's, read it as a difference with a ground ROI beside the line (removes the file's gain and trend) and print both next to the perfect reader's number.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-071337-7cec0b#c393a347e2
+
+## L-405 — 2026-12-18 — [crew-builder-ml] A gate box of 7x7 pixels read the thin line at r 0.24 to 0.36
+- What: [crew-builder-ml] A gate box of 7x7 pixels read the thin line at r 0.24 to 0.36 and a 3 x 9 box at 0.31 to 0.42 on the same points => rule: size a ROI to the structure (thin across, long along) and print the score at each shape on the fixture before fixing the constant.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-071337-7cec0b#888886ffe3
+
+## L-432 — 2026-12-18 — [crew-builder-ml] A comb search that moved only its best 2 px candidate looked r
+- What: [crew-builder-ml] A comb search that moved only its best 2 px candidate looked right at 20 lines and failed at 76: rounding error times teeth beat a lost end tooth => rule: a coarse candidate search refines its best several candidates, not one, and a scale feature gets a test at the owner's count (76 teeth), not the small fixture's.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-202513-10c065#c6301f1f93
+
+## L-439 — 2026-12-18 — [crew-builder-ml] A test bound of 2 lost lines a site, set on seed 7 only, faile
+- What: [crew-builder-ml] A test bound of 2 lost lines a site, set on seed 7 only, failed on 5 of 22 seeds (the count is Poisson, mean 0.74) and the failure first read [cut here: 15 of 415 characters] => rule: before calling a seed failure a defect, print which line, which assert and which quantity (here the y match, not x), sweep 20+ seeds for the count per site, and set a count bound from the measured max with the sweep in the comment.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-215615-1496b1#515fabd5b7
+
+## L-475 — 2026-12-21 — [crew-builder-ml] A rank-by-present-rows kind parity looked right on equal count
+- What: [crew-builder-ml] A rank-by-present-rows kind parity looked right on equal counts and collapsed to one kind when a middle row had no point => rule: a feature that lets rows go missing is tested by leaving a middle row out and by running the same test with the new code switched off to see it fail.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-174618-bc6a23#0ac342a5a6
+
+## L-476 — 2026-12-21 — [crew-builder-ml] A stored "15th line" went one off when a moved image gained a
+- What: [crew-builder-ml] A stored "15th line" went one off when a moved image gained a bump at its edge => rule: store a user's pick of a found peak as a place measured from the site's own comb (pixels), never as an ordinal in the found list.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-174618-bc6a23#c09823d00c
+
+## L-477 — 2026-12-21 — [crew-builder-ml] On evenly spaced lines the run of a comb is a tie that a per-s
+- What: [crew-builder-ml] On evenly spaced lines the run of a comb is a tie that a per-site noise draw broke differently on each site, so one shift number could not serve all sites => rule: break a tie of equal runs by something the same on every site (height, then the most centred), and report how many runs fit.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-174618-bc6a23#4f599a32a7

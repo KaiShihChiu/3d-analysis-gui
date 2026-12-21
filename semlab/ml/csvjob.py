@@ -103,6 +103,12 @@ class CsvJob:
     shift_y: int = 0
     leave_out_x: Sequence[float] = ()
     shift_x: int = 0
+    start_y: Optional[float] = None                    # W15 comb by hand (`fswlines.LinesJob`): a peak's place, the tooth on it (`start_row_*`) ...
+    count_y: Optional[int] = None                      # ... and how many rows / columns keep a measured line or gap
+    start_x: Optional[float] = None
+    count_x: Optional[int] = None
+    start_row_y: int = 0
+    start_row_x: int = 0
 
 
 @dataclass
@@ -207,7 +213,7 @@ def apply_to_csv(job: CsvJob, cancel=None, progress=None) -> CsvResult:
                                    s.roi_y) for s in imaged], tuple(job.image_size), job.arith, job.roi_x, job.roi_y,
                      job.polarity_x, job.polarity_y, job.sign_y, job.sign_x, job.check, job.pixel_sizes, fl.SCORE_SHUFFLES,
                      job.seed, job.x_pitch, True, job.smooth_px, job.leave_out_y, job.shift_y, job.leave_out_x,
-                     job.shift_x)
+                     job.shift_x, job.start_y, job.count_y, job.start_x, job.count_x, job.start_row_y, job.start_row_x)
     fit = fl.propose_lines(lj, cancel, None)
     res.fit = fit
     res.seconds["place"] = time.perf_counter() - t
@@ -230,7 +236,10 @@ def apply_to_csv(job: CsvJob, cancel=None, progress=None) -> CsvResult:
     t = time.perf_counter()
     pitch = _pitches(fit, fitted)
     half = fl.SCORE_HALF                                   # the pooled proof's box (square, as the direction's score)
-    p2 = placement_score(ScoreJob(_score_sites(fit, used, [fit.sites[i].grid_px for i in fitted]), [job.check], pitch,
+    gridded = any(fit.grid_counts[i] is not None and any(fit.grid_counts[i]) for i in fitted)
+    # W15: a position placed by the grid is not read by the proofs: the same positions as before, so the same chance
+    p2 = placement_score(ScoreJob(_score_sites(fit, used, [fit.sites[i].grid_px for i in fitted],
+                                               [fit.measured[i] for i in fitted] if gridded else None), [job.check], pitch,
                                   job.check, half, "site", job.shuffles, job.seed, job.channel), cancel)
     res.proof_level2 = p2
     res.seconds["proof"] = time.perf_counter() - t
@@ -248,7 +257,8 @@ def apply_to_csv(job: CsvJob, cancel=None, progress=None) -> CsvResult:
         xy = pf._xy(s.positions)
         csv_px = np.asarray(job.arith.place(xy, fit.placement, tuple(job.image_size), job.arith.site_centre(xy),
                                             sf.offset), dtype=np.float64)
-        rsites.append(rf.RefineSite(int(s.site), s.image, sf.grid_px, csv_px, np.asarray(s.keys), fit.rows[i]))
+        rsites.append(rf.RefineSite(int(s.site), s.image, sf.grid_px, csv_px, np.asarray(s.keys), fit.rows[i],
+                                    fit.measured[i] if gridded else None))
     rj = rf.RefineJob(rsites, pitch, matrix=fit.placement.matrix(), channel=job.channel, rounds=job.rounds,
                       window=job.window, min_match=job.min_match, kind="lines", strip_half=job.strip_half,
                       point=job.point, centre_by=job.centre_by, min_amp=job.min_amp, centre_level=job.centre_level,
@@ -281,7 +291,9 @@ def apply_to_csv(job: CsvJob, cancel=None, progress=None) -> CsvResult:
     t = time.perf_counter()
     tell(0.8, "csv %s: the per-site gate" % job.name)
     gsites = [gt.GateSite(int(s.site), s.image, r.refined_px, np.asarray(s.values, dtype=np.float64), r.found,
-                          fit.used_counts[i] if fit.used_counts and fit.used_counts[i] is not None else fit.counts[i])
+                          fit.used_counts[i] if fit.used_counts and fit.used_counts[i] is not None else fit.counts[i],
+                          (np.isfinite(fit.sites[i].grid_px).all(axis=1) & ~fit.measured[i]) if gridded else None,
+                          fit.grid_counts[i] if gridded else None)
               for i, s, r in zip(fitted, used, ref.sites)]
     gates = gt.site_gates(gsites, gt.ROI_HALF, job.shuffles, job.seed, cancel)
     res.gates = gates

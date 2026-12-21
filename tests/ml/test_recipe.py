@@ -173,7 +173,9 @@ class BatchTest(unittest.TestCase):
         self.assertRegex(b.sites_skipped[3], r"the score 0\.\d\d is not above chance 0\.\d\d")
         self.assertEqual(sorted(b.sites_done), [1, 2, 4])
         self.assertEqual(sorted(c.sites_skipped), [2])
-        self.assertIn("the csv has 30 rows, the image shows 28 lines", c.sites_skipped[2])
+        # W15: the two rows without a line are placed by the grid (not measured); the die is skipped because the other dies
+        # have none placed by the grid (before W15: "the csv has 30 rows, the image shows 28 lines")
+        self.assertIn("this die has 2 rows and 0 columns placed by the grid, the other dies 0 and 0", c.sites_skipped[2])
         self.assertEqual(sorted(c.sites_done), [1, 3, 4])
         for r in (b, c):                                  # the skipped site has no rows, the others all
             self.assertEqual(sorted(r.features.table["SITE"].unique().tolist()), sorted(r.sites_done))

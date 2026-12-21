@@ -7889,6 +7889,135 @@
       "achieved": 0,
       "closed": "2026-12-22T00:18:49",
       "note": "plot 519x305, lines off by default; the stall is not W15's (7 runs each side)"
+    },
+    {
+      "id": "M15-steward-digest",
+      "role": "steward",
+      "title": "Digest builder-ui's 16 loose lessons into its lesson skills",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-22T00:34:08",
+      "started": "2026-12-22T00:34:14",
+      "runsBefore": 239,
+      "runs": [
+        "20261222-003414-5a3f12"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-22T00:35:40",
+      "note": "builder-ui digested: 16 lessons placed, --check clean"
+    },
+    {
+      "id": "W15-ui-more-hscroll",
+      "role": "builder-ui",
+      "title": "The tables outside the left panes get the bar too (Collections, TEM row, right-side trees); window on screen",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-22T00:34:27",
+      "runsBefore": 240,
+      "blocked": "built, its own 4 tests pass; the check is red only from builder-ml's uncommitted lines change. Unblocks when that is committed and the check reruns",
+      "back": [
+        {
+          "at": "2026-12-22T02:23:20",
+          "started": "2026-12-22T00:35:50",
+          "runs": [],
+          "note": "Collections, the three Image features trees, Images saved sets and seven dialog trees got the bar"
+        }
+      ]
+    },
+    {
+      "id": "W15-ml-comb-by-hand",
+      "role": "builder-ml",
+      "title": "A shift re-lays the comb without searching; rows/cols outside the ROI placed by the grid; start and count by hand (brief M)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-22T00:43:55",
+      "started": "2026-12-22T00:45:49",
+      "runsBefore": 242,
+      "runs": [
+        "20261222-004550-8d776f"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-22T02:32:57",
+      "note": "relay_lines, grid-placed rows, start/start_row/count; check passed (389 tests)"
+    },
+    {
+      "id": "W15-ui-comb-and-lines",
+      "role": "builder-ui",
+      "title": "Lines off the image entirely; the Check picker says what it is; the comb's start/count and instant shift (brief M, N)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-22T00:43:55",
+      "answers": [
+        "E-682"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-682: the arrow press changes the picture from `relay_lines` alone and the owner's 20 columns on 18 gaps can be lined up with the start and the row number.",
+          "state": "open",
+          "from": "E-682"
+        }
+      ]
+    },
+    {
+      "id": "M16-steward-digest",
+      "role": "steward",
+      "title": "Digest builder-ml's 12 loose lessons into its lesson skills",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-22T00:43:58",
+      "started": "2026-12-22T00:44:04",
+      "runsBefore": 241,
+      "runs": [
+        "20261222-004405-e00f56"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-22T00:45:33",
+      "note": "builder-ml digested: 12 placed, 1 retired, --check clean"
+    },
+    {
+      "id": "W15-data-store-comb",
+      "role": "builder-data",
+      "title": "Store the comb's start, start_row and count per axis beside the say; recipe and drop rules the same",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-22T02:09:54",
+      "answers": [
+        "E-681"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-681: a stored say with a start and a count comes back equal, an old recipe still loads, `CsvJob(**job_arguments)` runs, and a different start changes the fingerprint.",
+          "state": "open",
+          "from": "E-681"
+        }
+      ]
+    },
+    {
+      "id": "W15-ui-pixel-value",
+      "role": "builder-ui",
+      "title": "The hover readout says the file's own pixel value, not the stretched display value (brief O)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-22T02:22:56"
     }
   ]
 }

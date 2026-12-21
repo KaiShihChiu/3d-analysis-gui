@@ -563,6 +563,12 @@ def refine_lines(job, cancel=None, progress=None):
         st = np.asarray(s.start_px, dtype=np.float64).reshape(-1, 2)
         n = len(st)
         ok = np.isfinite(st).all(axis=1)
+        mm = getattr(s, "measured", None)
+        if mm is not None:                       # W15: a position placed by the grid has a start but is not read: as one with none
+            mm = np.asarray(mm, dtype=bool).ravel()
+            if len(mm) != n:
+                raise MlError("Site %d: %d measured flags for %d level-2 points." % (int(s.site), len(mm), n))
+            ok = ok & mm
         lab, row_ys = _rows_of(np.where(ok, st[:, 1], np.nan), getattr(s, "rows", None))
         # the kinds come from the csv's own row spacing in px (its places on the image, each row the median of its
         # positions): the lines' own peaks are skewed, the csv's rows are not
@@ -780,8 +786,11 @@ def _finish(job, work, means, u, words_kinds, rounds, settle, n_kinds, rf, half,
                 float(np.median(d)), float(d.max()), float(np.nanmin(mt[fd])), float(np.nanmax(mt[fd])))
         if lost:
             wd += "; %d not found (kept at level 2)" % lost
-        if n - int(w.ok.sum()):
-            wd += "; %d without a level-2 point" % (n - int(w.ok.sum()))
+        n_nan = n - int(np.isfinite(st).all(axis=1).sum())
+        if n_nan:
+            wd += "; %d without a level-2 point" % n_nan
+        if n - int(w.ok.sum()) - n_nan:
+            wd += "; %d placed by the grid (not measured, kept at the grid)" % (n - int(w.ok.sum()) - n_nan)
         words.append(wd)
         out_sites.append(rf.RefinedSite(int(s.site), None if s.keys is None else np.asarray(s.keys), csv, st, used,
                                         move, units, mt, fd, wd))
