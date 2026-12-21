@@ -53,7 +53,13 @@ Why: a check imports semlab from the shared tree module by module, so a file cha
 
 Example: run 20261216-170101-56ef4e quoted "Ran 237 tests in 881.433s, FAILED (failures=2)" and the rerun of `ScopeRowsApp` and `StallWithRealJobsTest` alone, "Ran 9 tests, OK", max 68 ms and 62.5 ms.
 
-Lessons: L-290, L-291
+When the check prints only a time-out (the 540 s test limit passed, no failing test), run the discover command alone, quote both lines (the check's and the alone run's) and ask the main for a quiet rerun; never call it a pass.
+
+Why: (L-457 is a stub: the archive holds only its What) the suite took 640 s alone, over the check's limit, while builder-ml ran at the same time.
+
+Example: run 20261220-215423-1daf22 met the time-out beside builder-ml and handed back with both lines and a request for a quiet rerun.
+
+Lessons: L-290, L-291, L-457
 
 ### Before a speed change, split the slow path by timing each call itself, list what each step and the next call recompute, and say what the change removes
 
@@ -63,7 +69,13 @@ Why: part 4 of W3-data-collection-plan ("one pass") was planned on "about 5 s se
 
 Example: run 20261215-121626-6da6b8 wrote the split as a table ("csv parse in the member summaries 10.08", "lean stack 1.57", "group grids: position_grid labels 0.45", "cache re-read in the lean stack 0.50"), then `features._location_groups(grids=)` and `_grid_of_labels` kept the labels; the new facts were compared field for field with the old. Run 20261215-152332-f661dc's split showed inference_output's `_prep_sem` (0.15 s) and `_GroupData` x3 (0.063 s) remaking what build_predict_table had just made of the same frame; `inference_output(..., predict_table=)` and `build_predict_table(..., groups=)` took inference_output from 1.15 s to 0.38 to 0.41 s a csv, with 600 output files byte-equal with and without them.
 
-Lessons: L-192, L-194, L-195, L-229
+For wall time spent in set-up, split it by the timing result class (per test and per class set-up) and by a profile of the biggest test before choosing what to share, and run independent heavy set-ups (generated trees) in child processes while the first tests run.
+
+Why: (L-465 is a stub: the archive holds only its What) the last run called 140 s of set-up "generated more than once" and the plan item named sharing a workspace (75 s), but the profile showed otherwise (the What is cut at that point in the archive).
+
+Example: run 20261221-005647-d45646 split the suite's wall time by class set-up before choosing what to share.
+
+Lessons: L-192, L-194, L-195, L-229, L-465
 
 ### Cut what a step reads or turns into Python objects before restructuring it, and profile again before claiming the gain
 
@@ -73,7 +85,13 @@ Why: moving the reindex after the row selection was planned to save 0.4 s of the
 
 Example: the handoff of run 20261215-094742-ad9051 gives the warm split "unpickle 0.40, facts read 0.01, `_rows_on_dies` 0.14, kept check 0.24, stack check 0.17, the rest about 0.9". `inference._read_kept` reads only the written columns in `TEXT_CHUNK_ROWS` blocks, each keeping its care area's rows: 0.44 s to 0.30 s a csv.
 
-Lessons: L-174, L-228
+The same holds for a slow proof test: profile it before touching its fixtures. A faster equality read than pandas' `assert_frame_equal` is allowed only with the pandas assertion kept as its fall-back and a test with one planted difference of each kind.
+
+Why: (L-466 is a stub: the archive holds only its What) the two csv_label proofs spent 13 of 23 s in `assert_frame_equal` over object and categorical columns, not in the product.
+
+Example: run 20261221-005647-d45646 profiled the csv_label proofs and found the 13 s in the comparison.
+
+Lessons: L-174, L-228, L-466
 
 ### Edit with Write/Edit, run multi-step shell work as a script at a literal scratch path, and copy the old tree with a Python script there, never cp; search code names holding "key" with output_mode count or files
 
@@ -88,6 +106,16 @@ Why: the refusal came on a code search of a cache-key helper name, and nothing r
 Example: `same_harness.py`, `bench_scope.py` and `warm_over_old.sh` lived in the run's scratch folder (written as `<scratch>` in a handoff) and ran as `.venv/Scripts/python.exe <scratch>/same_harness.py` or `bash <scratch>/warm_over_old.sh`, with the full path typed out; a scratch script is written again each run, never cited as if it lasted. The old tree is copied by a short Python script in scratch, written again each run. For L-337 (run 20261217-031455-4e1482) the search for a `_sem_cache_k...` name went through the shell's grep.
 
 Lessons: L-27, L-278, L-331, L-337
+
+### Reproduce a claimed count or cause with each reader's own input before naming it, and say which reader differs
+
+When a brief names a cause for a count (an extra row counted), reproduce the count with each reader's own input (the layer's ROW / COL labels, a coordinates-only reader) before you name the cause, and say in the handoff which reader differs.
+
+Why: (L-474 is a stub: the archive holds only its What) the brief's hypothesis did not hold for the layer's own ROW / COL labels: the average joins row 0 / column 0 instead, and only a coordinates-only reader counts 31.
+
+Example: run 20261221-173046-438000 tried the brief's "extra row" on each reader and found only the coordinates-only reader counting 31.
+
+Lessons: L-474
 
 ### Before a second plan item in one run, list its open design questions, and hand back after the first if any is open
 

@@ -7674,21 +7674,14 @@
       "status": "planned",
       "added": "2026-12-21T17:54:20",
       "answers": [
-        "E-660",
-        "E-669"
+        "E-672"
       ],
       "parts": [
         {
           "n": "1",
-          "text": "E-660: no placing/refining/proof/position-features read of a csv with a site-average feature counts the average (601 -> 600 points, test on the owner-shaped csv).",
+          "text": "E-672: to builder-ui (ONE LIST, REPLACES E-660 and E-669), positions read: `c (+1 more)",
           "state": "open",
-          "from": "E-660"
-        },
-        {
-          "n": "2",
-          "text": "E-669: to builder-ui (REPLACES my earlier request E-660, whose `group=` call (+1 more)",
-          "state": "open",
-          "from": "E-669"
+          "from": "E-672"
         }
       ]
     },
@@ -7713,7 +7706,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-21T18:19:50",
       "answers": [
         "E-664"
@@ -7722,10 +7715,19 @@
         {
           "n": "1",
           "text": "E-664: a stored say comes back equal, an old recipe still loads, and `CsvJob(**job_arguments)` runs.",
-          "state": "open",
+          "state": "done",
           "from": "E-664"
         }
-      ]
+      ],
+      "started": "2026-12-21T18:40:41",
+      "runsBefore": 234,
+      "runs": [
+        "20261221-184041-cca4b2"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-21T19:08:16",
+      "note": "say stored with ROIs, placing_choice table; schema stays 17"
     },
     {
       "id": "W15-ui-free-counts",
@@ -7755,8 +7757,31 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
-      "added": "2026-12-21T18:25:47"
+      "status": "done",
+      "added": "2026-12-21T18:25:47",
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-21T19:08:16",
+      "note": "leave_out_lone on the six reads; check passed (573 tests)"
+    },
+    {
+      "id": "M14-steward-digest",
+      "role": "steward",
+      "title": "Digest the loose lessons of builder-data (10) and builder-plot (11) into lesson skills",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-21T18:38:54",
+      "started": "2026-12-21T18:39:05",
+      "runsBefore": 233,
+      "runs": [
+        "20261221-183905-ad97a1"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-21T18:40:27",
+      "note": "builder-data digested (93 in skills, 0 loose); builder-plot's 11 still due before it is dispatched"
     }
   ]
 }

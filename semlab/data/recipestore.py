@@ -17,6 +17,7 @@ import pandas as pd
 from .errors import DataError, WorkspaceError
 from .placement import Placement
 from .posfeat import StoredPositionFeatures, roiset_digest
+from .rois import say_empty
 from .recipe import (DECIDED_BY, GATE_COLUMNS, RECIPE_COLUMNS, VERDICTS, FeatureCheck, FingerprintAgreement,
                      FingerprintNow, ImageRecipe, RecipeApplied, RecipeFit, RecipeHolds, build_fingerprint, canonical,
                      depth_clash_words, depth_unknown_on, depth_word, differences, fingerprint_depth, fingerprint_digest,
@@ -125,6 +126,16 @@ class RecipeMixin(object):
                    "image_size": None if rois is None else list(rois.image_size),
                    "polarity_x": info.get("polarity_x"), "polarity_y": info.get("polarity_y"),
                    "check": check or "", "pixel_nm": pixel}
+        if rois is not None:
+            # W15-data-store-say: the user's say on the lines and gaps is part of what the placing meant, but only when
+            # there is one (a key is left out when empty / 0, so a fingerprint made without a say keeps the digest it had)
+            sy = rois.say()
+            for k in ("leave_out_y", "leave_out_x"):
+                if sy[k]:
+                    placing[k] = sorted(sy[k])
+            for k in ("shift_y", "shift_x"):
+                if sy[k]:
+                    placing[k] = sy[k]
         refine = {"point": rp.point if lines else None, "args": {}}
         for k in _REFINE_KEYS:
             refine[k] = info.get(k) if lines else None
@@ -251,6 +262,9 @@ class RecipeMixin(object):
         payload = {"roiset": rec.roiset, "rois": None if rois is None else {
             "x": None if rois.roi_x is None else list(rois.roi_x), "y": None if rois.roi_y is None else list(rois.roi_y),
             "image_size": list(rois.image_size)}}
+        if rois is not None and not say_empty(rois.say()):       # W15-data-store-say: exact numbers, as the csv keeps them
+            payload["rois"]["say"] = {"leave_out_y": list(rois.leave_out_y), "shift_y": int(rois.shift_y),
+                                      "leave_out_x": list(rois.leave_out_x), "shift_x": int(rois.shift_x)}
         with self._write() as con:
             con.execute("INSERT INTO image_recipe(name, carearea, digest, fingerprint_json, payload_json, made_from, "
                         "made_from_id, made_at, made_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -465,6 +479,10 @@ class RecipeMixin(object):
             if cur is None or cur.pair() != (rx, ry) or tuple(cur.image_size) != size:
                 self.set_rois(dataset_id, ca, rx, ry, image_size=size, made_by=made_by)
                 rois_set = True
+            # W15-data-store-say: the csv takes the recipe's say with its ROIs (a recipe made before has none: empty)
+            want_say = r.say()
+            if self.rois(dataset_id, ca).say() != want_say:
+                self.set_say(dataset_id, ca, **want_say)
         rois_words = ("its placing ROIs written" if rois_set else
                       "the placing ROIs were already its own" if pr is not None else "no placing ROIs to write")
         set_words = ("the care area's ROI set replaced (%d kept tables of other csv are stale now)" % stale if replaced

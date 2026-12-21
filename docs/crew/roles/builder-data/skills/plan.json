@@ -116,14 +116,16 @@
           "rule": "While other roles' checks run on your change, edit nothing under semlab/, and rerun a timing-only failure's classes alone before calling it yours or noise",
           "lessons": [
             "L-290",
-            "L-291"
+            "L-291",
+            "L-457"
           ]
         },
         {
           "rule": "Cut what a step reads or turns into Python objects before restructuring it, and profile again before claiming the gain",
           "lessons": [
             "L-174",
-            "L-228"
+            "L-228",
+            "L-466"
           ]
         },
         {
@@ -132,7 +134,14 @@
             "L-192",
             "L-194",
             "L-195",
-            "L-229"
+            "L-229",
+            "L-465"
+          ]
+        },
+        {
+          "rule": "Reproduce a claimed count or cause with each reader's own input before naming it, and say which reader differs",
+          "lessons": [
+            "L-474"
           ]
         },
         {
@@ -233,6 +242,19 @@
         {
           "rule": "Keep a private name another package imports until it has a public call, and rename only with the old name kept",
           "lessons": []
+        },
+        {
+          "rule": "A new key in a stored or hashed record is added only when known, so old digests stay; compare old with new leaving the key out, and pin the old digest from a scratch copy of the old code",
+          "lessons": [
+            "L-434"
+          ]
+        },
+        {
+          "rule": "Before a new module-level name in store.py, Grep the file's imports for it, and run test_store before the whole check",
+          "lessons": [
+            "L-473",
+            "L-479"
+          ]
         }
       ],
       "lessons": []
@@ -484,6 +506,19 @@
           "rule": "For a setting the job validates against the data, give the real result the other value with dataclasses.replace, and say so in the test",
           "lessons": [
             "L-407"
+          ]
+        },
+        {
+          "rule": "Two fixture trees with the same csv names get one workspace each, passing records between them; call summarise_sem(did) before reading a csv's channels and take site numbers from site_channels",
+          "lessons": [
+            "L-433",
+            "L-438"
+          ]
+        },
+        {
+          "rule": "When the owner states a fact about the data, build the fixture from every fact and probe each candidate shape before saying what a fix covers",
+          "lessons": [
+            "L-478"
           ]
         }
       ],

@@ -43,8 +43,8 @@ from .posfeat import (BLOBS as PF_BLOBS, POSFEAT_STORE_VERSION, POSITION_SET_COL
 from .refined import (BLOBS, LEVEL2_BLOBS, LINES_ARGS, LINES_BLOBS, POINTS, REFINED_VERSION, RefinedPoints, RefinedSite, aligned, digest,
                       lines_info, other_moves, pack, point_digest, refine_request, unpack)
 from .direction import DirectionRecord, direction_request, scores_of
-from .rois import (RoiProposal, RoiRecord, changed_words as roi_changed_words, held_words as roi_held_words, roi_from,
-                   roi_json, roi_of, size_of, text_of as text_of_roi)
+from .rois import (PlacingChoice, RoiProposal, RoiRecord, changed_words as roi_changed_words, held_words as roi_held_words, roi_from,
+                   roi_json, roi_of, say_empty, say_from, say_json, say_of, size_of, text_of as text_of_roi)
 from .proof import (ACCEPTED_BY, PROOF_VERSION, PlacementProof, ProofStatus, accepted_words, changed_fields,
                     none_words, proof_request, same_way, stale_words)
 from .schema import (DATASET, IMG_DX, IMG_DY, MOVE_FEATURES, WAFER_BY, WAFERID_CSV)
@@ -221,6 +221,14 @@ LINES_ROI_TABLE = """CREATE TABLE IF NOT EXISTS lines_roi (
   dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
   roi_x TEXT NOT NULL DEFAULT '', roi_y TEXT NOT NULL DEFAULT '', image_w INTEGER NOT NULL, image_h INTEGER NOT NULL,
   taken_from TEXT NOT NULL DEFAULT '', made_by TEXT NOT NULL DEFAULT '', set_at TEXT NOT NULL,
+  say_json TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (dataset_id, carearea))"""
+# W15-data-store-say (E-664, no schema number moved): `say_json` = the user's say on the lines and gaps found in these
+# ROIs ('' none; added in place to an older lines_roi); `placing_choice` = the feature the placing reads the positions of
+# and whether rows / columns of one position are left out, per csv and care area (a table made by CREATE IF NOT EXISTS)
+PLACING_CHOICE_TABLE = """CREATE TABLE IF NOT EXISTS placing_choice (
+  dataset_id INTEGER NOT NULL REFERENCES sem_dataset(id) ON DELETE CASCADE, carearea TEXT NOT NULL DEFAULT '',
+  by_feature TEXT NOT NULL DEFAULT '', leave_out_lone INTEGER NOT NULL DEFAULT 1, set_at TEXT NOT NULL,
   PRIMARY KEY (dataset_id, carearea))"""
 REFINED_COLUMNS = ["refined_x", "refined_y", "refined_found"]   # placed_site(refined=...)'s columns
 # schema 12 (D-51, W8-data-placement-proof): the accepted proof of a placement, one per SEM csv and care area
@@ -309,6 +317,7 @@ CREATE TABLE IF NOT EXISTS sem_collection_member (
 """ + POSITION_FEATURE_TABLE + """;
 """ + LINES_DIRECTION_TABLE + """;
 """ + LINES_ROI_TABLE + """;
+""" + PLACING_CHOICE_TABLE + """;
 """ + IMAGE_RECIPE_TABLE + """;
 """ + RECIPE_USE_TABLE + """;
 """ + SITE_GATE_TABLE + """;
@@ -1082,6 +1091,7 @@ class _SiteBook(object):
         stops = list(first[1:]) + [len(sites)]
         self.spans = {int(s): (int(a), int(b)) for s, a, b in zip(uniq, first, stops)}
         self.groups = [(g.key, g.name, g.layout) for g in facts.groups]
+        self._lone = {}              # W15-data-lone-rows: ("f", feature) / ("g", group key) -> _Lone
         self._cuts = {}              # feature -> (rows with a value, their ROW, their COL on the feature's own grid)
         self.n_points = {g.key: int(g.n_rows) for g in facts.groups}
         self.pitch = (float(facts.pitch.pitch_x), float(facts.pitch.pitch_y))
@@ -1114,6 +1124,93 @@ def _feature_cut(book: _SiteBook, feature: str, ca: str):
         hit = (mask, row, col)
         book._cuts[feature] = hit
     return hit
+
+
+# W15-data-lone-rows: a row (column) of the placing grid is "lone" when the typical site holds exactly ONE point on it
+# while the typical row (column) is full: the median over the grid's rows (columns) of the per-site count is at least
+# LONE_FULL. Counted per (site, label) over the rows the group / feature reads, then the median over the sites that have
+# the label; no other rule, no threshold on "few": a row of two points is never lone. A grid sparse everywhere (the
+# median row holds fewer than LONE_FULL points) has no full row: nothing is left out and the words say so.
+LONE_FULL = 3
+
+
+class _Lone(object):
+    """What the lone-row rule found on one set of rows of a book (kept per book and choice): `drop` (full-length
+    boolean: the rows on a lone row or column), `keep`, `row`, `col` (full-length: the rows left, ROW / COL numbered
+    0.. on what stays; -1 for none), `rows` / `cols` (lists of (n before: the rows that stay below it)), `words_none`."""
+
+    def __init__(self, drop, keep, row, col, rows, cols, words_none):
+        self.drop, self.keep, self.row, self.col = drop, keep, row, col
+        self.rows, self.cols, self.words_none = rows, cols, words_none
+
+
+def _typical_counts(site_code: np.ndarray, lab: np.ndarray) -> pd.Series:
+    """The median over the sites that have the label of the points a site holds on it: Series indexed by label."""
+    if not len(lab):
+        return pd.Series([], dtype=np.float64)
+    n = int(lab.max()) + 1
+    key = site_code.astype(np.int64) * n + lab.astype(np.int64)
+    uk, cnt = np.unique(key, return_counts=True)
+    return pd.Series(cnt.astype(np.float64)).groupby((uk % n).astype(np.int64), observed=True).median()
+
+
+def _lone_cut(book: _SiteBook, ck, keep: np.ndarray, row: np.ndarray, col: np.ndarray) -> _Lone:
+    hit = book._lone.get(ck)
+    if hit is not None:
+        return hit
+    valid = keep & (row >= 0) & (col >= 0)
+    sites = book.df[SITE].to_numpy(dtype=np.int64)
+    _u, code = np.unique(sites, return_inverse=True)
+    lone = {}
+    typ = {}
+    for name, lab in (("row", row), ("col", col)):
+        t = _typical_counts(code[valid], lab[valid])
+        typ[name] = float(np.median(t.to_numpy())) if len(t) else 0.0
+        lone[name] = ([int(i) for i in t.index[t.to_numpy() == 1.0]] if typ[name] >= LONE_FULL else [])
+    drop = np.zeros(len(keep), dtype=bool)
+    if lone["row"]:
+        drop |= valid & np.isin(row, lone["row"])
+    if lone["col"]:
+        drop |= valid & np.isin(col, lone["col"])
+    kept = keep & ~drop
+    ok = kept & (row >= 0) & (col >= 0)
+    new = {}
+    below = {}
+    for name, lab in (("row", row), ("col", col)):
+        uniq = np.unique(lab[ok])
+        arr = np.full(len(keep), -1, dtype=np.int64)
+        arr[ok] = np.searchsorted(uniq, lab[ok])
+        new[name] = arr
+        below[name] = [(int(l), int(np.searchsorted(uniq, l)), int(len(uniq))) for l in lone[name]]
+    if lone["row"] or lone["col"]:
+        none = ""
+    elif max(typ["row"], typ["col"]) < LONE_FULL:
+        none = ("Nothing left out: the grid has no full row or column (the typical row holds %d positions in a site, "
+                "the typical column %d; a row or column of one is left out only where the others hold %d or more)." % (
+                    int(typ["row"]), int(typ["col"]), LONE_FULL))
+    else:
+        none = "Nothing left out: no row or column of the grid holds a single position."
+    hit = _Lone(drop, kept, new["row"], new["col"], below["row"], below["col"], none)
+    book._lone[ck] = hit
+    return hit
+
+
+def _lone_words(info: _Lone, n: int) -> str:
+    """The sentence of what was left out of one site: the places in the numbering of the rows that stay."""
+    if not (info.rows or info.cols):
+        return info.words_none
+    if not n:
+        return "No position of this site is on a row or column of its own."
+
+    def place(kind, below, total):
+        if below <= 0:
+            return "before %s 0" % kind
+        if below >= total:
+            return "after %s %d" % (kind, total - 1)
+        return "between %ss %d and %d" % (kind, below - 1, below)
+    parts = ["a row of its own, %s" % place("row", b, t) for _l, b, t in info.rows]
+    parts += ["a column of its own, %s" % place("column", b, t) for _l, b, t in info.cols]
+    return "%d position%s on %s: left out." % (n, "" if n == 1 else "s", " and ".join(parts))
 
 
 def _step(centres) -> float:
@@ -1194,6 +1291,7 @@ class Workspace(RecipeMixin):
         self._migrate_lines_columns(con)
         self._migrate_fingerprint_columns(con)
         self._migrate_level2_column(con)
+        self._migrate_say_column(con)
         if not (need_file or need_image):
             return
         try:
@@ -1311,6 +1409,17 @@ class Workspace(RecipeMixin):
             if cols and "level2_px" not in cols:
                 with self._write() as c:
                     c.execute("ALTER TABLE refine_site ADD COLUMN level2_px BLOB NOT NULL DEFAULT x''")
+        except sqlite3.Error as e:
+            raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
+
+    def _migrate_say_column(self, con) -> None:
+        """W15-data-store-say: `lines_roi` gains `say_json` ('' on every stored row: no say). Added in place with a
+        constant default: every row and key is kept, no recipe, digest or refined set changes (the schema number stays)."""
+        try:
+            cols = [r[1] for r in con.execute("PRAGMA table_info(lines_roi)").fetchall()]
+            if cols and "say_json" not in cols:
+                with self._write() as c:
+                    c.execute("ALTER TABLE lines_roi ADD COLUMN say_json TEXT NOT NULL DEFAULT ''")
         except sqlite3.Error as e:
             raise WorkspaceError("The workspace database %s cannot be brought up to date: %s" % (self.db_path, e))
 
@@ -4580,7 +4689,7 @@ class Workspace(RecipeMixin):
 
     def site_positions(self, dataset_id: int, site: int, carearea: Optional[str] = None,
                        features: Optional[Sequence[str]] = None, group: Optional[str] = None,
-                       by_feature: Optional[str] = None) -> pd.DataFrame:
+                       by_feature: Optional[str] = None, leave_out_lone: bool = False) -> pd.DataFrame:
         """The positions of one site of SEM csv `dataset_id` in one care area, for the image viewer (D-50): one row
         per csv row of that site, in the csv's row order, with the columns SITE_COLUMNS (SRCROW, LOTID, WAFERID,
         XINDEX, YINDEX, SITE, CAREAREA, WAFERXREL, WAFERYREL: the physical position, XLOCAL, YLOCAL: in the die,
@@ -4609,6 +4718,16 @@ class Workspace(RecipeMixin):
         `by_feature` (W15-data-by-feature; not with `group`, DataError): the rows where that feature has a value, with
         ROW and COL of that feature's own grid (what the Features tab reads: a feature never has a site average's
         point among its rows unless the csv writes a value there). attrs `feature`, `group` None, `dropped`.
+        `leave_out_lone` (W15-data-lone-rows; False: as before, `lone_note` ''; needs `group` or `by_feature`, else
+        DataError): a row or column of the grid that holds one point in the typical site while the typical row or
+        column holds LONE_FULL (3) or more is left out, and ROW / COL are numbered 0.. on what stays (a feature with the
+        site average's 601st value: 0..29 and 0..19). Counted over the rows read, per (site, ROW) and (site, COL): a
+        label is lone when the median over the sites that have it of the points on it is exactly 1 and the median
+        over the labels of that count is >= 3: two points on a row are never lone, and a grid sparse everywhere (no
+        full row) leaves nothing out. attrs `lone_note` (the sentence: "1 position on a row of its own, between rows 14
+        and 15: left out." / "Nothing left out: ..." / "No position of this site is on a row or column of its own."),
+        `lone_points` [(SRCROW, WAFERXREL, WAFERYREL)] of this site's rows left out (for a faint dot), `dropped` counts
+        them too. The refined reads and `placed_site` / `propose_scales` take the same keyword and the same rows.
         Cost: the first call for a csv and care area builds its book from the caches (the collection facts and the
         table cache; cold, the csv is read and the facts built, as the Alignment tab's first read); later calls of
         any site slice it (SITE_BOOKS books are kept in memory, per Workspace). [thread]"""
@@ -4633,10 +4752,11 @@ class Workspace(RecipeMixin):
         lack = [f for f in want if f not in book.features]
         if lack:
             raise WorkspaceError("The csv has no feature %s (in care area %s)." % (", ".join(lack), ca or "(none)"))
-        key, gnote, cut = self._row_cut(book, group, by_feature, ca)
+        key, gnote, cut = self._row_cut(book, group, by_feature, ca, leave_out_lone)
         span = book.spans.get(int(site))
         cols = SITE_COLUMNS + want
         dropped = 0
+        lone_words, lone_points = "", []
         if span is None:
             out = book.df.iloc[0:0][cols].copy()
             note = "The csv has no row of site %d in care area %s." % (int(site), ca or "(none)")
@@ -4649,7 +4769,14 @@ class Workspace(RecipeMixin):
                 if crow is not None:
                     out[ROW] = crow[span[0]:span[1]]
                     out[COL] = ccol[span[0]:span[1]]
+                if cut[3] is not None:
+                    dr = cut[3].drop[span[0]:span[1]]
+                    lone_points = [(int(a), float(b), float(c)) for a, b, c in zip(
+                        out.loc[dr, SRCROW], out.loc[dr, WAFERXREL], out.loc[dr, WAFERYREL])]
+                    lone_words = _lone_words(cut[3], len(lone_points))
                 out = out.loc[keep].reset_index(drop=True)
+        if leave_out_lone and span is None and cut is not None and cut[3] is not None:
+            lone_words = _lone_words(cut[3], 0)
         note = note or gnote
         if len(out):
             x, y = out[WAFERXREL].to_numpy(), out[WAFERYREL].to_numpy()
@@ -4658,13 +4785,19 @@ class Workspace(RecipeMixin):
             extent = (float("nan"), float("nan"))
         out.attrs.update({"dataset_id": int(dataset_id), "carearea": ca, "site": int(site),
                           "groups": list(book.groups), "pitch": book.pitch, "spacing": dict(book.spacing),
-                          "extent": extent, "group": key, "feature": by_feature, "dropped": dropped, "note": note})
+                          "extent": extent, "group": key, "feature": by_feature, "dropped": dropped, "note": note,
+                          "lone_note": lone_words, "lone_points": lone_points})
         return out
 
-    def _row_cut(self, book: _SiteBook, group: Optional[str], by_feature: Optional[str], ca: str):
+    def _row_cut(self, book: _SiteBook, group: Optional[str], by_feature: Optional[str], ca: str,
+                 leave_out_lone: bool = False):
         """(group key or None, note, cut): `cut` is None for every row, else (rows kept as a full-length boolean array
-        of the book, ROW, COL full-length arrays or None where the group's own labels stand). One rule for
-        `site_positions` and the refined reads, so their rows line up."""
+        of the book, ROW, COL full-length arrays or None where the group's own labels stand, the `_Lone` or None).
+        One rule for `site_positions` and the refined reads, so their rows line up. `leave_out_lone` (W15-data-lone-rows)
+        cuts the rows on a lone row or column of those rows and numbers ROW / COL on what stays."""
+        if leave_out_lone and group is None and by_feature is None:
+            raise DataError("Leaving out rows and columns of one position needs the positions of one feature "
+                            "(by_feature=) or one group (group=): the labels of every row are not one grid.")
         if by_feature is not None:
             if group is not None:
                 raise DataError("Name a group or a feature to read the positions of, not both.")
@@ -4672,12 +4805,19 @@ class Workspace(RecipeMixin):
             if f not in book.features:
                 raise WorkspaceError("The csv has no feature %s (in care area %s)." % (f, ca or "(none)"))
             mask, row, col = _feature_cut(book, f, ca)
-            return None, "", (mask, row, col)
+            if leave_out_lone:
+                lone = _lone_cut(book, ("f", f), mask, row, col)
+                return None, "", (lone.keep, lone.row, lone.col, lone)
+            return None, "", (mask, row, col, None)
         key, note = self._group_choice(book, group, ca)
         if key is None:
             return None, note, None
         keep = book.df["group"].to_numpy(dtype=object) == key if key else np.zeros(len(book.df), dtype=bool)
-        return key, note, (keep, None, None)
+        if leave_out_lone and key:
+            lone = _lone_cut(book, ("g", key), keep, book.df[ROW].to_numpy(dtype=np.int64),
+                             book.df[COL].to_numpy(dtype=np.int64))
+            return key, note, (lone.keep, lone.row, lone.col, lone)
+        return key, note, (keep, None, None, None)
 
     def structure_features(self, dataset_id: int, carearea: Optional[str] = None) -> pd.DataFrame:
         """W15-data-by-feature: the features of SEM csv `dataset_id` in one care area for the choice of the feature
@@ -4993,7 +5133,8 @@ class Workspace(RecipeMixin):
     def placed_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
                     features: Optional[Sequence[str]] = None, image_size: Optional[Sequence[int]] = None,
                     placement: Optional[Placement] = None, site_offset: Optional[Sequence[float]] = None,
-                    refined=False, group: Optional[str] = None, by_feature: Optional[str] = None) -> pd.DataFrame:
+                    refined=False, group: Optional[str] = None, by_feature: Optional[str] = None,
+                    leave_out_lone: bool = False) -> pd.DataFrame:
         """`site_positions(dataset_id, site, carearea, features)` with the pixel of each position on the site's image:
         columns image_x, image_y (col, row of pixel centres; `placement.place`). `placement`: the stored one of the
         site's care area by default (WorkspaceError when none is stored); `site_offset`: the site's stored one by
@@ -5010,7 +5151,8 @@ class Workspace(RecipeMixin):
         STRUCTURE_GROUP the structure group's rows or a group's key; the reference point is then `site_centre` of those rows
         (the same point as of every row where the other groups lie inside their extent), and the refined columns
         follow the same rows. [thread]"""
-        pos = self.site_positions(dataset_id, site, carearea=carearea, features=features, group=group, by_feature=by_feature)
+        pos = self.site_positions(dataset_id, site, carearea=carearea, features=features, group=group, by_feature=by_feature,
+                                  leave_out_lone=leave_out_lone)
         ca = pos.attrs["carearea"]
         if placement is None:
             placement = self.placement(dataset_id, ca)
@@ -5067,7 +5209,7 @@ class Workspace(RecipeMixin):
 
     def propose_scales(self, dataset_id: int, site: int, carearea: Optional[str] = None, image: Optional[str] = None,
                        nm_per_px=None, unit: Optional[str] = None, group: Optional[str] = None,
-                       by_feature: Optional[str] = None) -> ScaleProposal:
+                       by_feature: Optional[str] = None, leave_out_lone: bool = False) -> ScaleProposal:
         """The scale candidates for site `site` of SEM csv `dataset_id` (D-50 answer 2; `placement.scale_candidates`),
         never stored: the site's positions in its care area (as site_positions reads them, every row), the image
         `image` (a path) or else the site's files in the csv's folders (the first that states a pixel size in its
@@ -5077,7 +5219,8 @@ class Workspace(RecipeMixin):
         image's centre. No image content is read. WorkspaceError when the site has no image and none is given;
         DataError when it has no position. `group` (W15-data-grid-rows): as `site_positions` (None every row; STRUCTURE_GROUP
         the structure group's rows: the extent and pitch of the grid, not those of a site average among them). [thread]"""
-        pos = self.site_positions(dataset_id, site, carearea=carearea, group=group, by_feature=by_feature)
+        pos = self.site_positions(dataset_id, site, carearea=carearea, group=group, by_feature=by_feature,
+                                  leave_out_lone=leave_out_lone)
         if not len(pos):
             raise DataError(pos.attrs.get("note") or "The csv has no row of site %d." % int(site))
         if image is None:
@@ -5731,7 +5874,8 @@ class Workspace(RecipeMixin):
 
     def refined_points(self, dataset_id: int, carearea: Optional[str] = None, channel: Optional[str] = None,
                        sites: Optional[Sequence[int]] = None, align: bool = True,
-                       group: Optional[str] = None, by_feature: Optional[str] = None) -> Optional[RefinedPoints]:
+                       group: Optional[str] = None, by_feature: Optional[str] = None,
+                       leave_out_lone: bool = False) -> Optional[RefinedPoints]:
         """The refined points stored for SEM csv `dataset_id`, care area `carearea` (None: the csv's only one) and
         `channel` (None: the set IMG_DX / IMG_DY read, else the latest stored), or None when none is stored. Every
         site's arrays (of `sites` when given), stale ones too: `stale` (the set) and each site's `stale` say why
@@ -5751,7 +5895,7 @@ class Workspace(RecipeMixin):
             rp = max(sets, key=lambda r: (r.set_at, r.set_id))
         if align and rp.sites:
             book = self._site_book(int(dataset_id), ca)
-            _key, _note, cut = self._row_cut(book, group, by_feature, ca)
+            _key, _note, cut = self._row_cut(book, group, by_feature, ca, leave_out_lone)
             rows_all = book.df[SRCROW].to_numpy(dtype=np.int64)
             in_group = None if cut is None else cut[0]
             for s, r in list(rp.sites.items()):
@@ -5764,7 +5908,7 @@ class Workspace(RecipeMixin):
 
     def refined_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
                      channel: Optional[str] = None, group: Optional[str] = None,
-                     by_feature: Optional[str] = None) -> pd.DataFrame:
+                     by_feature: Optional[str] = None, leave_out_lone: bool = False) -> pd.DataFrame:
         """One site's refined points as a frame in site_positions' row order (`group`: that of
         `site_positions(..., group=group)`, W15-data-grid-rows): SRCROW, refined_x, refined_y (pixels),
         dx_px, dy_px, dx_units, dy_units (the move from the csv's position), match, found, stored (the position has a
@@ -5773,7 +5917,8 @@ class Workspace(RecipeMixin):
         attrs stale '' and channel None when nothing is stored. [thread]"""
         ca = self._site_carearea(dataset_id, site, carearea)
         cols = [SRCROW, "refined_x", "refined_y", "dx_px", "dy_px", "dx_units", "dy_units", "match", "found", "stored"]
-        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)], group=group, by_feature=by_feature)
+        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)], group=group, by_feature=by_feature,
+                                 leave_out_lone=leave_out_lone)
         r = rp.sites.get(int(site)) if rp is not None else None
         if r is None:
             out = pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
@@ -5791,7 +5936,7 @@ class Workspace(RecipeMixin):
 
     def refined_lines_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
                            channel: Optional[str] = None, group: Optional[str] = None,
-                           by_feature: Optional[str] = None) -> pd.DataFrame:
+                           by_feature: Optional[str] = None, leave_out_lone: bool = False) -> pd.DataFrame:
         """D-57: one site of a refinement of the kind `lines` as a frame in site_positions' row order (`group`: that of
         `site_positions(..., group=group)`, W15-data-grid-rows): SRCROW,
         peak_x, peak_y, centre_x, centre_y (pixels: both point sets), gap_px (centre_y minus peak_y, + : the centre
@@ -5801,7 +5946,8 @@ class Workspace(RecipeMixin):
         ca = self._site_carearea(dataset_id, site, carearea)
         cols = [SRCROW, "peak_x", "peak_y", "centre_x", "centre_y", "gap_px", "kind", "amp", "match", "found", "stored",
                 "used_x", "used_y"]
-        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)], group=group, by_feature=by_feature)
+        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)], group=group, by_feature=by_feature,
+                                 leave_out_lone=leave_out_lone)
         r = rp.sites.get(int(site)) if rp is not None else None
         if r is None or rp.structure != "lines" or r.peak_px is None:
             out = pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
@@ -6606,12 +6752,13 @@ class Workspace(RecipeMixin):
     # D-57 (W10-data-rois, E-544; the owner's third round: "keep them; other csv can share this ROI too"): the two placing
     # ROIs of a csv (x projection, y projection), per csv and care area (semlab.data.rois).
 
-    _ROI_COLS = "dataset_id, carearea, roi_x, roi_y, image_w, image_h, taken_from, made_by, set_at"
+    _ROI_COLS = "dataset_id, carearea, roi_x, roi_y, image_w, image_h, taken_from, made_by, set_at, say_json"
 
     @staticmethod
     def _roi_row(r) -> RoiRecord:
+        say = say_from(str(r[9] or ""))
         rec = RoiRecord(int(r[0]), str(r[1]), roi_from(r[2]), roi_from(r[3]), (int(r[4]), int(r[5])), str(r[8]),
-                        str(r[7]), str(r[6]))
+                        str(r[7]), str(r[6]), "", say["leave_out_y"], say["shift_y"], say["leave_out_x"], say["shift_x"])
         rec.words = roi_held_words(rec)
         return rec
 
@@ -6642,11 +6789,92 @@ class Workspace(RecipeMixin):
         return got
 
     def _put_rois(self, con, dataset_id: int, ca: str, roi_x, roi_y, size: Tuple[int, int], made_by: str,
-                  taken_from: str) -> None:
+                  taken_from: str, say: Optional[Dict[str, Any]] = None) -> None:
+        """Write the ROIs of a csv and care area. `say` None: the user's say kept with them stays when these are the
+        same ROIs on the same image size, and is dropped when a ROI or the size changes (W15-data-store-say); a say
+        given is written as it is."""
+        if say is None:
+            old = con.execute("SELECT roi_x, roi_y, image_w, image_h, say_json FROM lines_roi WHERE dataset_id = ? AND "
+                              "carearea = ?", (int(dataset_id), ca)).fetchone()
+            same = old is not None and (old[0], old[1], int(old[2]), int(old[3])) == (
+                roi_json(roi_x), roi_json(roi_y), int(size[0]), int(size[1]))
+            text = str(old[4] or "") if same else ""
+        else:
+            text = say_json(say)
         con.execute("INSERT OR REPLACE INTO lines_roi(dataset_id, carearea, roi_x, roi_y, image_w, image_h, taken_from, "
-                    "made_by, set_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "made_by, set_at, say_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (int(dataset_id), ca, roi_json(roi_x), roi_json(roi_y), size[0], size[1], taken_from,
-                     str(made_by or ""), _now()))
+                     str(made_by or ""), _now(), text))
+
+    def set_say(self, dataset_id: int, carearea: Optional[str] = None, leave_out_y: Sequence[float] = (),
+                shift_y: int = 0, leave_out_x: Sequence[float] = (), shift_x: int = 0) -> RoiRecord:
+        """W15-data-store-say (E-664): keep the user's say on the found lines and gaps with the placing ROIs of SEM csv
+        `dataset_id` and care area `carearea` (None: the csv's only one), replacing the say kept: `leave_out_y`,
+        `leave_out_x` (places of found lines / gaps to leave out: floats, pixels from the middle of the program's own
+        comb, as `LinesJob`), `shift_y`, `shift_x` (whole lines / gaps, within +-40). The numbers come back exactly (floats to
+        the last bit, in the order given). Nothing given = no say (same as `clear_say`). The ROIs themselves and their
+        time are not touched; a stored say is dropped by `set_rois` / `copy_rois` / `take_rois` when they change a ROI
+        or the image size they were drawn on, by `set_placing_choice` when it changes the feature or the lone-row
+        choice, and by `clear_say` (call it when the polarity changes). WorkspaceError: no ROIs kept for the csv
+        and care area yet (`set_rois` with None, None keeps "the whole image"); DataError: not numbers within the
+        limits. Refined points read with other ROIs go stale as before; a say alone marks none. Returns the record as
+        `rois` reads it. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        say = say_of(leave_out_y, shift_y, leave_out_x, shift_x)
+        with self._write() as con:
+            n = con.execute("UPDATE lines_roi SET say_json = ? WHERE dataset_id = ? AND carearea = ?",
+                            (say_json(say), int(dataset_id), ca)).rowcount
+        if not n:
+            raise WorkspaceError("The csv keeps no placing ROIs in care area %s: keep them (set_rois; None, None is the "
+                                 "whole image) before the say on their lines." % (ca or "(none)"))
+        return self.rois(dataset_id, ca)
+
+    def clear_say(self, dataset_id: int, carearea: Optional[str] = None) -> bool:
+        """Drop the user's say kept with the placing ROIs of csv `dataset_id` and care area `carearea` (the ROIs stay).
+        Returns whether a say was kept. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        with self._write() as con:
+            n = con.execute("UPDATE lines_roi SET say_json = '' WHERE dataset_id = ? AND carearea = ? AND say_json != ''",
+                            (int(dataset_id), ca)).rowcount
+        return bool(n)
+
+    def placing_choice(self, dataset_id: int, carearea: Optional[str] = None) -> PlacingChoice:
+        """W15-data-store-say: what the user chose for the positions the placing reads of csv `dataset_id` in care area
+        `carearea` (None: the only one): `by_feature` ('' none chosen: take `structure_features(...).attrs["chosen"]`, or
+        `group=STRUCTURE_GROUP` when that is '') and `leave_out_lone` (default True: the owner's "leave out rows and
+        columns of one point" is on), `kept` (False: nothing stored, the defaults), `set_at`. The feature name is not
+        checked against the csv here (a re-read csv may no longer have it: check against `structure_features`). [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        r = self._one("SELECT by_feature, leave_out_lone, set_at FROM placing_choice WHERE dataset_id = ? AND carearea = ?",
+                      (int(dataset_id), ca))
+        if r is None:
+            return PlacingChoice(int(dataset_id), ca, "", True, False, "")
+        return PlacingChoice(int(dataset_id), ca, str(r[0]), bool(r[1]), True, str(r[2]))
+
+    def set_placing_choice(self, dataset_id: int, carearea: Optional[str] = None, by_feature: Optional[str] = None,
+                           leave_out_lone: Optional[bool] = None) -> PlacingChoice:
+        """Keep the feature the placing reads the positions of (`by_feature`; '' clears the choice) and whether rows and
+        columns of one position are left out (`leave_out_lone`); None leaves that one as it is. A choice that changes
+        either one drops the say kept with the csv's ROIs in this care area (the lines asked for are other ones then:
+        `clear_say`'s effect). Returns the choice. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        now = self.placing_choice(dataset_id, ca)
+        feat = now.by_feature if by_feature is None else str(by_feature)
+        lone = now.leave_out_lone if leave_out_lone is None else bool(leave_out_lone)
+        with self._write() as con:
+            con.execute("INSERT OR REPLACE INTO placing_choice(dataset_id, carearea, by_feature, leave_out_lone, set_at) "
+                        "VALUES (?, ?, ?, ?, ?)", (int(dataset_id), ca, feat, 1 if lone else 0, _now()))
+            if (feat, lone) != (now.by_feature, now.leave_out_lone):
+                con.execute("UPDATE lines_roi SET say_json = '' WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca))
+        return self.placing_choice(dataset_id, ca)
+
+    def clear_placing_choice(self, dataset_id: int, carearea: Optional[str] = None) -> bool:
+        """Forget the stored placing choice (the defaults apply again; the say is not touched). Returns whether one was
+        kept. [thread]"""
+        ca = self._csv_carearea(dataset_id, carearea)
+        with self._write() as con:
+            n = con.execute("DELETE FROM placing_choice WHERE dataset_id = ? AND carearea = ?", (int(dataset_id), ca)).rowcount
+        return bool(n)
 
     def set_rois(self, dataset_id: int, carearea: Optional[str], roi_x, roi_y, image_size=None,
                  made_by: str = "") -> RoiRecord:
@@ -6738,7 +6966,7 @@ class Workspace(RecipeMixin):
         rows = self._query("SELECT " + ", ".join("r." + c.strip() for c in self._ROI_COLS.split(",")) + ", d.name FROM "
                            "lines_roi r JOIN sem_dataset d ON d.id = r.dataset_id WHERE r.carearea = ? AND r.dataset_id "
                            "!= ? ORDER BY r.set_at DESC, r.rowid DESC", (ca, int(dataset_id)))
-        recs = [(self._roi_row(r), str(r[9])) for r in rows]
+        recs = [(self._roi_row(r), str(r[10])) for r in rows]
         if size is None:
             return RoiProposal(int(dataset_id), ca, "no image", (0, 0), None, None, "", [],
                                "The csv has no readable image: its size is not known, so no ROIs are proposed "

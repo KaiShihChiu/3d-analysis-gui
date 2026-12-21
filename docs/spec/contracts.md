@@ -1696,6 +1696,29 @@ class Workspace:
     `group=STRUCTURE_GROUP`). The feature is kept per csv and care area. Proved on a csv rebuilt
     from the owner's description, not on the owner's csv; the first by-feature read on a large
     csv is not timed.
+  - `leave_out_lone: bool = False` (W15, the owner: "a row that has one value instead of every
+    column having one can be filtered out") on the same six reads; needs `group` or `by_feature`
+    (`DataError` otherwise). A ROW (COL) with exactly one point in the typical site (the median,
+    over the sites that have it, of the points per (site, ROW)), while the median of that count
+    over the rows (columns) is at least 3, is left out with the points on it, and ROW / COL are
+    numbered from 0 on what stays; decided once per csv and care area; a grid with no full row or
+    column leaves nothing out and says so. attrs `lone_note` (the sentence), `lone_points`
+    [(SRCROW, WAFERXREL, WAFERYREL)], `dropped`. The pages pass True. The Features tab, the
+    tables, the facts and the models do not read it.
+  - The user's say of the lines kind and the placing choice (W15), kept per csv and care area:
+    `set_say(dataset_id, carearea=None, leave_out_y=(), shift_y=0, leave_out_x=(), shift_x=0) ->
+    RoiRecord`, `clear_say(dataset_id, carearea=None) -> bool`; `RoiRecord` gains leave_out_y,
+    shift_y, leave_out_x, shift_x and `say()`; `ImageRecipe.say()`; `job_arguments()` gains the
+    four keys (tuples, ints; empty / 0 when none). `placing_choice(dataset_id, carearea=None) ->
+    PlacingChoice(dataset_id, carearea, by_feature, leave_out_lone, kept, set_at)`,
+    `set_placing_choice(dataset_id, carearea=None, by_feature=None, leave_out_lone=None)`,
+    `clear_placing_choice(...)`. The say is part of the fingerprint's `placing` only when it is
+    not empty, so digests made before stay. It is dropped by `set_rois` / `copy_rois` /
+    `take_rois` when a ROI or the image size changes, by `set_placing_choice` when the feature or
+    the lone choice changes, by `clear_say`; the UI calls `clear_say` when the polarity changes
+    (data keeps no polarity). `apply_recipe` puts the recipe's say on the csv with its ROIs.
+    `SCHEMA_VERSION` stays 17: `lines_roi` gains `say_json` in place, table `placing_choice` is
+    new. Known: `by_feature` and the lone choice are not in the fingerprint.
   - Known and left: a linked csv deleted later reads as "no csv, by hand"; six csv that share one
     lot and wafer get no proposal (only lot and wafer are matched from a path); in a csv of
     several wafers a site number may name a site on each, and the calls return every wafer and say

@@ -1,17 +1,16 @@
 ## as of
-- run 20261221-065256-c71583 (written by the hook at the hand-back)
+- run 20261221-183905-ad97a1 (written by the hook at the hand-back)
 ## did
-- M13-steward-digest: placed builder-ui's 11 loose lessons in docs/crew/roles/builder-ui/skills/plan.json, no new topic, nothing retired, always topics unchanged (three). L-449 into the draw_turn rule and L-451, L-453, L-456 as one new rule in tk-stays-responsive-under-jobs; L-462 into its timing rule; L-461 into the no-walk-beside-the-suite rule of edit-and-prove-a-change; L-450, L-452 + L-455, L-454, L-460 into four existing rules of layout-fits-1280.
-- Rewrote the matching headings, bodies and Lessons lines in the three SKILL.md files; fixed one stale heading in layout-fits-1280; added short do-first text to tk and layout (layout still 7 lines).
+- M14-steward-digest (builder-data only): placed the 10 loose lessons in docs/crew/roles/builder-data/skills/plan.json, no new topic, nothing retired, always topics unchanged. L-457 into the timing-failure rule and L-466 into the profile rule of prove-on-the-target, L-465 into its speed-split rule, L-474 as one new rule there; L-434 and L-473+L-479 as two new rules in changing-what-others-read; L-433+L-438 and L-478 as two new rules in new-fixture-or-csv-layout.
+- Wrote those rules, with Why and Example, in the three SKILL.md files.
 ## checks
-- `crew skills builder-ui --plan`: OK plan, 8 topic(s), 161 lesson(s), 0 retired; `--plan --apply` added the lessons to the three topics' references.
-- `crew skills builder-ui --check`: "OK lesson skills: every one is a complete skill"; `crew skills builder-ui`: 161 lessons, 161 in a skill, 0 loose.
+- `crew skills builder-data --plan`: OK plan, 8 topics, 93 lessons, 0 retired; `--plan --apply` added the lessons to the three topics' references.
+- `crew skills builder-data --check`: OK, 93 lessons, 93 in a skill, 0 loose.
 ## left
-- All 11 lessons are stubs: the Whys come from the What only and say so. L-460 has no example from a run. No eval case added; builder-ui rules.md not changed; skill_names.py not run over the new text.
-- `crew` is not on PATH in the shell: run it as `python ~/.claude/skills/agent-crew/scripts/crew.py`.
+- All 10 lessons are stubs: Whys are from the What only and say so; examples name the run only. builder-builder-plot's digest (the brief named 11 loose lessons) is a separate run. No eval case added, rules.md of builder-data not changed, skill_names.py not run over the new text. L-465's What is cut in the archive.
 ## Discovered
 - none
 ## Requests
 - none
 ## Lessons
-- `crew` was not on PATH in Bash or PowerShell => rule: call `python ~/.claude/skills/agent-crew/scripts/crew.py skills <role> ...` from Bash.
+- A rule heading's `Why (L-n ...)` was rejected by --check, which needs a literal `Why:` => rule: start every rule's reason line with `Why:`.

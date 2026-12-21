@@ -111,3 +111,24 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-120631-7b9e2e#70cbfe812d
+
+## L-434 — 2026-12-18 — [crew-builder-data] A new key in a stored/hashed record would change every old d
+- What: [crew-builder-data] A new key in a stored/hashed record would change every old digest => rule: add the field only when known (left out of the text when unknown) so old digests are unchanged, and compare old against new with a helper that leaves the new key out when one side lacks it; pin the old digest from a scratch copy of the old code.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-202803-65cb91#e9c86c6d0c
+
+## L-473 — 2026-12-21 — [crew-builder-data] A new module constant named STRUCTURE shadowed schema.STRUCT
+- What: [crew-builder-data] A new module constant named STRUCTURE shadowed schema.STRUCTURE (the TEM column name) in store.py and failed 76 tests, found only by the whole check => rule: before a new module-level name in store.py, Grep the file's imports for it, and run one module that imports many schema names (test_store) before the whole check.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173046-438000#8658980801
+
+## L-479 — 2026-12-21 — [crew-builder-data] A new module constant named STRUCTURE shadowed schema.STRUCT
+- What: [crew-builder-data] A new module constant named STRUCTURE shadowed schema.STRUCTURE (the TEM column name) in store.py and failed 76 tests, found only by the whole check => rule: before a new module-level name in store.py, Grep the file's imports for it, and run test_store before the whole check.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-180835-9eda33#dbda6c05ca

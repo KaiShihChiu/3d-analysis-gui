@@ -58,6 +58,26 @@ Example: run 20261218-074036-e932a8: the polarity variant is the real result wit
 
 Lessons: L-407
 
+### Two fixture trees with the same csv names get one workspace each; link a csv's images before reading its channels
+
+A test that needs two tree fixtures with the same csv names (an 8-bit and a 16-bit tools.synth tree) takes one workspace per tree and passes records (an `ImageRecipe`) between them. A test that reads a csv's channels calls `summarise_sem(did)` first and takes site numbers from `site_channels`, not from assumption.
+
+Why: (L-433, L-438 are stubs) two trees scanned into one workspace left every dataset without linked image rows (`_site_image_rows` empty); a fixture workspace of qa's preset shows no image channels until `summarise_sem` links the csv's image folders.
+
+Example: run 20261218-202803-65cb91 (two trees) and run 20261218-215607-19b24b (channels) each hit it.
+
+Lessons: L-433, L-438
+
+### When the owner states a fact about the data, build the fixture from every fact and probe each candidate shape
+
+Build the fixture from every stated fact (here: other features -999 on the centre row AND the average's column filled elsewhere), and probe each candidate shape before the hand-back says what a fix covers.
+
+Why: (L-478 is a stub) the main's guess and the first conclusion both named a shape that was not the owner's; a separate average group was tested and never left the data as stated.
+
+Example: run 20261221-180835-9eda33 rebuilt the fixture from both facts of the owner's data.
+
+Lessons: L-478
+
 ## Before hand-back
 
 - Each new position fixture asserts its grid shape before its values.

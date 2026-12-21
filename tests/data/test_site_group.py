@@ -384,5 +384,123 @@ class StoredTest(_Tree):
             self.ws.set_refined(self.ids["S"], CA, _result(1, [10 ** 9, 10 ** 9 + 1]))
 
 
+class LoneRowsTest(_Tree):
+    """W15-data-lone-rows (brief part G): a row or column of one point in a grid whose other rows are full is left out
+    on request, ROW / COL numbered on what stays, the paired reads on the same rows."""
+    AVG = "SITE_AVG_CD"      # on every row of R: 601 values, a 31st row and a 21st column of one point each
+
+    def test_the_chosen_features_601st_value_is_left_out(self):
+        keep = self.site("R", by_feature=self.AVG)
+        self.assertEqual((len(keep), int(keep["ROW"].max()), int(keep["COL"].max())), (601, 30, 20))
+        self.assertEqual((keep.attrs["lone_note"], keep.attrs["lone_points"]), ("", []))     # the default keeps, says nothing
+        got = self.site("R", by_feature=self.AVG, leave_out_lone=True)
+        self.assertEqual(len(got), 600)
+        self.assertEqual((int(got["ROW"].max()), int(got["COL"].max())), (29, 19))
+        self.assertEqual((len(np.unique(got["ROW"])), len(np.unique(got["COL"]))), (30, 20))
+        self.assertEqual(got.attrs["dropped"], 1)
+        self.assertEqual(got.attrs["lone_note"], "1 position on a row of its own, between rows 14 and 15 and a column of "
+                         "its own, between columns 9 and 10: left out.")
+        (src, x, y), = got.attrs["lone_points"]
+        self.assertAlmostEqual(x, AVG_X, delta=0.01)
+        self.assertAlmostEqual(y, AVG_Y, delta=0.01)
+        self.assertNotIn(src, got["SRCROW"].tolist())
+        # the same rows and the same numbering as the feature whose own grid is 30 x 20
+        ref = self.site("R", by_feature="GLR_FSW_L0")
+        self.assertEqual(got["SRCROW"].tolist(), ref["SRCROW"].tolist())
+        self.assertEqual(got["ROW"].tolist(), ref["ROW"].tolist())
+        self.assertEqual(got["COL"].tolist(), ref["COL"].tolist())
+        # a group read of the same csv (one group of 31 x 21) gives the same
+        grp = self.site("R", group=STRUCTURE, leave_out_lone=True)
+        self.assertEqual((len(grp), grp["ROW"].tolist() == ref["ROW"].tolist()), (600, True))
+        # nothing else moved: the unflagged read is as it was
+        self.assertEqual(self.site("R", by_feature=self.AVG)["ROW"].tolist(), keep["ROW"].tolist())
+
+    def test_a_grid_without_a_lone_row_loses_nothing_and_says_so(self):
+        """S: the average is a group of its own (never a row of the structure group): nothing left out."""
+        plain = self.site("S", group=STRUCTURE)
+        got = self.site("S", group=STRUCTURE, leave_out_lone=True)
+        self.assertEqual(got["SRCROW"].tolist(), plain["SRCROW"].tolist())
+        self.assertEqual(got["ROW"].tolist(), plain["ROW"].tolist())
+        self.assertEqual(got.attrs["lone_note"], "Nothing left out: no row or column of the grid holds a single position.")
+        self.assertEqual(got.attrs["lone_points"], [])
+
+    def test_it_needs_one_feature_or_one_group(self):
+        with self.assertRaises(DataError):
+            self.site("R", leave_out_lone=True)
+
+    def test_the_paired_reads_line_up(self):
+        did = self.ids["R"]
+        pl = Placement(1000.0, 1000.0, 0.0, "none", 0.0, 0.0)
+        self.ws.clear_refined(did, CA)
+        self.ws.set_placement(did, CA, pl, unit_nm="um")
+        got = self.ws.placed_site(did, 1, carearea=CA, image_size=(2000, 2000), placement=pl, by_feature=self.AVG,
+                                  leave_out_lone=True)
+        self.assertEqual((len(got), got.attrs["lone_note"][:2]), (600, "1 "))
+        pos = self.site("R", by_feature=self.AVG, leave_out_lone=True)
+        self.assertEqual(got["SRCROW"].tolist(), pos["SRCROW"].tolist())
+        every = self.site("R")
+        self.ws.set_refined(did, CA, _result(1, every["SRCROW"].to_numpy()), made_by="old 601")     # stored over 601
+        rp = self.ws.refined_points(did, CA, by_feature=self.AVG, leave_out_lone=True)
+        self.assertEqual(rp.sites[1].srcrow.tolist(), pos["SRCROW"].tolist())
+        self.assertTrue(rp.sites[1].stored.all())
+        self.assertEqual(rp.stale, "")
+        self.assertEqual(len(self.ws.refined_points(did, CA, by_feature=self.AVG).sites[1].srcrow), 601)     # keep: 601
+        fr = self.ws.refined_site(did, 1, CA, by_feature=self.AVG, leave_out_lone=True)
+        self.assertEqual((len(fr), fr.attrs["stale"]), (600, ""))
+        fl = self.ws.refined_lines_site(did, 1, CA, by_feature=self.AVG, leave_out_lone=True)      # a grid set: empty, no error
+        self.assertEqual(len(fl), 0)
+        with self.assertRaises(DataError):
+            self.ws.propose_scales(did, 1, carearea=CA, leave_out_lone=True)
+        print("\n[W15 lone] R: by_feature %s keeps ROW 0..%d (%d rows); left out: ROW 0..%d (%d rows); %s" % (
+            self.AVG, int(every["ROW"].max()), len(every), int(pos["ROW"].max()), len(pos), pos.attrs["lone_note"]))
+
+
+class LoneRuleTest(unittest.TestCase):
+    """The rule itself on small grids (no workspace): exactly one point in the typical site, others full."""
+
+    @staticmethod
+    def run_rule(points, n_sites=3):
+        import types
+        from semlab.data import store
+        rows = []
+        for s in range(n_sites):
+            for (r, c) in points:
+                rows.append((s, r, c))
+        a = np.array(rows, dtype=np.int64)
+        book = types.SimpleNamespace(df=pd.DataFrame({"SITE": a[:, 0]}), _lone={})
+        keep = np.ones(len(a), dtype=bool)
+        return store._lone_cut(book, "t", keep, a[:, 1], a[:, 2]), a
+
+    def test_a_lone_row_and_column(self):
+        pts = [(r, c) for r in range(6) for c in range(5) if r != 3 and c != 2]       # rows 0-5 but 3, columns but 2
+        pts += [(3, 2)]                                                            # one point on row 3 AND column 2
+        # the lone point must have its own row (3) and own column (2): the 5x4 grid's rows hold 4, columns 5
+        lone, a = self.run_rule(pts)
+        self.assertEqual([x[0] for x in lone.rows], [3])
+        self.assertEqual([x[0] for x in lone.cols], [2])
+        self.assertEqual(int(lone.drop.sum()), 3)                                  # one a site
+        self.assertEqual(int(lone.row[lone.keep].max()), 4)                        # 0..4 on what stays
+        self.assertEqual(int(lone.col[lone.keep].max()), 3)
+
+    def test_two_points_on_a_row_are_not_lone(self):
+        pts = [(r, c) for r in range(5) for c in range(6)] + [(7, 0), (7, 1)]
+        lone, a = self.run_rule(pts)
+        self.assertEqual((lone.rows, int(lone.drop.sum())), ([], 0))
+
+    def test_a_sparse_grid_leaves_nothing_out_and_says_so(self):
+        lone, a = self.run_rule([(i, i) for i in range(6)])                          # one point on every row and column
+        self.assertEqual(int(lone.drop.sum()), 0)
+        self.assertTrue(lone.words_none.startswith("Nothing left out: the grid has no full row or column"))
+        self.assertTrue(bool(lone.keep.all()))
+
+    def test_the_sentence_places_the_row_in_the_new_numbering(self):
+        from semlab.data import store
+        pts = [(r, c) for r in range(6) for c in range(5)] + [(6, 9)]                 # lone: below the last row, own column
+        lone, a = self.run_rule(pts)
+        self.assertEqual(store._lone_words(lone, 1),
+                         "1 position on a row of its own, after row 5 and a column of its own, after column 4: left out.")
+        self.assertEqual(store._lone_words(lone, 0), "No position of this site is on a row or column of its own.")
+
+
 if __name__ == "__main__":
     unittest.main()

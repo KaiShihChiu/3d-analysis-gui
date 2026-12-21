@@ -218,6 +218,10 @@ def differences(then: Optional[Mapping], now: Optional[Mapping], there: str = "t
          lambda v: "none" if v is None else "%g x %g" % tuple(v))
     pair("the x polarity", p.get("polarity_x"), q.get("polarity_x"), lambda v: "not kept" if v is None else v)
     pair("the y polarity", p.get("polarity_y"), q.get("polarity_y"), lambda v: "not kept" if v is None else v)
+    for key, what in (("leave_out_y", "the lines left out"), ("leave_out_x", "the gaps left out")):
+        pair(what, p.get(key), q.get(key), lambda v: ", ".join("%g" % x for x in v) if v else "none")
+    for key, what in (("shift_y", "the lines' shift"), ("shift_x", "the gaps' shift")):
+        pair(what, p.get(key), q.get(key), lambda v: "%d" % v if v else "none")
     pair("the check feature", p.get("check"), q.get("check"), lambda v: v or "none")
     pair("the pixel size", p.get("pixel_nm"), q.get("pixel_nm"), lambda v: "unknown" if v is None else "%g nm" % v)
     da, db = fingerprint_depth(then), fingerprint_depth(now)
@@ -319,11 +323,19 @@ class ImageRecipe:
         """The pixel mode of the images the recipe was made on ('' for a recipe kept before W12: unknown)."""
         return fingerprint_depth(self.fingerprint)
 
+    def say(self) -> Dict[str, Any]:
+        """The user's say kept with the recipe's placing ROIs (W15-data-store-say), under `CsvJob`'s keys: leave_out_y,
+        leave_out_x (tuples of floats), shift_y, shift_x (ints); empty / 0 for a recipe made before, or without lines."""
+        s = ((self.payload.get("rois") or {}).get("say")) or {}
+        return {"leave_out_y": tuple(float(v) for v in s.get("leave_out_y") or ()), "shift_y": int(s.get("shift_y") or 0),
+                "leave_out_x": tuple(float(v) for v in s.get("leave_out_x") or ()), "shift_x": int(s.get("shift_x") or 0)}
+
     def job_arguments(self) -> Dict[str, Any]:
         """What a batch job needs beyond what `apply_recipe` puts in the store, as plain data: structure, channel,
         point, the refine arguments (strip_half, min_match, min_amp, centre_level, smooth_px, x_pitch, args), the
         polarities, check feature, nm per pixel, and the features' channels, norm, reference, refined_only, `roiset`
-        (exact)."""
+        (exact), and (W15-data-store-say) the user's say leave_out_y, leave_out_x, shift_y, shift_x under `CsvJob`'s keys
+        (`CsvJob(**arguments)` takes them as they are)."""
         fp = self.fingerprint
         out = {"structure": fp.get("structure"), "channel": fp.get("channel"), "carearea": self.carearea}
         out.update(dict(fp.get("refine") or {}))
@@ -334,6 +346,7 @@ class ImageRecipe:
         out.update({"channels": list(f.get("channels") or []), "norm": f.get("norm"), "reference": f.get("reference"),
                     "refined_only": f.get("refined_only"), "roiset": self.payload.get("roiset"),
                     PIXEL_MODE: fingerprint_depth(fp)})
+        out.update(self.say())
         return out
 
 

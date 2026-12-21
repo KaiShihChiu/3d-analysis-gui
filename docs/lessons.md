@@ -3321,3 +3321,59 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261221-173046-438000#0bbb329ce9
+
+## L-475 — 2026-12-21 — [crew-builder-ml] A rank-by-present-rows kind parity looked right on equal count
+- What: [crew-builder-ml] A rank-by-present-rows kind parity looked right on equal counts and collapsed to one kind when a middle row had no point => rule: a feature that lets rows go missing is tested by leaving a middle row out and by running the same test with the new code switched off to see it fail.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-174618-bc6a23#0ac342a5a6
+
+## L-476 — 2026-12-21 — [crew-builder-ml] A stored "15th line" went one off when a moved image gained a
+- What: [crew-builder-ml] A stored "15th line" went one off when a moved image gained a bump at its edge => rule: store a user's pick of a found peak as a place measured from the site's own comb (pixels), never as an ordinal in the found list.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-174618-bc6a23#c09823d00c
+
+## L-477 — 2026-12-21 — [crew-builder-ml] On evenly spaced lines the run of a comb is a tie that a per-s
+- What: [crew-builder-ml] On evenly spaced lines the run of a comb is a tie that a per-site noise draw broke differently on each site, so one shift number could not serve all sites => rule: break a tie of equal runs by something the same on every site (height, then the most centred), and report how many runs fit.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-174618-bc6a23#4f599a32a7
+
+## L-478 — 2026-12-21 — [crew-builder-data] main's guess and my first conclusion both named a shape, not
+- What: [crew-builder-data] main's guess and my first conclusion both named a shape, not the owner's: I tested a separate average group, which never leaves [cut here: 7 of 406 characters] => rule: when the owner states a fact about the data, build the fixture from every fact (here: other features -999 on the centre row AND the average's column filled elsewhere) and probe each candidate shape before the hand-back says what a fix covers.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-180835-9eda33#31b5e5af0a
+
+## L-479 — 2026-12-21 — [crew-builder-data] A new module constant named STRUCTURE shadowed schema.STRUCT
+- What: [crew-builder-data] A new module constant named STRUCTURE shadowed schema.STRUCTURE (the TEM column name) in store.py and failed 76 tests, found only by the whole check => rule: before a new module-level name in store.py, Grep the file's imports for it, and run test_store before the whole check.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-180835-9eda33#dbda6c05ca
+
+## L-480 — 2026-12-21 — [crew-steward] A rule heading's `Why (L-n ...)` was rejected by --check, which n
+- What: [crew-steward] A rule heading's `Why (L-n ...)` was rejected by --check, which needs a literal `Why:` => rule: start every rule's reason line with `Why:`.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-183905-ad97a1#ba19006961
+
+## L-481 — 2026-12-21 — [crew-builder-data] The first full run of the new lone tests passed at once, so
+- What: [crew-builder-data] The first full run of the new lone tests passed at once, so I tested the sparse-grid case on a fake book (SimpleNamespace) rather than a csv: it needs no fixture => rule: a pure rule on arrays gets its edge cases (sparse, two points, lone at the end) on a fake book before a csv fixture is built.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-184041-cca4b2#afda9716e7
+
+## L-482 — 2026-12-21 — [crew-builder-data] A stored ROI row gained a column: `propose_rois` read the cs
+- What: [crew-builder-data] A stored ROI row gained a column: `propose_rois` read the csv name by position (r[9]) after the column list grew => rule: when a SELECT column list used by position grows, Grep every index into it (here propose_rois) in the same edit.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-184041-cca4b2#19ed5133ea

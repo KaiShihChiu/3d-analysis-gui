@@ -167,3 +167,31 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-064000-0b4d5a#393c3d2786
+
+## L-457 — 2026-12-20 — [crew-builder-data] The check's 540 s test limit was exceeded (suite 640 s alone
+- What: [crew-builder-data] The check's 540 s test limit was exceeded (suite 640 s alone) while builder-ml ran at the same time => rule: when the check prints a time-out only, run the discover command alone, quote both lines and ask for a quiet rerun, never call it a pass.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261220-215423-1daf22#54ef67637c
+
+## L-465 — 2026-12-21 — [crew-builder-data] The last run named the 140 s of set-up as "generated more th
+- What: [crew-builder-data] The last run named the 140 s of set-up as "generated more than once" and the plan item named sharing a workspace (75 s), but the profile sho [cut here: 62 of 462 characters] => rule: split the wall time by the timing result class (per test and per class set-up) and by a profile of the biggest test before choosing what to share; run independent heavy set-ups (trees) in child processes while the first tests run.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-005647-d45646#3f778242db
+
+## L-466 — 2026-12-21 — [crew-builder-data] The two csv_label proofs spent 13 of 23 s in pandas' `assert
+- What: [crew-builder-data] The two csv_label proofs spent 13 of 23 s in pandas' `assert_frame_equal` over object and categorical columns, not in the product => rule: profile a slow proof test before touching its fixtures; a faster equality read is allowed only with the pandas assertion kept as its fall-back and a test with one planted difference of each kind.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-005647-d45646#c21e82d55d
+
+## L-474 — 2026-12-21 — [crew-builder-data] The brief's hypothesis (an extra row counted) did not hold f
+- What: [crew-builder-data] The brief's hypothesis (an extra row counted) did not hold for the layer's own ROW / COL labels: the average joins row 0 / column 0 instead, and only a coordinates-only reader counts 31 => rule: reproduce the claimed count with each reader's own input before naming the cause; say which reader differs.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173046-438000#0bbb329ce9

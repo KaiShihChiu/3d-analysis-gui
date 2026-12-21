@@ -27,3 +27,24 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261218-074036-e932a8#7a7bae5b75
+
+## L-433 — 2026-12-18 — [crew-builder-data] Two tools.synth trees (8 and 16-bit, same csv names) scanned
+- What: [crew-builder-data] Two tools.synth trees (8 and 16-bit, same csv names) scanned into one workspace left every dataset without linked image rows (`_site_image_rows` empty) => rule: a test that needs two fixture trees with the same csv names takes one workspace per tree and passes records (an `ImageRecipe`) between them.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-202803-65cb91#d4b2f82efc
+
+## L-438 — 2026-12-18 — [crew-builder-data] A fixture workspace of qa's preset shows no image channels u
+- What: [crew-builder-data] A fixture workspace of qa's preset shows no image channels until `summarise_sem` links the csv's image folders => rule: a test that reads a csv's channels calls `summarise_sem(did)` first and takes site numbers from `site_channels`, not from assumption.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261218-215607-19b24b#71eb65fa20
+
+## L-478 — 2026-12-21 — [crew-builder-data] main's guess and my first conclusion both named a shape, not
+- What: [crew-builder-data] main's guess and my first conclusion both named a shape, not the owner's: I tested a separate average group, which never leaves [cut here: 7 of 406 characters] => rule: when the owner states a fact about the data, build the fixture from every fact (here: other features -999 on the centre row AND the average's column filled elsewhere) and probe each candidate shape before the hand-back says what a fix covers.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-180835-9eda33#31b5e5af0a

@@ -97,6 +97,26 @@ Why: semlab/ui/members.py imported `_member_labels`, `_combine_members` and `gro
 
 Example: W3-data-collection-plan made the public calls (`Workspace.collection_plan`, `load_sem_member`, `CollectionPlan`), and since W3-ui-align-large members.py imports no private name of semlab.data (contracts 1.6); `_member_labels` and `_combine_members` are now used by features.py and store.py only. A Grep for the name over semlab/ and tests/ is what tells the next case.
 
+### A new key in a stored or hashed record is added only when known, so old digests stay
+
+Leave the field out of the text when it is unknown, so every old digest is unchanged. Compare old against new with a helper that leaves the new key out when one side lacks it, and pin the old digest from a scratch copy of the old code.
+
+Why: (L-434 is a stub: the archive holds only its What) a new key in a stored or hashed record would change every old digest.
+
+Example: run 20261218-202803-65cb91 met it (its handoff: .claude/crew/.state/handoffs/20261218-202803-65cb91.md); the record is not named in the archive.
+
+Lessons: L-434
+
+### Before a new module-level name in store.py, Grep the file's imports for it, and run test_store before the whole check
+
+A new module constant can shadow a name imported from `schema`. Grep store.py's imports for the name first, then run one module that imports many schema names (tests/data/test_store.py) before the whole check.
+
+Why: (L-473, L-479 are stubs) a new constant named STRUCTURE shadowed `schema.STRUCTURE` (the TEM column name) in store.py and failed 76 tests, found only by the whole check.
+
+Example: runs 20261221-173046-438000 and 20261221-180835-9eda33 both lost a whole-check run to that one name.
+
+Lessons: L-473, L-479
+
 ## Before hand-back
 
 - Grep of tests/ for every old column, guard input, message text and old literal value returns only updated asserts.
