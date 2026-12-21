@@ -236,8 +236,8 @@ def write_rows(path: str, header: Sequence[str], rows: Sequence[Sequence[str]], 
 READ_ON = "read_on"
 READ_ON_NAME = "curve the peaks are read on"
 READ_ON_INK = "#6e6e6e"           # W14-ui-small-fixes: darker than #8c8c8c, still lighter than the profile's slate
-READ_ON_WIDTH = 0.75              # 1.5 x the 0.5 of before: readable at 2400 x 800 beside the raw profile
-READ_ON_AXIS_TITLE = "Read-on curve (detrended)"   # for the right axis once `semlab.plot` can title it (a request)
+READ_ON_WIDTH = 1.0               # 2 px at 2400 x 800 (0.75 also 2): seen beside the raw profile, under it
+READ_ON_AXIS_TITLE = "Read-on curve (detrended)"   # the right axis' title (shown only while a series is on that axis)
 
 
 def read_on_curve(values: Any, axis: str, polarity: Optional[str], smooth_px: Optional[float],
@@ -470,7 +470,8 @@ def profile_series(c: Dict[str, Any], point: str) -> List[Any]:
     if ro is not None and len(ro) == len(v) and np.isfinite(np.asarray(ro, dtype=np.float64)).any():
         # its values are detrended (and turned over for a dark profile): its own scale, the chart's right axis, so the raw
         # profile keeps the left one whole
-        out.append(LineSeries(READ_ON, np.asarray(ro, dtype=np.float64), u, color=READ_ON_INK, width=READ_ON_WIDTH, axis="right"))
+        out.append(LineSeries(READ_ON, np.asarray(ro, dtype=np.float64), u, color=READ_ON_INK, width=READ_ON_WIDTH, axis="right",
+                              plain=True))
         # the chart lists emphasised series only and draws those thick: its legend entry is a series of no values (the right
         # axis' tick labels take its grey; the legend cuts a name over 28 letters), the thin line itself is the one above
         out.append(LineSeries(READ_ON_NAME, np.full(len(v), np.nan), u, color=READ_ON_INK, width=READ_ON_WIDTH, emphasis=True,
@@ -504,6 +505,13 @@ def unit_words(nm: Optional[float]) -> str:
     return "pixel; 1 pixel = %g nm" % nm if nm else "pixel; the pixel size is not known"
 
 
+def has_read_on(c: Dict[str, Any]) -> bool:
+    """True when `profile_series` draws the read-on curve (a right axis then exists and gets its title)."""
+    import numpy as np
+    ro = c.get("read_on")
+    return bool(ro is not None and len(ro) == len(c["values"]) and np.isfinite(np.asarray(ro, dtype=np.float64)).any())
+
+
 def render_profile(chart: Any, c: Dict[str, Any], point: str) -> Any:
     """Draw one profile on `chart` (a LineChart that was never mapped, `PNG_SIZE`) and return its Pillow image
     (`Chart.render_image`, scale 2: 2400 x 800 px). Tk thread. The image
@@ -514,7 +522,8 @@ def render_profile(chart: Any, c: Dict[str, Any], point: str) -> Any:
         chart.set_series(profile_series(c, point))
         chart.set_title(c["title"])
         chart.set_axis_labels("Image %s (%s)" % ("x" if c["axis"] == "x" else "y", unit_words(nm)),
-                              "Mean gray value (%s projection)" % c["axis"])
+                              "Mean gray value (%s projection)" % c["axis"],
+                              READ_ON_AXIS_TITLE if has_read_on(c) else "", y_right_color=READ_ON_INK)
     return chart.render_image(2)
 
 

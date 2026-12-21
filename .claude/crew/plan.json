@@ -7533,19 +7533,35 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-21T07:22:23",
       "answers": [
-        "E-653"
+        "E-653",
+        "E-656"
       ],
       "parts": [
         {
           "n": "1",
           "text": "E-653: the saved profile picture shows \"Read-on curve (detrended)\" rotated beside the right ticks in `#6e6e6e` and the legend right of it.",
-          "state": "open",
+          "state": "done",
           "from": "E-653"
+        },
+        {
+          "n": "2",
+          "text": "E-656: the saved profile picture shows a `#6e6e6e` read-on line and \"Read-on curve (detrended)\" rotated beside the right ticks in `#6e6e6e`, the legend right of it.",
+          "state": "done",
+          "from": "E-656"
         }
-      ]
+      ],
+      "started": "2026-12-21T08:29:55",
+      "runsBefore": 228,
+      "runs": [
+        "20261221-082955-431a26"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-21T09:03:24",
+      "note": "right axis titled, plain read-on line; viewed both PNGs; integration passed"
     },
     {
       "id": "W14-plot-right-title",
@@ -7576,6 +7592,27 @@
       "achieved": 1,
       "closed": "2026-12-21T08:29:28",
       "note": "right-axis title, plain line flag, quiet Tk roots in tests/plot; 3 check runs with 0 violations; integration passed"
+    },
+    {
+      "id": "W14-plot-legend-swatch",
+      "role": "builder-plot",
+      "title": "A legend swatch as thin as the line it names (the read-on curve's is about 6 px for a 2 px line)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-21T08:49:01",
+      "answers": [
+        "E-658"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-658: a legend entry of a no-values emphasised series can take the plain line's thickness (or the profile PNG's read-on swatch matches its 2 px line).",
+          "state": "open",
+          "from": "E-658"
+        }
+      ]
     }
   ]
 }

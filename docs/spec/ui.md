@@ -937,7 +937,7 @@ features" is the main tab after Images (`tabs/imgfeat.py`). Judged at 1920 x 108
 - Tests: `tests/ui/test_profile_save.py`, `test_lines_rest.py`, `test_imgfeat.py`. Captures:
   `docs/crew/roles/builder-ui/captures/W13-profile-export/` and `W14-follow-ups/`.
 - Known: with a condition that keeps no row the empty table still says "Choose a TEM in the data
-  scope"; the right axis of the saved PNG has no title; nothing here was run on real images.
+  scope"; the legend swatch of the read-on curve is thicker than its line; nothing here was run on real images.
 
 ### 7.6 What is not built on these pages
 

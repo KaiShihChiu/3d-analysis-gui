@@ -455,9 +455,10 @@ class WordsAndFilesTest(unittest.TestCase):
         got = [s for s in ser if s.name == "read_on"]
         self.assertEqual(len(got), 1, [s.name for s in ser])
         self.assertEqual((got[0].axis, got[0].color, got[0].line, got[0].emphasis), ("right", ps.READ_ON_INK, True, False))
-        self.assertLess(got[0].width, 1.0)
-        # W14-ui-small-fixes: readable at 2400 x 800: 1.5 x the 0.5 it had, and darker than the #8c8c8c it had
+        self.assertTrue(got[0].plain)
+        # W14-ui-read-on-axis: 2 px at 2400 x 800 (1.0), not heavier than the raw profile (width 0.6 / 1.0, emphasised)
         self.assertGreaterEqual(got[0].width, 0.75)
+        self.assertLessEqual(got[0].width, 1.0)
         self.assertLess(int(ps.READ_ON_INK[1:3], 16), 0x8c)
         self.assertEqual(ps.READ_ON_INK[1:3], ps.READ_ON_INK[3:5])       # a grey
         self.assertTrue(np.allclose(np.asarray(got[0].y), c["read_on"]))

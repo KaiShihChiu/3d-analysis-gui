@@ -1,26 +1,25 @@
 ## as of
-- run 20261221-065438-3b3f54 (written by the hook at the hand-back)
-- 2026-12-21, W14-ui-small-fixes (run id written by the hook at the hand-back)
+- run 20261221-082955-431a26 (written by the hook at the hand-back)
+- 2026-12-21, W14-ui-read-on-axis (run id written by the hook at the hand-back)
 ## did
-- **W14-ui-small-fixes**. Nothing is committed.
-- **1, done** (Against TEM empty text): `posfeat_jobs.tem_empty_text(tem_id, meta, exc, where)` with `EMPTY_NO_TEM` (the present words, no TEM chosen), `EMPTY_NO_ROW` ('The Rows condition keeps no row of this csv: change or clear "Rows" in the data scope'), `EMPTY_NO_COLUMN` (names a column the csv lacks, same advice); any other reason is `meta["reason"]` (no alignment, TEM of another csv, no row with every column) or "Not read: ..." for an error with no Rows condition. The page sets it in `_tem_built` / `_tem_failed` (`_tem_asked` remembers the TEM and the condition). Fixed slot (D-55): `VirtualTable.cut_empty` (new, default False; set on the TEM table only) cuts the empty text to the body's width with an ellipsis, `empty_whole()` is the whole, `cell_tip` gives it as the tip over an empty body. `page_state` has `tem_empty` and `tem_empty_shown`. Tests: `test_lines_rest.test_8ab_the_empty_text_of_each_state` (every state's words, pure), `test_8aa` (the page: keeps no row, a missing column, a long text cut with "..." and whole in `cell_tip`).
-- Note: with no TEM chosen the table is not empty (the csv's reference rows read "no TEM chosen"), so there the empty text only shows when the csv has no features; the head line says "No TEM is chosen." as before.
-- **2, half done**: grey curve readable: `READ_ON_INK` #8c8c8c to #6e6e6e, `READ_ON_WIDTH` 0.5 to 0.75 (1.5 x), line and legend entry; left axis range and marks unchanged (40 to 70; marks as before). Right-axis title NOT done: `semlab.plot.LineChart` has no right-axis title (`set_axis_labels(x, y)` only; the right axis' ticks are drawn in `_draw_decor`, no label), see Requests. `READ_ON_AXIS_TITLE = "Read-on curve (detrended)"` is ready in `profile_save.py` for when it can be set. I did not overdraw the PNG with Pillow (the gap between the tick labels and the legend is about 70 px of 2400, it would collide). Test: `test_the_curve_read_on_...` asserts width >= 0.75 and a grey darker than #8c.
-- Pictures `docs/crew/roles/builder-ui/captures/W14-small-fixes/`: `posfeat_tem_rows_keeps_none_1920x1080.png` (and 2048x1152): the new words in the table, the head line sentence in its slot, nothing moved; `before_profile_LOT10_W01_LE500_site1_y.png` / `_x.png` (the code of W14-ui-follow-ups) and `after_...` (the same save). Read: the grey curve is clearly visible now at 2400 x 800 and stays under the slate raw profile; the right axis still has no title.
+- **W14-ui-read-on-axis**. Nothing is committed.
+- **Part 1 (E-653), done**: `render_profile` passes `READ_ON_AXIS_TITLE` and `y_right_color=READ_ON_INK` in the same `batch()` as `set_series` (`""` when `has_read_on(c)` is false, new helper in `profile_save.py`, so no title without the curve; the plot shows it only with a right series anyway).
+- **Part 2 (E-656), done**: the read-on series is `LineSeries(READ_ON, ..., color=READ_ON_INK, width=READ_ON_WIDTH, axis="right", plain=True)`; `READ_ON_WIDTH` 0.75 -> 1.0 (2 px at 2400 x 800, as builder-plot measured). Legend entry (emphasised, no values, outside the plot) unchanged. Left range, marks, title, csv unchanged.
+- Test `test_the_curve_read_on_is_a_thin_grey_line_on_its_own_axis` now asserts `plain` and 0.75 <= width <= 1.0.
+- Pictures in `docs/crew/roles/builder-ui/captures/W14-read-on-axis/`: `before_*` (copy of W14-small-fixes after), `after_*` y and x, and the csv files. What I see:
+  - y after: the grey line is clearly visible, 2 px, drawn under the slate profile; the right title "Read-on curve (detrended)" stands rotated in grey beside the ticks, clear of the tick labels and of the legend (about 70 px to the legend); the raw profile is still the heaviest line.
+  - x after: same: grey line clearly visible (the 2 px wave between the slate squares), title clear of ticks and legend, the profile heaviest.
+  - One thing to know: the legend swatch for "curve the peaks are read on" is the chart's emphasised swatch (about 6 px thick, grey) while the line is 2 px: the colour matches, the thickness does not. It is drawn by the plot for emphasised entries; I cannot make it thinner from the UI.
 ## checks
-- Python 3.8.20 `.venv`, `SEMLAB_BACKGROUND=1`, each module in its own process: `test_lines_rest` `Ran 16 tests in 49.870s` OK; `test_profile_save` `Ran 19 tests in 39.244s` OK; `test_layout_stable` `Ran 30 tests in 154.623s` OK; `test_imgfeat` `Ran 11 tests in 25.571s` OK.
-- `checks/builder-ui.py` (once, to a log): `Ran 396 tests in 900.858s` / `OK` / `[background] 14367 window poll(s), 0 violation(s)` / `OK (builder-ui)`; desktop scan 42 files 0 findings, shadow scan 75 files 0, groupby scan 80 files 0. `test_images.LargeGridTest.test_scroll_20000` did not fail this time.
-- No window of mine in the foreground (background mode, cloaked); no process left.
+- Python 3.8 `.venv`, `SEMLAB_BACKGROUND=1`: `tests.ui.test_profile_save` in its own process: `Ran 19 tests in 39.751s` / `OK` (the save stall budget met: no tick over 50 ms, idle p95 6.0/6.5 ms).
+- `checks/builder-ui.py` once: `Ran 396 tests in 895.788s` / `OK` / `[background] 14344 window poll(s), 0 violation(s)` / `OK (builder-ui)`; desktop scan 42 files 0 findings, shadow 75 files 0, groupby 80 files 0. `test_images.LargeGridTest.test_scroll_20000` met (gap max 10 ms).
+- No window of mine in the foreground; no process left.
 ## left
-- The right-axis title (request below).
-- Not seen: 1280x775 capture of the TEM empty state (the layout test passed), 100 % dpi; the empty text was not cut in the 1920x1080 capture (it fits the 800 px table): the cut is proven by the test with a long text, not seen on a real long reason.
-- The x csv's `read_on` is on a right axis scaled to its own range (as before).
+- The legend swatch thickness differs from the line (see above); a plot-side matter if wanted.
+- No new test asserts the title in the PNG; the capture shows it (a pixel test would be new work).
 ## Discovered
-- `semlab/ui/posfeat_jobs.py`: `tem_empty_text`, `EMPTY_NO_TEM/ROW/COLUMN`. `tabs/posfeat_page.py`: `_tem_asked`, `tem_table.cut_empty`, `cell_tip` empty case, page_state `tem_empty`, `tem_empty_shown`. `widgets/virtualtable.py`: `cut_empty`, `empty_whole()`.
-- `semlab/ui/profile_save.py`: `READ_ON_WIDTH`, `READ_ON_AXIS_TITLE` (unused until the plot can title a right axis).
-- tests: `test_lines_rest.test_8ab_...`; `test_8aa` has the empty-text steps. `test_profile_save.test_9_` with `SEMLAB_CAPTURE_DIR` overwrites `before_*` of that dir with the no-curve save: copy the picture you want as "before" elsewhere first.
+- `semlab/ui/profile_save.py`: `has_read_on(c)`, `READ_ON_WIDTH` 1.0, `READ_ON_AXIS_TITLE` now used in `render_profile`; the read-on `LineSeries` has `plain=True`.
 ## Requests
-- to builder-plot: `LineChart` has no title for the right axis (only `set_axis_labels(x, y)`; `_draw_decor` draws the right ticks, colour of the first emphasised right series, no label, and `_right_axis_width` / `_margins_extra` leave no room for one) => done when: a `LineChart` takes a right-axis title (e.g. `set_axis_labels(x, y, y_right="")`), drawn rotated beside the right tick labels in the same grey as the ticks, its room counted in `_margins_extra` so the legend stays outside the plot, in the on-screen chart and `render_image`; then builder-ui passes `READ_ON_AXIS_TITLE` in `render_profile`.
+- to builder-plot: the legend swatch of an emphasised series is about 6 px for width 1.0 while a plain line of the same width is 2 px => done when: a legend entry of a no-values emphasised series can take the plain line's thickness (or the profile PNG's read-on swatch matches its 2 px line).
 ## Lessons
-- `test_9_` with `SEMLAB_CAPTURE_DIR` overwrote the "before" picture I had just moved into place, since the test writes its own no-curve "before_" there => rule: copy a before picture out of the capture dir (or set the dir to scratch) before any rerun of a test that writes the same names, and regenerate from the old constants only in scratch.
-- A shell `cd` plus a relative or `$VAR` path made the owned-path guard refuse a capture-dir write => rule: name capture paths whole from the drive root, no `cd`, no variable.
+- none
