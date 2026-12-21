@@ -1063,6 +1063,9 @@ def _anchors_resolve_alike(sources, grid_w, grid_k) -> bool:
 SITE_COLUMNS = [SRCROW, LOTID, WAFERID, XINDEX, YINDEX, SITE, CAREAREA, WAFERXREL, WAFERYREL, XLOCAL, YLOCAL, "group",
                 ROW, COL]
 SITE_BOOKS = 3     # books kept in memory per Workspace (each: one csv's rows of one care area, every feature)
+# W15-data-grid-rows: `group=STRUCTURE_GROUP` of the site calls = the rows of the structure group with most points (never a
+# site average); `group=None` = every row of the site, as before; any other string = a group's key
+STRUCTURE_GROUP = "structure"
 
 
 class _SiteBook(object):
@@ -1079,6 +1082,7 @@ class _SiteBook(object):
         stops = list(first[1:]) + [len(sites)]
         self.spans = {int(s): (int(a), int(b)) for s, a, b in zip(uniq, first, stops)}
         self.groups = [(g.key, g.name, g.layout) for g in facts.groups]
+        self.n_points = {g.key: int(g.n_rows) for g in facts.groups}
         self.pitch = (float(facts.pitch.pitch_x), float(facts.pitch.pitch_y))
         # the owner's scale question (D-50 answers): the spacing of neighbouring positions of each group's grid, x
         # (columns) and y (rows), in the csv's own units (median step between the grid's centres; NaN for a grid
@@ -4555,7 +4559,7 @@ class Workspace(RecipeMixin):
         return df
 
     def site_positions(self, dataset_id: int, site: int, carearea: Optional[str] = None,
-                       features: Optional[Sequence[str]] = None) -> pd.DataFrame:
+                       features: Optional[Sequence[str]] = None, group: Optional[str] = None) -> pd.DataFrame:
         """The positions of one site of SEM csv `dataset_id` in one care area, for the image viewer (D-50): one row
         per csv row of that site, in the csv's row order, with the columns SITE_COLUMNS (SRCROW, LOTID, WAFERID,
         XINDEX, YINDEX, SITE, CAREAREA, WAFERXREL, WAFERYREL: the physical position, XLOCAL, YLOCAL: in the die,
@@ -4573,6 +4577,14 @@ class Workspace(RecipeMixin):
         y: the die pitch), spacing {group key: (x, y)} (the step between neighbouring positions of the group's grid,
         NaN for one column or row), extent (x, y: max minus min of WAFERXREL and WAFERYREL over the site's rows, NaN
         for none), note. Every length is in the csv's own units: no unit is guessed.
+        `group` (W15-data-grid-rows): None is every row of the site (a site-average point included, as a point of its
+        own one-point group); `STRUCTURE_GROUP` the rows of the structure group (layout 'grid' or 'line') with the most points
+        in the care area (`structure_groups`; a tie: the first), never a site average's; a group's key that group's
+        rows (DataError for a key the csv lacks in the care area and for a site-average group). Then the frame holds
+        only those rows, in the same order and with the same columns; attrs `group` (the key; None for every row, ''
+        when the care area has no structure group: no row, `note` says it), `dropped` (the site's rows left out) and
+        the others as above (`extent` of the rows given). Placing, refining, proof and the position features stand
+        on the structure group's rows; the ROW and COL of its rows are its grid's.
         Cost: the first call for a csv and care area builds its book from the caches (the collection facts and the
         table cache; cold, the csv is read and the facts built, as the Alignment tab's first read); later calls of
         any site slice it (SITE_BOOKS books are kept in memory, per Workspace). [thread]"""
@@ -4589,22 +4601,29 @@ class Workspace(RecipeMixin):
                 out = pd.DataFrame({c: pd.Series([], dtype=object) for c in SITE_COLUMNS + want})
                 out.attrs.update({"dataset_id": int(dataset_id), "carearea": "", "site": int(site), "groups": [],
                                   "pitch": (float("nan"), float("nan")), "spacing": {},
-                                  "extent": (float("nan"), float("nan")),
-                                  "note": "The csv has no row of site %d." % int(site)})
+                                  "extent": (float("nan"), float("nan")), "group": None if group is None else "",
+                                  "dropped": 0, "note": "The csv has no row of site %d." % int(site)})
                 return out
             ca = areas[0]
         book = self._site_book(int(dataset_id), ca)
         lack = [f for f in want if f not in book.features]
         if lack:
             raise WorkspaceError("The csv has no feature %s (in care area %s)." % (", ".join(lack), ca or "(none)"))
+        key, gnote = self._group_choice(book, group, ca)
         span = book.spans.get(int(site))
         cols = SITE_COLUMNS + want
+        dropped = 0
         if span is None:
             out = book.df.iloc[0:0][cols].copy()
             note = "The csv has no row of site %d in care area %s." % (int(site), ca or "(none)")
         else:
             out = book.df.iloc[span[0]:span[1]][cols].reset_index(drop=True)
             note = ""
+            if key is not None:
+                keep = out["group"].to_numpy(dtype=object) == key
+                dropped = int((~keep).sum())
+                out = out.loc[keep].reset_index(drop=True)
+        note = note or gnote
         if len(out):
             x, y = out[WAFERXREL].to_numpy(), out[WAFERYREL].to_numpy()
             extent = (float(np.nanmax(x) - np.nanmin(x)), float(np.nanmax(y) - np.nanmin(y)))
@@ -4612,7 +4631,60 @@ class Workspace(RecipeMixin):
             extent = (float("nan"), float("nan"))
         out.attrs.update({"dataset_id": int(dataset_id), "carearea": ca, "site": int(site),
                           "groups": list(book.groups), "pitch": book.pitch, "spacing": dict(book.spacing),
-                          "extent": extent, "note": note})
+                          "extent": extent, "group": key, "dropped": dropped, "note": note})
+        return out
+
+    @staticmethod
+    def _structure_key(book: _SiteBook) -> str:
+        """The key of the structure group with the most points of the book's care area ('' when it has none); a tie
+        goes to the first of the groups' order."""
+        best, top = "", -1
+        for key, _name, layout in book.groups:
+            if layout != "site" and book.n_points.get(key, 0) > top:
+                best, top = key, book.n_points.get(key, 0)
+        return best
+
+    def _group_choice(self, book: _SiteBook, group: Optional[str], ca: str) -> Tuple[Optional[str], str]:
+        """(the group key the rows are cut to, a note): None for every row; STRUCTURE_GROUP the structure group with most
+        points ('' and its words when the care area has none); a key that group (DataError: a key the csv lacks, a
+        site-average group)."""
+        if group is None:
+            return None, ""
+        if group == STRUCTURE_GROUP:
+            key = self._structure_key(book)
+            if key:
+                return key, ""
+            return "", ("The csv has no structure group in care area %s: its positions are site averages only, there "
+                        "is no grid to place." % (ca or "(none)"))
+        for key, name, layout in book.groups:
+            if key == group:
+                if layout == "site":
+                    raise DataError("Group %s (%s) of care area %s is a site average: it has one position a site and "
+                                    "is never a grid to place; choose a structure group." % (
+                                        name, key, ca or "(none)"))
+                return key, ""
+        raise DataError("The csv has no group %r in care area %s (it has %s)." % (
+            group, ca or "(none)", ", ".join("%s" % k for k, _n, _l in book.groups) or "none"))
+
+    def structure_groups(self, dataset_id: int, carearea: Optional[str] = None) -> pd.DataFrame:
+        """W15-data-grid-rows: the location groups of SEM csv `dataset_id` in one care area (`carearea` None: the
+        csv's only one, DataError naming them when it has two), for the choice of the group a placement stands on:
+        columns key, name ('G1' ...), layout ('grid', 'line', 'site'), n_points (the csv's rows of the group in the
+        care area, over every site), positions_per_die and chosen (True for the one `site_positions(group=STRUCTURE_GROUP)`
+        reads: the structure group with most points; none when the care area has no structure group). In the facts'
+        order. attrs: dataset_id, carearea, chosen (its key, '' for none). [thread]"""
+        self._need("sem_dataset", dataset_id, "SEM dataset")
+        ca = self._csv_carearea(dataset_id, carearea)
+        book = self._site_book(int(dataset_id), ca)
+        chosen = self._structure_key(book)
+        ppd = {g.key: int(g.positions_per_die) for g in book.facts.groups}
+        out = pd.DataFrame({"key": [g[0] for g in book.groups], "name": [g[1] for g in book.groups],
+                            "layout": [g[2] for g in book.groups],
+                            "n_points": [book.n_points.get(g[0], 0) for g in book.groups],
+                            "positions_per_die": [ppd.get(g[0], 0) for g in book.groups]},
+                           columns=["key", "name", "layout", "n_points", "positions_per_die"])
+        out["chosen"] = [bool(chosen) and g[0] == chosen for g in book.groups]
+        out.attrs.update({"dataset_id": int(dataset_id), "carearea": ca, "chosen": chosen})
         return out
 
     def _site_careareas(self, dataset_id: int) -> Dict[int, List[str]]:
@@ -4840,7 +4912,7 @@ class Workspace(RecipeMixin):
     def placed_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
                     features: Optional[Sequence[str]] = None, image_size: Optional[Sequence[int]] = None,
                     placement: Optional[Placement] = None, site_offset: Optional[Sequence[float]] = None,
-                    refined=False) -> pd.DataFrame:
+                    refined=False, group: Optional[str] = None) -> pd.DataFrame:
         """`site_positions(dataset_id, site, carearea, features)` with the pixel of each position on the site's image:
         columns image_x, image_y (col, row of pixel centres; `placement.place`). `placement`: the stored one of the
         site's care area by default (WorkspaceError when none is stored); `site_offset`: the site's stored one by
@@ -4853,8 +4925,11 @@ class Workspace(RecipeMixin):
         refined_y (the refined pixel of each position, as stored: the level-2 point where not found; NaN without a
         stored point) and refined_found, and attrs["refined"] = {channel, best_point, set_at, stale}; a stale set or
         site gives NaN and False there, its words in attrs["refined"]["stale"] (never used silently); nothing stored:
-        NaN, False and attrs["refined"] None. [thread]"""
-        pos = self.site_positions(dataset_id, site, carearea=carearea, features=features)
+        NaN, False and attrs["refined"] None. `group` (W15-data-grid-rows): as `site_positions`: None every row,
+        STRUCTURE_GROUP the structure group's rows or a group's key; the reference point is then `site_centre` of those rows
+        (the same point as of every row where the other groups lie inside their extent), and the refined columns
+        follow the same rows. [thread]"""
+        pos = self.site_positions(dataset_id, site, carearea=carearea, features=features, group=group)
         ca = pos.attrs["carearea"]
         if placement is None:
             placement = self.placement(dataset_id, ca)
@@ -4910,7 +4985,7 @@ class Workspace(RecipeMixin):
         raise WorkspaceError("Site %d has no readable image in the csv's folders: pass image_size=." % int(site))
 
     def propose_scales(self, dataset_id: int, site: int, carearea: Optional[str] = None, image: Optional[str] = None,
-                       nm_per_px=None, unit: Optional[str] = None) -> ScaleProposal:
+                       nm_per_px=None, unit: Optional[str] = None, group: Optional[str] = None) -> ScaleProposal:
         """The scale candidates for site `site` of SEM csv `dataset_id` (D-50 answer 2; `placement.scale_candidates`),
         never stored: the site's positions in its care area (as site_positions reads them, every row), the image
         `image` (a path) or else the site's files in the csv's folders (the first that states a pixel size in its
@@ -4918,8 +4993,9 @@ class Workspace(RecipeMixin):
         its pixel size from its tags (`image_pixel_size`); `nm_per_px` typed by the user and `unit` ('um', 'mm')
         chosen by the user narrow them (both: exactly one). Each candidate's placement puts the site's centre on the
         image's centre. No image content is read. WorkspaceError when the site has no image and none is given;
-        DataError when it has no position. [thread]"""
-        pos = self.site_positions(dataset_id, site, carearea=carearea)
+        DataError when it has no position. `group` (W15-data-grid-rows): as `site_positions` (None every row; STRUCTURE_GROUP
+        the structure group's rows: the extent and pitch of the grid, not those of a site average among them). [thread]"""
+        pos = self.site_positions(dataset_id, site, carearea=carearea, group=group)
         if not len(pos):
             raise DataError(pos.attrs.get("note") or "The csv has no row of site %d." % int(site))
         if image is None:
@@ -5572,13 +5648,17 @@ class Workspace(RecipeMixin):
         return self.refined_points(dataset_id, ca, channel=req.channel, align=False)
 
     def refined_points(self, dataset_id: int, carearea: Optional[str] = None, channel: Optional[str] = None,
-                       sites: Optional[Sequence[int]] = None, align: bool = True) -> Optional[RefinedPoints]:
+                       sites: Optional[Sequence[int]] = None, align: bool = True,
+                       group: Optional[str] = None) -> Optional[RefinedPoints]:
         """The refined points stored for SEM csv `dataset_id`, care area `carearea` (None: the csv's only one) and
         `channel` (None: the set IMG_DX / IMG_DY read, else the latest stored), or None when none is stored. Every
         site's arrays (of `sites` when given), stale ones too: `stale` (the set) and each site's `stale` say why
         they are not to be used. `align`: each site's arrays in site_positions(dataset_id, site, carearea)'s row
         order (a position without a stored point: NaN, found False, stored False); else in the stored order.
-        Floats come back to the last bit. [thread]"""
+        `group` (W15-data-grid-rows): the rows `align` follows are those of `site_positions(..., group=group)` (None:
+        every row; STRUCTURE_GROUP: the structure group's); the points are kept by SRCROW, so a set stored over every row
+        of a site reads over the structure rows and a set stored over those reads over every row (the rest without a
+        stored point): no set goes stale by this. Floats come back to the last bit. [thread]"""
         ca = self._csv_carearea(dataset_id, carearea)
         sets = self._refine_sets(int(dataset_id), carearea=ca, channel=channel, load="all", sites=sites)
         if not sets:
@@ -5588,22 +5668,28 @@ class Workspace(RecipeMixin):
             rp = max(sets, key=lambda r: (r.set_at, r.set_id))
         if align and rp.sites:
             book = self._site_book(int(dataset_id), ca)
+            key, _note = self._group_choice(book, group, ca)
             rows_all = book.df[SRCROW].to_numpy(dtype=np.int64)
+            in_group = None if key is None else book.df["group"].to_numpy(dtype=object) == key
             for s, r in list(rp.sites.items()):
                 span = book.spans.get(int(s), (0, 0))
-                rp.sites[s] = aligned(r, rows_all[span[0]:span[1]])
+                rows = rows_all[span[0]:span[1]]
+                if in_group is not None:
+                    rows = rows[in_group[span[0]:span[1]]]
+                rp.sites[s] = aligned(r, rows)
         return rp
 
     def refined_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
-                     channel: Optional[str] = None) -> pd.DataFrame:
-        """One site's refined points as a frame in site_positions' row order: SRCROW, refined_x, refined_y (pixels),
+                     channel: Optional[str] = None, group: Optional[str] = None) -> pd.DataFrame:
+        """One site's refined points as a frame in site_positions' row order (`group`: that of
+        `site_positions(..., group=group)`, W15-data-grid-rows): SRCROW, refined_x, refined_y (pixels),
         dx_px, dy_px, dx_units, dy_units (the move from the csv's position), match, found, stored (the position has a
         stored point). `carearea`: None is the site's own (as site_positions). attrs: channel, best_point, set_at,
         made_by, version, stale ('' or why: the set's or the site's), placement, site_offset; an empty frame with
         attrs stale '' and channel None when nothing is stored. [thread]"""
         ca = self._site_carearea(dataset_id, site, carearea)
         cols = [SRCROW, "refined_x", "refined_y", "dx_px", "dy_px", "dx_units", "dy_units", "match", "found", "stored"]
-        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)])
+        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)], group=group)
         r = rp.sites.get(int(site)) if rp is not None else None
         if r is None:
             out = pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})
@@ -5620,8 +5706,9 @@ class Workspace(RecipeMixin):
         return out
 
     def refined_lines_site(self, dataset_id: int, site: int, carearea: Optional[str] = None,
-                           channel: Optional[str] = None) -> pd.DataFrame:
-        """D-57: one site of a refinement of the kind `lines` as a frame in site_positions' row order: SRCROW,
+                           channel: Optional[str] = None, group: Optional[str] = None) -> pd.DataFrame:
+        """D-57: one site of a refinement of the kind `lines` as a frame in site_positions' row order (`group`: that of
+        `site_positions(..., group=group)`, W15-data-grid-rows): SRCROW,
         peak_x, peak_y, centre_x, centre_y (pixels: both point sets), gap_px (centre_y minus peak_y, + : the centre
         lies below), kind (of line; -1 none), amp, match, found, stored, and `used_x`, `used_y` (the point in use).
         attrs: channel, point, strip_half, stale, carearea, structure. A set of the kind grid or none stored: an empty
@@ -5629,7 +5716,7 @@ class Workspace(RecipeMixin):
         ca = self._site_carearea(dataset_id, site, carearea)
         cols = [SRCROW, "peak_x", "peak_y", "centre_x", "centre_y", "gap_px", "kind", "amp", "match", "found", "stored",
                 "used_x", "used_y"]
-        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)])
+        rp = self.refined_points(dataset_id, ca, channel=channel, sites=[int(site)], group=group)
         r = rp.sites.get(int(site)) if rp is not None else None
         if r is None or rp.structure != "lines" or r.peak_px is None:
             out = pd.DataFrame({c: pd.Series([], dtype=object) for c in cols})

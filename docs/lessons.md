@@ -3307,3 +3307,17 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261221-074910-5ca8ef#7f704718d2
+
+## L-473 — 2026-12-21 — [crew-builder-data] A new module constant named STRUCTURE shadowed schema.STRUCT
+- What: [crew-builder-data] A new module constant named STRUCTURE shadowed schema.STRUCTURE (the TEM column name) in store.py and failed 76 tests, found only by the whole check => rule: before a new module-level name in store.py, Grep the file's imports for it, and run one module that imports many schema names (test_store) before the whole check.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173046-438000#8658980801
+
+## L-474 — 2026-12-21 — [crew-builder-data] The brief's hypothesis (an extra row counted) did not hold f
+- What: [crew-builder-data] The brief's hypothesis (an extra row counted) did not hold for the layer's own ROW / COL labels: the average joins row 0 / column 0 instead, and only a coordinates-only reader counts 31 => rule: reproduce the claimed count with each reader's own input before naming the cause; say which reader differs.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173046-438000#0bbb329ce9

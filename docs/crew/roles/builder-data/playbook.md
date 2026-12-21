@@ -149,6 +149,10 @@ Curated by the role, approved by the main. Keep it under 150 lines: only what ev
   say so. Applied where a member joins the stack (`_scale_positions`: WAFERXREL/YREL/RADIUS, IMG_DX/DY; not in keys reads), in
   `collection_die_rows` and `load_sem_member` (from `facts.unit_scale` / `plan.unit_scale`); the member's own table, its
   facts and caches stay in its unit. In the facts name only when a factor is not 1. Test: tests/data/test_mixed_units.py.
+- Site rows (W15-data-grid-rows): `site_positions(group=None)` is every row of the site, a site-average point included (its own
+  one-point group, ROW 0 / COL 0 of that grid: it joins row 0 / column 0 of the structure's labels). `group=STRUCTURE_GROUP` (or a key; never name it STRUCTURE: schema's TEM column constant) is
+  one structure group's rows (most points); the same `group=` on placed_site, propose_scales, refined_points / site / lines_site.
+  Stored refined points are keyed by SRCROW, so a set reads over either row set. Test: tests/data/test_site_group.py.
 - D-31: every feature of the care area enters the tables (`report["enters"]`: structure, site,
   site_mean); the STR builders raise DataError without an aligned group. Model rows ==
   predict rows with TEM is held for the site joins too (test_enters).

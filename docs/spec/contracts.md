@@ -1667,6 +1667,22 @@ class Workspace:
     `.venv`): on a csv of 237,780 rows the first call 0.53 s (facts cold, table cache warm),
     0.22 s after reopening, then 5.7 ms at worst per site (budget 50 ms); on the `real` preset
     0.098 s, 0.043 s, 1.0 ms. Coverage 0.078 s the first time, 0.013 s after.
+  - `group: Optional[str] = None` (W15, the owner's test of 2026-12-21) on `site_positions`,
+    `placed_site`, `propose_scales`, `refined_points`, `refined_site`, `refined_lines_site`: None
+    gives every row of the site, a site-average ("FOV average") point included (its own one-point
+    group: ROW 0, COL 0 of that grid, which read with the structure's labels pulls row 0 and
+    column 0 off their place). `STRUCTURE_GROUP` ('structure') gives the rows of the structure
+    group (layout 'grid' or 'line') with the most points in the care area, never a site average's;
+    a group's key gives that group's rows (`DataError` for a site-average group or a key the care
+    area lacks). Same columns and row order; attrs `group` (the key; None for every row; '' for a
+    care area with no structure group, then no row and `note` says it) and `dropped`.
+    `structure_groups(dataset_id, carearea=None)` lists the groups: key, name, layout, n_points,
+    positions_per_die, chosen (attrs `chosen`). Stored refined points are keyed by SRCROW and read
+    over either row set; no set goes stale by the choice. `placed_site(group=)`: the reference
+    point is the centre of the rows given, so a placement stored over every row is read about
+    another point when a group lies outside the structure's extent. Placing, refining, proof and
+    the position features read with `STRUCTURE_GROUP` (or the user's key); a set fitted before
+    W15 on a csv with a site-average feature is to be fitted again (nothing marks it).
   - Known and left: a linked csv deleted later reads as "no csv, by hand"; six csv that share one
     lot and wafer get no proposal (only lot and wafer are matched from a path); in a csv of
     several wafers a site number may name a site on each, and the calls return every wafer and say

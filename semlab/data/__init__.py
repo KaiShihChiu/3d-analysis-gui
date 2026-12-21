@@ -32,7 +32,7 @@ from .recipe import (FINGERPRINT_VERSION, GATE_COLUMNS, RECIPE_COLUMNS, FeatureC
                      FingerprintNow, ImageRecipe, RecipeApplied, RecipeFit, RecipeHolds, canonical as fingerprint_text,
                      differences as fingerprint_differences, fingerprint_digest, fingerprint_depth, fingerprints_agree)
 from .cache import clear_table_cache, load_sem_cached
-from .store import ALL_SEM, ScanSummary, SeriesChoice, Workspace
+from .store import ALL_SEM, STRUCTURE_GROUP, ScanSummary, SeriesChoice, Workspace
 from .collfacts import CollectionFacts, CollectionPlan
 from .labels import CsvLabels
 from .tembyrow import TemRows
@@ -54,7 +54,7 @@ __all__ = [
     "ImageFile", "ImageName", "parse_image_name", "guess_wafer_from_path", "load_image_array", "to_display_image",
     "make_thumbnail", "ImagePattern", "DEFAULT_IMAGE_PATTERNS", "IMAGE_EXTENSIONS", "check_image_pattern",
     "suggest_image_pattern", "preview_image_patterns", "fold_channel", "image_pixel_size", "PixelSize",
-    "ScanSummary", "Workspace", "ALL_SEM", "normalize_carearea", "CollectionFacts", "CollectionPlan", "CsvLabels",
+    "ScanSummary", "Workspace", "ALL_SEM", "STRUCTURE_GROUP","normalize_carearea", "CollectionFacts", "CollectionPlan", "CsvLabels",
     "load_sem_cached", "clear_table_cache",
     "SUM_EXTERNAL", "SUM_EXTERNAL_OF", "channel_order", "mean_of_images",
     "Placement", "ScaleCandidate", "ScaleProposal", "place", "unplace", "site_centre", "image_centre",

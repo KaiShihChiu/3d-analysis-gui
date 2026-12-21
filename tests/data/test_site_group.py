@@ -1,0 +1,312 @@
+"""W15-data-grid-rows (the owner's point 3, brief W15 part A): the positions a placement, a refinement, a proof and the
+position features stand on are one structure group's, never a site average's.
+
+The owner's csv: a 30 x 20 structure group and a site-average feature ("FOV average") on a row of its own at the site's
+centre, between two rows. `site_positions` gives every row of the site (601 here), the average's too, as its own group
+(layout 'site') with the ROW and COL 0 of its own one-point grid. What that costs, shown first (`TodayTest`, the default
+`group=None` that stays as it was):
+
+- the data layer's own labels read 30 rows x 20 columns (no row is added); but the average's ROW 0 / COL 0 land on the
+  structure's row 0 and column 0 (the readers that group by ROW and COL take their mean coordinate: row 0 is read 0.24
+  off, 0.7 of a pitch), and a reader of the coordinates alone counts 31 rows (the average lies between two rows);
+- the average is a position of the site: it is placed, refined and proved with the others (601 points, one of them
+  15 rows off its own tooth), and the centre of the site's extent is that of every row.
+
+The fix (`group=`): `Workspace.site_positions(..., group=STRUCTURE)` gives the rows of one structure group (the one with
+most points, or the key given), `structure_groups` lists the groups with the one chosen; `placed_site`,
+`propose_scales`, `refined_points`, `refined_site` and `refined_lines_site` take the same word. Stored refined points
+are keyed by SRCROW: a set stored over 601 rows reads over the 600, and the other way round.
+
+Fixtures (synth.Real, no image): csv S (wafer W01): 4 dies, one site each, group A 30 x 20 and the average on its own
+row; csv M (W02): groups A (600), B (60, 6 x 10) and C (one point: a site average); csv O (W03): the one-point group
+only."""
+import os
+import shutil
+import tempfile
+import unittest
+
+import numpy as np
+import pandas as pd
+
+from semlab.data import STRUCTURE_GROUP as STRUCTURE
+from semlab.data import DataError, Placement, Workspace, site_centre
+from tests.data import synth
+
+CA = "LE500"
+DIES = [(0, 0), (1, 0), (0, 1), (1, 1)]
+AVG_X, AVG_Y = 0.5 + 0.45 * 9.5, 0.5 + 0.35 * 14.5      # between columns 9 and 10, rows 14 and 15 of group A
+CHANNEL = "internal"
+
+
+def _with_average(sem):
+    """`sem` (group A only) and one more row per die at the site's centre carrying only SITE_AVG_CD."""
+    sem = sem.loc[sem["RELATIVEID"] <= 600].drop(columns=synth.B_FEATURES + synth.C_FEATURES).reset_index(drop=True)
+    sem["SITE_AVG_CD"] = -999.0
+    rows = []
+    for (xi, yi), g in sem.groupby(["XINDEX", "YINDEX"]):
+        row = g.iloc[0].copy()
+        row["WAFERXREL"] = synth.PITCH_X * xi + AVG_X
+        row["WAFERYREL"] = synth.PITCH_Y * yi + AVG_Y
+        row["WAFERRADIUS"] = float(np.hypot(row["WAFERXREL"], row["WAFERYREL"]))
+        row["RELATIVEID"] = 700
+        for f in synth.A_FEATURES:
+            row[f] = -999.0
+        row["SITE_AVG_CD"] = 25.0 + xi
+        rows.append(row)
+    return pd.concat([sem, pd.DataFrame(rows)], ignore_index=True)
+
+
+def _result(site, keys, seed=1):
+    """A refine result (builder-ml's shape as a mapping) of one site: the points of `keys` moved by a little."""
+    n = len(keys)
+    rng = np.random.RandomState(seed)
+    px = rng.uniform(100, 900, (n, 2))
+    move = rng.uniform(-2, 2, (n, 2))
+    return {"channel": CHANNEL, "best_point": (11.5, 12.0), "summary": "1 site", "rounds": 2, "settle_px": [0.4, 0.1],
+            "origin": (12.0, 12.0), "centre": (11.5, 12.0), "n_used": n,
+            "sites": [{"site": int(site), "keys": np.asarray(keys, dtype=np.int64), "refined_px": px, "move_px": move,
+                       "move_units": move * 0.001, "match": rng.uniform(0.6, 0.99, n), "found": np.ones(n, dtype=bool)}]}
+
+
+class _Tree(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(prefix="semlab_sitegroup_")
+        data = os.path.join(cls.dir, "data", "sem")
+        os.makedirs(data)
+        s = synth.Real(careareas=(CA,), wafers=(("LOT01", "W01"),), dies=DIES, seed=3)
+        cls.s_sem = _with_average(s.sem)
+        synth.write_csv(cls.s_sem, os.path.join(data, "S.csv"))
+        m = synth.Real(careareas=(CA,), wafers=(("LOT01", "W02"),), dies=DIES[:3], seed=4)
+        synth.write_csv(m.sem, os.path.join(data, "M.csv"))
+        o = synth.Real(careareas=(CA,), wafers=(("LOT01", "W03"),), dies=DIES[:3], seed=5)
+        only_c = o.sem.loc[o.sem["RELATIVEID"] > 660].drop(columns=synth.A_FEATURES + synth.B_FEATURES)
+        synth.write_csv(only_c.reset_index(drop=True), os.path.join(data, "O.csv"))
+        cls.ws = Workspace(os.path.join(cls.dir, "ws"))
+        cls.ws.scan_source(cls.ws.add_source(os.path.join(cls.dir, "data")))
+        ds = cls.ws.sem_datasets()
+        cls.ids = dict(zip(ds["name"], (int(x) for x in ds["id"])))
+        for did in cls.ids.values():
+            cls.ws.summarise_sem(did)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.ws.close()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def site(self, name, group=None, site=1, **kw):
+        return self.ws.site_positions(self.ids[name], site, carearea=CA, group=group, **kw)
+
+
+def _mean_at(pos, axis, label):
+    """The mean coordinate of the positions the data layer labels `label` on `axis` ('ROW': y, 'COL': x), as a reader
+    that takes the layer's rows and columns gets it."""
+    m = pos[axis].to_numpy() == label
+    return float(pos["WAFERYREL" if axis == "ROW" else "WAFERXREL"].to_numpy()[m].mean())
+
+
+def _rows_by_coordinates(pos, tol=0.05):
+    """How many rows a reader of the y coordinates alone counts (neighbours nearer than `tol` are one row)."""
+    y = np.sort(pos["WAFERYREL"].to_numpy())
+    return 1 + int((np.diff(y) > tol).sum())
+
+
+class TodayTest(_Tree):
+    """What the default (every row of the site) counts; unchanged by the fix."""
+
+    def test_the_average_is_a_position_of_the_site(self):
+        pos = self.site("S")
+        self.assertEqual(len(pos), 601)
+        self.assertEqual([g[2] for g in pos.attrs["groups"]], ["grid", "site"])
+        avg = pos.loc[pos["group"] == pos.attrs["groups"][1][0]]
+        self.assertEqual(len(avg), 1)
+        self.assertEqual((int(avg["ROW"].iloc[0]), int(avg["COL"].iloc[0])), (0, 0))      # its own grid's cell
+        print("\n[W15 today] site of S: %d rows (600 structure + %d site average), groups %s" % (
+            len(pos), len(avg), [g[2] for g in pos.attrs["groups"]]))
+
+    def test_rows_and_columns_by_the_layers_labels_stay_30_by_20(self):
+        """The hypothesis 'one more row is counted' is refuted for the layer's own labels: 30 x 20 either way."""
+        pos = self.site("S")
+        self.assertEqual((len(np.unique(pos["ROW"][pos["ROW"] >= 0])), len(np.unique(pos["COL"][pos["COL"] >= 0]))),
+                         (30, 20))
+
+    def test_the_average_pulls_row_0_and_column_0(self):
+        """Its ROW 0 / COL 0 join the structure's row 0 and column 0: the mean coordinate of those moves."""
+        pos = self.site("S")
+        core = pos.loc[pos["group"] == pos.attrs["groups"][0][0]]
+        row0, row0_core = _mean_at(pos, "ROW", 0), _mean_at(core, "ROW", 0)
+        col0, col0_core = _mean_at(pos, "COL", 0), _mean_at(core, "COL", 0)
+        self.assertAlmostEqual(row0_core, 0.5, delta=0.01)
+        self.assertGreater(row0 - row0_core, 0.2)                    # 0.7 of the 0.35 pitch
+        self.assertGreater(col0 - col0_core, 0.1)
+        print("[W15 today] row 0 read at y %.3f, the structure's %.3f; column 0 at x %.3f, the structure's %.3f" % (
+            row0, row0_core, col0, col0_core))
+
+    def test_a_reader_of_the_coordinates_counts_31_rows(self):
+        pos = self.site("S")
+        core = pos.loc[pos["group"] == pos.attrs["groups"][0][0]]
+        self.assertEqual((_rows_by_coordinates(pos), _rows_by_coordinates(core)), (31, 30))
+        print("[W15 today] rows by the y coordinates alone: %d with the average, %d without" % (
+            _rows_by_coordinates(pos), _rows_by_coordinates(core)))
+
+    def test_the_default_is_unchanged(self):
+        """group=None is every row, as before (the callers that do not name a group read what they read)."""
+        a, b = self.site("S"), self.site("S", group=None)
+        self.assertTrue(a.equals(b))
+        self.assertEqual(len(self.site("M")), 600 + 60 + 1)
+
+
+class StructureTest(_Tree):
+    def test_the_structure_group_is_the_30_by_20_without_the_average(self):
+        every = self.site("S")
+        pos = self.site("S", group=STRUCTURE)
+        self.assertEqual(len(pos), 600)
+        self.assertEqual(set(pos["group"]), {every.attrs["groups"][0][0]})
+        self.assertEqual(pos.attrs["group"], every.attrs["groups"][0][0])
+        self.assertEqual(pos.attrs["dropped"], 1)
+        self.assertEqual((len(np.unique(pos["ROW"])), len(np.unique(pos["COL"]))), (30, 20))
+        self.assertEqual((_rows_by_coordinates(pos), len(pos)), (30, 600))
+        self.assertAlmostEqual(_mean_at(pos, "ROW", 0), 0.5, delta=0.01)
+        self.assertEqual(list(pos.columns), list(every.columns))
+        self.assertTrue(set(pos["SRCROW"]) < set(every["SRCROW"]))
+        # the rows are the every-row frame's, in its order, nothing recomputed
+        same = every.loc[every["group"] == pos.attrs["group"]].reset_index(drop=True)
+        self.assertTrue(pos.drop(columns=[]).equals(same))
+        self.assertEqual(pos.attrs["groups"], every.attrs["groups"])
+        self.assertEqual(pos.attrs["carearea"], CA)
+        self.assertEqual(pos.attrs["extent"], (float(np.ptp(same["WAFERXREL"])), float(np.ptp(same["WAFERYREL"]))))
+
+    def test_the_default_group_is_the_one_with_most_points_and_the_key_selects(self):
+        every = self.site("M")
+        groups = every.attrs["groups"]
+        self.assertEqual([g[2] for g in groups], ["grid", "grid", "site"])
+        a = self.site("M", group=STRUCTURE)
+        self.assertEqual((len(a), a.attrs["group"], a.attrs["dropped"]), (600, groups[0][0], 61))
+        b = self.site("M", group=groups[1][0])
+        self.assertEqual((len(b), b.attrs["group"]), (60, groups[1][0]))
+        self.assertEqual((len(np.unique(b["ROW"])), len(np.unique(b["COL"]))), (6, 10))
+        tab = self.ws.structure_groups(self.ids["M"], CA)
+        self.assertEqual(list(tab.columns), ["key", "name", "layout", "n_points", "positions_per_die", "chosen"])
+        self.assertEqual(tab["key"].tolist(), [g[0] for g in groups])
+        self.assertEqual(tab["layout"].tolist(), ["grid", "grid", "site"])
+        self.assertEqual(tab["chosen"].tolist(), [True, False, False])
+        self.assertEqual(tab["n_points"].tolist(), [600 * 3, 60 * 3, 3])
+        self.assertEqual(tab.attrs["chosen"], groups[0][0])
+
+    def test_a_site_average_is_never_a_group_to_choose(self):
+        every = self.site("M")
+        with self.assertRaises(DataError) as cm:
+            self.site("M", group=every.attrs["groups"][2][0])
+        self.assertIn("site average", str(cm.exception))
+        with self.assertRaises(DataError) as cm:
+            self.site("M", group="Gnothere")
+        self.assertIn("no group", str(cm.exception))
+
+    def test_a_csv_of_site_averages_only_has_no_structure(self):
+        pos = self.site("O", group=STRUCTURE)
+        self.assertEqual(len(pos), 0)
+        self.assertEqual(pos.attrs["group"], "")
+        self.assertIn("no structure group", pos.attrs["note"])
+        self.assertEqual(len(self.site("O")), 1)                  # every row: the one point, as before
+        tab = self.ws.structure_groups(self.ids["O"], CA)
+        self.assertEqual(tab["chosen"].tolist(), [False])
+        self.assertEqual(tab.attrs["chosen"], "")
+
+    def test_a_site_the_csv_lacks(self):
+        pos = self.site("S", group=STRUCTURE, site=999)
+        self.assertEqual(len(pos), 0)
+        self.assertIn("no row of site 999", pos.attrs["note"])
+
+    def test_the_features_ride_along(self):
+        pos = self.site("S", group=STRUCTURE, features=["GLR_FSW_L0"])
+        self.assertEqual(len(pos), 600)
+        self.assertTrue(pos["GLR_FSW_L0"].notna().all())
+        avg = self.site("S", features=["SITE_AVG_CD"])
+        self.assertEqual(int(avg["SITE_AVG_CD"].notna().sum()), 1)
+        # the average feature is on no structure row: asking for it at the structure group gives NaN throughout
+        none = self.site("S", group=STRUCTURE, features=["SITE_AVG_CD"])
+        self.assertEqual(int(none["SITE_AVG_CD"].notna().sum()), 0)
+
+    def test_the_tables_still_hold_the_average(self):
+        """The csv's rows and tables are the same: the average feature is read from the csv as before."""
+        t = self.ws.load_sem_dataset(self.ids["S"], carearea=CA)
+        self.assertEqual(int(t.df["SITE_AVG_CD"].notna().sum()), 4)
+
+
+class PlacedTest(_Tree):
+    def test_the_centre_is_the_structure_groups_and_the_rows_are_its_own(self):
+        pl = Placement(1000.0, 1000.0, 0.0, "none", 0.0, 0.0)
+        every = self.ws.placed_site(self.ids["S"], 1, carearea=CA, image_size=(2000, 2000), placement=pl)
+        got = self.ws.placed_site(self.ids["S"], 1, carearea=CA, image_size=(2000, 2000), placement=pl, group=STRUCTURE)
+        self.assertEqual((len(every), len(got)), (601, 600))
+        self.assertEqual(got.attrs["group"], every.attrs["groups"][0][0])
+        want = site_centre(self.site("S", group=STRUCTURE))
+        self.assertEqual(got.attrs["centre"], want)
+        # the average lies inside the structure's extent: the centre is the same one, so a placement stored before holds
+        self.assertTrue(np.allclose(got.attrs["centre"], every.attrs["centre"]))
+        k = every["SRCROW"].isin(got["SRCROW"]).to_numpy()
+        self.assertTrue(np.array_equal(every.loc[k, "image_x"].to_numpy(), got["image_x"].to_numpy()))
+
+    def test_the_centre_moves_where_another_group_lies_outside(self):
+        """M: groups B and C lie outside A's extent: the centre of every row and that of A differ (a placement stored
+        over every row of such a csv is read about another reference point at group=STRUCTURE: said in the hand-back)."""
+        pl = Placement(1000.0, 1000.0, 0.0, "none", 0.0, 0.0)
+        every = self.ws.placed_site(self.ids["M"], 1, carearea=CA, image_size=(2000, 2000), placement=pl)
+        got = self.ws.placed_site(self.ids["M"], 1, carearea=CA, image_size=(2000, 2000), placement=pl, group=STRUCTURE)
+        self.assertFalse(np.allclose(got.attrs["centre"], every.attrs["centre"]))
+        print("[W15 centre] M: centre of every row %s, of the structure group %s" % (
+            tuple(round(v, 3) for v in every.attrs["centre"]), tuple(round(v, 3) for v in got.attrs["centre"])))
+
+    def test_propose_scales_reads_the_group(self):
+        self.ws.summarise_sem(self.ids["S"])
+        # no image in the tree: the call refuses before the image, but a group that is not there is refused first
+        with self.assertRaises(DataError):
+            self.ws.propose_scales(self.ids["M"], 1, carearea=CA, group=self.site("M").attrs["groups"][2][0])
+
+
+class StoredTest(_Tree):
+    """Stored refined points are keyed by SRCROW: a set over every row reads over the structure rows and back."""
+
+    def setUp(self):
+        did = self.ids["S"]
+        self.ws.clear_refined(did, CA)
+        self.ws.set_placement(did, CA, Placement(1000.0, 1000.0, 0.0, "none", 0.0, 0.0), unit_nm="um")
+
+    def test_a_set_over_601_rows_reads_over_the_600(self):
+        did = self.ids["S"]
+        every = self.site("S")
+        got = self.ws.set_refined(did, CA, _result(1, every["SRCROW"].to_numpy()), made_by="old 601")
+        self.assertEqual(got.stale, "")
+        rp = self.ws.refined_points(did, CA, group=STRUCTURE)
+        r = rp.sites[1]
+        core = self.site("S", group=STRUCTURE)
+        self.assertEqual(r.srcrow.tolist(), core["SRCROW"].tolist())
+        self.assertTrue(r.stored.all())
+        self.assertEqual((rp.stale, r.stale), ("", ""))
+        old = self.ws.refined_points(did, CA).sites[1]                        # every row, as before
+        self.assertEqual(len(old.srcrow), 601)
+        fr = self.ws.refined_site(did, 1, CA, group=STRUCTURE)
+        self.assertEqual((len(fr), fr["SRCROW"].tolist() == core["SRCROW"].tolist(), bool(fr["stored"].all())), (600, True, True))
+        self.assertEqual(fr.attrs["stale"], "")
+
+    def test_a_set_over_the_600_reads_over_every_row(self):
+        did = self.ids["S"]
+        core = self.site("S", group=STRUCTURE)
+        self.ws.set_refined(did, CA, _result(1, core["SRCROW"].to_numpy()), made_by="new 600")
+        al = self.ws.refined_points(did, CA).sites[1]                         # every row: the average has no point
+        self.assertEqual((len(al.srcrow), int(al.stored.sum()), bool(np.isnan(al.refined_px[~al.stored]).all())), (601, 600, True))
+        self.assertEqual(self.ws.refined_points(did, CA).stale, "")
+        al2 = self.ws.refined_points(did, CA, group=STRUCTURE).sites[1]
+        self.assertTrue(al2.stored.all() and len(al2.srcrow) == 600)
+        # placed_site(refined=True, group=...) lines its columns up with the same rows
+        pl = self.ws.placed_site(did, 1, carearea=CA, image_size=(2000, 2000), group=STRUCTURE, refined=True)
+        self.assertEqual((len(pl), int(pl["refined_found"].sum())), (600, 600))
+        self.assertIsNone(pl.attrs["refined"]["stale"] or None)
+
+    def test_a_key_outside_the_site_is_still_refused(self):
+        with self.assertRaises(DataError):
+            self.ws.set_refined(self.ids["S"], CA, _result(1, [10 ** 9, 10 ** 9 + 1]))
+
+
+if __name__ == "__main__":
+    unittest.main()

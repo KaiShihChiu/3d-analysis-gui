@@ -7613,6 +7613,70 @@
           "from": "E-658"
         }
       ]
+    },
+    {
+      "id": "W15-data-grid-rows",
+      "role": "builder-data",
+      "title": "Placement grid is the structure group's: a site-average position is never a comb row (brief W15 part A)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-21T17:30:36",
+      "started": "2026-12-21T17:30:45",
+      "runsBefore": 229,
+      "runs": [
+        "20261221-173046-438000"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-21T18:02:18",
+      "note": "group= and STRUCTURE_GROUP in semlab/data; check passed (549 tests); pages switched in W15-ui-structure-group"
+    },
+    {
+      "id": "W15-ui-findings",
+      "role": "builder-ui",
+      "title": "Owner test findings: profile same across steps, contrast on Place/Position pages, folder csv in Registry (W15 B C D)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "running",
+      "added": "2026-12-21T17:30:36",
+      "started": "2026-12-21T17:30:53",
+      "runsBefore": 230
+    },
+    {
+      "id": "W15-ml-free-counts",
+      "role": "builder-ml",
+      "title": "Lines kind: counts need not equal the csv's; user leaves out lines/gaps or shifts the comb (brief W15 part F)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "running",
+      "added": "2026-12-21T17:46:08",
+      "started": "2026-12-21T17:46:17",
+      "runsBefore": 231
+    },
+    {
+      "id": "W15-ui-structure-group",
+      "role": "builder-ui",
+      "title": "Switch every site_positions / refined read on the pages to the structure group; old placement with moved centre says refit",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-21T17:54:20",
+      "answers": [
+        "E-660"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-660: no placing/refining/proof/position-features read of a csv with a site-average feature counts the average (601 -> 600 points, test on the owner-shaped csv).",
+          "state": "open",
+          "from": "E-660"
+        }
+      ]
     }
   ]
 }
