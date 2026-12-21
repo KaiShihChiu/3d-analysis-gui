@@ -33,6 +33,7 @@ from tkinter import ttk
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from semlab.ui import theme
+from semlab.ui.widgets import hscroll
 from semlab.ui.widgets.card import Card, grid_card
 from semlab.ui.widgets.segmented import Segmented
 from semlab.ui.widgets.tooltip import Tooltip
@@ -294,7 +295,8 @@ class NamesDialog(object):
         self.pv_line = ttk.Label(pv.body, text="Reading the project's csv files...", justify="left")
         self.pv_line.grid(row=0, column=0, sticky="ew")
         self._wrap(self.pv_line, pv.body)
-        self.pv_tree = ttk.Treeview(pv.body, columns=("role", "name", "why"), show="tree headings", height=6,
+        self.pv_host = hscroll.host(pv.body)        # W15 L: the bar under every list of the dialog
+        self.pv_tree = ttk.Treeview(self.pv_host, columns=("role", "name", "why"), show="tree headings", height=6,
                                     selectmode="browse")
         # sums to 630 so every column shows at 1280x775 and 150 % (walk3 c2 cut "Why" at 770)
         for c, t, w in (("#0", "Column in the file", 140), ("role", "Role", 110), ("name", "Name in the project", 150),
@@ -303,6 +305,7 @@ class NamesDialog(object):
             self.pv_tree.column(c, width=P(w), stretch=(c == "why"))
         self.pv_tree.tag_configure("clash", foreground=RED)
         self.pv_tree.tag_configure("renamed", foreground="#1d4ed8")
+        hscroll.seal(self.pv_host, self.pv_tree)
         self.pv_scroll = ttk.Scrollbar(pv.body, orient="vertical", command=self.pv_tree.yview)
         self.pv_tree.configure(yscrollcommand=self.pv_scroll.set)
         self.pv_tip = Tooltip(self.pv_tree, self._pv_tip)
@@ -334,12 +337,15 @@ class NamesDialog(object):
         b = c.body
         b.columnconfigure(0, weight=1)
         b.rowconfigure(0, weight=1)
-        self.key_tree = ttk.Treeview(b, columns=("std", "other"), show="tree headings", height=10, selectmode="browse")
+        self.key_host = hscroll.host(b)
+        self.key_tree = ttk.Treeview(self.key_host, columns=("std", "other"), show="tree headings", height=10,
+                                     selectmode="browse")
         for col, t, w, st in (("#0", "Key", 120, False), ("std", "Standard header", 130, False),
                               ("other", "Other headers in your files (any case)", 300, True)):
             self.key_tree.heading(col, text=t, anchor="w")
             self.key_tree.column(col, width=P(w), stretch=st)
-        self.key_tree.grid(row=0, column=0, columnspan=4, sticky="nsew")
+        hscroll.seal(self.key_host, self.key_tree)
+        self.key_host.grid(row=0, column=0, columnspan=4, sticky="nsew")
         self.key_tree.bind("<<TreeviewSelect>>", lambda e: self._key_picked())
         self.key_of_label = ttk.Label(b, text="Other headers of the key picked above")
         self.key_of_label.grid(row=1, column=0, sticky="w", pady=(P(6), 0))
@@ -362,12 +368,15 @@ class NamesDialog(object):
         b = rc.body
         b.columnconfigure(1, weight=1)
         b.rowconfigure(0, weight=1)
-        self.rule_tree = ttk.Treeview(b, columns=("rep",), show="tree headings", height=4, selectmode="browse")
+        self.rule_host = hscroll.host(b)
+        self.rule_tree = ttk.Treeview(self.rule_host, columns=("rep",), show="tree headings", height=4,
+                                      selectmode="browse")
         self.rule_tree.heading("#0", text="Pattern (regular expression)", anchor="w")
         self.rule_tree.heading("rep", text="Replaced by", anchor="w")
         self.rule_tree.column("#0", width=P(200), stretch=True)
         self.rule_tree.column("rep", width=P(110), stretch=True)
-        self.rule_tree.grid(row=0, column=0, columnspan=3, sticky="nsew")
+        hscroll.seal(self.rule_host, self.rule_tree)
+        self.rule_host.grid(row=0, column=0, columnspan=3, sticky="nsew")
         self.rule_tree.bind("<<TreeviewSelect>>", lambda e: self._rule_picked())
         self.pat_var, self.rep_var = tk.StringVar(), tk.StringVar()
         ttk.Label(b, text="Pattern").grid(row=1, column=0, sticky="w", pady=(P(4), 0))
@@ -388,12 +397,15 @@ class NamesDialog(object):
         b = ac.body
         b.columnconfigure(1, weight=1)
         b.rowconfigure(0, weight=1)
-        self.alias_tree = ttk.Treeview(b, columns=("to",), show="tree headings", height=4, selectmode="browse")
+        self.alias_host = hscroll.host(b)
+        self.alias_tree = ttk.Treeview(self.alias_host, columns=("to",), show="tree headings", height=4,
+                                       selectmode="browse")
         self.alias_tree.heading("#0", text="In the file", anchor="w")
         self.alias_tree.heading("to", text="In the project", anchor="w")
         self.alias_tree.column("#0", width=P(120), stretch=True)
         self.alias_tree.column("to", width=P(120), stretch=True)
-        self.alias_tree.grid(row=0, column=0, columnspan=2, sticky="nsew")
+        hscroll.seal(self.alias_host, self.alias_tree)
+        self.alias_host.grid(row=0, column=0, columnspan=2, sticky="nsew")
         self.alias_tree.bind("<<TreeviewSelect>>", lambda e: self._alias_picked())
         self.from_var, self.to_var = tk.StringVar(), tk.StringVar()
         ttk.Label(b, text="In the file").grid(row=1, column=0, sticky="w", pady=(P(4), 0), padx=(0, P(6)))
@@ -422,14 +434,14 @@ class NamesDialog(object):
             self.top.rowconfigure(1, weight=0)
             self.top.rowconfigure(2, weight=1)
             self.pv_card.body.rowconfigure(1, weight=1)
-            self.pv_tree.grid(row=1, column=0, sticky="nsew", pady=(theme.px(6), 0))
+            self.pv_host.grid(row=1, column=0, sticky="nsew", pady=(theme.px(6), 0))
             self.pv_scroll.grid(row=1, column=1, sticky="ns", pady=(theme.px(6), 0))
         else:
             self.body.grid()
             self.top.rowconfigure(1, weight=1)
             self.top.rowconfigure(2, weight=0)
             self.pv_card.body.rowconfigure(1, weight=0)
-            self.pv_tree.grid_remove()
+            self.pv_host.grid_remove()
             self.pv_scroll.grid_remove()
 
     # ------------------------------------------------------------------ data
@@ -454,21 +466,33 @@ class NamesDialog(object):
         sel = self.key_tree.selection()
         self.key_tree.delete(*self.key_tree.get_children())
         ka = self.names["key_aliases"]
+        shown = []
         for r, lab, canon in KEY_ROLES:
-            self.key_tree.insert("", "end", iid=r, text=lab + (" *" if r in REQUIRED else ""),
-                                 values=(canon, ", ".join(ka.get(r, []))))
+            vals = (canon, ", ".join(ka.get(r, [])))
+            self.key_tree.insert("", "end", iid=r, text=lab + (" *" if r in REQUIRED else ""), values=vals)
+            shown.append((lab + " *", vals))
+        hscroll.reset(self.key_tree)
+        hscroll.fit_items(self.key_tree, shown, grow="other")
         if sel and self.key_tree.exists(sel[0]):
             self.key_tree.selection_set(sel)
 
     def _fill_rules(self) -> None:
         self.rule_tree.delete(*self.rule_tree.get_children())
+        shown = []
         for k, (p, r) in enumerate(self.names["feature_rules"]):
             self.rule_tree.insert("", "end", iid=str(k), text=p, values=(r if r else "(nothing)",))
+            shown.append((p, (r if r else "(nothing)",)))
+        hscroll.reset(self.rule_tree)
+        hscroll.fit_items(self.rule_tree, shown, grow="rep")
 
     def _fill_aliases(self) -> None:
         self.alias_tree.delete(*self.alias_tree.get_children())
+        shown = []
         for a, b in sorted(self.names["feature_aliases"].items()):
             self.alias_tree.insert("", "end", iid="a:" + a, text=a, values=(b,))
+            shown.append((a, (b,)))
+        hscroll.reset(self.alias_tree)
+        hscroll.fit_items(self.alias_tree, shown, grow="to")
 
     def _key_picked(self) -> None:
         sel = self.key_tree.selection()
@@ -542,9 +566,13 @@ class NamesDialog(object):
         except tk.TclError:
             return
         clash = {c for _n, cols in p["collisions"] for c in cols}
+        shown = []
         for k, (col, role, name, why) in enumerate(p["rows"]):
             tags = ("clash",) if col in clash else (("renamed",) if role == FEATURE and name != col else ())
             self.pv_tree.insert("", "end", iid=str(k), text=col, values=(role, name, why), tags=tags)
+            shown.append((col, (role, name, why)))
+        hscroll.reset(self.pv_tree)
+        hscroll.fit_items(self.pv_tree, shown, grow="why")
         self.pv_line.configure(text=self.preview_text(), style="CardError.TLabel" if self._red() else "Card.TLabel")
         self._buttons()
 
@@ -881,7 +909,9 @@ class PairDialog(object):
         b = pc.body
         b.columnconfigure(0, weight=1)
         b.rowconfigure(0, weight=1)
-        self.tree = ttk.Treeview(b, columns=("b", "how"), show="tree headings", height=8, selectmode="extended")
+        self.tree_host = hscroll.host(b)
+        self.tree = ttk.Treeview(self.tree_host, columns=("b", "how"), show="tree headings", height=8,
+                                 selectmode="extended")
         self.tree.heading("#0", text="Names as in (A)", anchor="w")
         self.tree.heading("b", text="Other names (B)", anchor="w")
         self.tree.heading("how", text="Paired", anchor="w")
@@ -890,8 +920,9 @@ class PairDialog(object):
         self.tree.column("how", width=P(120), stretch=False)
         self.tree.tag_configure("alone", foreground="#6b7280")
         self.tree.tag_configure("hand", foreground="#1d4ed8")
-        self.tree.grid(row=0, column=0, sticky="nsew")
-        sc = ttk.Scrollbar(b, orient="vertical", command=self.tree.yview)
+        hscroll.seal(self.tree_host, self.tree)
+        self.tree_host.grid(row=0, column=0, sticky="nsew")
+        sc =ttk.Scrollbar(b, orient="vertical", command=self.tree.yview)
         sc.grid(row=0, column=1, sticky="ns")
         self.tree.configure(yscrollcommand=sc.set)
         low = ttk.Frame(top)
@@ -949,6 +980,8 @@ class PairDialog(object):
         for k, r in enumerate(rows):
             tag = "hand" if r["how"] == "by you" else ("alone" if r["how"].startswith("only") else "")
             self.tree.insert("", "end", iid=str(k), text=r["a"], values=(r["b"], r["how"]), tags=(tag,) if tag else ())
+        hscroll.reset(self.tree)
+        hscroll.fit_items(self.tree, [(r["a"], (r["b"], r["how"])) for r in rows], grow="b")
         n_rule = sum(1 for r in rows if r["how"] == "by the rules")
         n_a = sum(1 for r in rows if r["how"] == "only in A")
         n_b = sum(1 for r in rows if r["how"] == "only in B")

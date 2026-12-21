@@ -31,7 +31,9 @@ A test that asserts layout sets its own window size first (1920x1080 for the roo
 
 The legend of `semlab.plot.LineChart` lists emphasised series only and draws them thick, so a thin named line needs a no-value emphasised series for its entry, and a legend name over 28 letters is cut. Read a new named series in the rendered PNG legend, not only in the series list (L-460, a stub lesson, written from its What; no example from a run yet).
 
-Lessons: L-102, L-110, L-128, L-261, L-286, L-304, L-427, L-460
+A test class that claims a display factor prints the factor in force in its say line, and is dropped when it is the same run: a "120 dpi" subclass of OwnerApp printed the same sizes as the 96 one and proved nothing about a second factor (L-497; stub, run 20261221-225557-446b4b; only 125 % is said now).
+
+Lessons: L-102, L-110, L-128, L-261, L-286, L-304, L-427, L-460, L-497
 
 ### Say client or frame with every window size, write the root's winfo size into each walk's state.json, and set the size again after a helper that resizes before measuring
 
@@ -57,7 +59,9 @@ Example: `semlab/ui/tabs/model.py` `_fit_setup` keeps the bar's column with `out
 
 A layout constant (a column width, a minimum) is changed the same way: grep tests/ui for the number's owners, run those tests alone, read their printed sizes, and make the content fit before growing the container. L-454 (a stub lesson, written from its What): `SIDE_WIDE_MIN` widened from 415 to 440 to fix one clipped row broke D-59's layout, and only the tab's own tests had been read as passing.
 
-Lessons: L-280, L-281, L-454
+For a new control, find the empty cell or flexible row first (the corner beside the x profile was an empty label) and run `test_layout_stable` before the captures: the contrast slider put in a bar row and under the picture broke layout tests twice, a label cut to 53 of 130 px and the mean picture 89 px against 108 (L-484; stub, run 20261221-173053-06b960).
+
+Lessons: L-280, L-281, L-454, L-484
 
 ### Walk a fixture with more rows than a table's fold when the table grows with its rows
 
@@ -87,7 +91,9 @@ Why: in W7-ui-layout-stable rooms for the cross note, the reference row and the 
 
 Example: `semlab/ui/tabs/model.py` keeps the cross and reference lines in one row as tall as its button, and the results card has no title word: its page bar is the title line. `semlab/ui/widgets/cutlabel.py` `CutLabel(master, text, cut="words"|"middle")` gives such a line its tooltip; tests/ui/test_layout_stable.py test_1 holds the `FIXED` boxes equal in every state.
 
-Lessons: L-330
+Before adding a row to a pane in a fixed layout, list every row of the column with its height and what it says in the 1920x1080 capture, take room from existing blank slots (copy words of 3 lines, a label's spare line), and drop first a sentence that repeats a control or a tooltip. Measure `pos_plot` against `_min_plot` (about 160 px high at 125 %) in the layout test: a new Lines row squeezed the position plot to "Too small" at 1920x1080 (L-487), and a tall plot's room was a sum of blank slots (L-495). Both stubs, runs 20261221-193434-8a23a1 and 20261221-225557-446b4b.
+
+Lessons: L-330, L-487, L-495
 
 ### Keep weight-0 columns, toolbars and a table's first columns inside 1280 at 125 %; size a new toolbar control from the layout test's measured need and take the gap from paddings, and move a table to the page's width when the least column widths exceed its pane; assert a control in a fixed-width column inside its pane with winfo_width >= winfo_reqwidth at 1920x1080 and 2048x1152, empty state too
 
@@ -105,7 +111,9 @@ Example: the Alignment status columns are ordered R2 here, check, Own best, then
 
 A control in a fixed-width column is asserted inside its pane and given at least its request: `winfo_width() >= winfo_reqwidth()` and its right edge at most the pane's, at 1920x1080 and 2048x1152, in the empty state too (L-452, L-455, stub lessons, written from their What: the Strip spinbox was cut for two runs because W11-ui-recipe fixed the side column below the Refine row's request and no test compared a control's width with its request).
 
-Lessons: L-104, L-123, L-370, L-371, L-408, L-415, L-452, L-455
+A Treeview requests the sum of its column widths, so wide content widens the pane: build a content-fitted tree inside a host frame sealed to its build-time size (`hscroll.host`/`seal`) and check pane widths in the layout tests (L-490). Measure requested sizes with `winfo_reqwidth` straight after a build, with no `update`, instead of pumping the event loop (L-491). Both stubs, run 20261221-210326-b209e5.
+
+Lessons: L-104, L-123, L-370, L-371, L-408, L-415, L-452, L-455, L-490, L-491
 
 ### Give a new screen a layout class on a fixture that fills it, with empty, loading, loaded, error and long-name states, before it is called done
 
@@ -129,7 +137,9 @@ Example: `semlab/ui/widgets/cutlabel.py` `CutLabel` on the status line: a test t
 
 A text the owner must read in a fixed-room row is read in the 1920x1080 capture first and written short enough to be whole there, with the long form in the tip. L-450 (a stub lesson, written from its What): the Refine label was cut to "Best point: peak top ..." and the word "(default)" the owner asked to see was the part cut, while every test passed on the whole text.
 
-Lessons: L-369, L-419, L-450
+Shorten data sentences for a fixed-line label and leave long lists to a tooltip, and run `measure` on the worst case (half ROI) before calling a label done: a sentence listing 15 rows ("1st, 2nd, ...") cut the fixed-line label (L-488; stub, run 20261221-193434-8a23a1).
+
+Lessons: L-369, L-419, L-450, L-488
 
 ### Set fold thresholds and scale-grown minimums from the tab heights the walk measures, not from window sizes
 

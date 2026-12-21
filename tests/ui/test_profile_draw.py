@@ -255,15 +255,15 @@ class ProfileDrawTest(OwnerApp):
         for k in used[3:5]:
             self.assertTrue(pl.act_found_click("y", k))
             self.idle(300)
-        self.assertTrue(self.F()["pending"])
+        # W15 round 6: the two rows left without a line are placed by the grid (inside the image): the page goes on, says so
+        # in the normal ink, and asks for nothing
+        self.assertFalse(self.F()["pending"])
         L = self.L()
         say("two left out: counts %r red %s cols_red %s" % (L["counts_shown"], L["counts_red"], L["cols_red"]))
-        self.assertTrue(L["counts_red"] or L["cols_red"], "the user must act: red")
-        self.assertTrue(pl.act_use_anyway())
-        self.idle()
-        L = self.L()
-        self.assertFalse(L["counts_red"])
-        self.assertFalse(L["cols_red"])
+        self.assertTrue(L["counts_ok"] and L["fit"]["positioned_all"])
+        self.assertFalse(L["fit"]["placed_all"], "two rows stand on no line")
+        self.assertIn("2 by the grid", L["counts_shown"])
+        self.assertFalse(L["counts_red"] or L["cols_red"], "nothing for the user to do")
         name = "LOT10_W02"
         self.open_lines(name)
         rx, ry = self.truth_rois(name)

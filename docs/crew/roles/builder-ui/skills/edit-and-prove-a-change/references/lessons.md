@@ -209,3 +209,31 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261220-234847-79a615#ebf444222b
+
+## L-468 — 2026-12-21 — [crew-builder-ui] `test_9_` with `SEMLAB_CAPTURE_DIR` overwrote the "before" pic
+- What: [crew-builder-ui] `test_9_` with `SEMLAB_CAPTURE_DIR` overwrote the "before" picture I had just moved into place, since the test writes its own no-curve "before_" there => rule: copy a before picture out of the capture dir (or set the dir to scratch) before any rerun of a test that writes the same names, and regenerate from the old constants only in scratch.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-065438-3b3f54#9247fe4dbf
+
+## L-469 — 2026-12-21 — [crew-builder-ui] A shell `cd` plus a relative or `$VAR` path made the owned-pat
+- What: [crew-builder-ui] A shell `cd` plus a relative or `$VAR` path made the owned-path guard refuse a capture-dir write => rule: name capture paths whole from the drive root, no `cd`, no variable.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-065438-3b3f54#19966e6ea0
+
+## L-483 — 2026-12-21 — [crew-builder-ui] A scratch overlay tree kept an earlier copy of `recipe_page.py
+- What: [crew-builder-ui] A scratch overlay tree kept an earlier copy of `recipe_page.py` (it was no longer in `git status`, so the copy loop skipped it) and made 8 recipe tests fail for an hour => rule: rebuild the overlay tree from `git archive` each time, never copy over a leftover one, and check `cmp` of every file I have ever overlaid.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173053-06b960#f1fa4d4ff1
+
+## L-492 — 2026-12-21 — [crew-builder-ui] A mark test used `F["q"]` where the image row is `F["y"][i][0]
+- What: [crew-builder-ui] A mark test used `F["q"]` where the image row is `F["y"][i][0]`, so the capture was grey => rule: look at a capture of a drawing change before trusting a green test, and name which coordinate a fixture field holds.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-210326-b209e5#dd2b2c7b15

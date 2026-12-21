@@ -94,37 +94,27 @@ class RoundFourTest(OwnerApp):
         self.assertEqual(self.app.errors, [])
 
     # ------------------------------------------------------------------------------------------ the lines
-    def test_3_the_lines_are_off_by_default_ticks_and_marks_stay_and_the_control_draws_them(self):
+    def test_3_nothing_is_drawn_over_the_image_by_default_the_marks_stay_and_the_control_draws_the_lines(self):
+        """W15 round 6 (the owner: "remove the lines altogether"): off, not even the edge ticks of round 4 stand on the image."""
         from semlab.ui.widgets.placeview import FOUND_LOOK
         pl = self.page_lines()
         F = self.F()
-        self.assertFalse(F["visible"], "the full lines are off until the user asks")
+        self.assertFalse(F["visible"], "the lines are off until the user asks")
         self.assertTrue(F["check_enabled"])
         self.assertFalse(pl.img.found_visible())
         self.assertFalse(pl.yprof.page_state()["found_on"])
         n_lines = len(F["image"])
-        used, left, unused = (FOUND_LOOK[s][0] for s in (0, 1, 2))
-        off = dict((s, self.items(pl, FOUND_LOOK[s][0])) for s in (0, 2))
-        say("off: %d found lines and gaps, canvas items by look %s" % (n_lines, off))
-        self.assertGreaterEqual(off[0], 2 * 20, "the used ones stand as ticks at both ends")
-        self.assertGreaterEqual(off[2], 2, "the found-but-not-used ones stand as ticks too")
+        used = FOUND_LOOK[0][0]
+        off = dict((s, self.items(pl, FOUND_LOOK[s][0])) for s in (0, 1, 2, 3))
+        say("off: %d found lines and gaps held, canvas items by look %s" % (n_lines, off))
+        self.assertEqual(sum(off.values()), 0, "the image carries nothing of the fit while the lines are off (no ticks)")
         # the profiles' marks are there with the lines off
         for prof in (pl.yprof, pl.xprof):
             ps = prof.page_state()
             self.assertGreater(ps["peaks"], 0)
             self.assertGreater(sum(ps["found"]), 0)
-        # a tick is short: no item of the used look spans the image
-        img_w = pl.img.winfo_width()
-        for i in pl.img.find_all():
-            try:
-                if str(pl.img.itemcget(i, "fill")).lower() != used:
-                    continue
-            except tk.TclError:
-                continue
-            x0, y0, x1, y1 = pl.img.bbox(i)
-            self.assertLess(max(x1 - x0, y1 - y0), 0.25 * max(img_w, pl.img.winfo_height()), "a full line is drawn")
         self.shot("place_lines_off")
-        # on: the lines across the image, more items, the same looks
+        # on: the lines across the image, in their looks
         self.assertTrue(self.tab.act_place("show_lines", on=True))
         self.app.root.update()
         self.assertTrue(self.F()["visible"])
@@ -132,8 +122,9 @@ class RoundFourTest(OwnerApp):
         self.assertTrue(pl.yprof.page_state()["found_on"])
         on = dict((s, self.items(pl, FOUND_LOOK[s][0])) for s in (0, 2))
         say("on: canvas items by look %s" % on)
-        self.assertGreater(on[0], off[0])
-        self.assertGreater(on[2], off[2])
+        self.assertGreaterEqual(on[0], 20, "the used lines and gaps are drawn")
+        self.assertGreater(on[2], 0)
+        img_w = pl.img.winfo_width()
         longest = 0
         for i in pl.img.find_all():
             try:
@@ -147,10 +138,10 @@ class RoundFourTest(OwnerApp):
         self.shot("place_lines_on")
         self.assertTrue(self.tab.act_place("show_lines", on=False))
         self.app.root.update()
-        self.assertEqual(self.items(pl, used), off[0])
+        self.assertEqual(self.items(pl, used), 0)
         self.assertEqual(self.app.errors, [])
 
-    def test_4_clicks_work_on_the_ticks_and_the_profiles_with_the_lines_off_and_on_the_lines_with_them_on(self):
+    def test_4_the_profiles_take_clicks_always_the_image_only_with_the_lines_drawn(self):
         pl = self.page_lines()
         self.tab.act_place("show_lines", on=False)
         F = self.F()
@@ -161,30 +152,35 @@ class RoundFourTest(OwnerApp):
         mid = 0.5 * (xr[0] + xr[1])
         near_end = xr[0] + 2.0
         self.assertFalse(pl.lines_var.get())
-        # off: the middle of a line is the picture (nothing there to click), its tick is not
-        self.assertIsNone(pl._found_near("y", q, mid), "a click in the middle of the image picks a line that is not drawn")
-        self.assertEqual(pl._found_near("y", q, near_end), k, "a click on a tick does nothing")
-        self.assertEqual(pl._found_near("y", q), k, "a click on the profile does nothing")
-        # the click acts: the line is left out on a tick, the profile takes it back
-        self.assertTrue(pl._found_image_click(near_end, q))
-        self.idle(300)
-        self.assertEqual(self.F()["status"]["lines"][k], 1, "the tick's click left the line out")
-        self.shot("place_lines_off_left_out")
+        # off: nothing is drawn on the image, so it takes no click on a line (neither in the middle nor at its end)
+        self.assertFalse(pl._found_image_click(mid, q), "a click on the image picks a line that is not drawn")
+        self.assertFalse(pl._found_image_click(near_end, q), "a click where a tick used to be does nothing")
+        self.assertEqual(self.F()["status"]["lines"][k], 0)
+        self.assertEqual(pl._found_near("y", q), k, "the profile finds the line")
+        # the profile's click leaves it out, a second takes it back
         self.assertTrue(pl._found_profile_click("y", q))
         self.idle(300)
-        self.assertEqual(self.F()["status"]["lines"][k], 0, "the profile's click took it back")
-        # on: the middle of the line is a hit too
+        self.assertEqual(self.F()["status"]["lines"][k], 1, "the profile's click left the line out")
+        self.assertTrue(pl._found_profile_click("y", q))
+        self.idle(300)
+        self.assertEqual(self.F()["status"]["lines"][k], 0, "the profile's second click took it back")
+        # on: the image takes the click as it did
         self.assertTrue(self.tab.act_place("show_lines", on=True))
         self.app.root.update()
         self.assertEqual(pl._found_near("y", q, mid), k)
-        self.assertEqual(pl._found_near("y", q, near_end), k)
+        self.assertTrue(pl._found_image_click(mid, q))
+        self.idle(300)
+        self.assertEqual(self.F()["status"]["lines"][k], 1)
+        self.assertTrue(pl._found_image_click(mid, q))
+        self.idle(300)
+        self.assertEqual(self.F()["status"]["lines"][k], 0)
+        self.tab.act_place("show_lines", on=False)
         self.assertEqual(self.app.errors, [])
 
-    def test_5_the_three_looks_stand_apart_as_ticks_and_as_lines(self):
-        from semlab.ui.widgets.placeview import FOUND_LOOK, FOUND_TICK
+    def test_5_the_looks_stand_apart_as_lines(self):
+        from semlab.ui.widgets.placeview import FOUND_LOOK
         pl = self.page_lines()
-        self.assertEqual(len(set(FOUND_LOOK.values())), 3)
-        self.assertGreater(FOUND_TICK[1], max(w for _c, w, _d in FOUND_LOOK.values()))
+        self.assertEqual(len(set(FOUND_LOOK.values())), 4, "used, left out, not used, placed by the grid")
         F = self.F()
         used = [i for i, s in enumerate(F["status"]["lines"]) if s == 0]
         self.assertTrue(pl.act_found_click("y", used[5]))
@@ -196,11 +192,15 @@ class RoundFourTest(OwnerApp):
             got = dict((s, self.items(pl, FOUND_LOOK[s][0])) for s in (0, 1, 2))
             say("lines %s: items used %d, left out %d, not used %d" % (on, got[0], got[1], got[2]))
             for s in (0, 1, 2):
-                self.assertGreater(got[s], 0, "look %d is not drawn with the lines %s" % (s, "on" if on else "off"))
+                if on:
+                    self.assertGreater(got[s], 0, "look %d is not drawn with the lines on" % s)
+                else:
+                    self.assertEqual(got[s], 0, "look %d is drawn over the image with the lines off" % s)
             self.shot("place_looks_" + ("on" if on else "off"))
         self.assertTrue(pl.act_found_click("y", used[5]))
         self.idle(300)
         self.assertEqual(self.app.errors, [])
+        self.tab.act_place("show_lines", on=False)
 
     def test_6_the_large_view_follows_the_control(self):
         pl = self.page_lines()

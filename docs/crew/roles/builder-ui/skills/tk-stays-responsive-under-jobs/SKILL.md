@@ -43,7 +43,9 @@ Why: the Model tab redrew every chart on each saved step and rebuilt hidden widg
 
 Example: `semlab/ui/tabs/model.py` `_draw_page(force=False, tries=0)` keyed by `self._drawn` tries again while `_page_unsized(page)` (up to 20 x 5 ms); `_parity_resized` checks `visible` (`_parity_refold`); `semlab/ui/tabs/features.py` `_map_done` keeps `self._map_waiting = r` when hidden, and `on_show` calls `self.debounce("map_late", 1, ...)`.
 
-Lessons: L-72, L-147, L-160
+A profile or page read carries the arguments it was asked with, and the page compares them with those in force whenever either the read or a late job arrives: a step among the Place steps re-ran `on_show`, which read the csv again and dropped the ROIs of a profile that a late record job then outlined (L-485; stub, run 20261221-173053-06b960).
+
+Lessons: L-72, L-147, L-160, L-485
 
 ### Run timers through TabBase.debounce, release one you cancel by hand, and throttle a continuous gesture
 
@@ -97,7 +99,9 @@ A timing test that fails once in the full check is run alone first and the full 
 
 Example: the VirtualTable repaint budget (max 32 ms) skipped at 47 % CPU instead of failing; `check_budget` prints `[budget met]` or `[budget not shown]` with both baselines (`baseline_text`) every time, so the log says which it was. In W3-ui-tabs-e the tab-switch paint sat at its 50 ms limit, passed in the role's last check, then missed at integration on a quiet machine: a number at its limit has no margin. tests/ui/helpers.py `_budget_log` appends every verdict, met ones too, to the file `SEMLAB_BUDGET_LOG` names; checks/_common.py sets it to a temp file when the caller did not (a caller's own is kept) and prints each verdict as a "BUDGET" line.
 
-Lessons: L-16, L-162, L-297, L-462
+Before saying a stall is yours, run the test 7 or more times on the run-start tree and on yours on a quiet machine and compare the distributions, not one reading: two budget readings of one A/B were on different loads, and a single 110 ms was taken for a regression while HEAD's p99 was 65-100 here (L-494; stub, run 20261221-225557-446b4b).
+
+Lessons: L-16, L-162, L-297, L-462, L-494
 
 ### Keep test_state to O(1) fields, and A/B the three-jobs stall test against a before tree when a listing path or test_state changes
 

@@ -170,6 +170,11 @@ class ImagesTabTest(ImagesApp):
         # W8 (D-50 answer 4): sumExternal, the mean of the four Topography images, is a channel button too
         self.assertEqual(v["channels"], ["internal", "topo1", "topo2", "topo3", "topo4", "sumExternal"])
         self.assertIn("Site %d" % v["site"], v["info"])
+        # W15 (brief O): the hover reads the file's own value, with the display value after it
+        vals = tab.view.values()
+        self.assertIsNotNone(vals)
+        self.assertIn("value", tab.view._tip_text((0, 0)))
+        self.assertIn("outside", tab.view._tip_text((10 ** 6, 0)))
         self.assertTrue(("die (" in v["info"]) or ("No SEM row" in v["info"]), v["info"])
         tab.test_action("set_contrast", lo=5.0, hi=90.0)
         self.idle()

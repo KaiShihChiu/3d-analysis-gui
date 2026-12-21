@@ -286,3 +286,52 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261220-234847-79a615#e066741783
+
+## L-484 — 2026-12-21 — [crew-builder-ui] The first fix put the contrast slider in a bar row and a row u
+- What: [crew-builder-ui] The first fix put the contrast slider in a bar row and a row under the picture; both broke layout tests (a label cut to 53 of 130 px, the mean picture 89 px against 108) => rule: for a new control find the empty cell or flexible row first (the corner beside the x profile was an empty label), run `test_layout_stable` before the captures.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173053-06b960#b2422cada8
+
+## L-487 — 2026-12-21 — [crew-builder-ui] A new row in the Lines pane squeezed the position plot to "Too
+- What: [crew-builder-ui] A new row in the Lines pane squeezed the position plot to "Too small" at 1920x1080 and the first answer (a frame beside the counts lab [cut here: 17 of 417 characters] => rule: before adding a row to a pane in a fixed layout, list the existing blank slots (copy words 3 lines, a label's spare line) and take room from them, and measure `pos_plot` against `_min_plot` (about 160 px high at 125 %) in the layout test.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-193434-8a23a1#951dd1dc31
+
+## L-488 — 2026-12-21 — [crew-builder-ui] A sentence from the data layer listing 15 rows ("1st, 2nd, ...
+- What: [crew-builder-ui] A sentence from the data layer listing 15 rows ("1st, 2nd, ...") cut the fixed-line label => rule: shorten data sentences for a fixed-line label (leave long lists to a tooltip) and run `measure` on the worst case (half ROI) before calling a label done.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-193434-8a23a1#8011236540
+
+## L-490 — 2026-12-21 — [crew-builder-ui] A Treeview requests the sum of its column widths, so wide cont
+- What: [crew-builder-ui] A Treeview requests the sum of its column widths, so wide content widened the pane and broke the layout tests => rule: build a content-fitted tree inside a host frame sealed to its build-time size (hscroll.host/seal), then check pane widths in the layout tests.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-210326-b209e5#a05b8fb92e
+
+## L-491 — 2026-12-21 — [crew-builder-ui] `winfo_reqwidth` is valid straight after a build, with no upda
+- What: [crew-builder-ui] `winfo_reqwidth` is valid straight after a build, with no update => rule: measure requested sizes that way instead of pumping the event loop.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-210326-b209e5#c7baca616e
+
+## L-495 — 2026-12-21 — [crew-builder-ui] A tall plot was asked for and the room was a sum of blank slot
+- What: [crew-builder-ui] A tall plot was asked for and the room was a sum of blank slots (the sentence row, a fixed three-line label, a one-line direction sentence that repeated its buttons, a two-line head [cut here: 3 of 403 characters] => rule: for a room request, list every row of the column with its height and what it says in the 1920x1080 capture before moving anything; the sentence that repeats a control or a tooltip goes first.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-225557-446b4b#647e2b99de
+
+## L-497 — 2026-12-21 — [crew-builder-ui] A "120 dpi" subclass of OwnerApp printed the same sizes as the
+- What: [crew-builder-ui] A "120 dpi" subclass of OwnerApp printed the same sizes as the 96 one, so it proved nothing about a second factor => rule: when a test class claims a display factor, print the factor in force in its say line, and drop the class when it is the same run (I dropped it and say 125 % only).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-225557-446b4b#dc3c26e3ce

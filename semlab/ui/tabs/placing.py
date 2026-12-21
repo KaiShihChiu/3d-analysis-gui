@@ -36,6 +36,8 @@ from semlab.ui.tabs.placing_found import FoundMixin
 from semlab.ui.tabs.placing_lines import LinesMixin
 from semlab.ui.tabs.placing_save import SaveMixin
 from semlab.ui.widgets.cutlabel import CutLabel
+from semlab.ui.widgets import hscroll
+from semlab.ui.widgets.hscroll import host, seal
 from semlab.ui.widgets.segmented import Segmented
 from semlab.ui.widgets.tooltip import Tooltip
 
@@ -345,15 +347,18 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
         self.large_btn = ttk.Button(act, text="Large view...", width=-4, command=lambda: self.act_large_view())
         self.large_btn.pack(side="left", padx=(P(6), 0))
         Tooltip(self.large_btn, lambda e=None: "The image and its two projections in a window of their own (it follows this page)")
-        # W15 round 4: the found lines stand as short ticks at the image's edges and as marks on the projections; this
-        # draws them across the whole image (and across the projections) too. Clicks work in both states.
-        self.lines_var = tk.BooleanVar(value=False)         # round 4: off, the ticks at the image's edges and the marks stand
+        # W15 round 6: nothing of the fit is drawn over the image unless this is on (round 4's edge ticks went); it draws the
+        # lines across the whole image and across the projections. The marks on the projections stand either way.
+        self.lines_var = tk.BooleanVar(value=False)         # round 6: off, nothing over the image
         self.lines_check = ttk.Checkbutton(act, text="Lines", variable=self.lines_var, style="TCheckbutton",
                                            command=lambda: self.act_show_lines(self.lines_var.get()))
         self.lines_check.pack(side="left", padx=(P(6), 0))
         Tooltip(self.lines_check, lambda e=None: "Draw the lines and gaps the fit found across the whole image and its "
-                                                 "projections (off: short ticks at the image's edges and the marks on "
-                                                 "the projections; a click on a tick or a mark works either way)")
+                                                 "projections. Off (the default): nothing is drawn over the image, the "
+                                                 "marks on the projections stay and a click on one leaves its line out. "
+                                                 "Rows and columns the comb places by the grid (no line or gap measured) "
+                                                 "are drawn dashed blue, measured ones solid green; a click on a line "
+                                                 "drawn over the image works as on the projection.")
         # D-59 point 3: the stored placement's words and the proof's words are two lines of their own, conclusions in the
         # normal text colour
         two = ttk.Frame(act)
@@ -389,7 +394,8 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
         self.fit_btn = ttk.Button(r, text="Fit the other sites", width=-4, command=lambda: self.act_fit_sites())
         self.fit_btn.pack(side="left")
         cols = ("offset", "rows", "cols", "rms", "sits")
-        self.sites_tree = ttk.Treeview(p, columns=cols, show="tree headings", selectmode="browse", height=4)
+        self.sites_host = host(p)       # W15 L: the bar under the list; the host keeps the pane's width
+        self.sites_tree = ttk.Treeview(self.sites_host, columns=cols, show="tree headings", selectmode="browse", height=4)
         self.sites_tree.heading("#0", text="Site")
         self.sites_tree.column("#0", width=P(46), stretch=False)
         for k, t, wd in (("offset", "Offset px", 86), ("rows", "Rows", 40), ("cols", "Cols", 40),
@@ -397,7 +403,9 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
             self.sites_tree.heading(k, text=t)
             self.sites_tree.column(k, width=P(wd), stretch=k == "sits", anchor="e" if k != "sits" else "w")
         self.sites_tree.tag_configure("off", foreground="#c92a2a")
-        self.sites_tree.grid(row=1, column=0, sticky="nsew", pady=(P(3), 0))
+        seal(self.sites_host, self.sites_tree)
+        self.sites_host.grid(row=1, column=0, sticky="nsew", pady=(P(3), 0))
+        self.sites_tree.column("sits", stretch=False)
         self.sites_tree.bind("<<TreeviewSelect>>", lambda e=None: self._site_row_picked())
         self.sites_tip = Tooltip(self.sites_tree, self._sites_tip)
         self.fit_words = CutLabel(p, text="", lines=2)
@@ -434,7 +442,8 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
         self.refine_words = CutLabel(p, text="", lines=1)
         self.refine_words.grid(row=3, column=0, sticky="ew")
         cols = ("rc", "kind", "x", "ypk", "yctr", "gap", "match", "found", "dx", "dy")
-        self.pos_tree = ttk.Treeview(p, columns=cols, displaycolumns=self.LIST_GRID, show="tree headings",
+        self.pos_host = host(p)         # W15 L: the bar under the list
+        self.pos_tree = ttk.Treeview(self.pos_host, columns=cols, displaycolumns=self.LIST_GRID, show="tree headings",
                                      selectmode="browse", height=3)
         self.pos_tree.heading("#0", text="Site")
         self.pos_tree.column("#0", width=P(42), stretch=False)
@@ -445,7 +454,8 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
             self.pos_tree.heading(k, text=t, command=lambda c=k: self.act_sort_list(c))
             self.pos_tree.column(k, width=P(wd), stretch=k == "found", anchor="e" if k != "found" else "w")
         self.pos_tree.tag_configure("bad", foreground="#c92a2a")
-        self.pos_tree.grid(row=4, column=0, sticky="nsew", pady=(P(2), 0))
+        seal(self.pos_host, self.pos_tree)
+        self.pos_host.grid(row=4, column=0, sticky="nsew", pady=(P(2), 0))
         self.pos_tree.bind("<<TreeviewSelect>>", lambda e=None: self._pos_row_picked())
 
     def _build_proof(self, p: Any) -> None:
@@ -526,6 +536,7 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
         if short:
             self.view_seg.grid()
             self.side.rowconfigure(0, weight=0, minsize=0)
+            self.side.rowconfigure(2, weight=1)     # the cell the plot or the controls take (a tall window had set 0 for Lines)
             if csv:
                 self.pane_host.grid_remove()
                 self.csv_host.grid(row=2, column=0, sticky="nsew")
@@ -842,6 +853,7 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
         self.timing["site_s"] = time.perf_counter() - self._t_site
         first = self.data is None or self.img._img is None
         self.data = d
+        self.img.set_values(d["arr"])       # W15 round 6: the hover reads the file's own number, the stretched copy's after it
         if first:
             self.img.set_image(d["display"])
         else:
@@ -1793,12 +1805,15 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
                     self.offsets[self.site] = cur
         t = self.sites_tree
         t.delete(*t.get_children())
+        shown = []
         for f in fit.sites:
-            t.insert("", "end", iid=str(f.site), text=str(f.site),
-                     values=("%+.1f, %+.1f" % f.offset if f.offset[0] == f.offset[0] else "-",
-                             "%d/%d" % (f.rows_on, f.n_rows), "%d/%d" % (f.cols_on, f.n_cols),
-                             "%.1f" % f.rms_px if f.rms_px == f.rms_px else "-", "well" if f.ok else "off"),
-                     tags=() if f.ok else ("off",))
+            vals = ("%+.1f, %+.1f" % f.offset if f.offset[0] == f.offset[0] else "-",
+                    "%d/%d" % (f.rows_on, f.n_rows), "%d/%d" % (f.cols_on, f.n_cols),
+                    "%.1f" % f.rms_px if f.rms_px == f.rms_px else "-", "well" if f.ok else "off")
+            t.insert("", "end", iid=str(f.site), text=str(f.site), values=vals, tags=() if f.ok else ("off",))
+            shown.append((str(f.site), vals))
+        hscroll.reset(t)
+        hscroll.fit_items(t, shown, grow="sits")
         self.fit_words.configure(text=fit.words)
         self._update_marks()
         if then is not None:
@@ -1917,11 +1932,13 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
             return
         t = self.pos_tree
         t.delete(*t.get_children())
+        hscroll.reset(t)
         rr = self.refined
         if rr is None:
             return
         import numpy as np
         n = 0
+        shown = []
         for r in rr.sites:
             pos = None
             if self.data is not None and int(r.site) == self.site:
@@ -1931,12 +1948,14 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
             for i in order[:400]:            # a list of the worst first (the not found), bounded
                 taken = i in self.taken_in.get(int(r.site), set())
                 rc = "%d, %d" % (int(pos["ROW"].iloc[i]), int(pos["COL"].iloc[i])) if pos is not None else str(i)
-                t.insert("", "end", iid="%d:%d" % (int(r.site), i), text=str(r.site),
-                         values=(rc, "", "", "", "", "", "%.2f" % r.match[i] if r.match[i] == r.match[i] else "-",
-                                 "yes" if r.found[i] else ("taken in" if taken else "no"),
-                                 "%+.1f" % r.move_px[i, 0], "%+.1f" % r.move_px[i, 1]),
+                vals = (rc, "", "", "", "", "", "%.2f" % r.match[i] if r.match[i] == r.match[i] else "-",
+                        "yes" if r.found[i] else ("taken in" if taken else "no"),
+                        "%+.1f" % r.move_px[i, 0], "%+.1f" % r.move_px[i, 1])
+                t.insert("", "end", iid="%d:%d" % (int(r.site), i), text=str(r.site), values=vals,
                          tags=() if r.found[i] or taken else ("bad",))
+                shown.append((str(r.site), vals))
                 n += 1
+        hscroll.fit_items(t, shown, grow="found")
 
     def _pos_row_picked(self) -> None:
         sel = self.pos_tree.selection()
@@ -2144,7 +2163,8 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
     def _failed(self, what: str, exc: Any) -> None:
         self._idle(what)
         self.message = "%s: %s" % ({"site": "The site cannot be read", "pin": "No pin", "fit": "The fit failed",
-                                    "refine": "The refinement failed", "score": "The score failed",
+                                    "relay": "The comb could not be laid again", "refine": "The refinement failed",
+                                    "score": "The score failed",
                                     "store": "Not stored", "profile": "No profiles", "two": "Two points",
                                     "flip": "The flips could not be scored"}.get(
             what, what), exc)
@@ -2154,7 +2174,7 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
 
     def act_cancel(self) -> None:
         saving = self._save is not None
-        for v in ("site", "profile", "pin", "fit_build", "fit", "refine_build", "refine", "score_build", "score",
+        for v in ("site", "profile", "pin", "fit_build", "fit", "relay", "refine_build", "refine", "score_build", "score",
                   "map_build", "map", "flip_build", "flip", "lines_profile"):
             self.app.jobs.cancel_key(self.tab.key("place_" + v))
         self._save_cancel()

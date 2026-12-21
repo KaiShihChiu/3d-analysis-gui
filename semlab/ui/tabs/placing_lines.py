@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from semlab.ui import placing_jobs as pj
 from semlab.ui import profile_save as ps
 from semlab.ui import theme
+from semlab.ui.widgets import hscroll
 from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.segmented import Segmented
 from semlab.ui.widgets.tooltip import Tooltip
@@ -216,14 +217,7 @@ class LinesMixin(object):
         self.propose_btn = ttk.Button(fr, text="Propose lines", style="Accent.TButton", width=-4,
                                       command=lambda: self.act_propose_lines())
         self.propose_btn.pack(side="left")
-        ttk.Label(fr, text="Check").pack(side="left", padx=(P(8), P(3)))
-        self.lcheck_var = tk.StringVar(value="")
-        self.lcheck_cb = ttk.Combobox(fr, textvariable=self.lcheck_var, state="readonly", width=11)
-        self.lcheck_cb.pack(side="left")
-        self.lcheck_cb.bind("<<ComboboxSelected>>", lambda e=None: self.act_set_check(self.lcheck_var.get()))
-        Tooltip(self.lcheck_cb, lambda e=None: "The csv feature that follows the line's brightness: it decides which "
-                                               "way the csv's axes run (the placement score against it)")
-        self._build_shift(fr)           # W15: four arrows that move the comb by whole lines / gaps, in this row's room
+        self._build_shift(fr)           # W15: arrows and the start / count of each axis, in this row's room (round 6)
         self.counts_label = CutLabel(p, text="", lines=1)
         self.counts_label.grid(row=5, column=0, sticky="ew")
         # D-59 point 3: what the program concluded (the columns, the direction and how it was told) is in the normal text
@@ -234,8 +228,24 @@ class LinesMixin(object):
         # W15 round 4: the direction's one-line sentence ("csv y: same as the image; csv x: ...") stood over the two
         # Same / Opposite pairs that say the same: it is their tip now (`dir_text`), the room is the csv plot's
         self.dir_text = ""
-        self.how_label = CutLabel(p, text="", lines=2)
-        self.how_label.grid(row=7, column=0, sticky="ew")
+        # W15 round 6 (the owner: "what is this feature choice for?"): the picker that was "Check" in the row of Propose lines
+        # is "Direction by" now, beside the sentence that reports its score (the same two lines' room, nothing grows)
+        hw = ttk.Frame(p)
+        hw.grid(row=7, column=0, sticky="ew")
+        hw.columnconfigure(1, weight=1)
+        pick = ttk.Frame(hw)
+        pick.grid(row=0, column=0, sticky="nw")
+        self.lcheck_label = ttk.Label(pick, text="Direction by", style="Tight.TLabel", font="TkSmallCaptionFont")
+        self.lcheck_label.pack(anchor="w")
+        self.lcheck_var = tk.StringVar(value="")
+        self.lcheck_cb = ttk.Combobox(pick, textvariable=self.lcheck_var, state="readonly", width=12,
+                                      style="Compact.TCombobox")
+        self.lcheck_cb.pack(anchor="w")
+        self.how_label = CutLabel(hw, text="", lines=2, chars=4)
+        self.how_label.grid(row=0, column=1, sticky="nsew", padx=(P(6), 0))
+        self.lcheck_cb.bind("<<ComboboxSelected>>", lambda e=None: self.act_set_check(self.lcheck_var.get()))
+        for w in (self.lcheck_label, self.lcheck_cb):
+            Tooltip(w, lambda e=None: self._check_tip())
         fr = ttk.Frame(p)
         fr.grid(row=8, column=0, sticky="ew", pady=(P(2), 0))
         ttk.Label(fr, text="csv y").pack(side="left")
@@ -349,10 +359,12 @@ class LinesMixin(object):
                 self.pos_tree.configure(displaycolumns=self.LIST_LINES)
                 for k, wd in self.WIDTHS_LINES.items():
                     self.pos_tree.column(k, width=theme.px(wd))
+                hscroll.reset(self.pos_tree, floor=True)
                 self.pos_tree.heading("rc", text="No.")
             else:
                 for k, wd in self.WIDTHS_GRID.items():
                     self.pos_tree.column(k, width=theme.px(wd))
+                hscroll.reset(self.pos_tree, floor=True)
                 self.pos_tree.heading("rc", text="Row, col")
                 self.line_view.grid_remove()
                 self.mean_view.grid()
@@ -637,11 +649,12 @@ class LinesMixin(object):
         bodies = []
         for w in self.lines_warn:
             b = re.sub(r"^site \d+: ", "", str(w)).strip()
-            if getattr(self, "_room_wide", False):
-                # the wide window gives the sentence two lines (round 4): its asides ("one too few", the rule of the run
-                # that is used) go; the numbers and what happens to the rows stay
-                b = re.sub(r"\s*\([^()]*\)", "", b)
-                b = re.sub(r"the ([xy]) profile of the ROI shows", r"the ROI's \1 profile shows", b)
+            # the sentence has two lines in a wide window (round 4) and builder-ml's words grew by "rows without a line are
+            # placed by the grid" (round 6): its asides ("one too few", the rule of the run that is used) and "the comb is
+            # laid as it is" go in every window; the numbers and what happens to the rows stay
+            b = re.sub(r"\s*\([^()]*\)", "", b)
+            b = re.sub(r"the ([xy]) profile of the ROI shows", r"the ROI's \1 profile shows", b)
+            b = b.replace("the comb is laid as it is, ", "")
             if b not in bodies:
                 bodies.append(b)
         return bodies[0] if len(bodies) == 1 else " ".join(str(w) for w in self.lines_warn)
@@ -661,7 +674,9 @@ class LinesMixin(object):
         self.roi_record = rec
         self.roi_x, self.roi_y = (rec.roi_x, rec.roi_y) if rec is not None else (None, None)
         self.roi_proposal = d["proposal"]
-        self.say = pj.clean_say(d.get("say"))       # W15: what you left out, kept with the ROIs
+        # W15: what you left out, kept with the ROIs. W15 round 6: the start and the count are the page's until the store keeps
+        # them (builder-data): they stay while the csv and care area stay, and go with the ROIs, the polarity, the csv.
+        self.say = pj.say_merged(d.get("say"), self.say)
         self.direction = d["direction"]
         self.check_choices = list(d["features"])
         keep = self.direction.check if self.direction is not None else ""
@@ -859,6 +874,7 @@ class LinesMixin(object):
         self.fit = None
         self.lines_count_words, self.lines_count_ok, self.lines_warn = "", True, []
         self._lines_shown()
+        self._found_shown()
         if self.structure == "lines":
             self._profile_again()
         return True
@@ -918,6 +934,33 @@ class LinesMixin(object):
             self.yprof.set_ticks(cy.tick_px.tolist(), offy)
             self.xprof.set_ticks(cx.tick_px.tolist(), offx)
             return
+
+    def _check_tip(self) -> str:
+        """The tip of the "Direction by" picker (W15 round 6: it was "Check" and said nothing to the owner)."""
+        d = self.direction
+        score = ""
+        if d is not None and d.by == "score":
+            score = " " + pj.direction_how(d)
+        return ("Direction by: the csv feature whose values tell which way the csv's axes run against the image. The "
+                "program scores each way (csv y up or down the picture, csv x right or left) against this feature, "
+                "which follows the lines' brightness, and takes the way that scores best: it picks the feature itself, "
+                "change it only when the sentence beside says it cannot tell. The way can also be set by hand under it "
+                "(Same / Opposite).%s" % score)
+
+    def _few_lines_words(self) -> str:
+        """W15 round 6: with fewer lines (gaps) found than the csv has rows (columns) say which control holds (builder-ml's
+        finding: an arrow is relative to each site's own proposal, the start holds on every site). One short line: it stands
+        under the columns' words (their second line is free), in the pane the controls are in."""
+        f = self._found_site()
+        if f is None:
+            return ""
+        few = [noun for noun, part in (("lines", f["lines"]), ("gaps", f["gaps"])) if part["n_found"] < part["n_asked"]]
+        if not few:
+            return ""
+        places = max(int(f["lines"]["places"]), int(f["gaps"]["places"]))
+        if places > 1:      # the comb fits at more than one place (`AxisReading.places`): the start is the cure
+            return "%d places fit: set start (holds on every site), an arrow is per site." % places
+        return "Fewer %s found: start holds on every site, an arrow is per site." % " and ".join(few)
 
     def _lines_sentences(self) -> List[str]:
         out = []
@@ -1021,12 +1064,15 @@ class LinesMixin(object):
         self.fit = _FitView(fit)
         t = self.sites_tree
         t.delete(*t.get_children())
+        shown = []
         for f in sorted(fit.sites, key=lambda x: int(x.site)):
-            t.insert("", "end", iid=str(f.site), text=str(f.site),
-                     values=("%+.1f, %+.1f" % f.offset if f.offset[0] == f.offset[0] else "-",
-                             "%d/%d" % (f.rows_on, f.n_rows), "%d/%d" % (f.cols_on, f.n_cols),
-                             "%.1f" % f.rms_px if f.rms_px == f.rms_px else "-", "well" if f.ok else "off"),
-                     tags=() if f.ok else ("off",))
+            vals = ("%+.1f, %+.1f" % f.offset if f.offset[0] == f.offset[0] else "-",
+                    "%d/%d" % (f.rows_on, f.n_rows), "%d/%d" % (f.cols_on, f.n_cols),
+                    "%.1f" % f.rms_px if f.rms_px == f.rms_px else "-", "well" if f.ok else "off")
+            t.insert("", "end", iid=str(f.site), text=str(f.site), values=vals, tags=() if f.ok else ("off",))
+            shown.append((str(f.site), vals))
+        hscroll.reset(t)
+        hscroll.fit_items(t, shown, grow="sits")
         self.fit_words.configure(text=" ".join(fit.words[-2:]))
         if adopt:
             if not say_change:
@@ -1106,8 +1152,13 @@ class LinesMixin(object):
             from semlab.ml.refine import refine_positions
             self._submit_process(refine_positions, job, name="Refining the lines", view="refine",
                                  on_done=self._lines_refined, on_error=lambda e, t: self._failed("refine", e))
+        # W15 round 6: a position placed by the grid (no line or gap measured there) is not read: kept at its place, found False
+        meas = {}
+        for sf, m in zip(getattr(self.lines_fit, "sites", []), getattr(self.lines_fit, "measured", None) or []):
+            if m is not None and not all(bool(v) for v in m):
+                meas[int(sf.site)] = m
         self._submit(pj.refine_build_job, self.app.ws, int(self.did), self.ca, self.channel, self.crop, self.stored,
-                     d["size"], dict(self.offsets), grids, pitch, "bright", None, info,
+                     d["size"], dict(self.offsets), grids, pitch, "bright", None, info, meas,
                      name="Reading the sites for the refinement", view="refine_build", on_done=built,
                      on_error=lambda e, t: self._failed("refine", e), on_progress=lambda f, m: self._progress(f))
 
@@ -1346,7 +1397,8 @@ class LinesMixin(object):
             self.counts_label.configure(text=self.lines_count_words.strip(), style="Error.TLabel" if act else "TLabel")
             # the next line: the columns' words, or (a count that does not hold) what the counts say, once, in red
             if self.lines_count_ok:
-                self.cols_label.configure(text=self._columns_words(), style="TLabel")
+                few = self._few_lines_words()
+                self.cols_label.configure(text=self._columns_words() + (("\n" + few) if few else ""), style="TLabel")
             else:
                 self.cols_label.configure(text=self._warn_words(), style="Error.TLabel" if act else "TLabel")
             self._adv_shown()
@@ -1453,13 +1505,18 @@ class LinesMixin(object):
         t = self.pos_tree
         rows = self._list_rows
         end = min(len(rows), self._list_pos + LIST_CHUNK)
+        shown = []
+        if self._list_pos == 0:
+            hscroll.reset(t)
         for r in rows[self._list_pos:end]:
             found = "yes" if r["found"] else ("taken in" if r["taken"] else "level 2")
-            t.insert("", "end", iid="%d:%d" % (r["site"], r["index"]), text=str(r["site"]),
-                     values=("%d, %d" % (r["row"], r["col"]), r["kind"], "%.1f" % r["x"], "%.1f" % r["ypeak"],
-                             "%.1f" % r["ycentre"], "%+.1f" % r["gap"] if r["gap"] == r["gap"] else "-",
-                             "%.2f" % r["match"] if r["match"] == r["match"] else "-", found, "", ""),
+            vals = ("%d, %d" % (r["row"], r["col"]), r["kind"], "%.1f" % r["x"], "%.1f" % r["ypeak"],
+                    "%.1f" % r["ycentre"], "%+.1f" % r["gap"] if r["gap"] == r["gap"] else "-",
+                    "%.2f" % r["match"] if r["match"] == r["match"] else "-", found, "", "")
+            t.insert("", "end", iid="%d:%d" % (r["site"], r["index"]), text=str(r["site"]), values=vals,
                      tags=() if r["found"] or r["taken"] else ("bad",))
+            shown.append((str(r["site"]), vals))
+        hscroll.fit_items(t, shown, keep=True, grow="found")
         self._list_pos = end
         if end < len(rows):
             self.tab.debounce("place_list", 1, lambda: self._list_chunk(gen))
@@ -1498,7 +1555,10 @@ class LinesMixin(object):
             "cols_red": str(self.cols_label.cget("style")) == "Error.TLabel",
             "fit": None if self.lines_fit is None else {"sites": len(self.lines_fit.sites),
                                                         "counts_ok": bool(self.lines_fit.counts_ok),
-                                                        "placed_all": bool(self.lines_fit.placed_all)},
+                                                        "placed_all": bool(self.lines_fit.placed_all),
+                                                        "positioned_all": bool(getattr(self.lines_fit, "positioned_all",
+                                                                                       self.lines_fit.placed_all)),
+                                                        "basis": getattr(self.lines_fit, "basis", None) is not None},
             "found": self.found_state(),
             "point": self.point, "point_chosen": self._point_is_chosen(),
             "point_words": ps.point_words(self.point, self._point_is_chosen()), "save": self.save_state(),

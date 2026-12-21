@@ -33,8 +33,12 @@ PICK = "#e8590c"
 # W15: the found lines and gaps by status (used, left out by the user, found but not used): (colour, width, dashed). Three
 # looks that differ in colour, in width and in the dash.
 FOUND_LOOK = {0: ("#2fbf71", 1.0, False), 1: ("#e8297b", 1.0, True), 2: ("#ff922b", 0.8, False)}
-# W15 J1: a found line is a thin line (it hid the structures under it at 2.4 px) with a short heavier tick at each end of its
-# drawn range (the image's two edges), where the three looks are read: (length px at 100 %, width)
+# W15 round 6: a row or column the comb PLACES by the grid (no line or gap was measured there): status 3, a blue dashed
+# line, never the green of a measured one
+GRID_STATUS = 3
+FOUND_LOOK[GRID_STATUS] = ("#3b6fd9", 1.6, True)
+# W15 J1 / round 4: the short ticks at the image's ends. Round 6 draws nothing over the image unless the user asks, so the
+# ticks are gone; the constant stays for the reach of a click on a line drawn (length px at 100 %, width)
 FOUND_TICK = (16.0, 2.6)
 
 
@@ -77,6 +81,47 @@ def _hex(rgb: Sequence[int]) -> str:
     return "#%02x%02x%02x" % (int(rgb[0]), int(rgb[1]), int(rgb[2]))
 
 
+def _num(v: Any) -> str:
+    """A pixel value as a number: whole when it is (48712, not 4.871e+04), else 6 digits; NaN and infinity in words."""
+    f = float(v)
+    if f != f:
+        return "NaN"
+    if f in (float("inf"), float("-inf")):
+        return "inf" if f > 0 else "-inf"
+    if f == round(f) and abs(f) < 1e15:
+        return "%d" % int(round(f))
+    return "%.6g" % f
+
+
+def pixel_text(values: Any, shown: Any, ix: int, iy: int) -> str:
+    """W15 round 6 (the owner hovered the image and read "value: 255" on a 16-bit file): the readout is the FILE's value at
+    pixel (ix, iy) of `values` (its own array), then the value of the picture shown (the stretched 8-bit copy) in brackets
+    when it differs: "x 124, y 73" / "value 48712 (display 255)". A NaN says so, a pixel outside the array says so."""
+    head = "x %d, y %d" % (ix, iy)
+    try:
+        shape = values.shape
+        if not (0 <= iy < shape[0] and 0 <= ix < shape[1]):
+            return "%s\nvalue: outside the file's array (%d x %d)" % (head, shape[1], shape[0])
+        v = values[iy, ix]
+    except (AttributeError, IndexError, TypeError):
+        return "%s\nvalue: outside the file's array" % head
+    try:
+        d = shown.getpixel((ix, iy)) if shown is not None else None
+    except (IndexError, ValueError, TypeError):
+        d = None
+    colour = hasattr(v, "__len__")
+    if colour:                                  # a colour file: its channels
+        vs = ", ".join(_num(c) for c in v)
+    else:
+        vs = _num(v)
+        if float(v) != float(v):
+            vs = "NaN, no number in the file"
+    ds = ", ".join(_num(c) for c in d) if isinstance(d, tuple) else (_num(d) if d is not None else "")
+    if not ds or ds == vs:
+        return "%s\nvalue %s" % (head, vs)
+    return "%s\nvalue %s (display %s)" % (head, vs, ds)
+
+
 def marked_image_class() -> Any:
     """The MarkedImage class (made once, at the first call: it subclasses semlab.plot's ImageView)."""
     cls = _CLASSES.get("image")
@@ -110,6 +155,7 @@ def marked_image_class() -> Any:
             self._drag_cb = None        # type: Optional[Callable[[float, float, bool], None]]
             self._roi_cb = None         # type: Optional[Callable[[tuple], None]]
             self._from = None           # type: Optional[tuple]
+            self._values = None         # type: Any   W15 round 6: the file's own array (the pixel readout's number)
             self.drawn_marks = 0        # marks drawn in the last render (tests)
             ImageView.__init__(self, master, width, height, **kw)
 
@@ -129,6 +175,19 @@ def marked_image_class() -> Any:
         def set_image(self, image: Any) -> None:
             ImageView.set_image(self, image)
             self._notify()
+
+        def set_values(self, values: Any) -> None:
+            """W15 round 6: the file's own array of the picture shown (the shown copy is stretched to 8 bit: the hover reads
+            the file's number from here and the shown copy's after it). One pixel is read per hover (O(1)); the array is
+            not copied. None: the readout is the picture's own."""
+            self._values = values
+
+        def values(self) -> Any:
+            return self._values
+
+        def _clear_data(self) -> None:
+            ImageView._clear_data(self)
+            self._values = None
 
         def set_layers(self, layers: Sequence[Dict[str, Any]]) -> None:
             self._layers = [dict(x) for x in layers]
@@ -299,32 +358,24 @@ def marked_image_class() -> Any:
 
         def _draw_overlay(self, p: Any, tr: Any) -> None:
             k = p.k
-            tl = FOUND_TICK[0] * k
-            full = bool(getattr(self, "_found_on", False))      # W15 round 4: the full lines only when asked for
-            for d in getattr(self, "_found", []):
+            # W15 round 6 (the owner: "remove the lines altogether"): nothing of the fit is drawn over the image unless the
+            # user asked for it (the page's "Lines" control); the edge ticks of round 4 went with the lines
+            full = bool(getattr(self, "_found_on", False))
+            for d in (getattr(self, "_found", []) if full else []):
                 col, width, dashed = FOUND_LOOK[int(d["status"])]
-                tw = FOUND_TICK[1] * width          # the tick of a status keeps its look: dashed (left out), thinner (not used)
                 lo, hi, pos = float(d["lo"]), float(d["hi"]), float(d["pos"]) + 0.5
                 if d["axis"] == "y":
                     y = tr.py(pos)
                     x0, x1 = sorted((tr.px(lo), tr.px(hi)))
                     x0, x1 = max(x0, tr.x0), min(x1, tr.x1)
                     if tr.y0 <= y <= tr.y1 and x1 > x0:
-                        if full:
-                            p.line([x0, y, x1, y], col, width, dash=dashed, capstyle="butt")
-                        t = min(tl, (x1 - x0) / 2.0)
-                        p.line([x0, y, x0 + t, y], col, tw, dash=dashed, capstyle="butt")
-                        p.line([x1 - t, y, x1, y], col, tw, dash=dashed, capstyle="butt")
+                        p.line([x0, y, x1, y], col, width, dash=dashed, capstyle="butt")
                 else:
                     x = tr.px(pos)
                     y0, y1 = sorted((tr.py(lo), tr.py(hi)))
                     y0, y1 = max(y0, tr.y0), min(y1, tr.y1)
                     if tr.x0 <= x <= tr.x1 and y1 > y0:
-                        if full:
-                            p.line([x, y0, x, y1], col, width, dash=dashed, capstyle="butt")
-                        t = min(tl, (y1 - y0) / 2.0)
-                        p.line([x, y0, x, y0 + t], col, tw, dash=dashed, capstyle="butt")
-                        p.line([x, y1 - t, x, y1], col, tw, dash=dashed, capstyle="butt")
+                        p.line([x, y0, x, y1], col, width, dash=dashed, capstyle="butt")
             for _n, b, col, dashed in getattr(self, "_boxes", []):
                 x0, y0, x1, y1 = tr.px(b[0]), tr.py(b[1]), tr.px(b[2]), tr.py(b[3])
                 x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
@@ -378,6 +429,9 @@ def marked_image_class() -> Any:
                 L = self._layers[payload[1]]
                 q = L["px"][payload[2]]
                 return "%s %d\nx %.1f, y %.1f px" % (L.get("name", "mark"), payload[2], q[0], q[1])
+            if self._values is not None and isinstance(payload, tuple) and len(payload) == 2:
+                return pixel_text(self._values, self._src if self._src is not None else self._img,
+                                  int(payload[0]), int(payload[1]))
             return ImageView._tip_text(self, payload)
 
         # -------------------------------------------------------------------------------- modes

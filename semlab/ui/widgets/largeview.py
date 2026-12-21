@@ -83,6 +83,7 @@ class LargeView(object):
                 return
             key = (d["site"], d["carearea"], d["channel"], d["crop"])
             disp = d["display"]
+            self.img.set_values(d["arr"])       # W15 round 6: the file's own number on hover, as on the page
             if disp is not self._shown_image:
                 keep = self.img._view if key == self._shown_key else None
                 self.img.set_image(disp)

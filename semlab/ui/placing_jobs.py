@@ -553,7 +553,8 @@ def fit_build_job(ctx: Any, ws: Any, did: int, ca: str, sites: Sequence[int], ch
 def refine_build_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: int, placement: Any,
                      size: Sequence[int], offsets: Dict[int, Sequence[float]], grids: Dict[int, Any],
                      pitch: Sequence[float], polarity: str, best_point: Optional[Sequence[float]],
-                     lines: Optional[Dict[str, Any]] = None) -> Any:
+                     lines: Optional[Dict[str, Any]] = None,
+                     measured: Optional[Dict[int, Any]] = None) -> Any:
     """`refine_positions`' request: every site with a level-2 grid (the pinned one and the fitted ones), its image,
     the csv's positions placed (level 1) and their SRCROW. `lines` ({strip_half, point, centre_by}): the kind
     `lines` (D-57), each position with its csv row."""
@@ -566,8 +567,10 @@ def refine_build_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: i
         g = np.asarray(grids[s], dtype=np.float64)
         if g.shape != csv_px.shape:
             continue
+        m = (measured or {}).get(s)         # W15 round 6: a position placed by the grid is not read (found False, kept there)
         out.append(RefineSite(s, arr, g, csv_px, pos["SRCROW"].to_numpy(),
-                              pos["ROW"].to_numpy() if lines is not None else None))
+                              pos["ROW"].to_numpy() if lines is not None else None,
+                              None if m is None or len(m) != len(g) else np.asarray(m, dtype=bool)))
     extra = {} if lines is None else {"kind": "lines", "strip_half": float(lines["strip_half"]),
                                       "point": str(lines["point"]), "centre_by": str(lines.get("centre_by", "mean"))}
     for k in ("min_match", "min_amp", "centre_level", "smooth_px"):      # the Advanced row's (None: today's)
@@ -1036,7 +1039,8 @@ def direction_how(rec: Any) -> str:
     best = max(sc.items(), key=lambda kv: kv[1][0]) if sc else None
     if by == "score" and best is not None:
         others = [v[0] for k, v in sc.items() if k != best[0]]
-        return "Told by the score against %s: |r| %.2f (chance %.2f), the other ways %.2f at most." % (
+        # W15 round 6: it stands beside the "Direction by" picker now (a third of the pane narrower): shorter, still whole
+        return "Told by the score against %s: |r| %.2f (chance %.2f; others %.2f)." % (
             rec.check, best[1][0], best[1][1], max(others) if others else 0.0)
     why = str(rec.words or "").split(" [")[0]
     if best is not None:
@@ -1047,27 +1051,43 @@ def direction_how(rec: Any) -> str:
 
 def counts_words(fit: Any) -> Tuple[str, bool, List[str]]:
     """The counts the csv asks of the image, as `propose_lines` found them: ('30 rows of the csv, 30 lines found; 20
-    columns, 20 gaps', every csv row and column got a line or gap (`placed_all`: more found than asked is no refusal, W15),
-    the warnings it said about the counts that do not)."""
-    ok = bool(fit.placed_all)
+    columns, 18 gaps, 2 by the grid' (the grid's share said where it is not nought), every csv row and column has a place (`positioned_all`,
+    W15 round 6: a row or column with no line or gap is placed by the grid, drawn and said as such, and only a place off the
+    image refuses; more found than asked is no refusal either), the warnings it said about the counts that do not)."""
+    ok = bool(getattr(fit, "positioned_all", fit.placed_all))
     sums = set()
     per = []
-    for sf, cb in zip(fit.sites, fit.combs):
+    reads = list(fit.readings or [])
+    for i, (sf, cb) in enumerate(zip(fit.sites, fit.combs)):
         if cb is None:
             continue
         cy, cx = cb
-        t = (int(cy.n_rows), int(cy.n_peaks), int(cx.n_rows), int(cx.n_peaks))
+        rd = reads[i] if i < len(reads) else None
+        gy, gx = (int(rd[0].n_grid), int(rd[1].n_grid)) if rd is not None else (0, 0)
+        t = (int(cy.n_rows), int(cy.n_peaks), int(cx.n_rows), int(cx.n_peaks), gy, gx)
         sums.add(t)
         per.append((int(sf.site), t))
     warn = [w for w in fit.words if "the csv has" in w or "not fitted" in w or "No site" in w]
     if not per:
         return "No site was fitted.", False, warn
 
-    def text(t: Tuple[int, int, int, int]) -> str:
-        return "%d rows of the csv, %d lines found; %d columns, %d gaps" % t
-    if len(sums) == 1:
-        return text(per[0][1]), ok, warn
-    return "; ".join("site %d: %s" % (s, text(t)) for s, t in per), ok, warn
+    def span(vals: Sequence[int]) -> str:
+        lo, hi = min(vals), max(vals)
+        return "%d" % lo if lo == hi else "%d to %d" % (lo, hi)
+
+    def text(t: Tuple[int, ...], gy: str, gx: str) -> str:
+        # without a row or column placed by the grid the words are what they were; with some, the count follows its axis
+        rows = ("%d rows, %d lines found, %s by the grid" % (t[0], t[1], gy)) if gy else (
+            "%d rows of the csv, %d lines found" % t[:2])
+        cols = ("%d columns, %d gaps, %s by the grid" % (t[2], t[3], gx)) if gx else "%d columns, %d gaps" % t[2:4]
+        return "%s; %s" % (rows, cols)
+    base = set(t[:4] for _s, t in per)
+    if len(base) == 1:
+        gy = span([t[4] for _s, t in per]) if any(t[4] for _s, t in per) else ""
+        gx = span([t[5] for _s, t in per]) if any(t[5] for _s, t in per) else ""
+        return text(per[0][1], gy, gx), ok, warn
+    return "; ".join("site %d: %s" % (s, text(t, str(t[4]) if t[4] else "", str(t[5]) if t[5] else ""))
+                     for s, t in per), ok, warn
 
 
 # -- the user's say on the found lines and gaps (W15-ui-free-counts)
@@ -1077,24 +1097,114 @@ def counts_words(fit: Any) -> Tuple[str, bool, List[str]]:
 # from the middle of the program's own comb, whole lines), the same for every site of a csv and care area.
 
 SAY_KEYS = ("leave_out_y", "shift_y", "leave_out_x", "shift_x")
+# W15 round 6 (the owner's own handle): per axis the start (the place, pixels from the reference comb's middle, of the found
+# peak the comb's `start_row`-th tooth stands on) and the count of teeth that keep a measured peak. The workspace does not
+# store them yet (builder-data is doing that): the page holds them, `say_stored` hands the store what it knows, and
+# `say_merged` puts a stored say back beside what the page holds.
+HAND_KEYS = ("start_y", "start_row_y", "count_y", "start_x", "start_row_x", "count_x")
 MAX_SHIFT = 40
 STATUS_WORDS = {0: "used", 1: "left out by you", 2: "found, not used"}
 
 
 def empty_say() -> Dict[str, Any]:
-    return {"leave_out_y": (), "shift_y": 0, "leave_out_x": (), "shift_x": 0}
+    return {"leave_out_y": (), "shift_y": 0, "start_y": None, "start_row_y": 0, "count_y": None,
+            "leave_out_x": (), "shift_x": 0, "start_x": None, "start_row_x": 0, "count_x": None}
 
 
 def clean_say(say: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """`say` as `LinesJob` / `CsvJob` take it: tuples of floats and whole numbers; None or missing keys: no say."""
+    """`say` as `LinesJob` / `relay_lines` take it: tuples of floats and whole numbers (start a float or None, start_row a
+    whole number, count a whole number or None); None or missing keys: no say."""
     s = say or {}
-    return {"leave_out_y": tuple(float(v) for v in (s.get("leave_out_y") or ())), "shift_y": int(s.get("shift_y") or 0),
-            "leave_out_x": tuple(float(v) for v in (s.get("leave_out_x") or ())), "shift_x": int(s.get("shift_x") or 0)}
+    out = {}    # type: Dict[str, Any]
+    for a in ("y", "x"):
+        out["leave_out_" + a] = tuple(float(v) for v in (s.get("leave_out_" + a) or ()))
+        out["shift_" + a] = int(s.get("shift_" + a) or 0)
+        st, ct = s.get("start_" + a), s.get("count_" + a)
+        out["start_" + a] = None if st is None else float(st)
+        out["start_row_" + a] = int(s.get("start_row_" + a) or 0)
+        out["count_" + a] = None if ct is None else int(ct)
+    return out
 
 
 def say_is_empty(say: Optional[Dict[str, Any]]) -> bool:
+    return clean_say(say) == empty_say()
+
+
+def stored_keys() -> Tuple[str, ...]:
+    """The parts of the say the workspace stores (`semlab.data.rois.SAY_KEYS`: four today, the start and the count when
+    builder-data has made room for them)."""
+    from semlab.data.rois import SAY_KEYS as STORED
+    return tuple(STORED)
+
+
+def say_stored(say: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """The part of `say` the workspace stores."""
     s = clean_say(say)
-    return not (s["leave_out_y"] or s["leave_out_x"] or s["shift_y"] or s["shift_x"])
+    return {k: s[k] for k in stored_keys() if k in s}
+
+
+def say_merged(stored: Optional[Dict[str, Any]], current: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """What the store gave back (`rec.say()`) with the parts it does not keep taken from the page's own say."""
+    out = clean_say(current)
+    got = clean_say(stored)
+    for k in stored_keys():
+        if k in got:
+            out[k] = got[k]
+    return out
+
+
+def say_start(say: Optional[Dict[str, Any]], axis: str, number: int, q_px: Sequence[float]) -> Dict[str, Any]:
+    """The say with the comb started at `number` of the found lines (axis 'y') or gaps ('x') of one site, counted from the
+    top / left: 1 puts the comb's first tooth on the first found peak, 3 on the third; 0 puts the SECOND tooth on the first
+    found peak (the ROI misses the first row or column), -1 the third. The place is the peak's `q_px` (the number the
+    leave-out stores): it holds on every site, as the peaks of every site are measured from the same reference comb."""
+    s = clean_say(say)
+    n = int(number)
+    k = min(max(n - 1, 0), max(0, len(q_px) - 1))
+    s["start_" + axis] = float(q_px[k]) if len(q_px) else None
+    s["start_row_" + axis] = max(1 - n, 0)
+    return s
+
+
+def say_unstarted(say: Optional[Dict[str, Any]], axis: str) -> Dict[str, Any]:
+    s = clean_say(say)
+    s["start_" + axis], s["start_row_" + axis] = None, 0
+    return s
+
+
+def say_counted(say: Optional[Dict[str, Any]], axis: str, n: Optional[int], n_asked: int) -> Dict[str, Any]:
+    """The say with at most `n` of the csv's rows (columns) keeping a measured line (gap); None, or all of them: no limit."""
+    s = clean_say(say)
+    s["count_" + axis] = None if n is None or int(n) >= int(n_asked) else max(1, int(n))
+    return s
+
+
+def hand_start_number(part: Dict[str, Any], say: Optional[Dict[str, Any]], axis: str) -> Optional[int]:
+    """The start number a site's reading stands on, in the terms of `say_start`: the user's (from the peak nearest the start
+    in the say) or the program's own (the first used peak's number less its tooth's number up the image). None: no peak."""
+    q = part["q"]
+    if not q:
+        return None
+    s = clean_say(say)
+    st = s["start_" + axis]
+    if st is not None:
+        k = min(range(len(q)), key=lambda i: abs(q[i] - st))
+        return (k + 1) - int(s["start_row_" + axis])
+    used = [k for k, v in enumerate(part["status"]) if int(v) == 0]
+    place = [p for p in part.get("place", []) if p == p]
+    if not used or not place or part["row"][used[0]] < 0 or part["row"][used[0]] >= len(part.get("place", [])):
+        return 1 if used or not part["status"] else None
+    mine = part["place"][part["row"][used[0]]]
+    if mine != mine:
+        return None
+    tooth = sum(1 for p in place if p < mine - 1e-9)
+    return used[0] + 1 - tooth
+
+
+def hand_count_number(part: Dict[str, Any]) -> int:
+    """How many of the csv's rows (columns) keep a measured line (gap) on a site: the user's count, else what is used."""
+    c = part.get("count")
+    return int(c) if c is not None else int(part["n_used"])
 
 
 def say_toggled(say: Dict[str, Any], axis: str, q_px: Sequence[float], status: Sequence[int], k: int) -> Dict[str, Any]:
@@ -1127,7 +1237,7 @@ def say_store_job(ctx: Any, ws: Any, did: int, ca: str, say: Dict[str, Any], roi
                   size: Sequence[int]) -> Dict[str, Any]:
     """Keep the say with the csv's ROIs (`set_say`; it needs ROIs kept: when none are, the ROIs on screen, 'the whole image'
     among them, are kept first). An empty say clears it. Returns {say, rois}."""
-    s = clean_say(say)
+    s = say_stored(say)                 # W15 round 6: the start and the count are the page's until the store has room for them
     rec = ws.rois(int(did), ca)
     if rec is None:
         rec = ws.set_rois(int(did), ca, roi_x, roi_y, image_size=(int(size[0]), int(size[1])), made_by="Images tab")
@@ -1136,7 +1246,16 @@ def say_store_job(ctx: Any, ws: Any, did: int, ca: str, say: Dict[str, Any], roi
     else:
         ws.set_say(int(did), ca, **s)
     rec = ws.rois(int(did), ca)
-    return {"say": rec.say() if rec is not None else empty_say(), "rois": rec}
+    return {"say": say_merged(rec.say(), say) if rec is not None else empty_say(), "rois": rec}
+
+
+def relay_job(ctx: Any, fit: Any, say: Dict[str, Any]) -> Any:
+    """[thread] The comb of every site laid again under `say` on the peaks `fit` already read (`relay_lines`): no peak search,
+    no image, no direction (a change of the direction needs `propose_lines`). 0.05 to 0.25 s for 90 sites of 2000 x 1960
+    px (builder-ml), so it runs off the Tk thread and is drawn when it is done."""
+    from semlab.ml.fswlines import relay_lines
+    ctx.check()
+    return relay_lines(fit, **clean_say(say))
 
 
 def say_clear_job(ctx: Any, ws: Any, did: int, ca: str) -> bool:
@@ -1167,11 +1286,19 @@ def found_of(fit: Any, site: Optional[int]) -> Optional[Dict[str, Any]]:
 
 
 def _axis_found(rd: Any) -> Dict[str, Any]:
+    place = [] if rd.place_px is None else [float(v) for v in rd.place_px]
+    state = [] if rd.row_state is None else [int(v) for v in rd.row_state]
     return {"px": [float(v) for v in rd.peaks_px], "q": [float(v) for v in rd.q_px],
             "status": [int(v) for v in rd.status], "row": [int(v) for v in rd.row_of_peak], "n_found": int(rd.n_found),
             "n_asked": int(rd.n_asked), "n_used": int(rd.n_used), "n_left_out": int(rd.n_left_out),
             "n_not_used": int(rd.n_not_used), "n_no_line": int(rd.n_no_line), "shift": int(rd.shift),
-            "runs": int(rd.runs), "words": str(rd.words)}
+            "runs": int(rd.runs), "words": str(rd.words),
+            # W15 round 6: where each csv row (column) lies, and whether a line (gap) was measured there (0), the comb's
+            # place by the grid (1) or none (2, off the image)
+            "place": place, "state": state, "n_grid": int(rd.n_grid),
+            "grid_px": [p for p, s in zip(place, state) if s == 1],
+            "start": None if rd.start is None else float(rd.start), "start_row": int(rd.start_row),
+            "count": None if rd.count is None else int(rd.count), "places": int(rd.places)}
 
 
 def runs_words(fit: Any) -> str:

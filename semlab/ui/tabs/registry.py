@@ -88,7 +88,7 @@ from semlab.ui.project import WAFER_BY_WORDS
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.tabs.folderpane import csv_choices, link_folders
 from semlab.ui.widgets.card import Card, grid_card
-from semlab.ui.widgets.hscroll import fit_tree, host, seal
+from semlab.ui.widgets.hscroll import fit_tree, follow_height, host, seal
 from semlab.ui.widgets.rolelist import KEY_NAMES, MIXED, REQUIRED_NAMES, ROLE_NAMES, RoleList
 from semlab.ui.widgets.segmented import Segmented
 from semlab.ui.widgets.splitter import Splitter
@@ -741,8 +741,10 @@ class Tab(TabBase):
         self.delcoll_btn = col_card.add_action("Delete", lambda: self.act_delete_collection())
         cb = col_card.body
         cb.columnconfigure(0, weight=1)
-        self.colls = ttk.Treeview(cb, columns=("members", "wafer_by", "wafers", "dies"), show="tree headings",
-                                  selectmode="browse", height=1)
+        # W15 L: the bar under the table (a long member list is whole, the bar scrolls); built in a host that keeps the width
+        self.colls_host = host(cb)
+        self.colls = ttk.Treeview(self.colls_host, columns=("members", "wafer_by", "wafers", "dies"),
+                                  show="tree headings", selectmode="browse", height=1)
         self.colls.heading("#0", text="Name", anchor="w")
         self.colls.heading("members", text="Members", anchor="w")
         self.colls.heading("wafer_by", text="A wafer is", anchor="w")
@@ -753,7 +755,8 @@ class Tab(TabBase):
         self.colls.column("wafer_by", width=theme.px(100), stretch=False)
         self.colls.column("wafers", width=theme.px(60), anchor="e", stretch=False)
         self.colls.column("dies", width=theme.px(60), anchor="e", stretch=False)
-        self.colls.grid(row=0, column=0, sticky="ew")
+        seal(self.colls_host, self.colls)
+        self.colls_host.grid(row=0, column=0, sticky="ew")
         # E-408 (contracts 1.3): the selected collection's notes line, red and whole, when its csv read different
         # grids; under the table, as wide as the window (the Details card is about 150 px high at 1280x775 and
         # its summary stood below the fold there, walk3 of W6-ui-small)
@@ -1726,6 +1729,12 @@ class Tab(TabBase):
         h = max(1, min(len(colls), COLLS_MAX_ROWS))
         if int(self.colls.cget("height")) != h:
             self.colls.configure(height=h)
+            follow_height(self.colls_host, self.colls)
+        fit_tree(self.colls, {"#0": [self.colls.item(i, "text") for i in self.colls.get_children()],
+                              "members": [self.colls.set(i, "members") for i in self.colls.get_children()],
+                              "wafer_by": [WAFER_BY_WORDS.get(c.get("wafer_by", "dataset"), "") for c in colls],
+                              "wafers": [c["n_wafers"] for c in colls if c["n_wafers"] is not None],
+                              "dies": [c["n_dies"] for c in colls if c["n_dies"] is not None]}, grow="members")
         self._collection_buttons()
         shown = self.coll_shown
         if shown is not None:

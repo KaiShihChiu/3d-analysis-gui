@@ -52,6 +52,7 @@ from semlab.ui import placing_jobs as pj
 from semlab.ui import theme
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.tabs.folderpane import FolderPane
+from semlab.ui.widgets import hscroll
 from semlab.ui.widgets.card import Card, card_gap, chart_busy
 from semlab.ui.widgets.rangeslider import RangeSlider
 from semlab.ui.widgets.segmented import Segmented
@@ -347,7 +348,8 @@ class Tab(TabBase):
         ttk.Button(low, text="Delete...", command=lambda: self.act_delete_set(), width=-4).grid(row=0, column=1,
                                                                                             sticky="e")
         cols = ("date", "images", "columns", "failed", "settings")
-        self.set_tree = ttk.Treeview(low, columns=cols, show="tree headings", selectmode="browse", height=4)
+        self.set_host = hscroll.host(low)       # W15 L: the bar under the list; the host keeps the list's size
+        self.set_tree = ttk.Treeview(self.set_host, columns=cols, show="tree headings", selectmode="browse", height=4)
         self.set_tree.heading("#0", text="Name")
         self.set_tree.column("#0", width=P(120), stretch=False)
         for k, t, w in (("date", "Date", 120), ("images", "Images", 60), ("columns", "Columns", 72),
@@ -355,7 +357,8 @@ class Tab(TabBase):
             self.set_tree.heading(k, text=t)
             self.set_tree.column(k, width=P(w), anchor="e" if k in ("images", "columns", "failed") else "w",
                                  stretch=k == "settings")
-        self.set_tree.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(P(2), 0))
+        hscroll.seal(self.set_host, self.set_tree)
+        self.set_host.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(P(2), 0))
         self.set_tree.bind("<<TreeviewSelect>>", lambda e: self._set_picked())
 
     # ================================================================================== loading
@@ -770,6 +773,7 @@ class Tab(TabBase):
                 return
             first = self.view._img is None or getattr(self, "_shown_path", None) != path
             chart_busy(self.view, False)
+            self.view.set_values(self.loaded["arr"] if self.loaded is not None and self.loaded["path"] == path else None)
             if first:
                 self.view.set_image(r["image"])
                 self._shown_path = path
@@ -1088,10 +1092,13 @@ class Tab(TabBase):
     def _sets_done(self, sets: List[Dict[str, Any]], select: Optional[int]) -> None:
         self.sets = sets
         self.set_tree.delete(*self.set_tree.get_children())
+        shown = []
         for s in sets:
-            self.set_tree.insert("", "end", iid=str(s["id"]), text=s["name"],
-                                 values=(s["created_at"][:16].replace("T", " "), s["n_images"], s["n_columns"],
-                                         s["n_failed"], s["settings"]))
+            vals = (s["created_at"][:16].replace("T", " "), s["n_images"], s["n_columns"], s["n_failed"], s["settings"])
+            self.set_tree.insert("", "end", iid=str(s["id"]), text=s["name"], values=vals)
+            shown.append((s["name"], vals))
+        hscroll.reset(self.set_tree)
+        hscroll.fit_items(self.set_tree, shown, grow="settings")
         if select is not None and self.set_tree.exists(str(select)):
             self.set_tree.selection_set(str(select))
             self.act_select_set(select)

@@ -132,7 +132,9 @@ Why: a fixture built for the test misses what `sample_data/` holds (a collection
 
 Example: a tab test subclasses `ProjectApp`; a Predict test subclasses `PredictApp`; tests/ui/test_tabs.py `AlignmentRoomTest(ProjectApp)` ("Its own workspace: the alignment it puts in use for the whole project reaches no other test").
 
-Lessons: L-220, L-411
+A test that checks or captures a default sets it itself first, and the capture's check box is read: a class sharing one App left "Lines" on, so a default-off capture showed lines on (L-496; stub, run 20261221-225557-446b4b).
+
+Lessons: L-220, L-411, L-496
 
 ### Before the first full check, grep tests/ui for what your change alters (tab counts, a chart's caption), and let tests read a key from test_state, never a cut text; test the model method for what is finished and the page state for what is shown
 
@@ -152,7 +154,9 @@ Why: ImgFeatFolders.test_4 failed in the full run only, because the copied works
 
 Example: run `tests/ui/test_imgfeat.py` (`ImgFeatFolders`) alone before `checks/builder-ui.py`; a test that rewrites images builds its tree in its own scratch folder.
 
-Lessons: L-437, L-446
+Give every variant fixture its own folder name: two test classes built from sources of the same folder name shared one cached workspace (L-489; stub, run 20261221-193434-8a23a1).
+
+Lessons: L-437, L-446, L-489
 
 ### Put new tests on an existing fixture class (a mixin), time them first, and number a mixin's tests apart from the host's
 
@@ -164,6 +168,16 @@ Example: `tests/ui/test_lazy_images.py` `LazyJobTest(_SumExTests, _Two)`: after 
 
 Lessons: L-440, L-441
 
+### A private name another role owns is fixed in the UI import when it is renamed, and its owner is asked for a public name
+
+`_PilPainter` is a private `semlab.plot` name that the UI uses in `placeview._paint`. If semlab/plot renames it, fix that import, and put a request for a public name to the plot owner under the handoff's `## Requests`.
+
+Why: a private name has no promise behind it, so a rename in another role's package breaks the UI silently at import or draw time. Written from the lesson's What only (stub, run 20261221-210326-b209e5).
+
+Example: `semlab/ui/placeview.py` `_paint` imports `_PilPainter` from semlab.plot.
+
+Lessons: L-493
+
 ## Before hand-back
 
 - If a run moved or added a feature named here, list it under the handoff's `## Discovered`, so the steward updates this map.
@@ -172,4 +186,4 @@ Lessons: L-440, L-441
 
 ## References
 
-- `references/lessons.md`: the full lessons of the rules that cite one (L-340; L-220, L-411; L-124, L-305, L-341, L-410; L-437, L-446; L-440, L-441); the rest of the map cites no lesson (D-62).
+- `references/lessons.md`: the full lessons of the rules that cite one (L-340; L-220, L-411, L-496; L-124, L-305, L-341, L-410; L-437, L-446, L-489; L-440, L-441; L-493); the rest of the map cites no lesson (D-62).

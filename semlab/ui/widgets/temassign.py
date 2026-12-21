@@ -14,6 +14,7 @@ from tkinter import ttk
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from semlab.ui import theme
+from semlab.ui.widgets import hscroll
 from semlab.ui.widgets.card import Card
 
 NONE = "(none)"
@@ -134,8 +135,9 @@ class TemAssignDialog(object):
         ttk.Label(b, text="Each group of rows belongs to the SEM csv you pick for it; the alignment and the "
                           "models then find its wafer through that csv.", style="Muted.TLabel",
                   wraplength=P(700), justify="left").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, P(4)))
-        self.tree = ttk.Treeview(b, columns=("dies", "values", "csv"), show="tree headings", selectmode="extended",
-                                 height=8)
+        self.tree_host = hscroll.host(b)        # W15 L: the bar under the list
+        self.tree = ttk.Treeview(self.tree_host, columns=("dies", "values", "csv"), show="tree headings",
+                                 selectmode="extended", height=8)
         self.tree.heading("#0", text="What the rows say", anchor="w")
         self.tree.heading("dies", text="Dies", anchor="e")
         self.tree.heading("values", text="Values", anchor="e")
@@ -144,7 +146,8 @@ class TemAssignDialog(object):
         self.tree.column("dies", width=P(50), anchor="e", stretch=False)
         self.tree.column("values", width=P(60), anchor="e", stretch=False)
         self.tree.column("csv", width=P(260), stretch=True)
-        self.tree.grid(row=1, column=0, sticky="nsew")
+        hscroll.seal(self.tree_host, self.tree)
+        self.tree_host.grid(row=1, column=0, sticky="nsew")
         sb = ttk.Scrollbar(b, orient="vertical", command=self.tree.yview)
         sb.grid(row=1, column=1, sticky="ns")
         self.tree.configure(yscrollcommand=sb.set)
@@ -191,9 +194,13 @@ class TemAssignDialog(object):
     def _fill(self) -> None:
         keep = self.tree.selection()
         self.tree.delete(*self.tree.get_children())
+        shown = []
         for k, g in enumerate(self.groups):
             now = self._csv_name(self.picks[k]) + "   (changed)" if k in self.picks else (g["dataset"] or NONE)
             self.tree.insert("", "end", iid=str(k), text=says_text(g), values=(g["dies"], g["values"], now))
+            shown.append((says_text(g), (g["dies"], g["values"], now)))
+        hscroll.reset(self.tree)
+        hscroll.fit_items(self.tree, shown, grow="csv")
         keep = [k for k in keep if self.tree.exists(k)]
         if keep:
             self.tree.selection_set(keep)

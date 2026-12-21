@@ -246,9 +246,9 @@ class DrawTest(unittest.TestCase):
     def test_1_found_items_and_faint_points_are_kept_by_the_widgets(self):
         import tkinter as tk
         from semlab.ui.widgets.placeview import FOUND_LOOK
-        self.assertEqual(sorted(FOUND_LOOK), [0, 1, 2])
+        self.assertEqual(sorted(FOUND_LOOK), [0, 1, 2, 3])
         looks = set(FOUND_LOOK.values())
-        self.assertEqual(len(looks), 3, "three different looks")
+        self.assertEqual(len(looks), 4, "four different looks: used, left out, not used, placed by the grid")
 
 
 if __name__ == "__main__":

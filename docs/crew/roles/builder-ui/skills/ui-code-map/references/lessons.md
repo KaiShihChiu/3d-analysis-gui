@@ -76,3 +76,24 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261219-024701-45cfd1#949f9431cd
+
+## L-489 — 2026-12-21 — [crew-builder-ui] Two test classes built from sources of the same folder name sh
+- What: [crew-builder-ui] Two test classes built from sources of the same folder name shared one cached workspace => rule: give every variant fixture its own folder name.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-193434-8a23a1#b02da9188b
+
+## L-493 — 2026-12-21 — [crew-builder-ui] `_PilPainter` is a private semlab.plot name used from the UI =
+- What: [crew-builder-ui] `_PilPainter` is a private semlab.plot name used from the UI => rule: if semlab/plot renames it, fix the import in placeview._paint, and ask the plot owner for a public name.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-210326-b209e5#3a29d03fed
+
+## L-496 — 2026-12-21 — [crew-builder-ui] A test class that shares one App left "Lines" on for the next
+- What: [crew-builder-ui] A test class that shares one App left "Lines" on for the next test, so a default-off capture showed lines on => rule: a test that checks or captures a default sets it itself first, and I read the capture's check box.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-225557-446b4b#a1c5a3fba0

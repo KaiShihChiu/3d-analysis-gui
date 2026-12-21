@@ -3538,3 +3538,24 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261222-003551-1a4349#f959de50a2
+
+## L-506 — 2026-12-22 — [crew-builder-ui] Adding two controls to the lines pane left the csv plot 3 px u
+- What: [crew-builder-ui] Adding two controls to the lines pane left the csv plot 3 px under 300 => rule: measure row heights and request widths with a temporary probe before adding a control to the side column, and take room from a free line, not new height.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-023336-9bd451#2f4346e0fe
+
+## L-507 — 2026-12-22 — [crew-builder-ui] A sentence added to a fixed-line CutLabel broke the "cut" test
+- What: [crew-builder-ui] A sentence added to a fixed-line CutLabel broke the "cut" tests of three labels in turn => rule: put new words in a line that has room (cols_label's second line) and run test_lines_rest after each wording change.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-023336-9bd451#c345917334
+
+## L-508 — 2026-12-22 — [crew-builder-ui] A heredoc or python script holding a backslash is refused by t
+- What: [crew-builder-ui] A heredoc or python script holding a backslash is refused by the hook => rule: use the Edit tool for such changes.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-023336-9bd451#8d0d083664

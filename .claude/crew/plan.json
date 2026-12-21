@@ -7916,10 +7916,8 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-22T00:34:27",
-      "runsBefore": 240,
-      "blocked": "built, its own 4 tests pass; the check is red only from builder-ml's uncommitted lines change. Unblocks when that is committed and the check reruns",
       "back": [
         {
           "at": "2026-12-22T02:23:20",
@@ -7927,7 +7925,16 @@
           "runs": [],
           "note": "Collections, the three Image features trees, Images saved sets and seven dialog trees got the bar"
         }
-      ]
+      ],
+      "started": "2026-12-22T02:33:35",
+      "runsBefore": 243,
+      "runs": [
+        "20261222-023336-9bd451"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-22T04:16:15",
+      "note": "every table has the bar; the two tests broken by the ml wording fixed"
     },
     {
       "id": "W15-ml-comb-by-hand",
@@ -7955,7 +7962,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-22T00:43:55",
       "answers": [
         "E-682"
@@ -7964,10 +7971,14 @@
         {
           "n": "1",
           "text": "E-682: the arrow press changes the picture from `relay_lines` alone and the owner's 20 columns on 18 gaps can be lined up with the start and the row number.",
-          "state": "open",
+          "state": "done",
           "from": "E-682"
         }
-      ]
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-22T04:16:16",
+      "note": "lines off the image, Direction by, relay_lines wired, start and count entries"
     },
     {
       "id": "M16-steward-digest",
@@ -7998,7 +8009,8 @@
       "status": "planned",
       "added": "2026-12-22T02:09:54",
       "answers": [
-        "E-681"
+        "E-681",
+        "E-686"
       ],
       "parts": [
         {
@@ -8006,6 +8018,12 @@
           "text": "E-681: a stored say with a start and a count comes back equal, an old recipe still loads, `CsvJob(**job_arguments)` runs, and a different start changes the fingerprint.",
           "state": "open",
           "from": "E-681"
+        },
+        {
+          "n": "2",
+          "text": "E-686: the page's 10-key say survives closing and reopening the csv, and `recipe_jobs.SAY_KEYS` carries them",
+          "state": "open",
+          "from": "E-686"
         }
       ]
     },
@@ -8016,8 +8034,12 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
-      "added": "2026-12-22T02:22:56"
+      "status": "done",
+      "added": "2026-12-22T02:22:56",
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-22T04:16:16",
+      "note": "file value with the display value after it, three viewers"
     }
   ]
 }

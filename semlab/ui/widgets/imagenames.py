@@ -17,6 +17,7 @@ from tkinter import ttk
 from typing import Any, Dict, List, Optional, Sequence
 
 from semlab.ui import theme
+from semlab.ui.widgets import hscroll
 from semlab.ui.widgets.card import Card
 
 PREVIEW_DELAY_MS = 150
@@ -106,7 +107,9 @@ class ImageNamesDialog(object):
         b.columnconfigure(0, weight=1)
         b.columnconfigure(1, weight=1)
         b.rowconfigure(1, weight=1)
-        self.pat_tree = ttk.Treeview(b, columns=("channel", "who"), show="tree headings", height=5, selectmode="browse")
+        self.pat_host = hscroll.host(b)         # W15 L: the bar under the list
+        self.pat_tree = ttk.Treeview(self.pat_host, columns=("channel", "who"), show="tree headings", height=5,
+                                     selectmode="browse")
         self.pat_tree.heading("#0", text="Template")
         self.pat_tree.heading("channel", text="Channel")
         self.pat_tree.heading("who", text="")
@@ -114,7 +117,8 @@ class ImageNamesDialog(object):
         self.pat_tree.column("channel", width=P(90))
         self.pat_tree.column("who", width=P(80))
         self.pat_tree.tag_configure("builtin", foreground="#6b7280")
-        self.pat_tree.grid(row=0, column=0, columnspan=2, sticky="nsew")
+        hscroll.seal(self.pat_host, self.pat_tree)
+        self.pat_host.grid(row=0, column=0, columnspan=2, sticky="nsew")
         r = ttk.Frame(b)
         r.grid(row=0, column=2, sticky="n", padx=(P(6), 0))
         ttk.Button(r, text="Remove", command=self.act_remove, width=-4).pack(side="top")
@@ -174,13 +178,18 @@ class ImageNamesDialog(object):
 
     def _fill_patterns(self) -> None:
         self.pat_tree.delete(*self.pat_tree.get_children())
+        shown = []
         for k, p in enumerate(self.project):
             self.pat_tree.insert("", "end", iid="p%d" % k, text=p["template"], values=(p.get("channel", ""), "project"))
+            shown.append((p["template"], (p.get("channel", ""), "project")))
         for k, p in enumerate((self.data or {}).get("defaults", [])):
             text = "BSE: Internal and Site<N> anywhere" if p.get("detector") == "BSE" else \
                 "SE: Topography<N> and Site<N> anywhere"
             self.pat_tree.insert("", "end", iid="d%d" % k, text=text, values=(p.get("channel", ""), "built-in"),
                                  tags=("builtin",))
+            shown.append((text, (p.get("channel", ""), "built-in")))
+        hscroll.reset(self.pat_tree)
+        hscroll.fit_items(self.pat_tree, shown)
 
     def _pick_unmatched(self) -> None:
         sel = self.um_list.curselection()

@@ -981,6 +981,26 @@ features" is the main tab after Images (`tabs/imgfeat.py`). Judged at 1920 x 108
   host sealed to the pane's width so the pane does not grow (part H): Registry Sources, Features, Alignment's
   feature list, Model's training dies and features pool, Images and Image features Folders, the Recipes table and
   the Models list. Shift and the wheel scrolls it. Registry Sources no longer cuts a path in the middle.
+- After the owner opened the app (W15 rounds 5 and 6; brief parts L, M, N, O):
+  - Nothing is drawn over the image unless the "Lines" control is on, the edge ticks included (the owner: "remove
+    the lines altogether"); the profiles always take clicks, which is where the peaks are. With it on, measured
+    lines and gaps are solid and grid-placed ones dashed blue.
+  - The arrows, the start and the count re-lay the comb at once (`semlab.ml.relay_lines` in a thread job) instead
+    of proposing again; a change of direction still searches. Each axis has a start and a count entry beside its
+    arrows, and the words say which is which: an arrow is relative to each site's own proposal, the start holds on
+    every site, so the start is the handle when fewer lines were found than the csv has rows.
+  - A row or column with no line or gap is placed by the grid: the counts sentence says "N by the grid" and names
+    them, and the page goes on with `positioned_all`, not `placed_all`.
+  - The "Check" picker is "Direction by" (the owner asked what it was for), its tip holding the score sentence.
+  - The pixel readout under the cursor says the file's own value with the display value after it, "value 37774
+    (display 255)" (one number when they are equal): the viewer is handed the contrast-stretched copy, so before
+    W15 it read 255 for everything at or above the upper percentile. Place page, Images viewer and Large view.
+  - Every table of the app has the horizontal bar now, not only the left panes: the Registry's Collections table,
+    the Place page's sites and positions trees, the Position features ROI tree, the Images saved sets and seven
+    dialog trees. Not tables, so not covered: the TEM datasets card, two Listboxes and the failed-job Text.
+  - Known: the start, the tooth it sits on and the count live in the page only until builder-data stores them, so
+    closing and reopening a csv loses them and a recipe does not carry them. At 1280x775 the pane still clips the
+    direction row.
 - Known: `tests.ui.test_app.StallUnderLoadTest` (switching tabs while jobs run) reads p99 65 to 100 ms against a
   50 ms budget and one reading of 110.3 failed the outlier rule in a check; measured over 7 runs each, the tree
   before W15's drawing reads the same, so W15 is not its cause (the old `W4-ui-stall`, which read 63 to 77 ms

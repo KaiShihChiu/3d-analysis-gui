@@ -241,7 +241,7 @@ class RecipeBatchTest(RecipeApp):
         self.assertEqual(sorted(sk2), [3])
         self.assertEqual(sorted(sk4), [2])
         self.assertIn("not above chance", sk2[3])
-        self.assertIn("30 rows", sk4[2])
+        self.assertIn("placed by the grid", sk4[2])       # W15 round 6: builder-ml's words for a die that lost lines
         # a csv that was run holds the recipe's features
         # (E-601: smoothing automatic, passed as typed, no `> 0` workaround: every csv the batch finished holds it)
         for n in NAMES:
@@ -262,9 +262,10 @@ class RecipeBatchTest(RecipeApp):
         by = dict((r[0], r) for r in self.R()["results"])
         self.assertEqual((by["LOT11_W01"][1], by["LOT11_W01"][6], by["LOT11_W01"][5]), ("already holds", None, None))
         # the counts are the csv's rows and the lines of its images, summed over the sites counted: 4 sites of 30 rows (a site
-        # holds 30 rows of 20 columns): 120 / 120; W04's site 2 shows 28 lines of its 30: 120 / 118
+        # holds 30 rows of 20 columns): 120 / 120; W04's site 2 shows 28 lines of its 30, and
+        # builder-ml (1d70504) counts the 2 the grid placed as found: 120 / 120
         self.assertEqual((by["LOT11_W03"][6], by["LOT11_W03"][5]), (120, 120))
-        self.assertEqual((by["LOT11_W04"][6], by["LOT11_W04"][5]), (120, 118))
+        self.assertEqual((by["LOT11_W04"][6], by["LOT11_W04"][5]), (120, 120))
         self.shot("batch_done")
         # the recipe is used by the stored tables now: Delete stays off
         self.assertFalse(self.R()["buttons"]["delete"][0])

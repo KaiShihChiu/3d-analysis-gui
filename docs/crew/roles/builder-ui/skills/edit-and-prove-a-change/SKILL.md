@@ -45,7 +45,9 @@ Why: the owned-path guard reads only the literal path of each write, so it canno
 
 Example: `cp semlab/ui/project.py <scratch>/crew/builder-ui/<run>/bak/project.py`, not `S=...; cp semlab/ui/project.py $S/bak/` and not `cd $S && cp ... bak/`.
 
-Lessons: L-163, L-168
+Name capture paths the same way: whole from the drive root, no `cd`, no variable. The owned-path guard refused a capture-dir write made with a `cd` plus a relative or `$VAR` path (L-469; stub: Why from its What only, run 20261221-065438-3b3f54).
+
+Lessons: L-163, L-168, L-469
 
 ### Take every number proof and every result that depends on pandas from .venv, the target, and quote the interpreter with the numbers
 
@@ -65,7 +67,9 @@ Why: tests assert state on one csv, not pixels on the owner's data. Numbers writ
 
 Example: `<scratch>/walk1/shots.txt` "08 model setup. Expected 12 features in the pool", then `walk1/{1280x775,2048x1100}/08-model.png`, seen "12 of 12 candidates"; the final walk is `walk10/` with walk1..walk9 kept beside it. A walk is `.venv` python under `checks/_watch.Watcher`, started by `py -3.12 <scratch>/watched.py`. For per_wafer, read `tools/synth/per_wafer.py` first (TEM = INTERCEPT + 2.5 FSW + 0.8 BSW + 1.5 SITE_AVG_CD; the site row is RELATIVEID 661): the formula from the csv values matched the generator to 2.8e-14 before LOT02_W02's RMSE 0.677 was quoted.
 
-Lessons: L-64, L-89, L-103, L-189
+Look at a capture of a drawing change before trusting a green test, and name which coordinate a fixture field holds: a mark test used `F["q"]` where the image row is `F["y"][i][0]`, so the capture was grey while the test passed (L-492; stub, run 20261221-210326-b209e5).
+
+Lessons: L-64, L-89, L-103, L-189, L-492
 
 ### Walk and test every state of each tab you touched at 1280x775, empty states included, and read each pane in the capture, not only the state; read a claim about the UI from the widget or a capture before it goes in the handoff
 
@@ -119,7 +123,9 @@ Why: clearing `shots/` before a re-run deleted the screenshots eight layout fixe
 
 Example: `<scratch>/crew/builder-ui/<run>/walk7/1280x775/03-alignment.png`; a re-run writes `walk8/` beside it.
 
-Lessons: L-46
+A test that writes captures under `SEMLAB_CAPTURE_DIR` overwrites a "before" picture you moved there, since it writes its own `before_` names: copy a before picture out of the capture dir (or set the dir to scratch) before any rerun of such a test, and regenerate from the old constants only in scratch (L-468; stub, run 20261221-065438-3b3f54, `test_9_`).
+
+Lessons: L-46, L-468
 
 ### When the check or the watcher goes red or names a window, find out whose it is, on before trees with the live and the run-start data, before reading your own code
 
@@ -139,7 +145,9 @@ Why: in W6-ui-small builder-data was editing semlab/data during the role's walks
 
 Example: W6-ui-small's walks ran on a scratch tree, the run-start semlab/data with the live semlab/ui, semlab/runtime and tests/ui copied over it before each walk, and its handoff said so under checks ("because builder-data was editing semlab/data during the run"). Write the copy step again each run: the scratch folder goes at integration.
 
-Lessons: L-282
+Rebuild that overlay tree from `git archive` each time, never copy over a leftover one, and `cmp` every file you have ever overlaid: a leftover copy of `recipe_page.py` (no longer in `git status`, so the copy loop skipped it) made 8 recipe tests fail for an hour (L-483; stub, run 20261221-173053-06b960).
+
+Lessons: L-282, L-483
 
 ### Run no walk or probe while the suite or the check runs, and start checks/builder-ui.py with timeout 3000000 at once, never a timeout under its 15 minutes
 

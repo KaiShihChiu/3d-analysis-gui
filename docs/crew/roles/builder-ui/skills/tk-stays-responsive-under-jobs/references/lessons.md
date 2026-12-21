@@ -216,3 +216,17 @@
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261220-234847-79a615#26de081748
+
+## L-485 — 2026-12-21 — [crew-builder-ui] A step among the Place steps re-ran `on_show`, which read the
+- What: [crew-builder-ui] A step among the Place steps re-ran `on_show`, which read the csv again and dropped the ROIs of a profile that a late record job then outlined => rule: a profile read carries the arguments it was asked with and the page compares them with those in force whenever either arrives.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173053-06b960#aae75638e3
+
+## L-494 — 2026-12-21 — [crew-builder-ui] Two budget readings of the same A/B were on different loads, a
+- What: [crew-builder-ui] Two budget readings of the same A/B were on different loads, and one single reading of 110 ms was taken for a regression => rule: before saying a stall is mine, run the test 7 or more times on the run-start tree and on mine on a quiet machine and compare the distributions (p99 of HEAD was 65-100 here), not one reading.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-225557-446b4b#0fb7872ffd

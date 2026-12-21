@@ -200,6 +200,8 @@ def apply(root: tk.Tk, ui: float = None) -> Dict[str, str]:
     s.configure("Muted.TLabel", foreground=c["muted"])
     s.configure("Title.TLabel", font="TkHeadingFont")
     s.configure("Error.TLabel", foreground=c["error"])
+    s.configure("Tight.TLabel", padding=0)     # W15 round 6: a word beside a small control (start, n, Direction by) takes its own width
+    s.configure("Compact.TCombobox", padding=(4, 0))   # W15 round 6: a picker under a one-line label inside two text lines' height
     s.configure("Status.TLabel", background=c["bar"], padding=(p, p // 2))
     # a secondary button is outlined (one pixel of the border colour, a fill on hover), so that on a
     # card's white it still reads as a button and a disabled one is told from a label (main's walk8)

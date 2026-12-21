@@ -45,7 +45,24 @@ def seal(frame: Any, tree: Any) -> Any:
     bar = add_bar(tree, row=1, column=0)
     frame.configure(width=tree.winfo_reqwidth(), height=tree.winfo_reqheight() + bar.winfo_reqheight())
     frame.grid_propagate(False)
+    frame._hs_extra = int(bar.winfo_reqheight())
     return bar
+
+
+def follow_height(frame: Any, tree: Any) -> None:
+    """A sealed tree whose `height` (rows) was changed: the host asks for the tree's new height (and the bar's room). The
+    request is read after the tree's own geometry is settled (idle tasks of the tree only)."""
+    tree.update_idletasks()
+    frame.configure(height=tree.winfo_reqheight() + int(getattr(frame, "_hs_extra", 0)))
+
+
+def _shown(tree: Any) -> list:
+    """The column ids the tree shows, in order (`#0` first when the tree column is shown)."""
+    names = ["#0"] if "tree" in str(tree.cget("show")) else []
+    shown = [str(c) for c in tree.tk.splitlist(tree.cget("displaycolumns"))]
+    if not shown or shown == ["#all"]:
+        shown = [str(c) for c in tree.tk.splitlist(tree.cget("columns"))]
+    return names + shown
 
 
 def add_bar(tree: Any, row: int, column: int = 0, columnspan: int = 1, padx: Any = 0, pady: Any = 0) -> Any:
@@ -64,9 +81,34 @@ def _wheel(tree: Any, e: Any) -> str:
     return "break"
 
 
-def fit_tree(tree: Any, texts: Dict[str, Iterable[Any]]) -> None:
+def reset(tree: Any, floor: bool = False) -> None:
+    """Forget what the fits needed (a list filled in chunks starts again); `floor`: the widths the columns were built with
+    too (the caller has just set other widths)."""
+    tree.__dict__.pop("_hs_need", None)
+    if floor:
+        tree.__dict__.pop("_hs_floor", None)
+
+
+def fit_items(tree: Any, items: Iterable[Any], keep: bool = False, grow: Optional[str] = None) -> None:
+    """The rows as they are inserted, `(text, values)` each: the columns of the tree take their texts' widths (`keep`: never
+    narrower than the last fit, for a list filled in chunks)."""
+    cols = [str(c) for c in tree.cget("columns")]
+    texts = {"#0": []}     # type: Dict[str, list]
+    for c in cols:
+        texts[c] = []
+    for text, values in items:
+        texts["#0"].append(text)
+        for c, v in zip(cols, values):
+            texts[c].append(v)
+    fit_tree(tree, texts, keep=keep, grow=grow)
+
+
+def fit_tree(tree: Any, texts: Dict[str, Iterable[Any]], keep: bool = False, grow: Optional[str] = None) -> None:
     """Column ids (`"#0"` and the columns' names) -> the texts they show: each column takes the width of its longest text
-    (and its heading), at least the width it had when first fitted. No row is read."""
+    (and its heading), at least the width it had when first fitted. No row is read. `grow`: the column that takes the room a
+    list narrower than its pane leaves (the first one otherwise); `keep`: not narrower than the last call set it."""
+    if grow is not None:
+        tree._hs_grow = grow
     try:
         body = tkfont.nametofont("TkDefaultFont")
         head = tkfont.nametofont("TkHeadingFont")
@@ -87,8 +129,9 @@ def fit_tree(tree: Any, texts: Dict[str, Iterable[Any]]) -> None:
         if h:
             need = max(need, head.measure(h) + theme.px(16))
         # not stretching: a stretching column is squeezed to the viewport by the tree, and the bar would have nothing to scroll
-        tree.__dict__.setdefault("_hs_need", {})[col] = max(floor[col], int(need))
-        tree.column(col, width=tree._hs_need[col], stretch=False)
+        have = tree.__dict__.setdefault("_hs_need", {})
+        have[col] = max(floor[col], int(need), have.get(col, 0) if keep else 0)
+        tree.column(col, width=have[col], stretch=False)
     if not tree.__dict__.get("_hs_bound"):
         tree._hs_bound = True
         tree.bind("<Configure>", lambda e=None: _fill(tree), add="+")
@@ -104,8 +147,8 @@ def _fill(tree: Any) -> None:
     view = int(tree.winfo_width())
     if view < 50:
         return
-    first = "#0" if "#0" in need else next(iter(need))
-    names = (["#0"] if "tree" in str(tree.cget("show")) else []) + [str(c) for c in tree.cget("columns")]
+    first = tree.__dict__.get("_hs_grow") or ("#0" if "#0" in need else next(iter(need)))
+    names = _shown(tree)
     others = sum(int(tree.column(c, "width")) for c in names if c not in need)     # columns nobody fitted keep theirs
     extra = max(0, view - sum(need.values()) - others - 4)
     w = need[first] + extra
@@ -121,7 +164,7 @@ def fit_table(table: Any, sample: int = 1000) -> None:
 def bar_state(tree: Any) -> Dict[str, Any]:
     """For tests: the bar is there and shown, the view's fractions, the columns' total width and the viewport's."""
     bar = getattr(tree, "xbar", None)
-    cols = ["#0"] + [c for c in tree.cget("columns")] if str(tree.cget("show")).find("tree") >= 0 else list(tree.cget("columns"))
+    cols = _shown(tree)
     total = sum(int(tree.column(c, "width")) for c in cols)
     return {"bar": bar is not None, "mapped": bool(bar is not None and bar.winfo_ismapped()),
             "view": tuple(tree.xview()), "total": total, "viewport": int(tree.winfo_width()),

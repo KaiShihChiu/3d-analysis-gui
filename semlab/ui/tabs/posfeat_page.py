@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from semlab.ui import posfeat_jobs as fj
 from semlab.ui import theme
+from semlab.ui.widgets import hscroll
 from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.segmented import Segmented
 from semlab.ui.widgets.tooltip import Tooltip
@@ -157,7 +158,8 @@ class PosFeatPage(object):
         self.keep_btn = ttk.Button(r1, text="Keep ROI set", width=-4, command=lambda: self.act_keep_rois())
         self.keep_btn.pack(side="right")
         cols = ("x", "y", "size", "ref")
-        self.roi_tree = ttk.Treeview(rois, columns=cols, show="tree headings", selectmode="browse", height=3)
+        self.roi_host = hscroll.host(rois)      # W15 L: the bar under the list; the host keeps the list's size
+        self.roi_tree = ttk.Treeview(self.roi_host, columns=cols, show="tree headings", selectmode="browse", height=3)
         self.roi_tree.heading("#0", text="ROI")
         self.roi_tree.column("#0", width=P(70), stretch=False)
         # the widths hold the bold headings at 125 % ("Ref" needs 27 px and a 12 px margin: 45 px, E-532 H3)
@@ -166,7 +168,8 @@ class PosFeatPage(object):
             self.roi_tree.column(k, width=P(wd), stretch=False, anchor="e" if k != "ref" else "w")
         for i, c in enumerate(ROI_COLOURS):
             self.roi_tree.tag_configure("c%d" % i, foreground=c)
-        self.roi_tree.grid(row=1, column=0, sticky="w", pady=(P(3), 0))
+        hscroll.seal(self.roi_host, self.roi_tree)
+        self.roi_host.grid(row=1, column=0, sticky="w", pady=(P(3), 0))
         self.roi_tree.bind("<<TreeviewSelect>>", lambda e=None: self._roi_selected())
         r2 = ttk.Frame(rois)
         r2.grid(row=2, column=0, sticky="ew", pady=(P(3), 0))
@@ -540,6 +543,7 @@ class PosFeatPage(object):
         t = self.roi_tree
         t.delete(*t.get_children())
         boxes = []
+        shown = []
         nm = None
         if self.mean is not None and self.rois and self.mean.get("unit_nm"):
             try:
@@ -556,6 +560,9 @@ class PosFeatPage(object):
             else:
                 vals = ("-", "-", "%g x %g px" % (b[2] - b[0], b[3] - b[1]), "yes" if n == self.reference else "")
             t.insert("", "end", iid=n, text=n, values=vals, tags=("c%d" % (i % len(ROI_COLOURS)),))
+            shown.append((n, vals))
+        hscroll.reset(t)
+        hscroll.fit_items(t, shown)
         self.mean_view.set_boxes(boxes)
         self._enable()
 
