@@ -28,6 +28,9 @@ TICK_OFF = "#c92a2a"
 PEAK = "#3c4b5c"
 LINE = "#5c6f82"
 PICK = "#e8590c"
+# W15: the found lines and gaps by status (used, left out by the user, found but not used): (colour, width, dashed). Three
+# looks that differ in colour, in width and in the dash.
+FOUND_LOOK = {0: ("#2fbf71", 2.4, False), 1: ("#e8297b", 2.4, True), 2: ("#ff922b", 1.2, False)}
 
 
 def _hex(rgb: Sequence[int]) -> str:
@@ -119,6 +122,17 @@ def marked_image_class() -> Any:
 
         def boxes(self) -> List[tuple]:
             return list(getattr(self, "_boxes", []))
+
+        def set_found(self, items: Sequence[Dict[str, Any]]) -> None:
+            """W15: the lines (axis "y": a horizontal segment at row `pos` from column `lo` to `hi`) and gaps (axis "x": a
+            vertical one at column `pos` from row `lo` to `hi`) the fit found, each with its `status` (0 used, 1 left out by
+            the user, 2 found but not used): three looks, `FOUND_LOOK`. Drawn over the image like the ROI outlines."""
+            self._found = [dict(d) for d in items]
+            self._paint_overlay()
+            self._notify()
+
+        def found(self) -> List[Dict[str, Any]]:
+            return [dict(d) for d in getattr(self, "_found", [])]
 
         def set_mode(self, mode: str) -> None:
             self._mode = mode if mode in ("pan", "drag", "roi") else "pan"
@@ -232,6 +246,21 @@ def marked_image_class() -> Any:
 
         def _draw_overlay(self, p: Any, tr: Any) -> None:
             k = p.k
+            for d in getattr(self, "_found", []):
+                col, width, dashed = FOUND_LOOK[int(d["status"])]
+                lo, hi, pos = float(d["lo"]), float(d["hi"]), float(d["pos"]) + 0.5
+                if d["axis"] == "y":
+                    y = tr.py(pos)
+                    x0, x1 = sorted((tr.px(lo), tr.px(hi)))
+                    x0, x1 = max(x0, tr.x0), min(x1, tr.x1)
+                    if tr.y0 <= y <= tr.y1 and x1 > x0:
+                        p.line([x0, y, x1, y], col, width, dash=dashed, capstyle="butt")
+                else:
+                    x = tr.px(pos)
+                    y0, y1 = sorted((tr.py(lo), tr.py(hi)))
+                    y0, y1 = max(y0, tr.y0), min(y1, tr.y1)
+                    if tr.x0 <= x <= tr.x1 and y1 > y0:
+                        p.line([x, y0, x, y1], col, width, dash=dashed, capstyle="butt")
             for _n, b, col, dashed in getattr(self, "_boxes", []):
                 x0, y0, x1, y1 = tr.px(b[0]), tr.py(b[1]), tr.px(b[2]), tr.py(b[3])
                 x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
@@ -410,6 +439,44 @@ def marked_diemap_class() -> Any:
         def marked(self) -> Optional[int]:
             return self._picked
 
+        # W15-ui-structure-group: the points the grid read left out (a row or column of one point) stand faint (a white
+        # ring, grey outline) among the plot's own; they are not picked, hovered or part of any row or column. Set
+        # before `set_points`, whose home view takes them in.
+        _faint = ((), ())
+
+        def set_faint(self, x: Sequence[float], y: Sequence[float]) -> None:
+            import numpy as np
+            xs, ys = np.asarray(x, dtype=float).ravel(), np.asarray(y, dtype=float).ravel()
+            n = min(len(xs), len(ys))
+            ok = np.isfinite(xs[:n]) & np.isfinite(ys[:n])
+            self._faint = (xs[:n][ok], ys[:n][ok])
+
+        def faint_count(self) -> int:
+            return len(self._faint[0])
+
+        def _home_view(self) -> tuple:
+            import numpy as np
+            base = DieMap._home_view(self)
+            fx, fy = self._faint
+            b = self._pts.bounds()
+            if not len(fx) or b is None:
+                return base
+            lx, hx = min(b[0], float(np.min(fx))), max(b[1], float(np.max(fx)))
+            ly, hy = min(b[2], float(np.min(fy))), max(b[3], float(np.max(fy)))
+            span = max(hx - lx, hy - ly) or max(abs(lx), abs(ly), 1.0)
+            pad = 0.12 * span
+            return (min(base[0], lx - pad), max(base[1], hx + pad), min(base[2], ly - pad), max(base[3], hy + pad))
+
+        def _draw_plot(self, p: Any, tr: Any) -> None:
+            DieMap._draw_plot(self, p, tr)
+            fx, fy = self._faint
+            if not len(fx):
+                return
+            r = max(2.0, float(self._point_r(tr)))
+            for x, y in zip(tr.px(fx).tolist(), tr.py(fy).tolist()):
+                if tr.inside(x, y, r):
+                    p.oval(x, y, r, fill="#ffffff", outline="#9aa5b1", width=1.2)
+
     _CLASSES["diemap"] = MarkedDieMap
     return MarkedDieMap
 
@@ -438,6 +505,7 @@ class ProfileView(tk.Canvas):
         self._ticks = []            # type: List[float]
         self._tick_off = []         # type: List[bool]
         self._picked = None         # type: Optional[float]
+        self._found = []            # type: List[tuple]   W15: (position, status) of the lines / gaps the fit found
         self._note = "No profile yet"
         self._dark = False
         self._marks = None          # type: Any   W13: {"use", "other", "lost": positions, "point": "peak" | "centre"}
@@ -467,6 +535,7 @@ class ProfileView(tk.Canvas):
         self._peaks, self._ticks, self._tick_off = list(other._peaks), list(other._ticks), list(other._tick_off)
         self._picked, self._note = other._picked, other._note
         self._marks = None if other._marks is None else dict(other._marks)
+        self._found = list(other._found)
         self.draw()
 
     def set_profile(self, values: Any, start: int = 0, peaks: Sequence[float] = (), dark: bool = False) -> None:
@@ -480,6 +549,16 @@ class ProfileView(tk.Canvas):
     def set_ticks(self, ticks: Sequence[float], off: Optional[Sequence[bool]] = None) -> None:
         self._ticks = [float(v) for v in ticks]
         self._tick_off = [bool(v) for v in (off if off is not None else [False] * len(self._ticks))]
+        self.draw()
+        self._notify()
+
+    def set_found(self, items: Sequence[tuple]) -> None:
+        """W15: the lines (y) or gaps (x) the fit found, [(position in image pixels, status)]: a line across the profile at
+        each, in the look of its status (`FOUND_LOOK`, as on the image)."""
+        new = [(float(p), int(s)) for p, s in items]
+        if new == self._found:
+            return
+        self._found = new
         self.draw()
         self._notify()
 
@@ -520,6 +599,7 @@ class ProfileView(tk.Canvas):
         mk = self._marks
         return {"n": 0 if self._vals is None else len(self._vals), "peaks": len(self._peaks),
                 "ticks": len(self._ticks), "off": sum(1 for v in self._tick_off if v), "picked": self._picked,
+                "found": [sum(1 for _p, s in self._found if s == k) for k in (0, 1, 2)],
                 "note": self._note if self._vals is None else "",
                 "marks": None if mk is None else {"use": len(mk["use"]), "other": len(mk["other"]),
                                                   "lost": len(mk["lost"]), "point": mk["point"],
@@ -594,6 +674,7 @@ class ProfileView(tk.Canvas):
             else:
                 x, y = a * c + b, h - 4 - tv * span
                 self.create_polygon(x - 3, y - 5, x + 3, y - 5, x, y - 1, fill=PEAK, outline="")
+        self._draw_found(lo, hi, a, b, w, h)
         self._draw_marks(v, lo, hi, a, b, w, h, vmin, rng, span)
         # the csv's rows (or columns) as ticks on the side of the image
         for c, off in zip(self._ticks, self._tick_off):
@@ -613,6 +694,19 @@ class ProfileView(tk.Canvas):
             else:
                 x = a * self._picked + b
                 self.create_line(x, 0, x, h, fill=PICK, width=2)
+
+    def _draw_found(self, lo: float, hi: float, a: float, b: float, w: int, h: int) -> None:
+        for c, st in self._found:
+            if not lo - 1 <= c <= hi + 1:
+                continue
+            col, width, dashed = FOUND_LOOK[st]
+            kw = {"dash": (4, 3)} if dashed else {}
+            if self.axis == "y":
+                y = a * c + b
+                self.create_line(0, y, w, y, fill=col, width=width, **kw)
+            else:
+                x = a * c + b
+                self.create_line(x, 0, x, h, fill=col, width=width, **kw)
 
     def _draw_marks(self, v: Any, lo: float, hi: float, a: float, b: float, w: int, h: int, vmin: float, rng: float,
                     span: float) -> None:

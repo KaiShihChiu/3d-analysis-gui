@@ -105,7 +105,9 @@ def mean_job(ctx: Any, ws: Any, did: int, ca: str, crop: int) -> Dict[str, Any]:
     p = ws.placement(int(did), ca)
     if p is None:
         raise Refused("No placement stored for care area %s: place the positions first (Place)." % (ca or "(none)"))
-    rp = ws.refined_points(int(did), ca)
+    from semlab.ui.placing_jobs import pos_kw
+    pkw = pos_kw(ws, int(did), ca)              # W15: the structure feature's rows, as the Place page read them
+    rp = ws.refined_points(int(did), ca, **pkw)
     if rp is None or not rp.sites:
         raise Refused("No refined points kept for care area %s: refine them first (Place, Refine)." % (ca or "(none)"))
     ch = rp.channel
@@ -121,7 +123,7 @@ def mean_job(ctx: Any, ws: Any, did: int, ca: str, crop: int) -> Dict[str, Any]:
         imgs.append(ws.read_channel(int(s), ch, dataset_id=int(did), crop_bottom=int(crop or 0)))
         pts.append(np.asarray(r.refined_px, dtype=float)[found])
         if pitch is None:
-            pitch = pitch_of_points(ws.site_positions(int(did), int(s), carearea=ca), r.refined_px, r.found)
+            pitch = pitch_of_points(ws.site_positions(int(did), int(s), carearea=ca, **pkw), r.refined_px, r.found)
         ctx.progress((i + 1) / float(len(sites)), "site %d" % s)
     if not imgs:
         raise Refused("No refined point was found on any site of care area %s." % (ca or "(none)"))
@@ -207,7 +209,9 @@ def feature_build_job(ctx: Any, ws: Any, did: int, ca: str, channels: Sequence[s
     p = ws.placement(int(did), ca)
     if not getattr(p, "unit_nm", None):
         raise Refused("The csv's unit is not known (um or mm): store the placement with its unit first (Place).")
-    rp = ws.refined_points(int(did), ca)
+    from semlab.ui.placing_jobs import pos_kw
+    pkw = pos_kw(ws, int(did), ca)              # W15: the structure feature's rows, as the Place page read them
+    rp = ws.refined_points(int(did), ca, **pkw)
     if rp is None or not rp.sites:
         raise Refused("No refined points kept for care area %s: refine them first (Place, Refine)." % ca)
     if rp.stale:
@@ -221,7 +225,7 @@ def feature_build_job(ctx: Any, ws: Any, did: int, ca: str, channels: Sequence[s
     for i, s in enumerate(order):                         # a loop over the sites (images)
         ctx.check()
         r = rp.sites[s]
-        pos = ws.site_positions(int(did), int(s), carearea=ca)
+        pos = ws.site_positions(int(did), int(s), carearea=ca, **pkw)
         imgs = {}
         size = None
         for ch in channels:
@@ -252,12 +256,16 @@ def store_features_job(ctx: Any, ws: Any, did: int, ca: str, pf: Any, refined: s
     import pandas as pd
     from semlab.ml.posfeat import CorrelationJob
     from semlab.ui.placing_jobs import csv_features
+    from semlab.ui.placing_jobs import keep_choice
+    keep_choice(ws, did, ca)                    # W15: the rows the features were read on are fingerprinted
     st = ws.set_position_features(int(did), ca, pf.table, signature=pf.signature, refined=refined, made_by=MADE_BY)
     ctx.check()
     feats = csv_features(ws, int(did), ca)
     parts = []
+    from semlab.ui.placing_jobs import pos_kw
+    pkw = pos_kw(ws, int(did), ca)
     for s in sorted(set(int(v) for v in pf.table["SITE"].tolist())):
-        fr = ws.site_positions(int(did), int(s), carearea=ca, features=feats)
+        fr = ws.site_positions(int(did), int(s), carearea=ca, features=feats, **pkw)
         parts.append(fr[["SRCROW"] + feats])
     csv = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame({"SRCROW": []})
     return {"stored": st, "corr": CorrelationJob(pf.table, csv, list(feats)), "kept": _stale_words(ws, int(did), ca)}
@@ -361,7 +369,7 @@ def tem_build_job(ctx: Any, ws: Any, did: int, ca: str, tem_id: Optional[int], w
     check = check_feature(ws, int(did), ca, tem_id)
     note, img, point, structure = "", [], "", ""
     try:
-        rp = ws.refined_points(int(did), ca)
+        rp = ws.refined_points(int(did), ca, align=False)       # only the structure and the point are named here
     except Exception:  # noqa: BLE001 - none kept: no point to name
         rp = None
     if rp is not None:

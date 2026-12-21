@@ -401,7 +401,7 @@ def save_site_job(ctx: Any, ws: Any, spec: Dict[str, Any], site: int, first: boo
     if px is None:
         ps = pj.site_pixel_size(ws, int(spec["did"]), site).get("pixel_sizes")
         px = float(ps[0]) if ps else None
-    pos = ws.site_positions(int(spec["did"]), site, carearea=spec["ca"])
+    pos = ws.site_positions(int(spec["did"]), site, carearea=spec["ca"], **pj.pos_kw(ws, int(spec["did"]), spec["ca"]))
     size = (int(arr.shape[1]), int(arr.shape[0]) + int(spec["crop"] or 0))
     stored = spec.get("stored")
     csv_px = pj.placed(pos, stored, size, (spec.get("offsets") or {}).get(site)) if stored is not None else None

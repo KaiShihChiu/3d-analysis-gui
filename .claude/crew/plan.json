@@ -7678,19 +7678,35 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-21T17:54:20",
       "answers": [
-        "E-672"
+        "E-672",
+        "E-676"
       ],
       "parts": [
         {
           "n": "1",
           "text": "E-672: to builder-ui (ONE LIST, REPLACES E-660 and E-669), positions read: `c (+1 more)",
-          "state": "open",
+          "state": "done",
           "from": "E-672"
+        },
+        {
+          "n": "2",
+          "text": "E-676: the Place page reads the choice again after a recipe is applied.",
+          "state": "done",
+          "from": "E-676"
         }
-      ]
+      ],
+      "started": "2026-12-21T19:34:33",
+      "runsBefore": 235,
+      "runs": [
+        "20261221-193434-8a23a1"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-21T21:02:41",
+      "note": "picker, lone check box, all reads switched; check passed, 0 window violations"
     },
     {
       "id": "W15-data-by-feature",
@@ -7743,7 +7759,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-21T18:19:50",
       "answers": [
         "E-665"
@@ -7752,10 +7768,14 @@
         {
           "n": "1",
           "text": "E-665: ROI larger than the csv's grid by 1 to 2 lines or 2 gaps gives a fit with the words, a click on a line leaves it out and the picture follows.",
-          "state": "open",
+          "state": "done",
           "from": "E-665"
         }
-      ]
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-21T21:02:41",
+      "note": "no refusal, three looks, click/shift/Use anyway; overlay weight and red text go to round 3"
     },
     {
       "id": "W15-data-lone-rows",
@@ -7809,6 +7829,25 @@
       "needs": "",
       "status": "planned",
       "added": "2026-12-21T19:33:24"
+    },
+    {
+      "id": "W15-data-choice-print",
+      "role": "builder-data",
+      "title": "Placing choice (by_feature, lone rows) enters the recipe fingerprint when set; old digests unchanged",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-21T19:34:09",
+      "started": "2026-12-21T19:34:39",
+      "runsBefore": 236,
+      "runs": [
+        "20261221-193440-32e1b2"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-21T19:49:59",
+      "note": "choice in fingerprint when kept; apply_recipe carries or refuses it; check passed"
     }
   ]
 }

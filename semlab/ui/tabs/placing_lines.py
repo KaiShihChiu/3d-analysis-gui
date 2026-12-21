@@ -141,6 +141,7 @@ class LinesMixin(object):
         self.point_chosen = False
         self.adv = dict((k, None) for k in self.adv)
         self.adv_pitch_used, self.adv_msg = None, ""
+        self.say, self.found_pending = pj.empty_say(), None
         self._list_gen += 1
         self.structure = self._struct_by.get((self.did, self.ca), "grid")
         self._apply_structure(redraw=False)
@@ -206,8 +207,9 @@ class LinesMixin(object):
         self.prop_ignore_btn = ttk.Button(fr, text="Ignore", width=-4, style="Small.TButton",
                                           command=lambda: self.act_ignore_proposed_rois())
         self.prop_ignore_btn.pack(side="left", padx=(P(2), 0))
+        self._build_anyway(fr)          # W15: "Use anyway" (fewer lines or gaps found than the csv asks)
         # the words of the copy or of the proposal: a row of their own, two lines (whole at 1920 x 1080, W10-ui-polish)
-        self.copy_label = CutLabel(p, text="", lines=3)
+        self.copy_label = CutLabel(p, text="", lines=2)
         self.copy_label.grid(row=3, column=0, sticky="ew")
         fr = ttk.Frame(p)
         fr.grid(row=4, column=0, sticky="ew", pady=(P(2), 0))
@@ -216,11 +218,12 @@ class LinesMixin(object):
         self.propose_btn.pack(side="left")
         ttk.Label(fr, text="Check").pack(side="left", padx=(P(8), P(3)))
         self.lcheck_var = tk.StringVar(value="")
-        self.lcheck_cb = ttk.Combobox(fr, textvariable=self.lcheck_var, state="readonly", width=14)
+        self.lcheck_cb = ttk.Combobox(fr, textvariable=self.lcheck_var, state="readonly", width=11)
         self.lcheck_cb.pack(side="left")
         self.lcheck_cb.bind("<<ComboboxSelected>>", lambda e=None: self.act_set_check(self.lcheck_var.get()))
         Tooltip(self.lcheck_cb, lambda e=None: "The csv feature that follows the line's brightness: it decides which "
                                                "way the csv's axes run (the placement score against it)")
+        self._build_shift(fr)           # W15: four arrows that move the comb by whole lines / gaps, in this row's room
         self.counts_label = CutLabel(p, text="", lines=1)
         self.counts_label.grid(row=5, column=0, sticky="ew")
         # D-59 point 3: what the program concluded (the columns, the direction and how it was told) is in the normal text
@@ -356,6 +359,7 @@ class LinesMixin(object):
             return
         self._boxes_shown()
         self._lines_shown()
+        self._found_shown()
         if self.side_page in ("sites", "lines"):
             self.side_page = "lines" if lines else "sites"       # the Place step's controls follow the kind
             self._show_side()
@@ -637,6 +641,7 @@ class LinesMixin(object):
         self.roi_record = rec
         self.roi_x, self.roi_y = (rec.roi_x, rec.roi_y) if rec is not None else (None, None)
         self.roi_proposal = d["proposal"]
+        self.say = pj.clean_say(d.get("say"))       # W15: what you left out, kept with the ROIs
         self.direction = d["direction"]
         self.check_choices = list(d["features"])
         keep = self.direction.check if self.direction is not None else ""
@@ -699,6 +704,7 @@ class LinesMixin(object):
         return True
 
     def _lines_roi_changed(self) -> None:
+        self.say, self.found_pending = pj.empty_say(), None     # other ROIs: the store drops the say, other lines are found
         self.lines_fit = None
         self.fit = None
         self.lines_count_words, self.lines_count_ok, self.lines_warn = "", True, []
@@ -744,6 +750,7 @@ class LinesMixin(object):
         self.roi_record, self.roi_proposal = rec, None
         self.roi_x, self.roi_y = rec.roi_x, rec.roi_y
         self.roi_note = str(rec.words)
+        self.say, self.found_pending = pj.clean_say(rec.say()), None
         self.lines_fit = None
         self.fit = None
         self._boxes_shown()
@@ -823,6 +830,11 @@ class LinesMixin(object):
         else:
             self.pol_y = value
             self.poly_seg.set(value)
+        if not pj.say_is_empty(self.say) and self.did is not None:
+            # the say was about the lines and gaps of the other polarity (`clear_say`)
+            self._submit(pj.say_clear_job, self.app.ws, int(self.did), self.ca, name="Dropping what you left out",
+                         view="say", on_done=lambda ok: None)
+        self.say, self.found_pending = pj.empty_say(), None
         self.lines_fit = None
         self.fit = None
         self.lines_count_words, self.lines_count_ok, self.lines_warn = "", True, []
@@ -869,6 +881,7 @@ class LinesMixin(object):
     def _lines_ticks(self) -> None:
         """The comb's teeth of the site on screen, as ticks on the two profiles (red where no line or gap is under one)."""
         fit, site = self.lines_fit, self.site
+        self._found_shown()                 # W15: the lines and gaps found, by status, on the image and both projections
         if fit is None or site is None or self.data is None or self.data.get("lines") is None:
             self.yprof.set_ticks([])
             self.xprof.set_ticks([])
@@ -888,6 +901,8 @@ class LinesMixin(object):
 
     def _lines_sentences(self) -> List[str]:
         out = []
+        if self.choice_stale:
+            out.append(self.choice_stale)           # W15: what is stored was made under another choice: fit again
         if self.message:
             out.append(self.message)
         d = self.data
@@ -913,9 +928,12 @@ class LinesMixin(object):
         self._lines_shown()
         return True
 
-    def act_propose_lines(self, then: Any = None, adopt: bool = True) -> bool:
+    def act_propose_lines(self, then: Any = None, adopt: bool = True, say_change: bool = False) -> bool:
         """`propose_lines` (a process job) for every site of the care area: the csv's grid on the image's gaps and
-        lines as a rigid comb, the direction (the one kept, else decided), a placement and each site's own offset."""
+        lines as a rigid comb, the direction (the one kept, else decided), a placement and each site's own offset. More
+        lines or gaps found than the csv asks is no refusal (W15): the comb lies on the best run and the user's say (the
+        lines left out, the shift) is part of the request. `say_change`: made again after a click or a shift (what is
+        drawn stays until the new fit comes; no undo step)."""
         if self.structure != "lines" or self.data is None or self.book is None or self.did is None:
             self.fit_words.configure(text="Pick the structure Lines between bars and open a site first.")
             return False
@@ -924,36 +942,56 @@ class LinesMixin(object):
         signs = self.direction.signs() if self.direction is not None else (None, None)
         self._busy("fit", "Proposing lines on %d sites" % len(sites))
         self._t_fit = __import__("time").perf_counter()
-        self.lines_fit = None
+        self.found_pending = None
+        if not say_change:
+            self.lines_fit = None
 
         def built(job: Any) -> None:
             from semlab.ml.fswlines import propose_lines
             self._submit_process(propose_lines, job, name="Proposing the lines", view="fit",
-                                 on_done=lambda f: self._lines_proposed(f, then, adopt, signs),
+                                 on_done=lambda f: self._lines_proposed(f, then, adopt, signs, say_change),
                                  on_error=lambda e, t: self._failed("fit", e))
         self._submit(pj.lines_build_job, self.app.ws, int(self.did), self.ca, sites, self.channel, self.crop, d["size"],
                      self.roi_x, self.roi_y, self.pol_x, self.pol_y, signs, self.check, self._pixel_sizes(),
-                     self.adv["x_pitch"], self.adv["smooth_px"], name="Reading the sites' images", view="fit_build", on_done=built,
+                     self.adv["x_pitch"], self.adv["smooth_px"], dict(self.say), name="Reading the sites' images",
+                     view="fit_build", on_done=built,
                      on_error=lambda e, t: self._failed("fit", e), on_progress=lambda f, m: self._progress(f))
         return True
 
-    def _lines_proposed(self, fit: Any, then: Any, adopt: bool, signs: Sequence[Optional[float]]) -> None:
+    def _lines_proposed(self, fit: Any, then: Any, adopt: bool, signs: Sequence[Optional[float]],
+                        say_change: bool = False) -> None:
         self._idle("fit")
         self.timing["fit_s"] = __import__("time").perf_counter() - self._t_fit
         self.lines_fit = fit
         text, ok, warn = pj.counts_words(fit)
         self.lines_count_words, self.lines_count_ok, self.lines_warn = text, ok, warn
-        if fit.direction is not None:
-            shown = _Dir(fit.direction)
-            if not (signs[0] is not None and signs[1] is not None):
-                self.direction = shown if ok else self.direction
-        if not ok or fit.placement is None:
-            # a count that does not hold: said, and nothing is taken from it (no placement, no offsets, no direction)
+        if fit.placement is None:
+            # no site could be fitted: said, and nothing is taken from it (no placement, no offsets, no direction)
             self.fit = None
+            self.found_pending = None
             self.fit_words.configure(text=" ".join(warn) if warn else text)
             self._lines_shown()
+            self._lines_ticks()
             self._say()
             return
+        if not ok:
+            # fewer lines or gaps found than the csv asks (W15): said; the user goes on with "Use anyway", a row without a
+            # line stays "not found" and none is guessed. Nothing is taken until then.
+            self.fit = None
+            self.found_pending = (fit, then, adopt, signs, say_change)
+            self.fit_words.configure(text=" ".join(warn) if warn else text)
+            self._lines_shown()
+            self._lines_ticks()
+            self._say()
+            return
+        self.found_pending = None
+        self._lines_adopt(fit, then, adopt, signs, say_change)
+
+    def _lines_adopt(self, fit: Any, then: Any, adopt: bool, signs: Sequence[Optional[float]],
+                     say_change: bool = False) -> None:
+        """The fit is taken: the direction, the sites listed, the placement on screen (`adopt`)."""
+        if fit.direction is not None and not (signs[0] is not None and signs[1] is not None):
+            self.direction = _Dir(fit.direction)
         if not (signs[0] is not None and signs[1] is not None):
             self._submit(pj.direction_store_job, self.app.ws, int(self.did), self.ca, fit.direction,
                          "semlab.ml.fswlines 1", name="Keeping the direction", view="direction",
@@ -969,7 +1007,8 @@ class LinesMixin(object):
                      tags=() if f.ok else ("off",))
         self.fit_words.configure(text=" ".join(fit.words[-2:]))
         if adopt:
-            self._push()
+            if not say_change:
+                self._push()
             self.work, self.work_by = fit.placement, "lines"
             self.turn, self.flip = float(fit.rotation), str(fit.flip)
             self.turn_by_hand = True
@@ -984,6 +1023,7 @@ class LinesMixin(object):
         self._update_marks()
         if then is not None:
             then()
+
 
     def _direction_kept(self, rec: Any) -> None:
         self.direction = rec
@@ -1277,10 +1317,7 @@ class LinesMixin(object):
                 self.prop_words = "Proposed from %s (same image size)" % prop.from_name
             else:
                 self.prop_words = ""
-            note = self.prop_words or self.copy_words or self.roi_note
-            if not note and prop is not None and not prop.proposed and prop.state in ("other size", "no image"):
-                note = prop.words
-            self.copy_label.configure(text=note)
+            self.copy_label.configure(text=self._lines_note())
             self.counts_label.configure(text=self.lines_count_words.strip(),
                                         style="TLabel" if self.lines_count_ok else "Error.TLabel")
             # the next line: the columns' words, or (a count that does not hold) what the counts say, once, in red
@@ -1312,6 +1349,17 @@ class LinesMixin(object):
             return
         self._enable()
 
+    def _lines_note(self) -> str:
+        """The three lines under the ROI rows: what the fit made of the lines and gaps found on the site on screen (W15) when
+        there is a fit, else the proposal's, the copy's or the ROIs' words."""
+        if self.found_words and self._found_site() is not None:
+            return self.found_words
+        prop = self.roi_proposal
+        note = self.prop_words or self.copy_words or self.roi_note
+        if not note and prop is not None and not prop.proposed and prop.state in ("other size", "no image"):
+            note = prop.words
+        return note
+
     def _lines_enable(self) -> None:
         lines = self.structure == "lines" and self.data is not None
         st = lambda on: ["!disabled"] if on else ["disabled"]  # noqa: E731
@@ -1340,6 +1388,7 @@ class LinesMixin(object):
         self._save_enable(on)
         for e in self.adv_entries.values():
             e.state(st(on))
+        self._found_enable()
 
     # ===================================================================================== the list
     def act_sort_list(self, col: str) -> bool:
@@ -1422,7 +1471,9 @@ class LinesMixin(object):
             "check": self.check, "check_choices": list(self.check_choices),
             "counts": self.lines_count_words, "counts_ok": self.lines_count_ok, "counts_shown": self.counts_label.whole_text,
             "fit": None if self.lines_fit is None else {"sites": len(self.lines_fit.sites),
-                                                        "counts_ok": bool(self.lines_fit.counts_ok)},
+                                                        "counts_ok": bool(self.lines_fit.counts_ok),
+                                                        "placed_all": bool(self.lines_fit.placed_all)},
+            "found": self.found_state(),
             "point": self.point, "point_chosen": self._point_is_chosen(),
             "point_words": ps.point_words(self.point, self._point_is_chosen()), "save": self.save_state(),
             "compare": self.compare, "strip_half": self.strip_half,

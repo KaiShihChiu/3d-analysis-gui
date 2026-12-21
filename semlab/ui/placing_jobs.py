@@ -17,6 +17,96 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 LISTED = 20
 
 
+# ----------------------------------------------------------------------- the structure group (W15-ui-structure-group)
+# The owner saw ROW 0..30 where a feature has 30 rows: a site average sits on a row of its own at the site's centre. Every
+# read of the positions a placement, a refinement, a proof or the position features stand on is cut to the positions of
+# ONE structure feature (`by_feature=`), a row or column of one point left out (`leave_out_lone=`); the choice is kept
+# per csv and care area (`Workspace.placing_choice`), so every job reads it itself and the rows of every read line up.
+
+def choice_of(ws: Any, did: int, ca: Optional[str]) -> Dict[str, Any]:
+    """The positions choice of csv `did` in care area `ca`, checked against the csv: {kw (the keywords of every
+    positions read: by_feature=F, or group=STRUCTURE_GROUP when the csv has no structure feature, and leave_out_lone=),
+    feature (the one in force; '' none), chosen (the program's default), stored (the name kept; '' none), gone (the name
+    kept is no longer a feature of the csv: the default stands), lone, kept, set_at, features [{feature, group,
+    layout, n_points, n_rows, n_cols, label}]}."""
+    from semlab.data import STRUCTURE_GROUP
+    ch = ws.placing_choice(int(did), ca)
+    sf = ws.structure_features(int(did), ca)
+    rows = []
+    for r in sf.itertuples(index=False):
+        if str(r.layout) == "site":
+            continue
+        rows.append({"feature": str(r.feature), "group": str(r.group), "layout": str(r.layout),
+                     "n_points": int(r.n_points), "n_rows": int(r.n_rows), "n_cols": int(r.n_cols),
+                     "label": "%s  %d x %d" % (r.feature, int(r.n_rows), int(r.n_cols))})
+    names = [r["feature"] for r in rows]
+    chosen = str(sf.attrs.get("chosen", "") or "")
+    stored = str(ch.by_feature or "")
+    feature = stored if stored in names else chosen
+    kw = {"by_feature": feature} if feature else {"group": STRUCTURE_GROUP}
+    kw["leave_out_lone"] = bool(ch.leave_out_lone)
+    return {"kw": kw, "feature": feature, "chosen": chosen, "stored": stored, "gone": bool(stored and stored not in names),
+            "lone": bool(ch.leave_out_lone), "kept": bool(ch.kept), "set_at": str(ch.set_at or ""), "features": rows,
+            "carearea": ca, "dataset_id": int(did)}
+
+
+def pos_kw(ws: Any, did: int, ca: Optional[str]) -> Dict[str, Any]:
+    """The keywords every positions read of csv `did` in care area `ca` carries (`choice_of(...)["kw"]`): site_positions,
+    placed_site, propose_scales, refined_points, refined_site, refined_lines_site."""
+    return choice_of(ws, did, ca)["kw"]
+
+
+def choice_job(ctx: Any, ws: Any, did: int, ca: Optional[str]) -> Dict[str, Any]:
+    """The choice (`choice_of`) and whether what is stored was made before it: the placement's and the refined points'
+    own times against the time the choice was kept (`stale_words`)."""
+    out = choice_of(ws, did, ca)
+    p = ws.placement(int(did), ca)
+    rp = ws.refined_points(int(did), ca, align=False)
+    out["placement_at"] = "" if p is None else str(p.set_at or "")
+    out["refined_at"] = "" if rp is None else str(rp.set_at or "")
+    out["words_stale"] = stale_words(out)
+    return out
+
+
+def stale_words(ch: Dict[str, Any]) -> str:
+    """The sentence when the placement or the refined points kept were made before the positions choice was kept (the
+    reference point of a placement is the centre of the rows read, and the rows a refinement read were another set): never
+    reused silently. '' when none is kept or the choice was never changed."""
+    at = str(ch.get("set_at") or "")
+    if not ch.get("kept") or not at:
+        return ""
+    changed = bool(ch.get("changed"))       # the choice was changed in this very call: what is stored is older (clock: s)
+    old = []
+    if ch.get("placement_at") and (changed or str(ch["placement_at"]) < at):
+        old.append("the stored placement")
+    if ch.get("refined_at") and (changed or str(ch["refined_at"]) < at):
+        old.append("the refined points")
+    if not old:
+        return ""
+    verb = "was" if old == ["the stored placement"] else "were"
+    return "%s %s made under another choice of positions: fit again." % (" and ".join(old).capitalize(), verb)
+
+
+def keep_choice(ws: Any, did: int, ca: Optional[str]) -> None:
+    """Before work read by feature is stored (a placement, refined points, position features): keep the choice in force,
+    the default one included, so the stored work's fingerprint says which rows it stands on. Nothing changes (the feature
+    and the lone choice are left as they are: no say is dropped); never on mere viewing."""
+    if not ws.placing_choice(int(did), ca).kept:
+        ws.set_placing_choice(int(did), ca)
+
+
+def set_choice_job(ctx: Any, ws: Any, did: int, ca: Optional[str], by_feature: Optional[str] = None,
+                   leave_out_lone: Optional[bool] = None) -> Dict[str, Any]:
+    """Keep the user's choice (a change drops the say kept with the csv's ROIs: `set_placing_choice`), then read it as
+    the pages need it."""
+    before = choice_of(ws, did, ca)
+    ws.set_placing_choice(int(did), ca, by_feature=by_feature, leave_out_lone=leave_out_lone)
+    out = choice_job(ctx, ws, did, ca)
+    out["changed"] = (before["feature"], before["lone"]) != (out["feature"], out["lone"])
+    out["words_stale"] = stale_words(out)
+    return out
+
+
 # ------------------------------------------------------------------------------------------- folders and coverage
 
 def link_job(ctx: Any, ws: Any, folder: str, dataset_id: Optional[int], proposal: bool = False) -> Tuple[Any, str]:
@@ -148,6 +238,10 @@ def positions_job(ctx: Any, ws: Any, folder: str, site: int, feature: Optional[s
     did = int(row["dataset_id"].iloc[0])
     out["dataset_id"] = did
     feats = []
+    try:
+        kw = pos_kw(ws, did, carearea)          # the rows the placement was made on (W15: the structure feature's)
+    except Exception:  # noqa: BLE001 - a care area the csv lacks here: the first read says it
+        kw = {}
     if feature:
         try:
             ws.site_positions(did, int(site), features=[feature])
@@ -155,12 +249,13 @@ def positions_job(ctx: Any, ws: Any, folder: str, site: int, feature: Optional[s
         except Exception:  # noqa: BLE001 - a feature the csv lacks: the markers are drawn in one colour
             feats = []
     try:
-        df = ws.placed_site(did, int(site), features=feats or None, refined=True)
+        df = ws.placed_site(did, int(site), features=feats or None, refined=True, **kw)
     except Exception as e:  # noqa: BLE001 - said in the viewer's line
         df = None
         if carearea is not None:
             try:
-                df = ws.placed_site(did, int(site), carearea=carearea, features=feats or None, refined=True)
+                df = ws.placed_site(did, int(site), carearea=carearea, features=feats or None, refined=True,
+                                    **pos_kw(ws, did, carearea))
             except Exception:  # noqa: BLE001 - the first error is the one said
                 df = None
         if df is None:
@@ -293,11 +388,15 @@ def site_job(ctx: Any, ws: Any, dataset_id: int, site: int, carearea: str, chann
     import numpy as np
     arr = ws.read_channel(int(site), channel, dataset_id=int(dataset_id), crop_bottom=int(crop or 0))
     ctx.check()
-    pos = ws.site_positions(int(dataset_id), int(site), carearea=carearea)
+    pos = ws.site_positions(int(dataset_id), int(site), carearea=carearea, **pos_kw(ws, int(dataset_id), carearea))
     size = (int(arr.shape[1]), int(arr.shape[0]) + int(crop or 0))
     out = {"site": int(site), "carearea": carearea, "channel": channel, "crop": int(crop or 0), "arr": arr,
            "size": size, "positions": pos, "display": _stretched(arr, contrast[0], contrast[1]),
-           "contrast": (float(contrast[0]), float(contrast[1]))}
+           "contrast": (float(contrast[0]), float(contrast[1])),
+           # W15: the sentence of what was left out of the grid and where the left-out points are (drawn faint)
+           "lone_note": str(pos.attrs.get("lone_note", "") or ""),
+           "lone_points": [tuple(float(v) for v in p) for p in (pos.attrs.get("lone_points") or [])],
+           "feature": str(pos.attrs.get("feature", "") or "")}
     out.update(site_pixel_size(ws, int(dataset_id), int(site)))
     ctx.check()
     out.update(profile_of(arr, roi, polarity, pos, (float(typed_nm),) if typed_nm else out["pixel_sizes"]))
@@ -431,10 +530,11 @@ def _site_inputs(ctx: Any, ws: Any, did: int, ca: str, sites: Sequence[int], cha
     files = SiteImages(ws, int(did), int(crop or 0))
     out = []
     n = max(1, len(sites))
+    kw = pos_kw(ws, int(did), ca)                       # W15: the structure feature's positions, every read alike
     for i, s in enumerate(sites):                       # a loop over the sites (images)
         ctx.check()
         arr = files.get(int(s), channel)
-        pos = ws.site_positions(int(did), int(s), carearea=ca)
+        pos = ws.site_positions(int(did), int(s), carearea=ca, **kw)
         out.append((int(s), arr, pos))
         ctx.progress((i + 1) / float(n), "site %d" % int(s))
     return out
@@ -506,9 +606,10 @@ def score_build_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: in
     use = glr or feats
     by = {int(r.site): r for r in refined.sites}
     out = []
+    kw = pos_kw(ws, int(did), ca)
     for s, arr, pos in _site_inputs(ctx, ws, did, ca, sorted(by), channel, crop):
         r = by[s]
-        frame = ws.site_positions(int(did), int(s), carearea=ca, features=use)
+        frame = ws.site_positions(int(did), int(s), carearea=ca, features=use, **kw)
         vals = frame[use].to_numpy(dtype=np.float64)
         found = np.asarray(r.found, dtype=bool).copy()
         for i in taken_in.get(s, ()):
@@ -529,8 +630,9 @@ def score_placed_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: i
     glr = [f for f in feats if f.upper().startswith("GLR_")]
     use = glr or feats
     out = []
+    kw = pos_kw(ws, int(did), ca)
     for s, arr, pos in _site_inputs(ctx, ws, did, ca, sorted(int(x) for x in sites), channel, crop):
-        frame = ws.site_positions(int(did), int(s), carearea=ca, features=use)
+        frame = ws.site_positions(int(did), int(s), carearea=ca, features=use, **kw)
         pts = placed(pos, placement, size, offsets.get(s))
         out.append(ScoreSite(s, arr, np.asarray(pts, dtype=np.float64), frame[use].to_numpy(dtype=np.float64),
                              np.ones(len(pts), dtype=bool), pts, frame["SRCROW"].to_numpy()))
@@ -547,8 +649,9 @@ def map_build_job(ctx: Any, ws: Any, did: int, ca: str, channel: str, crop: int,
     from semlab.ml.placescore import MapSite, OffsetMapJob
     from semlab.ml.profiles import arithmetic_of
     out = []
+    kw = pos_kw(ws, int(did), ca)
     for s, arr, pos in _site_inputs(ctx, ws, did, ca, sorted(int(x) for x in sites), channel, crop):
-        frame = ws.site_positions(int(did), int(s), carearea=ca, features=[feature])
+        frame = ws.site_positions(int(did), int(s), carearea=ca, features=[feature], **kw)
         f = found.get(s)
         out.append(MapSite(s, arr, positions_xy(pos), frame[feature].to_numpy(dtype=np.float64), offsets.get(s),
                            None if f is None else np.asarray(f, dtype=bool), site_centre(pos)))
@@ -597,7 +700,7 @@ def flip_build_job(ctx: Any, ws: Any, did: int, ca: str, site: int, data: Dict[s
     glr = [f for f in feats if f.upper().startswith("GLR_")]
     use = glr or feats
     ctx.check()
-    frame = ws.site_positions(int(did), int(site), carearea=ca, features=use)
+    frame = ws.site_positions(int(did), int(site), carearea=ca, features=use, **pos_kw(ws, int(did), ca))
     py, px = data["peaks_y"], data["peaks_x"]
     a = px.pitch_px if px.found else py.pitch_px
     b = py.pitch_px if py.found else px.pitch_px
@@ -733,6 +836,7 @@ def store_job(ctx: Any, ws: Any, did: int, ca: str, placement: Any, set_by: str,
               pinned: Optional[int], unit: Optional[str] = None) -> Dict[str, Any]:
     """"Use for this csv and care area": the placement, and each site's own offset (the pinned site's cleared: the
     placement is its own)."""
+    keep_choice(ws, did, ca)
     p = ws.set_placement(int(did), ca, placement, set_by=set_by, unit_nm=unit or None)
     done = {}
     for s, off in sorted(offsets.items()):
@@ -767,6 +871,7 @@ def store_refined_job(ctx: Any, ws: Any, did: int, ca: str, result: Any, channel
                       typed: Optional[Dict[str, Any]] = None) -> Any:
     by = ("semlab.ml.fswrefine 1 (Images tab)" if getattr(result, "lines", None) is not None
           else "semlab.ml.refine 1 (Images tab)")
+    keep_choice(ws, did, ca)
     result = with_lines_extra(result, columns, column_sites, x_pitch)
     # `typed` (E-601; the kind lines): the settings as typed, None for automatic, kept in place of what the result used
     return ws.set_refined(int(did), ca, result, channel=channel,
@@ -776,7 +881,7 @@ def store_refined_job(ctx: Any, ws: Any, did: int, ca: str, result: Any, channel
 
 def lines_stale_job(ctx: Any, ws: Any, did: int, ca: str, channel: Optional[str]) -> str:
     """Why the kept refined points of the lines kind are stale ('' when they hold or none are kept)."""
-    rp = ws.refined_points(int(did), ca, channel=channel, align=False)
+    rp = ws.refined_points(int(did), ca, channel=channel, align=False)        # no alignment: no rows read
     return "" if rp is None else str(rp.stale or "")
 
 
@@ -942,8 +1047,9 @@ def direction_how(rec: Any) -> str:
 
 def counts_words(fit: Any) -> Tuple[str, bool, List[str]]:
     """The counts the csv asks of the image, as `propose_lines` found them: ('30 rows of the csv, 30 lines found; 20
-    columns, 20 gaps', every count holds, the warnings it said about the counts that do not)."""
-    ok = bool(fit.counts_ok)
+    columns, 20 gaps', every csv row and column got a line or gap (`placed_all`: more found than asked is no refusal, W15),
+    the warnings it said about the counts that do not)."""
+    ok = bool(fit.placed_all)
     sums = set()
     per = []
     for sf, cb in zip(fit.sites, fit.combs):
@@ -964,9 +1070,129 @@ def counts_words(fit: Any) -> Tuple[str, bool, List[str]]:
     return "; ".join("site %d: %s" % (s, text(t)) for s, t in per), ok, warn
 
 
+# -- the user's say on the found lines and gaps (W15-ui-free-counts)
+# The csv's rows and columns need not be as many as the lines and gaps found in the ROIs: the program lays the csv's
+# comb on the best run of what was found and says which found peaks are used; the user leaves a found line or gap out
+# (a click) or takes it back, and shifts the comb by whole lines (four buttons). The say is numbers (places in pixels
+# from the middle of the program's own comb, whole lines), the same for every site of a csv and care area.
+
+SAY_KEYS = ("leave_out_y", "shift_y", "leave_out_x", "shift_x")
+MAX_SHIFT = 40
+STATUS_WORDS = {0: "used", 1: "left out by you", 2: "found, not used"}
+
+
+def empty_say() -> Dict[str, Any]:
+    return {"leave_out_y": (), "shift_y": 0, "leave_out_x": (), "shift_x": 0}
+
+
+def clean_say(say: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """`say` as `LinesJob` / `CsvJob` take it: tuples of floats and whole numbers; None or missing keys: no say."""
+    s = say or {}
+    return {"leave_out_y": tuple(float(v) for v in (s.get("leave_out_y") or ())), "shift_y": int(s.get("shift_y") or 0),
+            "leave_out_x": tuple(float(v) for v in (s.get("leave_out_x") or ())), "shift_x": int(s.get("shift_x") or 0)}
+
+
+def say_is_empty(say: Optional[Dict[str, Any]]) -> bool:
+    s = clean_say(say)
+    return not (s["leave_out_y"] or s["leave_out_x"] or s["shift_y"] or s["shift_x"])
+
+
+def say_toggled(say: Dict[str, Any], axis: str, q_px: Sequence[float], status: Sequence[int], k: int) -> Dict[str, Any]:
+    """The say after a click on found peak `k` of one site's reading (`axis` 'y': lines, 'x': gaps): a used or unused peak is
+    left out (its `q_px` is stored), a peak the user left out is taken back (the stored number nearest its `q_px`
+    goes)."""
+    s = clean_say(say)
+    key = "leave_out_" + axis
+    cur = list(s[key])
+    q = float(q_px[int(k)])
+    if int(status[int(k)]) == 1:
+        if cur:
+            j = min(range(len(cur)), key=lambda i: abs(cur[i] - q))
+            del cur[j]
+    else:
+        cur.append(q)
+    s[key] = tuple(cur)
+    return s
+
+
+def say_shifted(say: Dict[str, Any], axis: str, step: int) -> Dict[str, Any]:
+    """The say with the comb moved `step` more lines (axis 'y': +1 down) or gaps (axis 'x': +1 right); at most MAX_SHIFT."""
+    s = clean_say(say)
+    key = "shift_" + axis
+    s[key] = max(-MAX_SHIFT, min(MAX_SHIFT, int(s[key]) + int(step)))
+    return s
+
+
+def say_store_job(ctx: Any, ws: Any, did: int, ca: str, say: Dict[str, Any], roi_x: Any, roi_y: Any,
+                  size: Sequence[int]) -> Dict[str, Any]:
+    """Keep the say with the csv's ROIs (`set_say`; it needs ROIs kept: when none are, the ROIs on screen, 'the whole image'
+    among them, are kept first). An empty say clears it. Returns {say, rois}."""
+    s = clean_say(say)
+    rec = ws.rois(int(did), ca)
+    if rec is None:
+        rec = ws.set_rois(int(did), ca, roi_x, roi_y, image_size=(int(size[0]), int(size[1])), made_by="Images tab")
+    if say_is_empty(s):
+        ws.clear_say(int(did), ca)
+    else:
+        ws.set_say(int(did), ca, **s)
+    rec = ws.rois(int(did), ca)
+    return {"say": rec.say() if rec is not None else empty_say(), "rois": rec}
+
+
+def say_clear_job(ctx: Any, ws: Any, did: int, ca: str) -> bool:
+    """The polarity changed: the say was about other lines and gaps (`clear_say`)."""
+    return bool(ws.clear_say(int(did), ca))
+
+
+def found_of(fit: Any, site: Optional[int]) -> Optional[Dict[str, Any]]:
+    """What `propose_lines` found on `site`, for drawing and clicking: {lines: {px, q, status, row}, gaps: {...}, words (the
+    site's sentence), sites (every fitted site: the words each)} or None when the site was not fitted."""
+    if fit is None or site is None:
+        return None
+    got, words = {}, {}
+    n = 0
+    for sf, rd in zip(fit.sites, fit.readings or []):
+        if rd is None:
+            continue
+        w = str(fit.say_words[n]) if n < len(fit.say_words) else ""
+        n += 1
+        ry, rx = rd
+        words[int(sf.site)] = w
+        got[int(sf.site)] = {"lines": _axis_found(ry), "gaps": _axis_found(rx), "words": w}
+    one = got.get(int(site))
+    if one is None:
+        return None
+    one["sites"] = words
+    return one
+
+
+def _axis_found(rd: Any) -> Dict[str, Any]:
+    return {"px": [float(v) for v in rd.peaks_px], "q": [float(v) for v in rd.q_px],
+            "status": [int(v) for v in rd.status], "row": [int(v) for v in rd.row_of_peak], "n_found": int(rd.n_found),
+            "n_asked": int(rd.n_asked), "n_used": int(rd.n_used), "n_left_out": int(rd.n_left_out),
+            "n_not_used": int(rd.n_not_used), "n_no_line": int(rd.n_no_line), "shift": int(rd.shift),
+            "runs": int(rd.runs), "words": str(rd.words)}
+
+
+def runs_words(fit: Any) -> str:
+    """'3 runs fit equally: shift if this is not the one' when the lines (or gaps) of some site lie as well on more than
+    one run (`AxisReading.runs`); '' when none does."""
+    most = {"lines": 1, "gaps": 1}
+    for rd in fit.readings or []:
+        if rd is None:
+            continue
+        most["lines"] = max(most["lines"], int(rd[0].runs))
+        most["gaps"] = max(most["gaps"], int(rd[1].runs))
+    out = []
+    for noun, n in most.items():
+        if n > 1:
+            out.append("%d runs of %s fit equally" % (n, noun))
+    return ("%s: shift if this is not the one." % "; ".join(out)) if out else ""
+
+
 # -- what is kept, as the page reads it
 
-ADV_ARGS_ML = ("min_match", "min_amp", "centre_level", "smooth_px", "n_under_match", "n_under_height")
+ADV_ARGS_ML =("min_match", "min_amp", "centre_level", "smooth_px", "n_under_match", "n_under_height")
 
 
 def _argv(v: Any, key: str) -> Any:
@@ -1086,8 +1312,9 @@ def list_rows(model: Dict[str, Any], point: str, taken_in: Dict[int, Any], limit
 def rc_of(ws: Any, did: int, ca: str, sites: Sequence[int]) -> Dict[int, Any]:
     """{site: (ROW, COL)} of each site's positions in site_positions' row order."""
     out = {}
+    kw = pos_kw(ws, int(did), ca)
     for s in sites:
-        f = ws.site_positions(int(did), int(s), carearea=ca)
+        f = ws.site_positions(int(did), int(s), carearea=ca, **kw)
         out[int(s)] = (f["ROW"].to_numpy(), f["COL"].to_numpy())
     return out
 
@@ -1104,21 +1331,23 @@ def lines_book_job(ctx: Any, ws: Any, did: int, ca: str, channel: Optional[str],
     feats = csv_features(ws, did, ca)
     ctx.check()
     rc = rc_of(ws, did, ca, sites)
-    rp = ws.refined_points(int(did), ca, channel=channel)
+    rp = ws.refined_points(int(did), ca, channel=channel, **pos_kw(ws, int(did), ca))     # the rows of rc_of's reads
     stored = lines_model_from_stored(rp, rc) if rp is not None and rp.structure == "lines" else None
     return {"rois": rois, "proposal": prop, "direction": direction, "features": feats, "rc": rc, "stored": stored,
-            "grid_set": rp is not None and rp.structure != "lines", "carearea": ca, "dataset_id": int(did)}
+            "grid_set": rp is not None and rp.structure != "lines", "carearea": ca, "dataset_id": int(did),
+            "say": rois.say() if rois is not None else empty_say()}
 
 
 def lines_build_job(ctx: Any, ws: Any, did: int, ca: str, sites: Sequence[int], channel: str, crop: int,
                     size: Sequence[int], roi_x: Optional[Sequence[int]], roi_y: Optional[Sequence[int]], pol_x: str,
                     pol_y: str, signs: Sequence[Optional[float]], check: Optional[str],
                     pixel_sizes: Optional[Sequence[float]], x_pitch: Optional[float] = None,
-                    smooth_px: Optional[float] = None) -> Any:
+                    smooth_px: Optional[float] = None, say: Optional[Dict[str, Any]] = None) -> Any:
     """`propose_lines`' request for the sites of the care area, the first of `sites` the placement's own: each site's image
     (data bar cut off), its positions with the check feature's values, the ROIs, the polarity per axis, the direction
     given (`signs`: None decides), the pixel sizes, the Advanced row's x pitch by hand and smoothing (None: found,
-    today's)."""
+    today's), and (W15) the user's `say` on the found lines and gaps (`empty_say`'s keys: leave_out_y / leave_out_x,
+    places of found lines / gaps to leave out, shift_y / shift_x, whole lines moved)."""
     import numpy as np
     import semlab.data.placement as arith_mod
     from semlab.ml.fswlines import LinesJob, LinesSite
@@ -1127,19 +1356,21 @@ def lines_build_job(ctx: Any, ws: Any, did: int, ca: str, sites: Sequence[int], 
     files = SiteImages(ws, int(did), int(crop or 0))
     out = []
     n = max(1, len(sites))
+    kw = pos_kw(ws, int(did), ca)
     for i, s in enumerate(sites):                       # a loop over the sites (images)
         ctx.check()
         arr = files.get(int(s), channel)                # a function: the lines step reads the file (E-615)
-        frame = ws.site_positions(int(did), int(s), carearea=ca, features=[check] if check else None)
+        frame = ws.site_positions(int(did), int(s), carearea=ca, features=[check] if check else None, **kw)
         vals = frame[check].to_numpy(dtype=np.float64) if check else None
         out.append(LinesSite(int(s), arr, frame, vals))
         ctx.progress((i + 1) / float(n), "site %d" % int(s))
     sy, sx = (None if v is None else float(v) for v in signs)
+    sd = clean_say(say)
     return LinesJob(out, (int(size[0]), int(size[1])), arithmetic_of(arith_mod),
                     None if roi_x is None else tuple(int(v) for v in roi_x),
                     None if roi_y is None else tuple(int(v) for v in roi_y), pol_x, pol_y, sy, sx, check or "",
                     pixel_sizes, x_pitch=None if x_pitch is None else float(x_pitch),
-                    smooth_px=None if smooth_px is None else float(smooth_px))
+                    smooth_px=None if smooth_px is None else float(smooth_px), **sd)
 
 
 def rois_set_job(ctx: Any, ws: Any, did: int, ca: str, roi_x: Any, roi_y: Any, size: Sequence[int]) -> Any:

@@ -953,10 +953,21 @@ features" is the main tab after Images (`tabs/imgfeat.py`). Judged at 1920 x 108
   both places follow one another.
 - "Large view..." (Place page): a window of its own with the image, the y projection beside it and the x projection
   under it (at least 240 px thick, value axes), following the page; one at a time; never to the foreground in tests.
-- Known, to be done in W15's later steps: the marks on the Large view's projections and the profiles' drawing
-  (brief part I), the Place page's contrast slider is short, the positions read by one feature with lone rows left
-  out (parts A, G), the counts need not be equal (part F), horizontal scroll bars on the left tables (part H).
-  Nothing of this section is proved on real images; 2048x1152 was not looked at.
+- Place page, the positions (parts A and G): a picker "Positions of" listing the structure features with their grid
+  ("GLR_FSW_L0  30 x 20") and a check box "Leave out rows / columns of one point" (on by default); under the
+  position plot one sentence: how many points were left out (drawn faint), and "fit again" when what is stored was
+  made under another choice. Every read of the Place, Position features, profile-save and recipe jobs takes the
+  same two keywords. The choice is kept before any store; viewing alone keeps nothing.
+- Lines kind, the counts (part F): more lines or gaps found than the csv asks is no refusal. Found lines and gaps
+  are drawn on the image and on both projections in three looks: used (green, solid), left out by the user (pink,
+  dashed), found but not used (orange, thin). A click leaves one out or takes it back; four arrows shift the comb;
+  "Use anyway" goes on when fewer were found than asked. The say is kept with the ROIs and cleared when the
+  polarity changes.
+- Known, to be done in W15's last step: the profiles' drawing and the marks on the Large view's projections (brief
+  part I), horizontal scroll bars on the left tables (part H), the Place page's contrast slider is short, the
+  lines over the image are too heavy and cannot be hidden, the counts sentence is red though it is no error, a
+  sentence longer than two lines is cut with no tip. Not tested: the "N runs fit equally" sentence, the say reaching
+  the recipe. Nothing of this section is proved on real images; 2048x1152 was not looked at.
 
 ### 7.7 What is not built on these pages
 

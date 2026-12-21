@@ -227,9 +227,13 @@ def prepare_job(ctx: Any, ws: Any, name: str, did: int, crop: int, replace_roi_s
     n = max(1, len(nums))
     from semlab.ui.siteimage import SiteImages, must_say, size_of
     files = SiteImages(ws, int(did), int(crop or 0))      # the images are read by the job's steps (E-615), one at a time
+    from semlab.ui.placing_jobs import pos_kw
+    # W15: the rows of the recipe's own choice of positions (`apply_recipe` put it on the csv), the rows the stored
+    # refined points of `lines_model_from_stored(rp, rc)` are read over
+    pkw = pos_kw(ws, int(did), ca)
     for i, s in enumerate(nums):                          # a loop over the sites (images)
         ctx.check()
-        frame = ws.site_positions(int(did), int(s), carearea=ca, features=[check])
+        frame = ws.site_positions(int(did), int(s), carearea=ca, features=[check], **pkw)
         imgs = {}
         for ch in sorted(set(chans + ([channel] if channel else []))):
             try:
@@ -268,6 +272,9 @@ def prepare_job(ctx: Any, ws: Any, name: str, did: int, crop: int, replace_roi_s
     for k in ("window", "rounds", "centre_by"):
         if k in extra:
             kw[k] = extra[k]
+    for k in ("leave_out_y", "shift_y", "leave_out_x", "shift_x"):     # W15: the user's say of the recipe, as it is
+        if k in args:
+            kw[k] = args[k]
     csv_name = str(ws.sem_datasets().set_index("id").loc[int(did), "name"])
     job = CsvJob(csv_name, ca, out, size,
                  arithmetic_of(arith_mod), unit_nm, check, RoiSet.from_dict(args["roiset"]), chans, channel, **kw)

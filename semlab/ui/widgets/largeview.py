@@ -150,6 +150,7 @@ class LargeView(object):
             self.img.set_layers(pg.img.layers())
             self.img.set_roi_box(getattr(pg.img, "_roi_box", None))
             self.img.set_boxes(pg.img.boxes())
+            self.img.set_found(pg.img.found())
             self.yprof.copy_from(pg.yprof)
             self.xprof.copy_from(pg.xprof)
             self.note.configure(text="")

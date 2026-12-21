@@ -125,8 +125,15 @@ class LinesRestTest(LinesApp):
             lp = place.panes["lines"]
             asked = lp.winfo_reqheight()
             self.assertTrue(closed["pos_plot"][4], "the csv positions chart is shown while Advanced is closed")
-            self.assertEqual(closed["pos_plot"][2:4], closed["csv_host"][2:4], "the chart is not the cell's whole size")
-            self.assertNotEqual(place.pos_plot.shown.what, SHOWN_TOO_SMALL, "Too small at %s" % size)
+            # W15: the picker, the check box and the sentence under the chart take their own rows of the cell; the chart has
+            # the rest, whole
+            ch = self.boxes(["pick_row", "lone_cb", "lone_label"])
+            rows_h = sum(ch[k][3] for k in ch) + theme_px(2)
+            self.assertEqual(closed["pos_plot"][2], closed["csv_host"][2], "the chart is not the cell's whole width")
+            self.assertLessEqual(abs(closed["pos_plot"][3] + rows_h - closed["csv_host"][3]), theme_px(6),
+                                 "the chart is not the cell's whole size less the picker rows")
+            self.assertNotEqual(place.pos_plot.shown.what, SHOWN_TOO_SMALL, "Too small at %s: %s %s" % (
+                size, tuple(place.pos_plot.shown), closed["pos_plot"]))
             say("%s: the chart's cell is %d x %d px, the pane asks %d, its host %d" % (
                 size, closed["csv_host"][2], closed["csv_host"][3], asked, closed["pane_host"][3]))
             # the cell was 156 px at 1920x1080 (the old row minsize) and the plot in it about 55 px high
@@ -147,7 +154,8 @@ class LinesRestTest(LinesApp):
             for n in names:
                 self.assertEqual(closed[n], opened[n], "%s moved when Advanced opened at %s" % (n, size))
             self.assertFalse(opened["pos_plot"][4], "the chart stays under the Advanced view")
-            self.assertEqual(opened["adv_room"][:4], opened["csv_host"][:4], "the Advanced view is not the cell's size")
+            self.assertEqual(opened["adv_room"][:3], opened["csv_host"][:3], "the Advanced view is not the cell's width")
+            self.assertEqual(opened["adv_room"][3], closed["pos_plot"][3], "the Advanced view is not the chart's size")
             self.assertLessEqual(place.adv_room.winfo_reqheight(), opened["adv_room"][3],
                                  "the Advanced fields are cut at %s" % size)
             self.assertEqual(A["hint"], HINT)
@@ -328,27 +336,33 @@ class LinesRestTest(LinesApp):
         self.assertIsNone(self.app.ws.direction(did, CA))
         L = self.propose()
         say("count mismatch: %s | %s" % (L["counts_shown"], self.tab.place.fit_words.whole_text))
-        self.assertFalse(L["counts_ok"], L["counts_shown"])
-        self.assertFalse(L["fit"]["counts_ok"])
-        self.assertEqual(str(self.tab.place.counts_label.cget("style")), "Error.TLabel")
-        self.assertIn("lines", L["counts_shown"])
-        self.assertEqual(str(self.tab.place.cols_label.cget("style")), "Error.TLabel")
-        self.assertIn("not the same number", L["columns_words"])
-        self.assertEqual(L["columns_words"].count("site "), 0, L["columns_words"])      # said once, not a site each
+        # W15-ui-free-counts: fewer lines found than the csv has rows: the page does not refuse, it says so, waits for
+        # "Use anyway", and keeps nothing meanwhile
+        F = self.tab.place.found_state()
+        say("count mismatch: %s | %s | %s" % (L["counts_shown"], F["words"], F["note"]))
+        self.assertFalse(L["fit"]["placed_all"])
+        self.assertTrue(F["pending"], F)
+        self.assertTrue(F["anyway"], F)
+        self.assertTrue(F["words"], F)
         for size in SIZES:
             self.size(size)
             self.measure(size, "counts that do not hold")
-        self.assertIsNone(self.tab.place.fit)                        # no placement offered
+        self.assertIsNone(self.tab.place.fit)                        # nothing adopted yet
         self.assertIsNone(self.app.ws.direction(did, CA))            # no direction kept
         self.assertIsNone(self.app.ws.placement(did, CA))            # no placement
         self.assertIsNone(self.app.ws.refined_points(did, CA))
         self.assertEqual(self.app.errors, [])
-        # the whole ROI holds again: the counts are black and agree
+        # go on with what was found
+        self.assertTrue(self.tab.place.act_use_anyway())
+        self.idle()
+        self.assertFalse(self.tab.place.found_state()["pending"])
+        self.assertIsNotNone(self.tab.place.fit)
+        # the whole ROI holds again: the counts agree
         self.assertTrue(self.tab.act_place("set_lines_roi", which="y", box=ry))
         self.idle()
         L = self.propose()
-        self.assertTrue(L["counts_ok"], L["counts_shown"])
-        self.assertNotEqual(str(self.tab.place.counts_label.cget("style")), "Error.TLabel")
+        self.assertTrue(L["fit"]["placed_all"], L["counts_shown"])
+        self.assertFalse(self.tab.place.found_state()["pending"])
 
     # ------------------------------------------------------------------------------------------ c: the nm/px label
     def test_6_the_pixel_size_label_is_whole_at_every_size(self):

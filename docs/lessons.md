@@ -3398,3 +3398,31 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261221-173053-06b960#aae75638e3
+
+## L-486 — 2026-12-21 — [crew-builder-data] keep_recipe refused my test recipe because the table was mad
+- What: [crew-builder-data] keep_recipe refused my test recipe because the table was made before the choice was set => rule: in a fingerprint test set the setting first, then make the table, then keep the recipe.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-193440-32e1b2#85221ab3c1
+
+## L-487 — 2026-12-21 — [crew-builder-ui] A new row in the Lines pane squeezed the position plot to "Too
+- What: [crew-builder-ui] A new row in the Lines pane squeezed the position plot to "Too small" at 1920x1080 and the first answer (a frame beside the counts lab [cut here: 17 of 417 characters] => rule: before adding a row to a pane in a fixed layout, list the existing blank slots (copy words 3 lines, a label's spare line) and take room from them, and measure `pos_plot` against `_min_plot` (about 160 px high at 125 %) in the layout test.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-193434-8a23a1#951dd1dc31
+
+## L-488 — 2026-12-21 — [crew-builder-ui] A sentence from the data layer listing 15 rows ("1st, 2nd, ...
+- What: [crew-builder-ui] A sentence from the data layer listing 15 rows ("1st, 2nd, ...") cut the fixed-line label => rule: shorten data sentences for a fixed-line label (leave long lists to a tooltip) and run `measure` on the worst case (half ROI) before calling a label done.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-193434-8a23a1#8011236540
+
+## L-489 — 2026-12-21 — [crew-builder-ui] Two test classes built from sources of the same folder name sh
+- What: [crew-builder-ui] Two test classes built from sources of the same folder name shared one cached workspace => rule: give every variant fixture its own folder name.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-193434-8a23a1#b02da9188b

@@ -31,6 +31,8 @@ from typing import Any, Dict, List, Optional, Sequence
 from semlab.ui import placing_jobs as pj
 from semlab.ui import theme
 from semlab.ui.images_jobs import channel_label
+from semlab.ui.tabs.placing_choice import ChoiceMixin
+from semlab.ui.tabs.placing_found import FoundMixin
 from semlab.ui.tabs.placing_lines import LinesMixin
 from semlab.ui.tabs.placing_save import SaveMixin
 from semlab.ui.widgets.cutlabel import CutLabel
@@ -49,7 +51,7 @@ NOT_FOUND = (240, 62, 62)   # a position whose structure was not found: a red cr
 BEST = (232, 89, 12)
 
 
-class PlacePage(LinesMixin, SaveMixin, object):
+class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
     """Built into the Images tab's main card (its page "place"); the tab forwards `act_place_<name>` and its
     `test_state()["place"]` is `page_state()`."""
 
@@ -108,6 +110,8 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self._placed = None         # type: Any
         self._ch_pairs = []         # type: List[tuple]
         self._lines_init()
+        self._found_init()
+        self._choice_init()
         self._save_init()
         self._build()
 
@@ -292,6 +296,7 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.pos_plot.set_title("csv positions")
         self.pos_plot.on_select(self._pos_picked)
         self.pos_plot.on_hover(self._pos_hover)
+        self._build_choice(self.csv_host)       # W15: "Positions of", the check box and the sentence under the plot
         # W11-ui-split (D-59 point 2): above the step's controls, one line for each finished step before it (what was
         # decided and the number that mattered), a click goes back to it. The two lines are there for every step (no
         # change of size when the step changes); a short window (FOLD_HEIGHT) also gets the switch between the
@@ -667,7 +672,7 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.crop_var.set(str(self.crop))
         self._carearea_changed()
 
-    def _carearea_changed(self) -> None:
+    def _carearea_changed(self, read_choice: bool = True) -> None:
         book = self.book
         ca = self.ca
         self.ca_var.set(ca or "(none)")
@@ -693,6 +698,12 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.site = keep_site if keep_site in sites else (sites[0] if sites else None)
         self.site_var.set(str(self.site) if self.site is not None else "")
         self._ask_proof()
+        self.lone_note = ""
+        self.lone_n = 0
+        if read_choice:
+            self.choice, self.choice_stale = None, ""
+            self._choice_shown()
+            self._choice_open()
         self._lines_open()
         self.load_site()
 
@@ -821,9 +832,16 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self._boxes_shown()
         pos = d["positions"]
         from semlab.data.schema import COL, ROW, WAFERXREL, WAFERYREL
+        pts = d.get("lone_points") or []
+        self.pos_plot.set_faint([p[1] for p in pts], [p[2] for p in pts])    # W15: the points left out, faint (first: the
+        #                                                                       plot's home view takes them in)
         self.pos_plot.set_points(pos[WAFERXREL].to_numpy(float), pos[WAFERYREL].to_numpy(float),
                                  row=pos[ROW].to_numpy(), col=pos[COL].to_numpy())
-        self.pos_plot.set_title("csv positions: %d rows x %d cols" % (d["n_rows"], d["n_cols"]))
+        self.pos_title = "csv positions: %d rows x %d cols" % (d["n_rows"], d["n_cols"])
+        self.pos_plot.set_title(self.pos_title)
+        self.lone_note = str(d.get("lone_note", "") or "")
+        self.lone_n = len(pts)
+        self._choice_shown()
         self._profiles_shown()
         self._update_marks()
 
@@ -857,6 +875,8 @@ class PlacePage(LinesMixin, SaveMixin, object):
             self._pixel_shown()
             self._enable()
             return
+        if self.choice_stale:
+            lines.append(self.choice_stale)         # W15: what is stored was made under another choice: fit again
         roi = self._roi_sentence()
         if roi:
             lines.append(roi)
@@ -890,9 +910,13 @@ class PlacePage(LinesMixin, SaveMixin, object):
 
     # ===================================================================================== picks
     def _row_clicked(self, u: float) -> None:
+        if self._found_profile_click("y", u):       # W15: a found line of the Lines kind: left out or taken back
+            return
         self._snap("row", u)
 
     def _col_clicked(self, u: float) -> None:
+        if self._found_profile_click("x", u):
+            return
         self._snap("col", u)
 
     def _snap(self, which: str, u: float) -> None:
@@ -1191,6 +1215,8 @@ class PlacePage(LinesMixin, SaveMixin, object):
             self._two_position(int(i))
 
     def _image_clicked(self, x: float, y: float) -> None:
+        if self._found_image_click(x, y):           # W15: a found line or gap of the Lines kind
+            return
         if getattr(self, "_two_on", False) and len(self.two) % 2 == 1:
             self.two.append(("px", (float(x), float(y))))
             self._two_step()
@@ -1671,6 +1697,7 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.tab.status("Placement stored for csv %s, care area %s." % (self.csv_name, self.ca or "(none)"), "ok")
         self.tab.placement_changed()
         self._ask_proof()
+        self._choice_open()                 # W15: a placement made now is under the choice in force (the note goes)
         self._say()
         self._update_marks()
 
@@ -1830,6 +1857,7 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.refined_stored = True
         self.tab.placement_changed()
         self._ask_proof()
+        self._choice_open()
         self._lines_kept(rp)
 
     def _mean_shown(self, img: Any, rr: Any) -> None:
@@ -2214,6 +2242,7 @@ class PlacePage(LinesMixin, SaveMixin, object):
             "grid_rows": bool(self.grid_bits.winfo_ismapped()), "hand_row": bool(self.hand.winfo_ismapped()),
             "proof_line": self.proof_line.whole_text,
             "timing": dict(self.timing), "structure": self.structure, "lines": self.lines_state(),
+            "positions": self.choice_state(),
             "buttons": dict((k, not getattr(self, k).instate(["disabled"])) for k in (
                 "use_btn", "undo_btn", "leave_btn", "fit_btn", "refine_btn", "score_btn", "use_map_btn",
                 "accept_btn")),
