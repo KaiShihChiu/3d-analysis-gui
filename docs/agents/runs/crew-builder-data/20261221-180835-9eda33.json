@@ -1,0 +1,175 @@
+{
+  "schema": 1,
+  "run_id": "20261221-180835-9eda33",
+  "agent_id": "a30c66cf9c45a5bc0",
+  "role": "builder-data",
+  "since": "2026-12-21T09:53:58+00:00",
+  "started": "2026-12-21T10:08:48.358000+00:00",
+  "ended": "2026-12-21T10:24:15.976000+00:00",
+  "duration_s": 927,
+  "messages": 33,
+  "tools": {
+    "Write": 4,
+    "Bash": 10,
+    "Grep": 4,
+    "Read": 3,
+    "PowerShell": 4,
+    "Edit": 26
+  },
+  "skills": {},
+  "tokens": {
+    "input": 70,
+    "output": 35109,
+    "cache_read": 6585153,
+    "cache_create": 452467,
+    "total": 7072799
+  },
+  "peak_context": 235841,
+  "start_context": 179229,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 56612,
+  "model_s": 256.8,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.6,
+    "test": 3.9,
+    "build": 0.0,
+    "read": 3.7,
+    "edit": 8.2,
+    "wait": 641.8,
+    "shell": 12.6,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 1,
+    "test": 1,
+    "build": 0,
+    "read": 8,
+    "edit": 30,
+    "wait": 2,
+    "shell": 9,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "test",
+    "count": 1,
+    "seconds": 3.9,
+    "label": "python.exe -B -m unittest"
+  },
+  "growth_by_kind": {
+    "read": 11179,
+    "check": 438,
+    "tool": 5166,
+    "model": 33360,
+    "prompt": 6468,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.37,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 4761,
+    "chars": 11266,
+    "kind": "read",
+    "tool": "Read",
+    "label": ""
+  },
+  "changed_lines": 396,
+  "tool_calls": {
+    "Write": 4,
+    "Bash": 10,
+    "Grep": 4,
+    "Read": 3,
+    "PowerShell": 4,
+    "Edit": 26
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Write",
+    "path": "(outside the repository)"
+  },
+  "brief_rest": true,
+  "first_edit": {
+    "seconds": 161,
+    "model_s": 145.0,
+    "requests": 18,
+    "searches": 6,
+    "reads": 4,
+    "read_files": 4,
+    "tokens_in": {
+      "total": 36329,
+      "read_search": 10397,
+      "reads": 9043,
+      "searches": 1354
+    },
+    "path": "semlab/data/store.py"
+  },
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "semlab/data/collfacts.py",
+        "first": 100,
+        "last": 229,
+        "delivered": 130,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/features.py",
+        "first": 560,
+        "last": 649,
+        "delivered": 90,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/store.py",
+        "first": 4561,
+        "last": 4710,
+        "delivered": 150,
+        "repeated": 0
+      }
+    ],
+    "searches": 12,
+    "search_batches": 12,
+    "search_requests": 12,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 30,
+      "succeeded": 28,
+      "failed": 2,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797847741.198
+    },
+    "unknown": 12,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 4,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 8,
+    "output_lines": {
+      "examined": 423,
+      "attributed": 370
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 0,
+      "bytes": 0,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

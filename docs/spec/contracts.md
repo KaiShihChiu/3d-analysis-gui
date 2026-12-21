@@ -1683,6 +1683,19 @@ class Workspace:
     another point when a group lies outside the structure's extent. Placing, refining, proof and
     the position features read with `STRUCTURE_GROUP` (or the user's key); a set fitted before
     W15 on a csv with a site-average feature is to be fitted again (nothing marks it).
+  - `by_feature: Optional[str] = None` (W15) on the same six reads, not together with `group`
+    (`DataError`): the rows where that feature has a value, ROW / COL of the feature's own grid
+    (the one the Features tab reads); attrs `feature`. This is the read the pages use: a column
+    filled on the site-average row as well as on the structure rows (the average repeated on every
+    row of the site) puts that row into the structure group (`location_groups`, 90 %), whose grid
+    then has a 31st row and a 21st column and is the group with the most points, so `group=`
+    does not leave it out and only `by_feature` of another feature does.
+    `structure_features(dataset_id, carearea=None)`: feature, group, layout, n_points, n_rows,
+    n_cols, chosen (attrs `chosen`: the commonest point count among the structure features, the
+    smaller on a tie, then the first in column order; '' when there is none: fall back to
+    `group=STRUCTURE_GROUP`). The feature is kept per csv and care area. Proved on a csv rebuilt
+    from the owner's description, not on the owner's csv; the first by-feature read on a large
+    csv is not timed.
   - Known and left: a linked csv deleted later reads as "no csv, by hand"; six csv that share one
     lot and wafer get no proposal (only lot and wafer are matched from a path); in a csv of
     several wafers a site number may name a site on each, and the calls return every wafer and say

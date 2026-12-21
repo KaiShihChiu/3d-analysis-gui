@@ -82,6 +82,12 @@ class _Tree(unittest.TestCase):
         o = synth.Real(careareas=(CA,), wafers=(("LOT01", "W03"),), dies=DIES[:3], seed=5)
         only_c = o.sem.loc[o.sem["RELATIVEID"] > 660].drop(columns=synth.A_FEATURES + synth.B_FEATURES)
         synth.write_csv(only_c.reset_index(drop=True), os.path.join(data, "O.csv"))
+        # R (W15-data-by-feature): the average's column written on EVERY row of the site, the centre row's other
+        # features -999 (the owner's fact): the column joins the structure's group and its grid gets a 31st row
+        rr = synth.Real(careareas=(CA,), wafers=(("LOT01", "W04"),), dies=DIES, seed=6)
+        rep = _with_average(rr.sem)
+        rep["SITE_AVG_CD"] = 25.0
+        synth.write_csv(rep, os.path.join(data, "R.csv"))
         cls.ws = Workspace(os.path.join(cls.dir, "ws"))
         cls.ws.scan_source(cls.ws.add_source(os.path.join(cls.dir, "data")))
         ds = cls.ws.sem_datasets()
@@ -231,6 +237,76 @@ class StructureTest(_Tree):
         """The csv's rows and tables are the same: the average feature is read from the csv as before."""
         t = self.ws.load_sem_dataset(self.ids["S"], carearea=CA)
         self.assertEqual(int(t.df["SITE_AVG_CD"].notna().sum()), 4)
+
+
+class ByFeatureTest(_Tree):
+    """W15-data-by-feature: the cause of the owner's ROW 0 to ROW 30 and the read of one feature's positions."""
+    F = "GLR_FSW_L0"
+
+    def test_a_column_on_every_row_gives_31_rows_to_every_group_read(self):
+        """Cause: SITE_AVG_CD is filled on all 601 rows, so it joins the structure's group (90 % rule) and the group's
+        grid has 31 rows x 21 columns; the group with most points IS that one: group=STRUCTURE_GROUP does not help."""
+        every, grp = self.site("R"), self.site("R", group=STRUCTURE)
+        for pos in (every, grp):
+            self.assertEqual(len(pos), 601)
+            self.assertEqual((int(pos["ROW"].max()), int(pos["COL"].max())), (30, 20))
+            self.assertEqual(len(pos.attrs["groups"]), 1)
+        tab = self.ws.structure_groups(self.ids["R"], CA)
+        self.assertEqual((tab["n_points"].tolist(), tab["layout"].tolist()), ([2404], ["grid"]))
+
+    def test_one_feature_reads_30_by_20_as_the_features_tab_does(self):
+        pos = self.site("R", by_feature=self.F)
+        self.assertEqual(len(pos), 600)
+        self.assertEqual((int(pos["ROW"].max()), int(pos["COL"].max())), (29, 19))
+        self.assertEqual((len(np.unique(pos["ROW"])), len(np.unique(pos["COL"]))), (30, 20))
+        self.assertEqual((pos.attrs["feature"], pos.attrs["group"], pos.attrs["dropped"]), (self.F, None, 1))
+        self.assertAlmostEqual(_mean_at(pos, "ROW", 0), 0.5, delta=0.01)
+        every = self.site("R")
+        self.assertTrue(set(pos["SRCROW"]) < set(every["SRCROW"]))
+        # the average's own column keeps its 601 points and its 31 rows
+        avg = self.site("R", by_feature="SITE_AVG_CD")
+        self.assertEqual((len(avg), int(avg["ROW"].max())), (601, 30))
+        # the feature's own values are all there on the rows given
+        v = self.site("R", by_feature=self.F, features=[self.F])
+        self.assertTrue(v[self.F].notna().all())
+
+    def test_the_default_feature_is_the_commonest_count(self):
+        t = self.ws.structure_features(self.ids["R"], CA)
+        self.assertEqual(list(t.columns), ["feature", "group", "layout", "n_points", "n_rows", "n_cols", "chosen"])
+        self.assertEqual(t.attrs["chosen"], self.F)
+        self.assertEqual(t["chosen"].tolist(), [True] + [False] * 6)
+        self.assertEqual(t.set_index("feature").loc["SITE_AVG_CD", ["n_points", "n_rows", "n_cols"]].tolist(), [2404, 31, 21])
+        self.assertEqual(t.set_index("feature").loc[self.F, ["n_points", "n_rows", "n_cols"]].tolist(), [2400, 30, 20])
+        # a csv of one group of equal counts: the first feature; a csv with no structure feature: none
+        self.assertEqual(self.ws.structure_features(self.ids["S"], CA).attrs["chosen"], self.F)
+        self.assertEqual(self.ws.structure_features(self.ids["O"], CA).attrs["chosen"], "")
+
+    def test_refusals(self):
+        with self.assertRaises(DataError):
+            self.site("R", by_feature=self.F, group=STRUCTURE)
+        with self.assertRaises(Exception) as cm:
+            self.site("R", by_feature="NOPE")
+        self.assertIn("no feature NOPE", str(cm.exception))
+
+    def test_the_paired_reads_follow_the_feature(self):
+        did = self.ids["R"]
+        pl = Placement(1000.0, 1000.0, 0.0, "none", 0.0, 0.0)
+        got = self.ws.placed_site(did, 1, carearea=CA, image_size=(2000, 2000), placement=pl, by_feature=self.F)
+        self.assertEqual((len(got), got.attrs["feature"]), (600, self.F))
+        self.ws.clear_refined(did, CA)
+        self.ws.set_placement(did, CA, pl, unit_nm="um")
+        every = self.site("R")
+        self.ws.set_refined(did, CA, _result(1, every["SRCROW"].to_numpy()), made_by="old 601")     # stored over 601
+        rp = self.ws.refined_points(did, CA, by_feature=self.F)
+        pos = self.site("R", by_feature=self.F)
+        self.assertEqual(rp.sites[1].srcrow.tolist(), pos["SRCROW"].tolist())
+        self.assertTrue(rp.sites[1].stored.all())
+        self.assertEqual(rp.stale, "")
+        fr = self.ws.refined_site(did, 1, CA, by_feature=self.F)
+        self.assertEqual((len(fr), fr.attrs["stale"]), (600, ""))
+        print("\n[W15 by feature] R: every row ROW 0..%d, by_feature %s ROW 0..%d (%d rows), structure_features chose %s" % (
+            int(every["ROW"].max()), self.F, int(pos["ROW"].max()), len(pos),
+            self.ws.structure_features(did, CA).attrs["chosen"]))
 
 
 class PlacedTest(_Tree):

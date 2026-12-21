@@ -7652,10 +7652,17 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-21T17:46:08",
       "started": "2026-12-21T17:46:17",
-      "runsBefore": 231
+      "runsBefore": 231,
+      "runs": [
+        "20261221-174618-bc6a23"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-21T18:30:43",
+      "note": "leave_out/shift, readings, placed_all in semlab/ml; check passed (371 tests); UI and storage follow"
     },
     {
       "id": "W15-ui-structure-group",
@@ -7667,7 +7674,8 @@
       "status": "planned",
       "added": "2026-12-21T17:54:20",
       "answers": [
-        "E-660"
+        "E-660",
+        "E-669"
       ],
       "parts": [
         {
@@ -7675,8 +7683,80 @@
           "text": "E-660: no placing/refining/proof/position-features read of a csv with a site-average feature counts the average (601 -> 600 points, test on the owner-shaped csv).",
           "state": "open",
           "from": "E-660"
+        },
+        {
+          "n": "2",
+          "text": "E-669: to builder-ui (REPLACES my earlier request E-660, whose `group=` call (+1 more)",
+          "state": "open",
+          "from": "E-669"
         }
       ]
+    },
+    {
+      "id": "W15-data-by-feature",
+      "role": "builder-data",
+      "title": "Owner saw ROW 0..30 on real csv: reproduce 31 labelled rows; positions and ROW/COL by one feature's own grid",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-21T18:08:35",
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-21T18:38:31",
+      "note": "by_feature= and structure_features in semlab/data; check passed (554 tests); pages switched in W15-ui-structure-group"
+    },
+    {
+      "id": "W15-data-store-say",
+      "role": "builder-data",
+      "title": "Store leave_out_y/x and shift_y/x per csv and care area with the ROIs; into ImageRecipe.job_arguments",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-21T18:19:50",
+      "answers": [
+        "E-664"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-664: a stored say comes back equal, an old recipe still loads, and `CsvJob(**job_arguments)` runs.",
+          "state": "open",
+          "from": "E-664"
+        }
+      ]
+    },
+    {
+      "id": "W15-ui-free-counts",
+      "role": "builder-ui",
+      "title": "Lines kind: click a found line/gap to leave it out, shift buttons, used vs left-out drawn; read placed_all",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-21T18:19:50",
+      "answers": [
+        "E-665"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-665: ROI larger than the csv's grid by 1 to 2 lines or 2 gaps gives a fit with the words, a click on a line leaves it out and the picture follows.",
+          "state": "open",
+          "from": "E-665"
+        }
+      ]
+    },
+    {
+      "id": "W15-data-lone-rows",
+      "role": "builder-data",
+      "title": "Placing reads leave out a grid row/column of one point (keyword, words, ROW/COL renumbered); brief W15 part G",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-21T18:25:47"
     }
   ]
 }
