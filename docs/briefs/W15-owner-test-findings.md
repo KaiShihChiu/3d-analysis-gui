@@ -129,6 +129,26 @@ Wanted in the UI (a later run, after ml hands back): the found lines and gaps dr
 projections, used ones and left-out ones told apart; a click on a line or gap leaves it out or takes it back; shift
 buttons; the picture and the counts sentence follow at once; the choice is kept for the csv and care area.
 
+## G. A grid row or column that holds one value is left out (builder-data, then builder-ui; the owner, same day)
+
+The owner: "If a row has only one value instead of every column having a value, it should be possible to filter it
+out, without affecting the other operations."
+
+This is the case `by_feature` cannot solve alone: the chosen feature itself has a value on a lone row (the FOV
+average written at the site's centre: 601 values, a 31st row and a 21st column holding one point each).
+
+Wanted in data: on the positions read for placing (`by_feature=` or `group=`), a row or column of the grid that
+holds far fewer points than the others (one point where the others hold every column; state the rule exactly and
+why it does not guess, e.g. a row with one point while the median row is full) is recognised. A keyword decides
+(leave such rows and columns out: the default for the placing reads; keep them: on request), the frame's attrs say
+what was left out ("1 position on a row of its own, between rows 14 and 15: left out") and ROW / COL are numbered
+on what stays (0..29, 0..19). The same keyword on the paired reads so rows line up; stored refined points stay
+readable (SRCROW). A grid that is sparse everywhere (no full row) leaves nothing out and says so. The Features tab,
+the tables and the models are untouched: this is the placing reads' rule only.
+
+Wanted in the UI (with the structure-group switch): the sentence of what was left out under the position plot, the
+left-out point drawn faint, and a check box "Leave out rows / columns of one point" (on by default).
+
 ## Hand-back
 
 For each part: the cause found (with the test that shows it), what changed, what is not proved. Captures viewed by

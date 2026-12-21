@@ -282,6 +282,31 @@ def _rows_of(y: np.ndarray, rows: Optional[np.ndarray]) -> Tuple[np.ndarray, np.
     return lab, med
 
 
+def _every_row(rows, ok, start_y, csv, lab):
+    """None when every csv row (a label of `rows` whose positions have a csv place) has a position with a point. Else
+    (the csv's place of every row in the order of the labels, for each row that has a point its index in that order, in the
+    order `_rows_of` ranks them): a row's place is the median over its positions with a point, else over all of them."""
+    if rows is None:
+        return None
+    rr = np.asarray(rows)
+    cyv = csv[:, 1]
+    use_all = (rr >= 0) & np.isfinite(cyv)
+    use = ok & (rr >= 0)
+    uniq_all = np.unique(rr[use_all])
+    uniq = np.unique(rr[use])
+    if len(uniq_all) == len(uniq) and np.array_equal(uniq_all, uniq):
+        return None
+    ys = np.empty(len(uniq_all))
+    for i, v in enumerate(uniq_all):
+        m = (rr == v) & np.isfinite(cyv)
+        mo = m & ok
+        ys[i] = float(np.median(cyv[mo] if mo.any() else cyv[m]))
+    # the rows with a point, ranked as `_rows_of` ranks them (their median start y ascending)
+    med = np.array([float(np.median(start_y[use & (rr == v)])) for v in uniq])
+    order = np.argsort(med, kind="mergesort")
+    return ys, np.searchsorted(uniq_all, uniq[order])
+
+
 # ------------------------------------------------------------------------------------------------ the pieces
 
 def _vertex(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
@@ -539,23 +564,29 @@ def refine_lines(job, cancel=None, progress=None):
         n = len(st)
         ok = np.isfinite(st).all(axis=1)
         lab, row_ys = _rows_of(np.where(ok, st[:, 1], np.nan), getattr(s, "rows", None))
-        # the kinds come from the csv's own row spacing (its places on the image, each row the median of its
+        # the kinds come from the csv's own row spacing in px (its places on the image, each row the median of its
         # positions): the lines' own peaks are skewed, the csv's rows are not
         csv = np.asarray(s.csv_px, dtype=np.float64).reshape(-1, 2)
         csv_ys = row_ys
+        every = None
         if len(csv) == n and len(row_ys):
             cy = np.where(ok & np.isfinite(csv[:, 1]), csv[:, 1], np.nan)
             med = np.array([float(np.median(cy[(lab == i) & np.isfinite(cy)])) if ((lab == i) & np.isfinite(cy)).any()
                             else np.nan for i in range(len(row_ys))])
             if np.isfinite(med).all():
                 csv_ys = med
-        pre.append((st, n, ok, lab, row_ys, csv_ys))
+            every = _every_row(getattr(s, "rows", None), ok, st[:, 1], csv, lab)
+        pre.append((st, n, ok, lab, row_ys, csv_ys, every))
         if len(row_ys) > 1:
             min_gap = min(min_gap, float(np.min(np.diff(row_ys))))
     # the kinds are a property of the csv and care area: decided once from every site's csv spacings together (the image's
-    # as the check), one labelling on every site
-    kinds_by_site, words_kinds = job_kinds([p[5] for p in pre], [p[4] for p in pre])
-    for (st, n, ok, lab, row_ys, _cy), kind_row in zip(pre, kinds_by_site):
+    # as the check), one labelling on every site. A csv row that got no line (left out by the user, or not found) is still
+    # a row of the csv: the kinds are read over every row of the csv, so a row without a point shifts none of them (W15)
+    kinds_by_site, words_kinds = job_kinds([p[6][0] if p[6] is not None else p[5] for p in pre],
+                                           [p[4] for p in pre if p[6] is None] or None)
+    for (st, n, ok, lab, row_ys, _cy, every), kind_row in zip(pre, kinds_by_site):
+        if every is not None:
+            kind_row = kind_row[every[1]]                                # the rows with a point, in their image order
         kind = np.where(ok, np.where(lab >= 0, kind_row[np.maximum(lab, 0)] if len(kind_row) else 0, 0), -1)
         work.append(_Site(n, ok, st, np.full(n, np.nan), np.zeros(n, dtype=np.int64), kind, np.zeros((0, 0)),
                           st[:, 1].copy(), np.full(n, np.nan), np.zeros(n, dtype=bool), np.zeros(n, dtype=bool),

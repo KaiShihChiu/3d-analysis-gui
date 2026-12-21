@@ -11,7 +11,9 @@ The rigid comb (the owner: "the csv's spacing is still right: if it holds thirty
 must hold that many structures. Each structure's place is a little off ... that is why we analyse the image"): the csv's
 grid, its counts and spacings (one csv row = the mean coordinate of the row), is laid on the image's peaks by ONE
 offset per axis and one scale for both; nothing moves row by row. A count that does not hold (30 rows asked, 29 lines
-in the ROI) is said, not worked around. A comb moved by one line costs the unequal spacings (a, b, a, b ...), so it
+in the ROI) is said, not worked around. W15: more lines found than rows is no refusal either: the comb is the best run
+on the found lines, the program says which found lines it used, and the user may leave out any found line and shift the
+comb by whole lines (`lay_axis`, `LinesJob.leave_out_y` ...); a row left without a line gets no point, none is guessed. A comb moved by one line costs the unequal spacings (a, b, a, b ...), so it
 fits one way; the comb read from the other end has the same spacings (a, b, ... a is its own mirror), so which way
 each axis runs is NOT told by the spacings: `propose_direction` decides it by the D-51 score against a csv feature
 that follows the line's brightness, or says it cannot tell. Never silently.
@@ -44,6 +46,12 @@ MIN_PROMINENCE = 0.45       # a line less prominent than this share of the typic
 TOOTH_SHARE = 0.25          # a tooth of the comb finds its line within this share of the smallest spacing
 COMB_STARTS = 8             # the comb search moves this many best candidate offsets onto their lines (E-608)
 PEN_EXTRA = 0.5           # a line inside the comb's span that no tooth reaches costs this (as profiles.PEN_SKIP)
+MATCH_SHARE = 0.4           # a line the user leaves out is the found one nearest the stored place, within this share of the
+                            # smallest csv spacing (in pixels at the scale)
+TIE_COST = 1.0              # more lines found than rows: runs that reach as many rows as the best comb and cost at most this
+                            # (a tooth) more compete; the one on the higher lines wins
+HEIGHT_TIE = 0.05           # runs whose mean line height is within this share of the highest are taken as alike
+MAX_SCALE_RUNS = 6         # more lines found than rows: the scale the ends of a run give is tried for this many runs
 SCALE_STEP = 0.004          # the scale searched in steps of 0.4 % ...
 SCALE_REACH = 0.16          # ... within 16 % of each candidate scale (and of the one the ends of the comb give)
 FLIP_MARGIN = pf.FLIP_MARGIN  # the spacings tell a way when the other costs this much more
@@ -557,6 +565,190 @@ def rigid_comb(u: np.ndarray, peaks: np.ndarray, scale: float, sign: float, tau:
                      max(0, (hi - lo) - int(near.sum())), np.where(near, a + t - peaks[j], np.nan), a + t)
 
 
+# ------------------------------------------------------------------------------------------------ the user's say
+
+USED, LEFT_OUT, NOT_USED = 0, 1, 2     # `AxisReading.status`: a tooth reached it; the user left it out; found, no tooth
+
+
+@dataclass(frozen=True)
+class AxisReading:
+    """What one site's axis made of the peaks found (`lay_axis`): `axis` ('lines' or 'gaps'), `peaks_px` (the found peaks,
+    ascending pixels), `q_px` (each peak minus the middle of the program's own comb, the comb of the best run with
+    nothing left out and no shift: the number the user's choice is stored as, `leave_out`), `status` (per peak USED,
+    LEFT_OUT by the user or NOT_USED: found but no row of the csv is there), `row_of_peak` (per peak the csv row of the
+    tooth that reached it, -1 without), `n_found`, `n_asked` (the csv's rows or columns), `n_used`, `n_left_out`
+    (the user's), `n_not_used`, `n_no_line` (csv rows or columns with no line or gap: they get no point), `shift` (whole
+    lines moved, the user's), `runs` (how many runs of lines fit equally well, 1: one; the program took the one on the
+    higher lines), `words` ('30 of 32 lines used; left out: 1st and 32nd from the top (yours)')."""
+    axis: str
+    peaks_px: np.ndarray
+    q_px: np.ndarray
+    status: np.ndarray
+    row_of_peak: np.ndarray
+    n_found: int
+    n_asked: int
+    n_used: int
+    n_left_out: int
+    n_not_used: int
+    n_no_line: int
+    shift: int
+    runs: int
+    words: str
+
+
+def _ordinal(n: int) -> str:
+    return "%d%s" % (n, "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
+
+
+def _ordinals(ns: Sequence[int]) -> str:
+    t = [_ordinal(int(n)) for n in ns]
+    return t[0] if len(t) == 1 else ", ".join(t[:-1]) + " and " + t[-1]
+
+
+def _shift_comb(comb: RigidComb, peaks: np.ndarray, j: int, tau: float) -> RigidComb:
+    """The comb moved by `j` whole peaks (+: towards higher pixels): each tooth that reached a peak takes the peak `j`
+    places on in `peaks` (NaN past the last or the first: no point); a tooth with no peak stays without. The offset is
+    then the mean distance of the teeth from their new peaks (the rigid comb's own move), so on lines that are not
+    evenly spaced the distances say what the shift cost."""
+    if not j or not np.isfinite(comb.offset):
+        return comb
+    reached = np.isfinite(comb.peak_of_row)
+    idx = np.searchsorted(peaks, np.where(reached, comb.peak_of_row, 0.0))
+    new = idx + int(j)
+    valid = reached & (new >= 0) & (new < len(peaks))
+    got = np.where(valid, peaks[np.clip(new, 0, max(len(peaks) - 1, 0))], np.nan)
+    t = comb.tick_px - comb.offset
+    a = comb.offset + (float(np.mean(got[valid] - comb.tick_px[valid])) if valid.any() else 0.0)
+    tick = a + t
+    on = int(valid.sum())
+    lo = int(np.searchsorted(peaks, tick.min() - tau))
+    hi = int(np.searchsorted(peaks, tick.max() + tau, side="right"))
+    cost = float(_comb_costs(np.array([a]), t, peaks, tau)[0]) if len(peaks) else float("inf")
+    return RigidComb(a, comb.sign, comb.scale, got, cost, on, comb.n_rows, comb.n_peaks, max(0, (hi - lo) - on),
+                     np.where(valid, tick - got, np.nan), tick)
+
+
+def _best_run(u: np.ndarray, peaks: np.ndarray, heights: np.ndarray, scale: float, sign: float) -> Tuple[RigidComb, int]:
+    """(`rigid_comb`, 1) when the peaks are no more than the rows. With more peaks than rows the comb can lie on more
+    than one run of lines (the cost of a run on evenly spaced lines differs by noise only): the runs that reach as many
+    rows as the best comb, each tooth within a tooth's reach, at a cost within TIE_COST of it compete, and the one whose
+    lines stand highest wins (a line at the ROI's edge is the weaker one); runs within HEIGHT_TIE of the highest are alike
+    and the most centred of them wins (the same run on every site, not one drawn by each site's noise). Returns it and
+    the number of runs that fit."""
+    best = rigid_comb(u, peaks, scale, sign)
+    n, m = len(u), len(peaks)
+    if m <= n or not np.isfinite(best.offset) or best.on_peaks == 0:
+        return best, 1
+    tau = _tau_of(u, scale)
+    h = np.asarray(heights, dtype=np.float64)
+
+    def height(c: RigidComb) -> float:
+        got = c.peak_of_row[np.isfinite(c.peak_of_row)]
+        return float(np.mean(h[np.searchsorted(peaks, got)])) if len(got) and len(h) == m else 0.0
+
+    found = [(best, height(best))]
+    reach = m - best.on_peaks
+    for j in range(-reach, reach + 1):                                 # a loop over shifts (a few)
+        if j == 0:
+            continue
+        c = _shift_comb(best, peaks, j, tau)
+        if c.on_peaks != best.on_peaks or c.cost > best.cost + TIE_COST:
+            continue
+        if (np.abs(c.distance_px[np.isfinite(c.distance_px)]) > tau).any():
+            continue
+        found.append((c, height(c)))
+    if len(found) == 1:
+        return best, 1
+    top = max(f[1] for f in found)
+    # runs whose lines stand within HEIGHT_TIE of the highest are alike (noise): of those the one with as many lines beyond
+    # it on one side as on the other (the ROI drawn with a margin each side), else the first; the same on every site
+    alike = [f[0] for f in found if f[1] >= top - HEIGHT_TIE * abs(top)]
+
+    def room(c: RigidComb) -> Tuple[int, int]:
+        got = np.searchsorted(peaks, c.peak_of_row[np.isfinite(c.peak_of_row)])
+        before, after = int(got.min()), int(m - 1 - got.max())
+        return abs(before - after), before
+
+    return min(alike, key=room), len(found)
+
+
+def lay_axis(u, peaks, heights, scale: float, sign: float, leave_out: Sequence[float] = (), shift: int = 0,
+             axis: str = "lines") -> Tuple[RigidComb, AxisReading]:
+    """One axis of one site: the csv rows `u` as a rigid comb on the found `peaks` (ascending pixels, `heights` each one's
+    height), `scale` pixels per unit, `sign` as `rigid_comb`. The comb the program proposes is `rigid_comb` (more peaks
+    than rows: the best run, `_best_run`). The user's say on top of it, both plain numbers, the same for every site of a
+    csv and care area:
+    `leave_out`: places (pixels from the middle of the program's own comb, `AxisReading.q_px`) of found lines or gaps that
+    are not to be used, anywhere along the axis (not only at its ends). Each is the found peak nearest it within
+    MATCH_SHARE of the smallest csv spacing; a place no peak is near leaves nothing out. The comb is laid again on the
+    peaks that are left. Pixels from the comb's middle hold on every site because each site's comb lies where its own
+    lines are: a site 5 px or 15 px off the others has the same places;
+    `shift`: whole lines (gaps) the comb is then moved: +1 one found line further down the image (right), -1 up (left).
+    The peaks left out are passed over, a row whose line lies past the last found peak gets no point (NaN) and none is
+    guessed. The scale and the direction are not touched by the user's say.
+    Returns (the RigidComb as laid, its `n_peaks` the lines found whatever was left out; the `AxisReading`)."""
+    from dataclasses import replace
+    u = np.asarray(u, dtype=np.float64)
+    peaks = np.asarray(peaks, dtype=np.float64)
+    heights = np.asarray(heights, dtype=np.float64) if heights is not None else np.zeros(len(peaks))
+    if len(heights) != len(peaks):
+        heights = np.zeros(len(peaks))
+    auto, runs = _best_run(u, peaks, heights, scale, sign)
+    comb, kept = auto, peaks
+    q = peaks - auto.offset if len(peaks) else np.zeros(0)
+    drop = np.zeros(len(peaks), dtype=bool)
+    tol = MATCH_SHARE * (_tau_of(u, scale) / TOOTH_SHARE)
+    for v in leave_out:
+        v = float(v)
+        if len(q) and np.isfinite(v) and np.isfinite(q).any():
+            i = int(np.nanargmin(np.abs(q - v)))
+            if abs(float(q[i]) - v) <= tol:
+                drop[i] = True
+    if drop.any():
+        kept = peaks[~drop]
+        comb, runs = _best_run(u, kept, heights[~drop], scale, sign)
+    if shift:
+        comb = _shift_comb(comb, kept, int(shift), _tau_of(u, scale))
+    comb = replace(comb, n_peaks=len(peaks))
+    got = comb.peak_of_row[np.isfinite(comb.peak_of_row)]
+    status = np.full(len(peaks), NOT_USED, dtype=np.int8)
+    status[np.isin(peaks, got)] = USED
+    status[drop] = LEFT_OUT
+    row_of = np.full(len(peaks), -1, dtype=np.int64)
+    for i in np.flatnonzero(np.isfinite(comb.peak_of_row)):
+        row_of[int(np.searchsorted(peaks, comb.peak_of_row[i]))] = int(i)
+    n_used, n_out, n_not = int((status == USED).sum()), int(drop.sum()), int((status == NOT_USED).sum())
+    no_line = np.flatnonzero(~np.isfinite(comb.peak_of_row))
+    rd = AxisReading(axis, peaks, q, status, row_of, len(peaks), len(u), n_used, n_out, n_not, len(no_line), int(shift),
+                     int(runs), "")
+    return comb, replace(rd, words=_axis_words(rd, comb))
+
+
+def _axis_words(rd: AxisReading, comb: RigidComb) -> str:
+    gaps = rd.axis == "gaps"
+    noun, rows, side = ("gaps", "columns", "left") if gaps else ("lines", "rows", "top")
+    one = noun[:-1]
+    w = "%d of %d %s used" % (rd.n_used, rd.n_found, noun)
+    out = []
+    for st, who in ((LEFT_OUT, "yours"), (NOT_USED, "the program's: no %s of the csv is there" % rows[:-1])):
+        at = np.flatnonzero(rd.status == st) + 1
+        if len(at):
+            out.append("%s from the %s (%s)" % (_ordinals(at), side, who))
+    if out:
+        w += "; left out: " + "; ".join(out)
+    if rd.n_no_line:
+        order = np.argsort(comb.tick_px, kind="mergesort")
+        at = np.flatnonzero(~np.isfinite(comb.peak_of_row[order])) + 1
+        w += "; %d of %d %s without a %s get no point (%s from the %s)" % (
+            rd.n_no_line, rd.n_asked, rows, one, _ordinals(at), side)
+    if rd.shift:
+        w += "; moved %d %s %s (yours)" % (abs(rd.shift), one if abs(rd.shift) == 1 else noun,
+                                          ("right" if gaps else "down") if rd.shift > 0 else ("left" if gaps else "up"))
+    if rd.runs > 1:
+        w += "; %d runs of %s fit as well, the one on the higher %s is taken" % (rd.runs, noun, noun)
+    return w
+
+
 def _tau_of(u: np.ndarray, scale: float) -> float:
     d = np.diff(np.sort(np.asarray(u, dtype=np.float64)))
     return TOOTH_SHARE * float(scale) * (float(d.min()) if len(d) and float(d.min()) > 0 else 1.0)
@@ -568,6 +760,10 @@ def _scales_to_try(u_rows: np.ndarray, peaks_y: np.ndarray, pixel_sizes) -> np.n
     base = [c[0] for c in pf.candidate_scales(pixel_sizes)]
     if len(peaks_y) == len(u_rows) and np.ptp(u_rows) > 0:
         base.append(float(peaks_y[-1] - peaks_y[0]) / float(np.ptp(u_rows)))
+    elif len(u_rows) > 1 and np.ptp(u_rows) > 0 and 0 < len(peaks_y) - len(u_rows) < MAX_SCALE_RUNS:
+        n = len(u_rows)                                   # more lines than rows: the ends of each run of n lines
+        for j in range(len(peaks_y) - n + 1):
+            base.append(float(peaks_y[j + n - 1] - peaks_y[j]) / float(np.ptp(u_rows)))
     rel = np.exp(np.arange(-SCALE_REACH, SCALE_REACH + 1e-9, SCALE_STEP))
     return np.unique(np.round(np.concatenate([b * rel for b in base]), 3))
 
@@ -642,7 +838,12 @@ class LinesJob:
     (px between two gaps, the x pitch given by hand for the gaps' search, between `profiles.MIN_PITCH_PX` and half
     the x profile's width; None: found), `match_columns` (False: the columns are pooled as they are, no matching),
     `smooth_px` (None: today's share of the pitch; 0 to 6 px: the Gaussian the y profile's lines are found and the
-    columns aligned after)."""
+    columns aligned after).
+
+    W15, the user's say (plain numbers, the same for every site of the csv and care area; `lay_axis` says what they do):
+    `leave_out_y`, `leave_out_x` (places of found lines / gaps to leave out: pixels from the middle of the program's own
+    comb, as `AxisReading.q_px` gives them; any line, not only at the ends), `shift_y`, `shift_x` (whole lines / gaps the
+    comb is moved after that: + down (right), - up (left)). More lines found than the csv has rows is no refusal."""
     sites: List[LinesSite]
     image_size: Tuple[int, int]
     arith: pf.Arithmetic
@@ -659,6 +860,10 @@ class LinesJob:
     x_pitch: Optional[float] = None
     match_columns: bool = True
     smooth_px: Optional[float] = None
+    leave_out_y: Sequence[float] = ()
+    shift_y: int = 0
+    leave_out_x: Sequence[float] = ()
+    shift_x: int = 0
 
 
 @dataclass(frozen=True)
@@ -672,7 +877,16 @@ class LinesFit:
     site not fitted; the level-2 points of `sites` carry the offsets of their column when used), `counts` (W11, per
     site, None for a site not fitted: (csv rows, lines the y profile shows, csv columns, gaps the x profile shows):
     what the per-site gate's count check reads), `rows` (W11, per site: each position's csv row label, -1 without one:
-    what the refinement of the kind lines is given as `RefineSite.rows`)."""
+    what the refinement of the kind lines is given as `RefineSite.rows`).
+
+    W15 (the counts need not be equal): `counts_ok` stays what it was (every count equal); `placed_all` (every fitted site
+    gave every csv row a line and every column a gap: nothing is left without a point; False with no site fitted),
+    `readings` (per site, None for one not fitted: (lines' `AxisReading`, gaps' `AxisReading`): which found peaks were
+    used, left out by the user or not used), `say_words` (per fitted site one sentence: '30 of 32 lines used; left out:
+    1st and 32nd from the top (yours); 20 of 20 gaps used'), `used_counts` (per site like `counts`, but the lines (gaps)
+    that count are the found ones when no more than the rows (columns), and the rows (columns) when more were found and
+    every row (column) has one: what the per-site gate reads), `say` ({'leave_out_y', 'shift_y', 'leave_out_x',
+    'shift_x'}: the user's say the fit was made with)."""
     placement: Any
     rotation: float
     flip: str
@@ -685,6 +899,11 @@ class LinesFit:
     columns: List[Optional[ColumnOffsets]] = field(default_factory=list)
     counts: List[Optional[Tuple[int, int, int, int]]] = field(default_factory=list)
     rows: List[Optional[np.ndarray]] = field(default_factory=list)
+    placed_all: bool = False
+    readings: List[Optional[Tuple[AxisReading, AxisReading]]] = field(default_factory=list)
+    say_words: List[str] = field(default_factory=list)
+    used_counts: List[Optional[Tuple[int, int, int, int]]] = field(default_factory=list)
+    say: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -728,13 +947,20 @@ def _words_counts(site: int, r: _Read) -> Tuple[List[str], bool]:
     out = []
     n_rows, n_cols = len(r.axes[0].values), len(r.axes[1].values)
     nl, ng = len(r.lines.centres), len(r.x_peaks.centres)
-    if nl != n_rows:
+    if nl > n_rows:
+        ok = False
+        out.append("site %d: the csv has %d rows and the y profile of the ROI shows %d lines: up to %d of them are used (the "
+                   "best run under the csv's spacings), the others are left out" % (site, n_rows, nl, n_rows))
+    elif nl != n_rows:
         ok = False
         out.append("site %d: the csv has %d rows but the y profile of the ROI shows %d lines (%s): the comb is laid "
                    "as it is, the rows without a line are not placed" % (
-                       site, n_rows, nl, "one too few" if nl == n_rows - 1 else
-                       "one too many" if nl == n_rows + 1 else "not the same number"))
-    if ng != n_cols:
+                       site, n_rows, nl, "one too few" if nl == n_rows - 1 else "not the same number"))
+    if ng > n_cols:
+        ok = False
+        out.append("site %d: the csv has %d columns and the x profile of the ROI shows %d gaps: up to %d of them are used (the "
+                   "best run under the csv's spacings), the others are left out" % (site, n_cols, ng, n_cols))
+    elif ng != n_cols:
         ok = False
         out.append("site %d: the csv has %d columns but the x profile of the ROI shows %d gaps: the comb is laid "
                    "as it is, the columns without a gap are not placed" % (site, n_cols, ng))
@@ -868,6 +1094,13 @@ def _turn_by_counts(reads: List[_Read]) -> Tuple[int, int]:
     if (len(csv[1].values), len(csv[0].values)) != (n_lines, n_gaps) and \
             (len(csv[0].values), len(csv[1].values)) == (n_lines, n_gaps):
         return 0, 1
+    # W15: neither way is exact (the ROI holds more than the csv asks): the way whose counts the image covers
+    if (len(csv[1].values), len(csv[0].values)) != (n_lines, n_gaps) and \
+            (len(csv[0].values), len(csv[1].values)) != (n_lines, n_gaps):
+        straight = len(csv[1].values) <= n_lines and len(csv[0].values) <= n_gaps
+        turned = len(csv[0].values) <= n_lines and len(csv[1].values) <= n_gaps
+        if turned and not straight:
+            return 0, 1
     return 1, 0
 
 
@@ -887,6 +1120,32 @@ def _unfitted(r: _Read) -> pf.SiteFit:
                       np.full((n, 2), np.nan), "site %d: not fitted: %s" % (r.site.site, r.why))
 
 
+MAX_SHIFT = 40
+
+
+def _say_of(job: LinesJob) -> dict:
+    """The user's say of a job as plain numbers: {'leave_out_y': tuple of floats, 'shift_y': int, 'leave_out_x', 'shift_x'};
+    MlError for what is not a number, or a shift of more than MAX_SHIFT lines."""
+    out = {}
+    for ax in ("y", "x"):
+        lo = getattr(job, "leave_out_" + ax)
+        sh = getattr(job, "shift_" + ax)
+        try:
+            vals = tuple(float(v) for v in (lo if lo is not None else ()))
+        except (TypeError, ValueError):
+            raise MlError("The places of the %s to leave out are numbers (pixels from the comb's middle), not %r." % (
+                "lines" if ax == "y" else "gaps", lo))
+        if not all(math.isfinite(v) for v in vals):
+            raise MlError("The places of the %s to leave out are finite numbers." % ("lines" if ax == "y" else "gaps"))
+        if isinstance(sh, bool) or not isinstance(sh, (int, np.integer)) and not (isinstance(sh, float) and sh == int(sh)):
+            raise MlError("A shift is a whole number of %s, not %r." % ("lines" if ax == "y" else "gaps", sh))
+        if abs(int(sh)) > MAX_SHIFT:
+            raise MlError("A shift is at most %d %s, not %r." % (MAX_SHIFT, "lines" if ax == "y" else "gaps", sh))
+        out["leave_out_" + ax] = vals
+        out["shift_" + ax] = int(sh)
+    return out
+
+
 def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
     """[process] Levels 1 and 2 of D-53 for the lines kind: per site the x gaps and the y lines (a polarity per axis, a
     ROI per projection), the csv's grid laid on them as a rigid comb (one offset per axis, one scale for both: the
@@ -901,6 +1160,7 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
     if not job.sites:
         raise MlError("No site to fit.")
     _sigma(job.smooth_px, 1.0)                           # the range
+    say = _say_of(job)
     words: List[str] = []
     probe = [_read_site(job, s, 1, 0) for s in job.sites]
     ar, ac = _turn_by_counts(probe)
@@ -923,7 +1183,7 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
         return LinesFit(None, 0.0, "none", None,
                         Direction(-1.0, 1.0, False, False, "", {}, job.check, "No site was fitted."),
                         [_unfitted(r) for r in reads], [None] * len(reads), False, words, [None] * len(reads), [None] * len(reads),
-                        [None] * len(reads))
+                        [None] * len(reads), False, [None] * len(reads), [], [None] * len(reads), dict(say))
     if cancel is not None and cancel():
         raise Cancelled("The fit of the lines was cancelled.")
     # the scale: searched on the first fitted site, then the csv fitted on the lines of every site
@@ -932,13 +1192,17 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
     if progress is not None:
         progress(0.4, "scale %.6g px per unit" % k0)
 
-    def laid(r: _Read, k: float, sy: float, sx: float) -> Tuple[RigidComb, RigidComb]:
-        return (rigid_comb(r.axes[0].values, r.lines.centres, k, sy),
-                rigid_comb(r.axes[1].values, r.x_peaks.centres, k, sx))
+    def laid(r: _Read, k: float, sy: float, sx: float, with_say: bool = True):
+        """(rows' comb, columns' comb, lines' reading, gaps' reading); the scale search is laid without the user's say."""
+        ly, lx = (say["leave_out_y"], say["leave_out_x"]) if with_say else ((), ())
+        hy, hx = (say["shift_y"], say["shift_x"]) if with_say else (0, 0)
+        cy, ry = lay_axis(r.axes[0].values, r.lines.centres, r.lines.heights, k, sy, ly, hy, "lines")
+        cx, rx = lay_axis(r.axes[1].values, r.x_peaks.centres, r.x_peaks.heights, k, sx, lx, hx, "gaps")
+        return cy, cx, ry, rx
 
     parts, names = [], []
     for r in good:
-        cy, cx = laid(r, k0, 1.0, 1.0)
+        cy, cx, _ry, _rx = laid(r, k0, 1.0, 1.0, False)
         for comb, ax, nm in ((cy, r.axes[0], "rows"), (cx, r.axes[1], "columns")):
             ok = np.isfinite(comb.peak_of_row)
             if ok.sum() >= 2:
@@ -953,7 +1217,7 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
         key = (r.site.site, sy, sx)
         if key not in cache:
             cache[key] = laid(r, k, sy, sx)
-        return cache[key]
+        return cache[key][:2]
 
     direction = propose_direction(job, reads, k, combs_of)
     words.append(direction.words)
@@ -961,16 +1225,20 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
     rot, flip = _orientation(job.arith, ar, sy, ac, sx)
     # the placement and each site's own offset, through the caller's arithmetic
     w, h = int(job.image_size[0]), int(job.image_size[1])
-    fits, combs = [], []
+    fits, combs, readings, say_words = [], [], [], []
     placement = None
     first_off = None
     for r in reads:
         if r.why:
             fits.append(_unfitted(r))
             combs.append(None)
+            readings.append(None)
             continue
         cy, cx = combs_of(r, sy, sx)
+        ry, rx = cache[(r.site.site, sy, sx)][2:]
         combs.append((cy, cx))
+        readings.append((ry, rx))
+        say_words.append("site %d: %s; %s" % (r.site.site, ry.words, rx.words))
         xy = pf._xy(r.site.positions)
         centre = tuple(float(v) for v in job.arith.site_centre(xy))
         p0 = job.arith.Placement(k, k, float(rot), flip, 0.0, 0.0)
@@ -1003,6 +1271,18 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit:
         words.append(wd)
     counts = [None if r.why else (len(r.axes[0].values), len(r.lines.centres), len(r.axes[1].values),
                                   len(r.x_peaks.centres)) for r in reads]
+    used_counts = []
+    for r, c in zip(reads, combs):
+        if r.why or c is None:
+            used_counts.append(None)
+            continue
+        n_rows, n_lines, n_cols, n_gaps = len(r.axes[0].values), len(r.lines.centres), len(r.axes[1].values), \
+            len(r.x_peaks.centres)
+        used_counts.append((n_rows, n_rows if n_lines > n_rows and c[0].on_peaks == n_rows else n_lines,
+                            n_cols, n_cols if n_gaps > n_cols and c[1].on_peaks == n_cols else n_gaps))
+    placed_all = bool(fits) and any(not r.why for r in reads) and all(
+        sf.ok for sf, r in zip(fits, reads) if not r.why)
     return LinesFit(placement, float(rot), flip, os_, direction, fits, combs, counts_ok, words,
                     [None if r.why else r.columns for r in reads], counts,
-                    [None if r.why else np.asarray(r.axes[0].labels) for r in reads])
+                    [None if r.why else np.asarray(r.axes[0].labels) for r in reads], placed_all, readings, say_words,
+                    used_counts, dict(say))

@@ -25,8 +25,8 @@ from .profiles import (Arithmetic, CombFit, CsvAxis, OneScale, Orientation, Peak
                        roi_profiles, scale_from_pitch, shared_turn)
 from .refine import (MeanStructure, RefinedSite, RefineJob, RefineResult, RefineSite, mean_structure,
                      refine_positions)
-from .fswlines import (Direction, LinePeaks, LinesFit, LinesJob, LinesSite, RigidComb, line_peaks, propose_lines,
-                       read_curve, rigid_comb, x_gaps, y_profile)
+from .fswlines import (AxisReading, Direction, LinePeaks, LinesFit, LinesJob, LinesSite, RigidComb, lay_axis, line_peaks,
+                       propose_lines, read_curve, rigid_comb, x_gaps, y_profile)
 from .fswrefine import LinesPoints, LinesResult, MeanLine, job_kinds, line_kinds
 from .gate import GateSite, SiteGate, gate_words, rect_means, site_gates, site_score
 from .recipe import (PredictionCheck, TrainedUnder, check_prediction, image_features_of, image_recipe_record,
@@ -68,6 +68,7 @@ __all__ = [
     "RoiBox", "RoiSet", "RoiPixels", "roi_from_pixels", "feature_names", "FeatureSite", "FeatureJob",
     "PositionFeatures", "position_features", "jump_table", "CorrelationJob", "CorrelationTable", "correlation_table",
     "LinesSite", "LinesJob", "LinesFit", "Direction", "RigidComb", "LinePeaks", "propose_lines", "rigid_comb",
+    "AxisReading", "lay_axis",
     "line_peaks", "read_curve", "x_gaps", "y_profile", "LinesPoints", "LinesResult", "MeanLine", "line_kinds", "job_kinds",
     "GateSite", "SiteGate", "site_gates", "site_score", "rect_means", "gate_words", "PredictionCheck", "TrainedUnder",
     "check_prediction", "image_features_of", "image_recipe_record", "record_uses", "record_words", "rows_to_predict",

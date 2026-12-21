@@ -99,6 +99,10 @@ class CsvJob:
     shuffles: int = gt.SHUFFLES
     seed: int = 0
     expect_size: Optional[Tuple[int, int]] = None      # the image size the recipe's ROIs were drawn on: another size refuses
+    leave_out_y: Sequence[float] = ()                  # W15: the user's say on the lines and gaps (`fswlines.LinesJob`)
+    shift_y: int = 0
+    leave_out_x: Sequence[float] = ()
+    shift_x: int = 0
 
 
 @dataclass
@@ -202,7 +206,8 @@ def apply_to_csv(job: CsvJob, cancel=None, progress=None) -> CsvResult:
     lj = fl.LinesJob([fl.LinesSite(int(s.site), s.image, s.positions, np.asarray(s.values, dtype=np.float64), s.roi_x,
                                    s.roi_y) for s in imaged], tuple(job.image_size), job.arith, job.roi_x, job.roi_y,
                      job.polarity_x, job.polarity_y, job.sign_y, job.sign_x, job.check, job.pixel_sizes, fl.SCORE_SHUFFLES,
-                     job.seed, job.x_pitch, True, job.smooth_px)
+                     job.seed, job.x_pitch, True, job.smooth_px, job.leave_out_y, job.shift_y, job.leave_out_x,
+                     job.shift_x)
     fit = fl.propose_lines(lj, cancel, None)
     res.fit = fit
     res.seconds["place"] = time.perf_counter() - t
@@ -276,7 +281,7 @@ def apply_to_csv(job: CsvJob, cancel=None, progress=None) -> CsvResult:
     t = time.perf_counter()
     tell(0.8, "csv %s: the per-site gate" % job.name)
     gsites = [gt.GateSite(int(s.site), s.image, r.refined_px, np.asarray(s.values, dtype=np.float64), r.found,
-                          None if fit.counts[i] is None else fit.counts[i])
+                          fit.used_counts[i] if fit.used_counts and fit.used_counts[i] is not None else fit.counts[i])
               for i, s, r in zip(fitted, used, ref.sites)]
     gates = gt.site_gates(gsites, gt.ROI_HALF, job.shuffles, job.seed, cancel)
     res.gates = gates

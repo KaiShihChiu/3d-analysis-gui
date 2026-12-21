@@ -3345,6 +3345,20 @@ def propose_lines(job: LinesJob, cancel=None, progress=None) -> LinesFit        
     #   x_pitch=None (px, given by hand), match_columns=True, smooth_px=None (0 to 6 px)
     # LinesFit: placement, rotation, flip, scale, direction, sites (profiles.SiteFit: grid_px per
     #   position), combs, counts_ok, words, columns (ColumnOffsets per site: offsets, used, words)
+    # W15 (the owner's test of 2026-12-21: the counts need not be equal).
+    #   LinesJob.leave_out_y / leave_out_x (floats: the places of found lines / gaps to leave out, in pixels
+    #   from the middle of the program's own comb, AxisReading.q_px; matched to the nearest found peak within
+    #   0.4 of the smallest csv spacing) and shift_y / shift_x (int, whole lines / gaps, + down / right, at
+    #   most 40): the same for every site of a csv and care area; anything else raises MlError. More lines
+    #   found than the csv has rows is no refusal: the comb is the best run under the csv's spacings (a tie
+    #   on evenly spaced lines: by mean height, then the most centred run; `runs` says how many fit equally).
+    #   LinesFit.readings[i] = (lines, gaps) of AxisReading: status per found peak (0 used, 1 left out by the
+    #   user, 2 found but no row or column there), q_px, row_of_peak, runs, words. LinesFit.say_words: one
+    #   sentence per site. counts_ok is True only when every count is equal; placed_all is True when every
+    #   fitted site gave every csv row a line and every column a gap; a row or column without a line gets NaN
+    #   points, never a guessed one. used_counts is what the per-site gate reads (fewer found than asked
+    #   still skips the site). The kinds of line are decided over every csv row. Equal counts: bit-identical
+    #   to before (tests/ml/golden). Thresholds set on simulated images only.
     # Direction: sign_y, sign_x, decided_y, decided_x, by ('given' | 'spacings' | 'score' | ''),
     #   scores {(sign_y, sign_x): (|r|, chance_p99)}, check, words, chance_95
 def refine(job: RefineJob, ...) -> RefineResult      # RefineJob.kind='lines' goes to fswrefine.refine_lines
