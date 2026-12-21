@@ -3377,3 +3377,24 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261221-184041-cca4b2#19ed5133ea
+
+## L-483 — 2026-12-21 — [crew-builder-ui] A scratch overlay tree kept an earlier copy of `recipe_page.py
+- What: [crew-builder-ui] A scratch overlay tree kept an earlier copy of `recipe_page.py` (it was no longer in `git status`, so the copy loop skipped it) and made 8 recipe tests fail for an hour => rule: rebuild the overlay tree from `git archive` each time, never copy over a leftover one, and check `cmp` of every file I have ever overlaid.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173053-06b960#f1fa4d4ff1
+
+## L-484 — 2026-12-21 — [crew-builder-ui] The first fix put the contrast slider in a bar row and a row u
+- What: [crew-builder-ui] The first fix put the contrast slider in a bar row and a row under the picture; both broke layout tests (a label cut to 53 of 130 px, the mean picture 89 px against 108) => rule: for a new control find the empty cell or flexible row first (the corner beside the x profile was an empty label), run `test_layout_stable` before the captures.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173053-06b960#b2422cada8
+
+## L-485 — 2026-12-21 — [crew-builder-ui] A step among the Place steps re-ran `on_show`, which read the
+- What: [crew-builder-ui] A step among the Place steps re-ran `on_show`, which read the csv again and dropped the ROIs of a profile that a late record job then outlined => rule: a profile read carries the arguments it was asked with and the page compares them with those in force whenever either arrives.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-173053-06b960#aae75638e3

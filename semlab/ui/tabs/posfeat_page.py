@@ -124,6 +124,7 @@ class PosFeatPage(object):
         self.norm_cb = ttk.Combobox(bar, textvariable=self.norm_var, state="readonly", width=22,
                                     values=[t for _k, t in fj.NORMS])
         self.norm_cb.pack(side="left", padx=(P(3), P(6)))
+        self.contrast = fj.MEAN_CONTRAST_DEFAULT
         self.csv_label = CutLabel(bar, text="No csv: pick a folder linked to a csv", chars=14)
         self.csv_label.pack(side="left", fill="x", expand=True)
         # left: the mean structure and the ROIs
@@ -171,6 +172,18 @@ class PosFeatPage(object):
         r2.grid(row=2, column=0, sticky="ew", pady=(P(3), 0))
         self.pairs_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(r2, text="Differences and ratios of every two", variable=self.pairs_var).pack(side="left")
+        # W15 C: the mean picture's contrast range at the right end of this row (the row there is; the words give way);
+        # a double click: 0 - 100 %, the picture's own range
+        from semlab.ui.widgets.rangeslider import RangeSlider
+        self.contrast_label = ttk.Label(r2, text="0 - 100 %", style="Muted.TLabel", width=9, anchor="e")
+        self.contrast_label.pack(side="right")
+        self.contrast_slider = RangeSlider(r2, 0.0, 100.0, self.contrast[0], self.contrast[1],
+                                           on_change=self._contrast_moved, width=P(90))
+        self.contrast_slider.pack(side="right", padx=(P(8), P(2)))
+        self.contrast_slider.bind("<Double-Button-1>", lambda e=None: self.act_reset_contrast(), add="+")
+        Tooltip(self.contrast_slider, lambda e=None: ("The mean structure picture's contrast: grey levels between these "
+                                                      "percentiles of its pixels (double click: 0 - 100 %, its own "
+                                                      "range). Only the picture changes."))
         self.roi_words = CutLabel(r2, text="", style="Muted.TLabel", lines=1)
         self.roi_words.pack(side="left", fill="x", expand=True, padx=(P(8), 0))
         # below: the correlation table and the jump table, one shown at a time, the page's whole width; the words on
@@ -376,6 +389,57 @@ class PosFeatPage(object):
                      name="The mean structure of the care area", view="mean", on_done=self._mean_done,
                      on_error=lambda e, t: self._failed("mean", e), on_progress=lambda f, m: self._progress(f))
 
+    # ------------------------------------------------------------------ the picture's contrast (W15 C)
+    def _contrast_moved(self, lo: float, hi: float) -> None:
+        """The slider moved: the mean structure's picture is stretched again off the Tk thread after a pause; only the
+        picture (the ROIs, the features and the tables read the mean's numbers)."""
+        self.contrast = (float(lo), float(hi))
+        self.contrast_label.configure(text="%g - %g %%" % self.contrast)
+        self.app.settings.set("images.posfeat.contrast", [self.contrast[0], self.contrast[1]])
+        self.tab.debounce("posfeat_contrast", 60, self._restretch)
+
+    def act_set_contrast(self, lo: float, hi: float) -> bool:
+        lo, hi = float(lo), float(hi)
+        if not (0.0 <= lo < hi <= 100.0):
+            return False
+        self.contrast_slider.set(lo, hi)
+        self._contrast_moved(lo, hi)
+        return True
+
+    def act_reset_contrast(self) -> bool:
+        return self.act_set_contrast(*fj.MEAN_CONTRAST_DEFAULT)
+
+    def _contrast_from_settings(self) -> None:
+        if getattr(self, "_contrast_read", False):
+            return
+        self._contrast_read = True
+        v = self.app.settings.get("images.posfeat.contrast", None)
+        try:
+            lo, hi = float(v[0]), float(v[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            return
+        if 0.0 <= lo < hi <= 100.0:
+            self.contrast = (lo, hi)
+            self.contrast_slider.set(lo, hi)
+            self.contrast_label.configure(text="%g - %g %%" % self.contrast)
+
+    def _restretch(self) -> None:
+        m = self.mean
+        if m is None or tuple(m.get("contrast", fj.MEAN_CONTRAST_DEFAULT)) == tuple(self.contrast):
+            return
+        self._submit(fj.restretch_mean_job, m["mean"], self.contrast[0], self.contrast[1], None,
+                     name="Stretching the contrast", view="contrast", on_done=lambda r, m=m: self._restretched(m, r))
+
+    def _restretched(self, m: Dict[str, Any], r: Dict[str, Any]) -> None:
+        if m is not self.mean or (r["lo"], r["hi"]) != tuple(self.contrast):
+            return
+        m["picture"], m["contrast"] = r["image"], (r["lo"], r["hi"])
+        keep = self.mean_view._view
+        self.mean_view.set_image(r["image"])
+        if keep is not None:
+            self.mean_view._view = keep
+            self.mean_view.redraw()
+
     def _mean_done(self, m: Dict[str, Any]) -> None:
         from semlab.ui.images_jobs import channel_label
         self._idle("mean")
@@ -383,7 +447,11 @@ class PosFeatPage(object):
             return
         self.timing["mean_s"] = time.perf_counter() - self._t_mean
         self.mean = m
+        self._contrast_from_settings()
+        m["contrast"] = fj.MEAN_CONTRAST_DEFAULT
         self.mean_view.set_image(m["picture"])
+        if tuple(self.contrast) != tuple(fj.MEAN_CONTRAST_DEFAULT):
+            self.tab.debounce("posfeat_contrast", 1, self._restretch)      # the user's range is kept across care areas
         self.mean_view.set_title("Mean structure: %s, %d patches" % (channel_label(m["channel"]), m["n_used"]))
         self.mean_view.set_layers([{"name": "best point", "px": [m["origin"]], "rgb": BEST, "style": "cross",
                                     "r": 6.0, "hit": False}])
@@ -774,6 +842,9 @@ class PosFeatPage(object):
             "mean": None if m is None else {"size": m["size"], "origin": m["origin"], "n_used": m["n_used"],
                                              "channel": m["channel"], "unit_nm": m["unit_nm"],
                                              "px_per_nm": m["px_per_nm"]},
+            "contrast": {"range": tuple(self.contrast), "label": self.contrast_label.cget("text"),
+                         "slider": tuple(self.contrast_slider.values()),
+                         "picture": None if m is None else tuple(m.get("contrast", ()))},
             "mean_error": self.mean_error, "rois": [(n, tuple(b)) for n, b in self.rois],
             "reference": self.reference, "roiset_kept": a.get("roiset") if a else None,
             "roi_words": self.roi_words.whole_text, "channels": list(self.channels), "norm": self.norm(),

@@ -32,6 +32,55 @@ def theme_italic() -> Any:
         return ("TkDefaultFont", 9, "italic")
 
 
+def csv_choices(csvs: Sequence[Tuple[int, str]], did: Optional[int], src: str) -> Tuple[List[Tuple[str, Any]], str]:
+    """THE choices of a folder's csv, one list for the Folders pane and the Registry's image-folder details (W15 D):
+    "none", the path's guess said as a guess when the folder's link is the path's, and each csv by its display name.
+    Returns ([(shown text, value)], the text shown now); a value is a dataset id, None, or ("guess", id)."""
+    from semlab.ui.project import csv_label
+    choices = [("none", None)]          # type: List[Tuple[str, Any]]
+    shown = "none"
+    if did is not None and src == "path":
+        guess = "%s (guess from the path)" % csv_label(did)
+        choices.append((guess, ("guess", did)))
+        shown = guess
+    for i, _n in csvs:
+        lab = csv_label(i)
+        choices.append((lab, i))
+        if did is not None and i == did and src != "path":
+            shown = lab
+    return choices, shown
+
+
+def link_folders(app: Any, owner: Any, folders: Sequence[str], choices: Sequence[Tuple[str, Any]], choice: Any) -> bool:
+    """Link `folders` to the csv `choice` names (its shown text or its dataset id; "none"; the path's guess) with the one job
+    (`placing_jobs.link_job`) both places use; says so in the status line and publishes "images" when done."""
+    if not folders:
+        owner.status("Pick one or more folders first.", "warn")
+        return False
+    hit = None
+    for lab, v in choices:
+        if choice == lab or (not isinstance(choice, str) and v == choice):
+            hit = (lab, v)
+            break
+    if hit is None:
+        return False
+    lab, v = hit
+    proposal = isinstance(v, tuple)
+    did = v[1] if proposal else v
+    folders = list(folders)
+
+    def link(ctx: Any) -> int:
+        for fo in folders:
+            ctx.check()
+            pj.link_job(ctx, app.ws, fo, did, proposal=proposal)
+        return len(folders)
+    owner.submit(link, name="Linking the folder to its csv", view="link_csv",
+                 on_done=lambda k: (owner.status("%d folder%s linked to %s" % (k, "" if k == 1 else "s", lab), "ok"),
+                                    app.bus.publish("images", folder=None)),
+                 on_error=lambda e, t: owner.status("Not linked: %s" % e, "error"))
+    return True
+
+
 class FolderPane(object):
     def __init__(self, owner: Any, parent: Any, compact: bool = False) -> None:
         self.owner = owner
@@ -149,21 +198,10 @@ class FolderPane(object):
     def _fill_csv_box(self, r: Optional[Dict[str, Any]]) -> None:
         """The drop-down of the first selected folder: "none", each csv by its display name, and the path's guess
         as "<name> (guess from the path)" when the link is the path's."""
-        from semlab.ui.project import csv_label
         csvs = (self.overview or {}).get("csvs", [])
-        choices = [("none", None)]          # type: List[Tuple[str, Any]]
         did = r.get("dataset_id") if r else None
         src = r.get("dataset_source", "none") if r else "none"
-        shown = "none"
-        if did is not None and src == "path":
-            guess = "%s (guess from the path)" % csv_label(did)
-            choices.append((guess, ("guess", did)))
-            shown = guess
-        for i, _n in csvs:
-            lab = csv_label(i)
-            choices.append((lab, i))
-            if did is not None and i == did and src != "path":
-                shown = lab
+        choices, shown = csv_choices(csvs, did, src)
         self._csv_choices = choices
         self.csv_cb.configure(values=[c for c, _v in choices])
         self.csv_var.set(shown if r is not None else "")
@@ -193,32 +231,7 @@ class FolderPane(object):
 
     def act_set_csv(self, choice: Any) -> bool:
         """Link the selected folders to a csv: its display name (or its dataset id), "none", or the path's guess."""
-        o = self.owner
-        if not self.sel_folders:
-            o.status("Pick one or more folders first.", "warn")
-            return False
-        hit = None
-        for lab, v in self._csv_choices:
-            if choice == lab or (not isinstance(choice, str) and v == choice):
-                hit = (lab, v)
-                break
-        if hit is None:
-            return False
-        lab, v = hit
-        proposal = isinstance(v, tuple)
-        did = v[1] if proposal else v
-        folders = list(self.sel_folders)
-
-        def link(ctx: Any) -> int:
-            for fo in folders:
-                ctx.check()
-                pj.link_job(ctx, self.app.ws, fo, did, proposal=proposal)
-            return len(folders)
-        o.submit(link, name="Linking the folder to its csv", view="link_csv",
-                 on_done=lambda k: (o.status("%d folder%s linked to %s" % (k, "" if k == 1 else "s", lab), "ok"),
-                                    self.app.bus.publish("images", folder=None)),
-                 on_error=lambda e, t: o.status("Not linked: %s" % e, "error"))
-        return True
+        return link_folders(self.app, self.owner, self.sel_folders, self._csv_choices, choice)
 
     def _ask_coverage(self) -> None:
         r = self._first_folder()

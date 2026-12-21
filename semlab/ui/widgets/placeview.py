@@ -60,6 +60,7 @@ def marked_image_class() -> Any:
             self._mode = "pan"
             self._marked = None         # type: Optional[tuple]
             self._hooks = []            # type: List[Callable[[], None]]
+            self._watchers = []         # type: List[Callable[[], None]]
             self._mark_tip = None       # type: Optional[Callable[[int, int], str]]
             self._click_cb = None       # type: Optional[Callable[[float, float], None]]
             self._pick_cb = None        # type: Optional[Callable[[int, int], None]]
@@ -70,6 +71,22 @@ def marked_image_class() -> Any:
             ImageView.__init__(self, master, width, height, **kw)
 
         # -------------------------------------------------------------------------------- public
+        def watch(self, fn: Callable[[], None]) -> None:
+            """`fn()` after the picture, the marks or the boxes were set (the Large view follows the page)."""
+            self._watchers.append(fn)
+
+        def unwatch(self, fn: Callable[[], None]) -> None:
+            if fn in self._watchers:
+                self._watchers.remove(fn)
+
+        def _notify(self) -> None:
+            for fn in list(self._watchers):
+                fn()
+
+        def set_image(self, image: Any) -> None:
+            ImageView.set_image(self, image)
+            self._notify()
+
         def set_layers(self, layers: Sequence[Dict[str, Any]]) -> None:
             self._layers = [dict(x) for x in layers]
             for L in self._layers:
@@ -81,6 +98,7 @@ def marked_image_class() -> Any:
                 self._marked = None
             if self._img is not None:
                 self._request_redraw()
+            self._notify()
 
         def layers(self) -> List[Dict[str, Any]]:
             return list(self._layers)
@@ -88,6 +106,7 @@ def marked_image_class() -> Any:
         def set_roi_box(self, box: Optional[Sequence[float]]) -> None:
             self._roi_box = None if box is None else tuple(float(v) for v in box)
             self._paint_overlay()
+            self._notify()
 
         def set_boxes(self, boxes: Sequence[tuple]) -> None:
             """Named ROI boxes kept on the picture [(name, (c0, r0, c1, r1) pixel edges, colour)]: outlines only,
@@ -96,6 +115,7 @@ def marked_image_class() -> Any:
             self._boxes = [(str(x[0]), tuple(float(v) for v in x[1]), str(x[2]), bool(x[3]) if len(x) > 3 else False)
                            for x in boxes]
             self._paint_overlay()
+            self._notify()
 
         def boxes(self) -> List[tuple]:
             return list(getattr(self, "_boxes", []))
@@ -423,10 +443,31 @@ class ProfileView(tk.Canvas):
         self._marks = None          # type: Any   W13: {"use", "other", "lost": positions, "point": "peak" | "centre"}
         self._marks_drawn = {"use": 0, "other": 0, "lost": 0}      # the marks inside the view at the last draw
         self._click_cb = on_click
+        self._watchers = []         # type: List[Callable[[], None]]
         self.draws = 0
         self.bind("<Configure>", lambda e=None: self.draw(), add="+")
         self.bind("<ButtonRelease-1>", self._released, add="+")
         image_view.add_view_hook(self.draw)
+
+    def watch(self, fn: Callable[[], None]) -> None:
+        """`fn()` after anything this view holds was set (the Large view follows the page)."""
+        self._watchers.append(fn)
+
+    def unwatch(self, fn: Callable[[], None]) -> None:
+        if fn in self._watchers:
+            self._watchers.remove(fn)
+
+    def _notify(self) -> None:
+        for fn in list(self._watchers):
+            fn()
+
+    def copy_from(self, other: "ProfileView") -> None:
+        """What `other` holds (the curve, its peaks, ticks, marks, pick, note), drawn here: nothing is computed."""
+        self._vals, self._start, self._dark = other._vals, other._start, other._dark
+        self._peaks, self._ticks, self._tick_off = list(other._peaks), list(other._ticks), list(other._tick_off)
+        self._picked, self._note = other._picked, other._note
+        self._marks = None if other._marks is None else dict(other._marks)
+        self.draw()
 
     def set_profile(self, values: Any, start: int = 0, peaks: Sequence[float] = (), dark: bool = False) -> None:
         self._vals = values
@@ -434,15 +475,18 @@ class ProfileView(tk.Canvas):
         self._peaks = [float(v) for v in peaks]
         self._dark = bool(dark)
         self.draw()
+        self._notify()
 
     def set_ticks(self, ticks: Sequence[float], off: Optional[Sequence[bool]] = None) -> None:
         self._ticks = [float(v) for v in ticks]
         self._tick_off = [bool(v) for v in (off if off is not None else [False] * len(self._ticks))]
         self.draw()
+        self._notify()
 
     def set_picked(self, px: Optional[float]) -> None:
         self._picked = None if px is None else float(px)
         self.draw()
+        self._notify()
 
     def set_marks(self, marks: Optional[Dict[str, Any]], point: str = "peak", redraw: bool = True) -> None:
         """W13 (D-61): where the lines of the site stand at the point in use (`use`: a dot for the peak top, a square for the
@@ -456,11 +500,13 @@ class ProfileView(tk.Canvas):
             "lost": [float(v) for v in marks["lost"]], "point": point}
         if redraw:
             self.draw()
+        self._notify()
 
     def set_note(self, text: str) -> None:
         self._note = text or ""
         if self._vals is None:
             self.draw()
+        self._notify()
 
     def clear_profile(self, note: str = "No profile yet") -> None:
         self._vals = None
@@ -468,6 +514,7 @@ class ProfileView(tk.Canvas):
         self._marks = None
         self._note = note
         self.draw()
+        self._notify()
 
     def page_state(self) -> Dict[str, Any]:
         mk = self._marks

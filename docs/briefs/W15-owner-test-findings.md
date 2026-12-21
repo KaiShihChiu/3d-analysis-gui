@@ -149,6 +149,41 @@ the tables and the models are untouched: this is the placing reads' rule only.
 Wanted in the UI (with the structure-group switch): the sentence of what was left out under the position plot, the
 left-out point drawn faint, and a check box "Leave out rows / columns of one point" (on by default).
 
+## H. Every table on the left side has a horizontal scroll bar (builder-ui; the owner, same day)
+
+The owner: "The data tables on the left side all need a horizontal scroll bar." Real paths and names are longer
+than the fixture's: the left panes cut them off ("C:\...k\live\fsw", "LOT10_W01 (guess fr").
+
+Wanted: every list or table in a left pane of a tab (Registry: Sources; Image features and Images: Folders; the
+others the same: list them all in the hand-back) gets a horizontal scroll bar under it, shown always (its room is
+kept, so nothing moves when the content grows: D-55), and its columns are as wide as their longest content (measured
+when the rows are set, off no thread: a font measure) so the bar has something to scroll; the pane's own width does
+not change. Shift + wheel scrolls it. A test with a 180-character path. Captures at 1920x1080.
+
+## I. The profiles are drawn too coarsely (builder-ui; the owner, same day)
+
+The owner: "The profiles all look too rough, the small ones and the enlarged ones alike." What main sees in the
+captures (W15-findings): one-pixel aliased canvas lines with stair steps, the small y profile a zigzag whose lines
+cannot be told apart, no value axis on the small ones, peak marks that cannot be seen, in the Large view a bare
+curve on white.
+
+Wanted, for `ProfileView` on the page and in the Large view (one drawing code for both):
+1. The curve antialiased: drawn into a Pillow image at 3x and reduced (as `semlab.plot`'s Pillow painter does;
+   use it if it fits, do not copy it), line about 1.4 px, no stair steps. More samples than pixels: per screen
+   pixel the minimum and maximum are drawn (an envelope), never every n-th sample; fewer samples than pixels: the
+   points joined, no smoothing that moves a peak.
+2. What the curve means is on it: a thin baseline and light grid lines at the value ticks; in the Large view value
+   ticks with numbers and the position axis in image pixels; on the small ones the minimum and maximum value as two
+   small numbers. The range outside the ROI is shaded light.
+3. The marks can be seen: each found peak a small filled mark on the curve at its top (used: the accent colour;
+   left out or not used: grey, hollow), the comb's ticks along the image side, the point in use a clear line across;
+   the same colours as on the image.
+4. It stays aligned with the image's rows and columns at every zoom and pan, and redraws within the page's budget
+   (measure the redraw on a 2000-sample profile at the Large view's size; say the number). No layout change on the
+   page (D-55); the small profiles keep their thickness.
+5. Captures at 1920x1080 of the page and of the Large view (zoomed out and zoomed in on about five lines), put
+   beside the W15-findings ones.
+
 ## Hand-back
 
 For each part: the cause found (with the test that shows it), what changed, what is not proved. Captures viewed by

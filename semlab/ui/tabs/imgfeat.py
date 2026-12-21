@@ -217,7 +217,11 @@ class Tab(TabBase):
         if step in PAGE_OF:
             self.act_set_page(PAGE_OF[step])
         else:
-            self.act_set_page("place")
+            # W15 B: Place, Refine and Proof are one page: a step among them shows another control pane and reads
+            # nothing again (the csv's book, the site, the ROIs and the profiles stay as they are); the page's
+            # `on_show` is for coming back from another page
+            if self.page != "place":
+                self.act_set_page("place")
             self.place.act_side("sites" if step == "place" else step)
         return True
 

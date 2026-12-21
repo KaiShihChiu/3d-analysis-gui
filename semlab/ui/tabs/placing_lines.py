@@ -362,6 +362,8 @@ class LinesMixin(object):
         if self.data is not None and redraw:
             if lines and self.data.get("lines") is None:
                 self._profile_again()
+            elif lines and not self._lines_read_current():
+                pass                    # read with other ROIs than the ones in force (W15 B): read again, drawn when back
             else:
                 self._profiles_shown()
             self._update_marks()
@@ -415,6 +417,18 @@ class LinesMixin(object):
         if self.structure != "lines":
             return None
         return (self.roi_x, self.roi_y, self.pol_x, self.pol_y, self.adv["x_pitch"], self.adv["smooth_px"])
+
+    def _lines_read_current(self) -> bool:
+        """W15 B: the profiles on screen are the function of what is in force. The record of the ROIs (a job) and the
+        site's profiles (another) land in either order, and the ROI may be drawn while the site is read: whatever was
+        read with other arguments than the ones in force is read again here (False: it was; the new read is on its way)."""
+        d = self.data
+        if self.structure != "lines" or d is None or d.get("lines") is None:
+            return True
+        if tuple(d["lines"].get("asked", ())) == pj.lines_args_key(*self._lines_args()):
+            return True
+        self._lines_profile_again()
+        return False
 
     # ===================================================================================== the Advanced row (E-560)
     def act_advanced(self, on: bool) -> bool:
@@ -831,7 +845,7 @@ class LinesMixin(object):
         if self.data is None:
             return
         self.data["lines"] = r
-        if self.structure == "lines":
+        if self.structure == "lines" and self._lines_read_current():
             self._lines_profiles_shown()
 
     def _lines_profiles_shown(self) -> None:

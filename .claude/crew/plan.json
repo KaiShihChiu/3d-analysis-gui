@@ -7640,10 +7640,17 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-21T17:30:36",
       "started": "2026-12-21T17:30:53",
-      "runsBefore": 230
+      "runsBefore": 230,
+      "runs": [
+        "20261221-173053-06b960"
+      ],
+      "expected": 0,
+      "achieved": 0,
+      "closed": "2026-12-21T19:33:54",
+      "note": "B C D E built; check passed (409 tests, 0 window violations); marks and drawing follow in W15-ui-profile-drawing"
     },
     {
       "id": "W15-ml-free-counts",
@@ -7782,6 +7789,26 @@
       "achieved": 0,
       "closed": "2026-12-21T18:40:27",
       "note": "builder-data digested (93 in skills, 0 loose); builder-plot's 11 still due before it is dispatched"
+    },
+    {
+      "id": "W15-ui-left-hscroll",
+      "role": "builder-ui",
+      "title": "Every left-pane table gets an always-shown horizontal scroll bar; columns as wide as content (brief W15 H)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-21T19:32:39"
+    },
+    {
+      "id": "W15-ui-profile-drawing",
+      "role": "builder-ui",
+      "title": "Profiles drawn finely: antialiased curve, min/max envelope, grid and ticks, visible peak marks (brief W15 I)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-21T19:33:24"
     }
   ]
 }

@@ -16,6 +16,7 @@ dict, the feature table as it is.
 """
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+MEAN_CONTRAST_DEFAULT = (0.0, 100.0)    # the mean structure's picture: its own range, as before the slider (W15 C)
 NORMS = (("raw", "Raw gray levels"), ("ref_sub", "Less the reference ROI"),
          ("ref_scale", "Less the reference, over its spread"), ("ratio", "Ratios of the pairs only"))
 MADE_BY = "semlab.ml.posfeat 1 (Images tab)"
@@ -137,6 +138,12 @@ def mean_job(ctx: Any, ws: Any, did: int, ca: str, crop: int) -> Dict[str, Any]:
             "channel": ch, "matrix": a, "unit_nm": unit, "pitch": pitch, "px_per_nm": ppn,
             "size": (int(ms.image.shape[1]), int(ms.image.shape[0])), "n_used": int(ms.n_used),
             "carearea": ca, "dataset_id": int(did)}
+
+
+def restretch_mean_job(ctx: Any, mean: Any, lo: float, hi: float, key: Any = None) -> Dict[str, Any]:
+    """[thread] The mean structure's picture again between the `lo` and `hi` percentiles (the picture only)."""
+    from semlab.ui.placing_jobs import structure_picture
+    return {"image": structure_picture(mean, lo, hi), "lo": float(lo), "hi": float(hi), "key": key}
 
 
 def patch_nm(mean: Dict[str, Any]) -> Tuple[float, float]:

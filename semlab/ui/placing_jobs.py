@@ -264,18 +264,28 @@ def book_job(ctx: Any, ws: Any, dataset_id: int) -> Dict[str, Any]:
             "placements": placements, "offsets": offsets}
 
 
-def _stretched(arr: Any) -> Any:
+CONTRAST_DEFAULT = (1.0, 99.0)      # the site picture's contrast range (percentiles), as the Images viewer's
+
+
+def _stretched(arr: Any, lo: float = 1.0, hi: float = 99.0) -> Any:
+    """The 8-bit picture of `arr` between its `lo` and `hi` percentiles (any depth: the array is float32 first; a
+    16-bit image is stretched by its own percentiles). The picture only: no profile, fit or feature reads it."""
     from semlab.ui import images_jobs as ij
     step = 1
     while arr.size / float(step * step) > ij.VIEW_SAMPLE_PX:
         step += 1
     sample = arr[::step, ::step] if step > 1 else arr
-    return ij.stretch(arr, sample, 1.0, 99.0)
+    return ij.stretch(arr, sample, float(lo), float(hi))
+
+
+def restretch_job(ctx: Any, arr: Any, lo: float, hi: float, key: Any = None) -> Dict[str, Any]:
+    """[thread] The site picture again at another contrast range (`key`: what the page asked it for, handed back)."""
+    return {"image": _stretched(arr, lo, hi), "lo": float(lo), "hi": float(hi), "key": key}
 
 
 def site_job(ctx: Any, ws: Any, dataset_id: int, site: int, carearea: str, channel: str, crop: int,
              roi: Optional[Sequence[int]], polarity: Optional[str], typed_nm: Optional[float] = None,
-             lines: Optional[Sequence[Any]] = None) -> Dict[str, Any]:
+             lines: Optional[Sequence[Any]] = None, contrast: Sequence[float] = CONTRAST_DEFAULT) -> Dict[str, Any]:
     """One site for the placement screen: the channel's image (data bar cut off; its display copy), the file's size
     (before the crop), the site's positions in the care area, the profiles of the ROI with their peaks (bright or
     dark: `polarity`, None the program's guess) and the turn the profiles propose (at the typed pixel size
@@ -286,7 +296,8 @@ def site_job(ctx: Any, ws: Any, dataset_id: int, site: int, carearea: str, chann
     pos = ws.site_positions(int(dataset_id), int(site), carearea=carearea)
     size = (int(arr.shape[1]), int(arr.shape[0]) + int(crop or 0))
     out = {"site": int(site), "carearea": carearea, "channel": channel, "crop": int(crop or 0), "arr": arr,
-           "size": size, "positions": pos, "display": _stretched(arr)}
+           "size": size, "positions": pos, "display": _stretched(arr, contrast[0], contrast[1]),
+           "contrast": (float(contrast[0]), float(contrast[1]))}
     out.update(site_pixel_size(ws, int(dataset_id), int(site)))
     ctx.check()
     out.update(profile_of(arr, roi, polarity, pos, (float(typed_nm),) if typed_nm else out["pixel_sizes"]))
@@ -791,13 +802,19 @@ def map_picture(offset_map: Any, way: int) -> Any:
     return Image.fromarray(np.ascontiguousarray(rgb.astype(np.uint8)), "RGB")
 
 
-def structure_picture(mean: Any) -> Any:
-    """The mean structure as a gray picture (its own range)."""
+def structure_picture(mean: Any, lo_pct: float = 0.0, hi_pct: float = 100.0) -> Any:
+    """The mean structure as a gray picture: its own range (0 - 100 %), or between the `lo_pct` and `hi_pct`
+    percentiles of its pixels (W15 C: the contrast slider of the Position features page)."""
     import numpy as np
     from PIL import Image
     a = np.asarray(mean.image, dtype=np.float64)
     fin = a[np.isfinite(a)]
-    lo, hi = (float(fin.min()), float(fin.max())) if len(fin) else (0.0, 1.0)
+    if not len(fin):
+        lo, hi = 0.0, 1.0
+    elif (float(lo_pct), float(hi_pct)) == (0.0, 100.0):
+        lo, hi = float(fin.min()), float(fin.max())
+    else:
+        lo, hi = (float(v) for v in np.percentile(fin, [float(lo_pct), float(hi_pct)]))
     out = np.clip((np.nan_to_num(a, nan=lo) - lo) / ((hi - lo) or 1.0) * 255.0, 0, 255).astype(np.uint8)
     return Image.fromarray(out, "L")
 
@@ -813,18 +830,34 @@ POINTS = ("peak", "centre")
 POINT_WORDS = {"peak": "Peak top", "centre": "Geometric centre"}
 
 
+def lines_args_key(roi_x: Any, roi_y: Any, pol_x: str, pol_y: str, x_pitch: Any = None, smooth_px: Any = None) -> tuple:
+    """The arguments a read of the lines kind's profiles was asked with, as one comparable tuple (ROIs as int tuples)."""
+    def box(r: Any) -> Any:
+        return None if r is None else tuple(int(v) for v in r)
+    return (box(roi_x), box(roi_y), str(pol_x), str(pol_y), None if x_pitch is None else float(x_pitch),
+            None if smooth_px is None else float(smooth_px))
+
+
 def lines_profile_of(arr: Any, roi_x: Optional[Sequence[int]], roi_y: Optional[Sequence[int]], pol_x: str,
                      pol_y: str, x_pitch: Optional[float] = None, smooth_px: Optional[float] = None) -> Dict[str, Any]:
     """The profiles of the lines kind: the x projection of `roi_x` (its gaps: `pol_x`, the csv's columns), and the y
     projection of the gap columns inside `roi_y` (its lines: `pol_y`, the csv's rows). `x_pitch`, `smooth_px`: the
     Advanced row's (None: found, today's smoothing). {x_profile (Profiles), peaks_x, y (the y profile or None), y_start,
-    lines (LinePeaks or None), n_gap_cols, words}."""
+    lines (LinePeaks or None), n_gap_cols, words, asked (`lines_args_key` of the arguments given: the page compares it
+    with what is in force, W15 B)}. The curves are the raw means of the pixels read (nothing taken out)."""
+    out = _lines_profile_read(arr, roi_x, roi_y, pol_x, pol_y, x_pitch, smooth_px)
+    out["asked"] = lines_args_key(roi_x, roi_y, pol_x, pol_y, x_pitch, smooth_px)
+    return out
+
+
+def _lines_profile_read(arr: Any, roi_x: Optional[Sequence[int]], roi_y: Optional[Sequence[int]], pol_x: str,
+                        pol_y: str, x_pitch: Optional[float], smooth_px: Optional[float]) -> Dict[str, Any]:
     from semlab.ml import fswlines as fl
     from semlab.ml.errors import MlError
     try:
         prof, px = fl.x_gaps(arr, roi_x, pol_x, x_pitch)
     except MlError as e:                    # a pitch the profile cannot take: the profile is read as found, and says so
-        out = lines_profile_of(arr, roi_x, roi_y, pol_x, pol_y, None, smooth_px)
+        out = _lines_profile_read(arr, roi_x, roi_y, pol_x, pol_y, None, smooth_px)
         out["words"] = "%s (the pitch is read as found)" % e
         return out
     out = {"x_profile": prof, "peaks_x": px, "y": None, "y_start": 0, "lines": None, "n_gap_cols": 0, "words": "",
@@ -841,6 +874,11 @@ def lines_profile_of(arr: Any, roi_x: Optional[Sequence[int]], roi_y: Optional[S
     lp = fl.line_peaks(yp, pol_y, top, smooth_px)
     out.update({"y": yp, "y_start": int(top), "lines": lp, "n_gap_cols": int(ncol)})
     out["words"] = "x: %s. y: %s" % (px.words, lp.words)
+    # W15 B: the curve on screen is the raw mean of the pixels it says it reads: the range is named (the whole image
+    # when no ROI is in force)
+    h = int(arr.shape[0])
+    out["words"] += " The y curve is the mean of %d gap columns, rows %d to %d of %d." % (
+        int(ncol), int(top), int(top) + len(yp), h)
     return out
 
 

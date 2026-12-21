@@ -52,3 +52,4 @@ One line per run, appended by `record_run.py`. The run record itself is under `d
 - 2026-12-21 run `20261220-234847-79a615`: end_turn, tools 128, tokens 13047902, peak context 237278
 - 2026-12-21 run `20261221-065438-3b3f54`: end_turn, tools 85, tokens 3537335, peak context 113488
 - 2026-12-21 run `20261221-082955-431a26`: end_turn, tools 24, tokens 600074, peak context 57260
+- 2026-12-21 run `20261221-173053-06b960`: end_turn, tools 246, tokens 36714834, peak context 340876

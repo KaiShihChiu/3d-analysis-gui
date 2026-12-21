@@ -939,7 +939,26 @@ features" is the main tab after Images (`tabs/imgfeat.py`). Judged at 1920 x 108
 - Known: with a condition that keeps no row the empty table still says "Choose a TEM in the data
   scope"; the legend swatch of the read-on curve is thicker than its line; nothing here was run on real images.
 
-### 7.6 What is not built on these pages
+### 7.6 After the owner's test of 2026-12-21 (as built, W15; brief `docs/briefs/W15-owner-test-findings.md`)
+
+- Place, Refine and Proof are one page: a step among them reads nothing again. The profiles on screen are the raw
+  means of the pixels they say they read, over the ROIs, polarities and arguments in force, whatever the order the
+  page got them in; a ROI drawn and not yet stored stays in force across a step change. The line under the views
+  names the rows read ("the mean of 500 gap columns, rows 100 to 700 of 825"). Coming back from Position features or
+  Recipe reads the stored placements again (the care area and the site are kept).
+- The contrast range slider changes the picture only: Place 1 - 99 % by default (a double click resets it), Position
+  features (the mean structure's picture) 0 - 100 %; the stretch runs in a thread job; the choice stays across sites
+  and is kept in the settings.
+- Registry: an image folder's details carry its csv (the Folders pane's choices and job), and its rows say "-> csv";
+  both places follow one another.
+- "Large view..." (Place page): a window of its own with the image, the y projection beside it and the x projection
+  under it (at least 240 px thick, value axes), following the page; one at a time; never to the foreground in tests.
+- Known, to be done in W15's later steps: the marks on the Large view's projections and the profiles' drawing
+  (brief part I), the Place page's contrast slider is short, the positions read by one feature with lone rows left
+  out (parts A, G), the counts need not be equal (part F), horizontal scroll bars on the left tables (part H).
+  Nothing of this section is proved on real images; 2048x1152 was not looked at.
+
+### 7.7 What is not built on these pages
 
 - 16-bit images have been computed on but nobody has looked at one in the viewer.
 - The Place page's own line for a missing SumEx file has not been walked in the window.

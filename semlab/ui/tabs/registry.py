@@ -86,6 +86,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from semlab.ui import theme
 from semlab.ui.project import WAFER_BY_WORDS
 from semlab.ui.tabs.base import TabBase
+from semlab.ui.tabs.folderpane import csv_choices, link_folders
 from semlab.ui.widgets.card import Card, grid_card
 from semlab.ui.widgets.rolelist import KEY_NAMES, MIXED, REQUIRED_NAMES, ROLE_NAMES, RoleList
 from semlab.ui.widgets.segmented import Segmented
@@ -128,6 +129,14 @@ KIND_LABELS = {"sem_csv": "SEM csv", "tem_csv": "TEM csv", "image": "Image", "im
                "other_csv": "Other csv"}
 
 
+def link_words(did: Optional[int], src: str) -> str:
+    """What an image folder's row says of its csv: "-> <csv>", "-> <csv> (guess)" when the path's, "-> no csv"."""
+    if did is None:
+        return "-> no csv"
+    from semlab.ui.project import csv_label
+    return "-> %s%s" % (csv_label(did), " (guess)" if src == "path" else "")
+
+
 def _kind_group(kind: str) -> str:
     """The kind button a file kind is listed under."""
     if kind in ("image", "image_unmatched"):
@@ -153,7 +162,20 @@ def _list_all(ctx: Any, ws: Any) -> Dict[str, Any]:
         wafers_n.append(int(r.n_wafers) if r is not None and r.n_wafers == r.n_wafers and r.n_wafers is not None
                         else None)
         ids.append(int(r.id) if r is not None else None)
+    # W15 D: the csv each image folder is linked to (and how: 'none', 'path', 'user'), said in the folder's rows
+    link = {}
+    try:
+        for r in ws.image_folders().itertuples(index=False):
+            d = r[5] if len(r) > 5 else None
+            link[str(r[0])] = (None if d is None or d != d else int(d), str(r[8] or "none") if len(r) > 8 else "none")
+    except Exception:  # noqa: BLE001 - a workspace without the link columns lists its files without them
+        link = {}
+    fol = [str(x) for x in files["folder"]] if len(files) else []
     cols = {
+        "link_did": [link.get(f, (None, "none"))[0] if k in ("image", "image_unmatched") else None
+                     for f, k in zip(fol, kinds)],
+        "link_src": [link.get(f, (None, "none"))[1] if k in ("image", "image_unmatched") else ""
+                     for f, k in zip(fol, kinds)],
         "kind": kinds,
         "name": [str(x) for x in files["name"]] if len(files) else [],
         "folder": [os.path.basename(str(x).rstrip("\\/")) for x in files["folder"]] if len(files) else [],
@@ -180,7 +202,8 @@ def _list_all(ctx: Any, ws: Any) -> Dict[str, Any]:
                       "wafer_by": str(getattr(r, "wafer_by", "dataset") or "dataset"),
                       "n_wafers": None if r.n_wafers is None or r.n_wafers != r.n_wafers else int(r.n_wafers),
                       "n_dies": None if r.n_dies is None or r.n_dies != r.n_dies else int(r.n_dies)})
-    return {"collections": colls, "sources":[{"id": int(r.id), "path": str(r.path), "n_files": int(r.n_files or 0)}
+    return {"csvs": [(int(r.id), str(r.name)) for r in sem.itertuples()],
+            "collections": colls, "sources":[{"id": int(r.id), "path": str(r.path), "n_files": int(r.n_files or 0)}
                         for r in src.itertuples()],
             "files": cols,
             "tem": [{"id": int(r.id), "name": str(r.name), "origin": str(r.origin), "n_values": int(r.n_values or 0),
@@ -758,6 +781,7 @@ class Tab(TabBase):
         self._show_details(None)
         self.subscribe("command", self._on_command)
         self.subscribe("datasets", lambda **kw: self.reload())
+        self.subscribe("images", lambda **kw: self.reload())        # W15 D: a folder linked to a csv in the Folders pane
         self.subscribe("project", lambda **kw: self.reload())
         self.frame.bind_all("<F5>", lambda e: self.act_rescan(self._selected_source()) if self.visible else None,
                             add="+")
@@ -777,6 +801,7 @@ class Tab(TabBase):
             self.sources.insert("", "end", iid=str(s["id"]), text=s["path"], values=("{:,}".format(s["n_files"]),))
         self._fit_sources()
         self._fill_files()
+        self._image_csv_shown()         # a folder's csv set in the Folders pane: the details say it too (W15 D)
         # the Collections card and the TEM list in a Tk slice of their own: the whole listing held Tk
         # 24-37 ms in one callback beside a tab switch (W3-ui-tabs-f probe_gaps)
         self.debounce("listed_rest", 1, lambda: self._listed_rest(d))
@@ -863,7 +888,7 @@ class Tab(TabBase):
         self._rows_idx = keep
         self.act_cancel_label()
         self.table.set_rows(ColumnSource([[KIND_LABELS.get(c["kind"][i], "Other") for i in keep],
-                                          [c["name"][i] for i in keep], [c["label"][i] for i in keep],
+                                          [c["name"][i] for i in keep], [self._label_cell(i) for i in keep],
                                           [c["folder"][i] for i in keep],
                                           [c["folder_path"][i] for i in keep],
                                           [c["rows"][i] for i in keep], [c["wafers"][i] for i in keep],
@@ -871,11 +896,31 @@ class Tab(TabBase):
         # D-55: no fit here (the widths are the build's; Path takes what the others leave, keep_filled); a fit on each
         # fill moved every column with the files listed
 
+    def _label_cell(self, i: int) -> str:
+        """The Display name cell of file `i`: a SEM csv's display name; an image file's folder says its csv (W15 D)."""
+        c = self.data["files"]
+        if c["kind"][i] in ("image", "image_unmatched"):
+            return link_words(c["link_did"][i], c["link_src"][i])
+        return c["label"][i]
+
+    def relabel(self) -> None:
+        """D-49: the csv named by its display name again (the image folders' rows say their csv): no table is read."""
+        if self.built and self.data is not None:
+            self._fill_files()
+            if getattr(self, "details_kind", None) == "image":
+                self._image_csv_shown()
+
     def _files_tip(self, e: Any) -> Optional[str]:
         """The whole folder path of a Path cell that is cut."""
         hit = self.table.cell_at(e.x, e.y)
         if hit is None:
             return None
+        idx = getattr(self, "_rows_idx", None)
+        if hit[1] == LABEL_COL and idx and self.data["files"]["kind"][idx[hit[0]]] in ("image", "image_unmatched"):
+            fl = self.data["files"]
+            src = fl["link_src"][idx[hit[0]]]
+            return "%s\nThe csv this image folder is linked to%s (set it in the Details of the file)" % (
+                self.table.rows[hit[0]][LABEL_COL], ", guessed from the folder's path" if src == "path" else "")
         if hit[1] == LABEL_COL:
             # D-49: a display name, cut or not, with the csv's own name it stands for
             text = self.table.rows[hit[0]][LABEL_COL]
@@ -1296,8 +1341,19 @@ class Tab(TabBase):
         self.img_wafer_combo = ttk.Combobox(row, textvariable=self.img_wafer, width=10)
         self.img_wafer_combo.grid(row=0, column=4, sticky="w", padx=(0, P(10)))
         ttk.Button(row, text="Set for the folder", command=lambda: self.act_set_folder_wafer()).grid(row=0, column=5)
-        self.img_source = ttk.Label(body, text="Reading the folder...", style="Muted.TLabel")
-        self.img_source.grid(row=1, column=0, sticky="w", pady=(P(6), 0))
+        # W15 D: the folder's csv beside the words on its lot and wafer (the row that was there): the same choices and
+        # the same job as the Folders pane (`folderpane.csv_choices`, `link_folders`)
+        line = ttk.Frame(body)
+        line.grid(row=1, column=0, sticky="w", pady=(P(6), 0))
+        self.img_source = ttk.Label(line, text="Reading the folder...", style="Muted.TLabel")
+        self.img_source.grid(row=0, column=0, sticky="w", padx=(0, P(14)))
+        ttk.Label(line, text="csv").grid(row=0, column=1, sticky="w", padx=(0, P(4)))
+        self.img_csv = tk.StringVar()
+        self.img_csv_combo = ttk.Combobox(line, textvariable=self.img_csv, state="readonly", width=32)
+        self.img_csv_combo.grid(row=0, column=2, sticky="w")
+        self.img_csv_combo.bind("<<ComboboxSelected>>", lambda e=None: self.act_set_folder_csv(self.img_csv.get()))
+        self._img_csv_choices = [("none", None)]        # type: List[Any]
+        self._img_folder = f["folder_path"]
         self.img_counts = ttk.Label(body, text="", style="Muted.TLabel", wraplength=P(900), justify="left")
         self.img_counts.grid(row=2, column=0, sticky="w", pady=(P(4), 0))
         if f["kind"] == "image_unmatched":
@@ -1324,6 +1380,31 @@ class Tab(TabBase):
             src = "not known: pick them and press Set"
         self.img_source.configure(text="Lot and wafer: %s.   %d images" % (src, d["n_images"]))
         self.img_counts.configure(text="Per channel: " + (", ".join("%s %d" % c for c in d["channels"]) or "none"))
+        self._image_csv_shown()
+
+    def _folder_link(self) -> Tuple[Optional[int], str]:
+        """(csv id, how) of the folder in the details, from the listing the table shows (no job)."""
+        c = (self.data or {}).get("files")
+        folder = getattr(self, "_img_folder", None)
+        if not c or folder is None:
+            return None, "none"
+        for i, p in enumerate(c["folder_path"]):
+            if p == folder and c["kind"][i] in ("image", "image_unmatched"):
+                return c["link_did"][i], c["link_src"][i]
+        return None, "none"
+
+    def _image_csv_shown(self) -> None:
+        """The details' csv box from the listing: the same text the Folders pane shows for this folder."""
+        if self.details_kind != "image" or not hasattr(self, "img_csv_combo"):
+            return
+        did, src = self._folder_link()
+        choices, shown = csv_choices((self.data or {}).get("csvs", []), did, src)
+        self._img_csv_choices = choices
+        try:
+            self.img_csv_combo.configure(values=[c for c, _v in choices])
+            self.img_csv.set(shown)
+        except tk.TclError:
+            pass
 
     def _sem_details(self, d: Dict[str, Any]) -> None:
         if self.details_kind != "sem_csv":
@@ -1978,6 +2059,8 @@ class Tab(TabBase):
                                 for c in d.get("collections", [])],
                 "image_folder": dict(self.image_info) if self.details_kind == "image" and
                 getattr(self, "image_info", None) else None,
+                "image_folder_csv": None if self.details_kind != "image" or not hasattr(self, "img_csv") else {
+                    "shown": self.img_csv.get(), "choices": [c for c, _v in self._img_csv_choices]},
                 "unreadable": {self._file(i)["name"]: self.unreadable[self._file(i)["dataset"]]
                                for i in range(len(d["files"]["kind"]))
                                if self.data and self._file(i)["dataset"] in self.unreadable},
@@ -2023,6 +2106,13 @@ class Tab(TabBase):
                     view="folder", on_done=done,
                     on_error=lambda exc, t: self._say("Not set: %s" % exc, "error"))
         return True
+
+    def act_set_folder_csv(self, choice: Any) -> bool:
+        """The image folder in the details linked to a csv: its shown text or dataset id, "none", or the path's guess
+        (the Folders pane's job and choices). The listing is read again when it is done (the bus event "images")."""
+        if self.details_kind != "image" or not hasattr(self, "_img_folder"):
+            return False
+        return link_folders(self.app, self, [self._img_folder], self._img_csv_choices, choice)
 
     def act_add_folder(self, path: str) -> None:
         self.app.ask_add_folder(answer=path)

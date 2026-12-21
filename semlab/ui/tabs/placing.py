@@ -60,6 +60,7 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.did = None             # type: Optional[int]
         self.csv_name = ""
         self.book = None            # type: Optional[Dict[str, Any]]
+        self._keep_site = None      # type: Optional[int]
         self.ca = None              # type: Optional[str]
         self.site = None            # type: Optional[int]
         self.channel = None         # type: Optional[str]
@@ -95,7 +96,9 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.running = {}           # type: Dict[str, str]
         self.timing = {}            # type: Dict[str, float]
         self.side_page = "sites"
-        self.csv_view = False       # a short window: the csv's plot, not the step's controls, is in the cell
+        self.large = None           # type: Any    the Large view window while it is open (W15 E)
+        self.contrast = pj.CONTRAST_DEFAULT     # type: tuple    the picture's range of grey levels, percentiles (W15 C)
+        self.csv_view = False      # a short window: the csv's plot, not the step's controls, is in the cell
         self.sum_shown = {"place": "", "refine": ""}   # type: Dict[str, str]
         self.short = None           # type: Optional[bool]
         self._side_min = None       # type: Optional[int]    the side column's least width now (screen px)
@@ -257,8 +260,20 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.yprof.grid(row=0, column=1, sticky="ns", padx=(P(2), 0))
         self.xprof = ProfileView(views, "x", self.img, on_click=self._col_clicked, thickness=P(48))
         self.xprof.grid(row=1, column=0, sticky="ew", pady=(P(2), 0))
-        self.corner = ttk.Label(views, text="", style="Muted.TLabel", anchor="center", width=1)
+        # W15 C: the corner (below the y profile, beside the x profile) was empty: the picture's contrast range stands
+        # there, its size the corner's own (nothing moves). A double click puts it back to 1 - 99 %.
+        self.corner = ttk.Frame(views)
         self.corner.grid(row=1, column=1, sticky="nsew")
+        self.corner.grid_propagate(False)
+        self.corner.columnconfigure(0, weight=1)
+        from semlab.ui.widgets.rangeslider import RangeSlider
+        self.contrast_slider = RangeSlider(self.corner, 0.0, 100.0, self.contrast[0], self.contrast[1],
+                                           on_change=self._contrast_moved, width=P(60))
+        self.contrast_slider.grid(row=0, column=0, sticky="ew", pady=(P(2), 0))
+        self.contrast_label = ttk.Label(self.corner, text="1 - 99 %", style="Muted.TLabel", anchor="center")
+        self.contrast_label.grid(row=1, column=0, sticky="ew")
+        self.contrast_slider.bind("<Double-Button-1>", lambda e=None: self.act_reset_contrast(), add="+")
+        Tooltip(self.contrast_slider, lambda e=None: self._contrast_tip())
         # W11-ui-recipe A1: one width for every step (a pane's own request moved the image 32 px between Place and
         # Refine): the column is as wide as `_fit_fold` says and a pane takes what it is given (its sentences are CutLabels)
         side = self.side = ttk.Frame(f, width=P(300), height=P(200))
@@ -319,6 +334,10 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.cancel_btn.pack(side="left", padx=(P(3), 0))
         self.bar_busy = ttk.Progressbar(act, mode="determinate", maximum=1.0, length=P(70))
         self.bar_busy.pack(side="left", padx=(P(6), 0))
+        # W15 E: the Large view (a window with the image and both projections large), in the row that is here
+        self.large_btn = ttk.Button(act, text="Large view...", width=-4, command=lambda: self.act_large_view())
+        self.large_btn.pack(side="left", padx=(P(6), 0))
+        Tooltip(self.large_btn, lambda e=None: "The image and its two projections in a window of their own (it follows this page)")
         # D-59 point 3: the stored placement's words and the proof's words are two lines of their own, conclusions in the
         # normal text colour
         two = ttk.Frame(act)
@@ -582,8 +601,11 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.shown = True
         did = self.tab.linked_csv()
         if did != self.did or self.book is None or not self.unsaved():
-            # the stored placements read again (a cheap job): another csv, or nothing on screen to lose
-            keep_ca = self.ca if did == self.did else None
+            # the stored placements read again (a cheap job): another csv, or nothing on screen to lose. The care area and
+            # the site stay (W15 B); a step of the Place page (Place, Refine, Proof) never comes here (`act_step`)
+            same = did == self.did
+            keep_ca = self.ca if same else None
+            self._keep_site = self.site if same else None
             self.open_csv(did)
             self._keep_ca = keep_ca
 
@@ -640,6 +662,7 @@ class PlacePage(LinesMixin, SaveMixin, object):
             self.ca = keep
         elif self.ca not in areas:
             self.ca = areas[0]
+        self._contrast_from_settings()
         self.crop = int(self.app.settings.get("images.place.crop", self.tab.extract_crop()) or 0)
         self.crop_var.set(str(self.crop))
         self._carearea_changed()
@@ -665,7 +688,9 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self.turn_by_hand = self.stored is not None
         self._clear_results()
         self._lines_reset()
-        self.site = sites[0] if sites else None
+        keep_site = getattr(self, "_keep_site", None)
+        self._keep_site = None
+        self.site = keep_site if keep_site in sites else (sites[0] if sites else None)
         self.site_var.set(str(self.site) if self.site is not None else "")
         self._ask_proof()
         self._lines_open()
@@ -689,9 +714,92 @@ class PlacePage(LinesMixin, SaveMixin, object):
         self._busy("site", "Reading site %d" % self.site)
         self._t_site = time.perf_counter()
         self._submit(pj.site_job, self.app.ws, int(self.did), int(self.site), self.ca, self.channel, self.crop,
-                     self.roi, self.polarity, self.pixel_typed, self._lines_args(),
+                     self.roi, self.polarity, self.pixel_typed, self._lines_args(), self.contrast,
                      name="Site %d: image and profiles" % self.site, view="site",
                      on_done=self._site_done, on_error=lambda e, t: self._failed("site", e))
+
+    # ------------------------------------------------------------------ the Large view (W15 E)
+    def act_large_view(self) -> bool:
+        """Open the Large view (one at a time: a second call leaves the open one as it is, in test mode without lifting it)."""
+        lv = self.large
+        if lv is not None and lv.alive():
+            if not (self.app.test_mode or getattr(self.app, "offscreen", False)):
+                try:
+                    lv.top.lift()
+                except tk.TclError:
+                    pass
+            return True
+        from semlab.ui.widgets.largeview import LargeView
+        self.large = LargeView(self.app, self)
+        return True
+
+    def act_close_large_view(self) -> bool:
+        lv = self.large
+        if lv is None:
+            return False
+        lv.close()
+        self.large = None
+        return True
+
+    # ------------------------------------------------------------------ the picture's contrast (W15 C)
+    def _contrast_moved(self, lo: float, hi: float) -> None:
+        """The slider moved: the picture is stretched again off the Tk thread, after a short pause (the latest wins).
+        Only the picture: the profiles, fits and features read the array."""
+        self.contrast = (float(lo), float(hi))
+        self.contrast_label.configure(text="%g - %g %%" % self.contrast)
+        self.app.settings.set("images.place.contrast", [self.contrast[0], self.contrast[1]])
+        self.tab.debounce("place_contrast", 60, self._restretch)
+
+    def _contrast_from_settings(self) -> None:
+        """The range the user last chose (kept with the workspace's settings); read once, when the csv opens."""
+        if getattr(self, "_contrast_read", False):
+            return
+        self._contrast_read = True
+        v = self.app.settings.get("images.place.contrast", None)
+        try:
+            lo, hi = float(v[0]), float(v[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            return
+        if 0.0 <= lo < hi <= 100.0:
+            self.contrast = (lo, hi)
+            self.contrast_slider.set(lo, hi)
+            self.contrast_label.configure(text="%g - %g %%" % self.contrast)
+
+    def act_set_contrast(self, lo: float, hi: float) -> bool:
+        lo, hi = float(lo), float(hi)
+        if not (0.0 <= lo < hi <= 100.0):
+            return False
+        self.contrast_slider.set(lo, hi)
+        self._contrast_moved(lo, hi)
+        return True
+
+    def act_reset_contrast(self) -> bool:
+        return self.act_set_contrast(*pj.CONTRAST_DEFAULT)
+
+    def _contrast_tip(self) -> str:
+        return ("The picture's contrast: grey levels between these percentiles of the image (double click: 1 - 99 %). "
+                "Only the picture changes, not the profiles or anything fitted.")
+
+    def _restretch(self) -> None:
+        d = self.data
+        if d is None:
+            return
+        want = self.contrast
+        if tuple(d.get("contrast", ())) == want:
+            return
+        key = (d["site"], d["carearea"], d["channel"], d["crop"])
+        self._submit(pj.restretch_job, d["arr"], want[0], want[1], key, name="Stretching the contrast",
+                     view="contrast", on_done=lambda r, d=d: self._restretched(d, r))
+
+    def _restretched(self, d: Dict[str, Any], r: Dict[str, Any]) -> None:
+        if d is not self.data or (r["lo"], r["hi"]) != tuple(self.contrast):
+            return                      # another site, or the slider moved on: its own stretch is on the way
+        d["display"], d["contrast"] = r["image"], (r["lo"], r["hi"])
+        keep = self.img._view
+        self.img.set_image(r["image"])
+        if keep is not None:
+            self.img._view = keep
+            self.img.redraw()
 
     def _site_done(self, d: Dict[str, Any]) -> None:
         self._idle("site")
@@ -708,6 +816,8 @@ class PlacePage(LinesMixin, SaveMixin, object):
             if keep is not None:
                 self.img._view = keep
                 self.img.redraw()
+        if tuple(d["contrast"]) != tuple(self.contrast):
+            self.tab.debounce("place_contrast", 1, self._restretch)     # the slider moved while the site was read
         self._boxes_shown()
         pos = d["positions"]
         from semlab.data.schema import COL, ROW, WAFERXREL, WAFERYREL
@@ -720,7 +830,8 @@ class PlacePage(LinesMixin, SaveMixin, object):
     def _profiles_shown(self) -> None:
         d = self.data
         if self.structure == "lines" and d.get("lines") is not None:
-            self._lines_profiles_shown()
+            if self._lines_read_current():      # W15 B: never drawn from a read made with other ROIs than in force
+                self._lines_profiles_shown()
             return
         prof, py, px = d["profiles"], d["peaks_y"], d["peaks_x"]
         dark = d["polarity"] == "dark"
@@ -2079,6 +2190,10 @@ class PlacePage(LinesMixin, SaveMixin, object):
             "mode": self.img.mode(), "marks": self.img.drawn_marks,
             "layers": [(L.get("name"), len(L["px"])) for L in self.img.layers()],
             "yprof": self.yprof.page_state(), "xprof": self.xprof.page_state(),
+            "large": None if self.large is None or not self.large.alive() else self.large.page_state(),
+            "contrast": {"range": tuple(self.contrast), "label": self.contrast_label.cget("text"),
+                         "slider": tuple(self.contrast_slider.values()),
+                         "picture": None if self.data is None else tuple(self.data.get("contrast", ()))},
             "fit": None if self.fit is None else {"words": self.fit.words,
                                                   "sites": [(f.site, f.offset, f.ok) for f in self.fit.sites]},
             "fit_words": self.fit_words.whole_text,
