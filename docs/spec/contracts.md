@@ -1718,7 +1718,13 @@ class Workspace:
     the lone choice changes, by `clear_say`; the UI calls `clear_say` when the polarity changes
     (data keeps no polarity). `apply_recipe` puts the recipe's say on the csv with its ROIs.
     `SCHEMA_VERSION` stays 17: `lines_roi` gains `say_json` in place, table `placing_choice` is
-    new. Known: `by_feature` and the lone choice are not in the fingerprint.
+    new. The placing choice is part of the fingerprint's `placing` only when it is kept
+    (`by_feature` when not empty, `leave_out_lone: true` when on), so digests made before, and
+    csv with no choice kept, keep theirs; the pages keep the choice in force before they store
+    anything read with it. `ImageRecipe.choice() -> {by_feature, leave_out_lone}` ('' and False
+    for a recipe made before; not in `job_arguments()`); `apply_recipe` puts the recipe's choice
+    on the csv (clears it when the recipe has none) and raises `DataError`, nothing written, when
+    the csv lacks the recipe's feature in `structure_features`.
   - Known and left: a linked csv deleted later reads as "no csv, by hand"; six csv that share one
     lot and wafer get no proposal (only lot and wafer are matched from a path); in a csv of
     several wafers a site number may name a site on each, and the calls return every wafer and say

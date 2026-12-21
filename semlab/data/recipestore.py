@@ -136,6 +136,15 @@ class RecipeMixin(object):
             for k in ("shift_y", "shift_x"):
                 if sy[k]:
                     placing[k] = sy[k]
+        # W15-data-choice-print: the positions the placing read (which feature's, whether rows and columns of one point
+        # were left out) are part of what it meant, but only from a choice kept and only where it differs from what a
+        # fingerprint made before implied (no choice = every row of the csv): so no digest made before moves
+        ch = self.placing_choice(dataset_id, ca)
+        if ch.kept:
+            if ch.by_feature:
+                placing["by_feature"] = ch.by_feature
+            if ch.leave_out_lone:
+                placing["leave_out_lone"] = True
         refine = {"point": rp.point if lines else None, "args": {}}
         for k in _REFINE_KEYS:
             refine[k] = info.get(k) if lines else None
@@ -464,11 +473,25 @@ class RecipeMixin(object):
         if replaced and not replace_roi_set:
             raise DataError("Care area %s keeps another ROI set than the recipe %r's, and other csv's features stand on "
                             "it: it was not replaced." % (ca or "(none)", r.name))
+        # W15-data-choice-print: the csv takes the recipe's placing choice; a feature it lacks refuses, nothing written yet
+        want_ch = r.choice()
+        if want_ch["by_feature"]:
+            have_f = set(str(v) for v in self.structure_features(dataset_id, ca)["feature"])
+            if want_ch["by_feature"] not in have_f:
+                raise DataError("Csv %s has no feature %s in care area %s, whose positions the recipe %r read: it was not "
+                                "put on the csv." % (self._csv_name(dataset_id), want_ch["by_feature"], ca or "(none)", r.name))
         stale = 0
         if differs:
             self.set_roi_set(ca, want, made_by=made_by)
             stale = int(self._one("SELECT COUNT(*) FROM position_feature WHERE carearea = ? AND roiset_digest != ? "
                                   "AND dataset_id != ?", (ca, wd, int(dataset_id)))[0]) if replaced else 0
+        cur_ch = self.placing_choice(dataset_id, ca)
+        if (cur_ch.by_feature, cur_ch.leave_out_lone and cur_ch.kept) != (want_ch["by_feature"], want_ch["leave_out_lone"]):
+            if want_ch["by_feature"] or want_ch["leave_out_lone"]:
+                self.set_placing_choice(dataset_id, ca, by_feature=want_ch["by_feature"],
+                                        leave_out_lone=want_ch["leave_out_lone"])
+            else:
+                self.clear_placing_choice(dataset_id, ca)
         rois_set = False
         pr = r.payload.get("rois")
         if pr is not None:

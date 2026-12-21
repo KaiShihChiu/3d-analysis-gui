@@ -222,6 +222,9 @@ def differences(then: Optional[Mapping], now: Optional[Mapping], there: str = "t
         pair(what, p.get(key), q.get(key), lambda v: ", ".join("%g" % x for x in v) if v else "none")
     for key, what in (("shift_y", "the lines' shift"), ("shift_x", "the gaps' shift")):
         pair(what, p.get(key), q.get(key), lambda v: "%d" % v if v else "none")
+    pair("the feature whose positions were read", p.get("by_feature"), q.get("by_feature"), lambda v: v or "none chosen")
+    pair("leaving out rows and columns of one position", bool(p.get("leave_out_lone")), bool(q.get("leave_out_lone")),
+         lambda v: "on" if v else "off")
     pair("the check feature", p.get("check"), q.get("check"), lambda v: v or "none")
     pair("the pixel size", p.get("pixel_nm"), q.get("pixel_nm"), lambda v: "unknown" if v is None else "%g nm" % v)
     da, db = fingerprint_depth(then), fingerprint_depth(now)
@@ -329,6 +332,13 @@ class ImageRecipe:
         s = ((self.payload.get("rois") or {}).get("say")) or {}
         return {"leave_out_y": tuple(float(v) for v in s.get("leave_out_y") or ()), "shift_y": int(s.get("shift_y") or 0),
                 "leave_out_x": tuple(float(v) for v in s.get("leave_out_x") or ()), "shift_x": int(s.get("shift_x") or 0)}
+
+    def choice(self) -> Dict[str, Any]:
+        """The placing choice the recipe was made under (W15-data-choice-print): {"by_feature": str, "leave_out_lone":
+        bool}; '' / False for a recipe made before, or with no choice kept (every row of the csv). Not part of
+        `job_arguments()` (CsvJob takes no such keys); `Workspace.apply_recipe` puts it on the csv."""
+        pl = self.fingerprint.get("placing") or {}
+        return {"by_feature": str(pl.get("by_feature") or ""), "leave_out_lone": bool(pl.get("leave_out_lone"))}
 
     def job_arguments(self) -> Dict[str, Any]:
         """What a batch job needs beyond what `apply_recipe` puts in the store, as plain data: structure, channel,

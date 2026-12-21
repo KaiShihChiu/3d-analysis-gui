@@ -235,5 +235,84 @@ class SayRecipeTest(T._Recipe):
             raise unittest.SkipTest("needs semlab.ml's W15 CsvJob: %s" % e)
 
 
+class ChoicePrintTest(T._Recipe):
+    """W15-data-choice-print: the placing choice (feature, lone rows) is part of the fingerprint's `placing` only when a
+    choice is kept and differs from what a fingerprint made before implied."""
+    NAME = "LOT11_W01"
+
+    def setUp(self):
+        super().setUp()
+        for i in self.ids.values():
+            self.ws.clear_placing_choice(i, CA)
+
+    def tearDown(self):
+        for i in self.ids.values():
+            self.ws.clear_placing_choice(i, CA)
+
+    def feats(self, name):
+        return list(self.ws.structure_features(self.ids[name], CA)["feature"])
+
+    def test_no_choice_keeps_the_digest_and_a_choice_changes_it_in_words(self):
+        ws = self.ws
+        self.prepare(self.NAME)
+        r = ws.keep_recipe("standard", self.ids[self.NAME], CA)
+        did = self.ids[self.NAME]
+        self.assertEqual(r.choice(), {"by_feature": "", "leave_out_lone": False})
+        for k in ("by_feature", "leave_out_lone"):
+            self.assertNotIn(k, r.fingerprint["placing"])
+        self.assertEqual(ws.fingerprint_now(did, CA).digest, r.digest)
+        feat = self.feats(self.NAME)[0]
+        ws.set_placing_choice(did, CA, by_feature=feat)
+        now = ws.fingerprint_now(did, CA)
+        self.assertNotEqual(now.digest, r.digest)
+        self.assertFalse(now.made_under_these)
+        self.assertEqual(now.fingerprint["placing"]["by_feature"], feat)
+        d = fingerprint_differences(r.fingerprint, now.fingerprint, "there", "here")
+        self.assertTrue(any("feature whose positions were read is none chosen there and %s here" % feat in x for x in d), d)
+        self.assertTrue(any("leaving out rows and columns of one position is off there and on here" in x for x in d), d)
+        # another feature: reported as such; back to no choice: holds again
+        ws.clear_placing_choice(did, CA)
+        self.assertEqual(ws.fingerprint_now(did, CA).digest, r.digest)
+
+    def test_the_choice_rides_a_recipe_to_another_csv(self):
+        ws = self.ws
+        did, other = self.ids[self.NAME], self.ids["LOT11_W02"]
+        feat = self.feats(self.NAME)[0]
+        self.assertIn(feat, self.feats("LOT11_W02"))
+        ws.set_placing_choice(did, CA, by_feature=feat, leave_out_lone=False)
+        self.prepare(self.NAME)                                             # the table is made under the choice
+        r = ws.keep_recipe("chosen", did, CA)
+        self.assertEqual(r.choice(), {"by_feature": feat, "leave_out_lone": False})
+        self.assertNotIn("leave_out_lone", r.fingerprint["placing"])
+        self.assertEqual(ws.fingerprint_now(did, CA).digest, r.digest)
+        self.prepare("LOT11_W02", features=False)
+        got = ws.apply_recipe(r, other)
+        c = ws.placing_choice(other, CA)
+        self.assertEqual((c.by_feature, c.leave_out_lone, c.kept), (feat, False, True))
+        self.assertNotIn("by_feature", got.arguments)                       # CsvJob takes no such key
+        # a recipe with no choice puts none: the csv's own is forgotten
+        ws.set_placing_choice(did, CA, by_feature="")
+        ws.clear_placing_choice(did, CA)
+        self.prepare(self.NAME)
+        plain = ws.keep_recipe("plain", did, CA)
+        ws.apply_recipe(plain, other)
+        self.assertFalse(ws.placing_choice(other, CA).kept)
+
+    def test_a_feature_the_target_lacks_refuses_and_writes_nothing(self):
+        ws = self.ws
+        did, other = self.ids[self.NAME], self.ids["LOT11_W02"]
+        ws.set_placing_choice(did, CA, by_feature="NO_SUCH_FEATURE")
+        self.prepare(self.NAME)
+        r = ws.keep_recipe("odd", did, CA)
+        self.prepare("LOT11_W02", features=False)
+        ws.clear_rois(other, CA)
+        with self.assertRaises(DataError) as cm:
+            ws.apply_recipe(r, other)
+        self.assertIn("NO_SUCH_FEATURE", str(cm.exception))
+        self.assertIn("not put on the csv", str(cm.exception))
+        self.assertFalse(ws.placing_choice(other, CA).kept)
+        self.assertIsNone(ws.rois(other, CA))
+
+
 if __name__ == "__main__":
     unittest.main()
