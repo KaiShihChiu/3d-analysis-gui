@@ -136,6 +136,15 @@ class RecipeMixin(object):
             for k in ("shift_y", "shift_x"):
                 if sy[k]:
                     placing[k] = sy[k]
+            # W15-data-store-comb: the same for the comb set by hand: a key only when set (start / count not None, start row
+            # over 0), so no fingerprint made before moves
+            for ax in ("y", "x"):
+                if sy["start_" + ax] is not None:
+                    placing["start_" + ax] = sy["start_" + ax]
+                if sy["start_row_" + ax]:
+                    placing["start_row_" + ax] = sy["start_row_" + ax]
+                if sy["count_" + ax] is not None:
+                    placing["count_" + ax] = sy["count_" + ax]
         # W15-data-choice-print: the positions the placing read (which feature's, whether rows and columns of one point
         # were left out) are part of what it meant, but only from a choice kept and only where it differs from what a
         # fingerprint made before implied (no choice = every row of the csv): so no digest made before moves
@@ -272,8 +281,16 @@ class RecipeMixin(object):
             "x": None if rois.roi_x is None else list(rois.roi_x), "y": None if rois.roi_y is None else list(rois.roi_y),
             "image_size": list(rois.image_size)}}
         if rois is not None and not say_empty(rois.say()):       # W15-data-store-say: exact numbers, as the csv keeps them
+            sy = rois.say()
             payload["rois"]["say"] = {"leave_out_y": list(rois.leave_out_y), "shift_y": int(rois.shift_y),
                                       "leave_out_x": list(rois.leave_out_x), "shift_x": int(rois.shift_x)}
+            for ax in ("y", "x"):                  # W15-data-store-comb: only what is set (a payload made before has none)
+                if sy["start_" + ax] is not None:
+                    payload["rois"]["say"]["start_" + ax] = sy["start_" + ax]
+                if sy["start_row_" + ax]:
+                    payload["rois"]["say"]["start_row_" + ax] = sy["start_row_" + ax]
+                if sy["count_" + ax] is not None:
+                    payload["rois"]["say"]["count_" + ax] = sy["count_" + ax]
         with self._write() as con:
             con.execute("INSERT INTO image_recipe(name, carearea, digest, fingerprint_json, payload_json, made_from, "
                         "made_from_id, made_at, made_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",

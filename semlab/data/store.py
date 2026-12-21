@@ -6758,7 +6758,7 @@ class Workspace(RecipeMixin):
     def _roi_row(r) -> RoiRecord:
         say = say_from(str(r[9] or ""))
         rec = RoiRecord(int(r[0]), str(r[1]), roi_from(r[2]), roi_from(r[3]), (int(r[4]), int(r[5])), str(r[8]),
-                        str(r[7]), str(r[6]), "", say["leave_out_y"], say["shift_y"], say["leave_out_x"], say["shift_x"])
+                        str(r[7]), str(r[6]), "", **say)
         rec.words = roi_held_words(rec)
         return rec
 
@@ -6807,11 +6807,15 @@ class Workspace(RecipeMixin):
                      str(made_by or ""), _now(), text))
 
     def set_say(self, dataset_id: int, carearea: Optional[str] = None, leave_out_y: Sequence[float] = (),
-                shift_y: int = 0, leave_out_x: Sequence[float] = (), shift_x: int = 0) -> RoiRecord:
+                shift_y: int = 0, leave_out_x: Sequence[float] = (), shift_x: int = 0,
+                start_y: Optional[float] = None, start_row_y: int = 0, count_y: Optional[int] = None,
+                start_x: Optional[float] = None, start_row_x: int = 0, count_x: Optional[int] = None) -> RoiRecord:
         """W15-data-store-say (E-664): keep the user's say on the found lines and gaps with the placing ROIs of SEM csv
         `dataset_id` and care area `carearea` (None: the csv's only one), replacing the say kept: `leave_out_y`,
         `leave_out_x` (places of found lines / gaps to leave out: floats, pixels from the middle of the program's own
-        comb, as `LinesJob`), `shift_y`, `shift_x` (whole lines / gaps, within +-40). The numbers come back exactly (floats to
+        comb, as `LinesJob`), `shift_y`, `shift_x` (whole lines / gaps, within +-40) and, W15-data-store-comb (the comb set
+        by hand, as `LinesJob`): per axis `start_y` / `start_x` (a place in pixels, or None), `start_row_y` / `start_row_x`
+        (whole number >= 0, default 0) and `count_y` / `count_x` (whole number >= 1, or None). The numbers come back exactly (floats to
         the last bit, in the order given). Nothing given = no say (same as `clear_say`). The ROIs themselves and their
         time are not touched; a stored say is dropped by `set_rois` / `copy_rois` / `take_rois` when they change a ROI
         or the image size they were drawn on, by `set_placing_choice` when it changes the feature or the lone-row
@@ -6820,7 +6824,7 @@ class Workspace(RecipeMixin):
         limits. Refined points read with other ROIs go stale as before; a say alone marks none. Returns the record as
         `rois` reads it. [thread]"""
         ca = self._csv_carearea(dataset_id, carearea)
-        say = say_of(leave_out_y, shift_y, leave_out_x, shift_x)
+        say = say_of(leave_out_y, shift_y, leave_out_x, shift_x, start_y, start_row_y, count_y, start_x, start_row_x, count_x)
         with self._write() as con:
             n = con.execute("UPDATE lines_roi SET say_json = ? WHERE dataset_id = ? AND carearea = ?",
                             (say_json(say), int(dataset_id), ca)).rowcount

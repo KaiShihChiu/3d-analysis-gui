@@ -7,11 +7,15 @@ import sqlite3
 import unittest
 
 from semlab.data import DataError, Workspace, WorkspaceError, fingerprint_differences
+from semlab.data import rois as rois_mod
 from tests.data import test_recipe as T
 from tests.data.test_recipe import CA, RX, RY, SIZE
 
-SAY = {"leave_out_y": (0.1 + 0.2, -41.3333333333333333, 2.0 / 3.0), "shift_y": -2, "leave_out_x": (12.5,), "shift_x": 1}
-EMPTY = {"leave_out_y": (), "shift_y": 0, "leave_out_x": (), "shift_x": 0}
+EMPTY = {"leave_out_y": (), "shift_y": 0, "start_y": None, "start_row_y": 0, "count_y": None,
+         "leave_out_x": (), "shift_x": 0, "start_x": None, "start_row_x": 0, "count_x": None}
+SAY = dict(EMPTY, leave_out_y=(0.1 + 0.2, -41.3333333333333333, 2.0 / 3.0), shift_y=-2, leave_out_x=(12.5,), shift_x=1)
+# W15-data-store-comb: the same with the comb set by hand on both axes
+COMB = dict(SAY, start_y=-17.0 / 3.0, start_row_y=2, count_y=5, start_x=0.1 + 0.2, start_row_x=1, count_x=3)
 RX2 = (60, 40, 1200, 700)
 
 
@@ -46,6 +50,81 @@ class SayStoreTest(T._Recipe):
         self.assertFalse(self.ws.clear_say(self.did, CA))
         self.assertEqual(self.ws.rois(self.did, CA).say(), EMPTY)
         self.assertEqual(self.ws.rois(self.did, CA).pair(), (RX, RY))
+
+    def test_the_comb_set_by_hand_comes_back_equal_also_after_a_reopen(self):
+        """W15-data-store-comb: start, start row and count per axis beside the four."""
+        ws = self.ws
+        self.assertEqual(tuple(rois_mod.SAY_KEYS), tuple(COMB))                                  # ten keys, builder-ml's order
+        ws.set_rois(self.did, CA, RX, RY, image_size=SIZE)
+        rec = ws.set_say(self.did, CA, **COMB)
+        self.assertEqual(rec.say(), COMB)
+        self.assertEqual((rec.start_y, rec.start_row_y, rec.count_y), (-17.0 / 3.0, 2, 5))   # bit for bit
+        self.assertEqual((rec.start_x, rec.start_row_x, rec.count_x), (0.1 + 0.2, 1, 3))
+        self.assertIn("Your say", rec.words)
+        ws.close()
+        type(self).ws = Workspace(self.dir + "/ws")
+        self.assertEqual(self.ws.rois(self.did, CA).say(), COMB)
+        self.assertEqual(self.ws.rois(self.did, CA).start_x, 0.1 + 0.2)
+        # the comb alone (no place left out, no shift) is a say too, and a start row alone
+        for only in ({"start_y": 4.5}, {"start_row_x": 3}, {"count_y": 1}):
+            self.ws.set_say(self.did, CA, **only)
+            self.assertEqual(self.ws.rois(self.did, CA).say(), dict(EMPTY, **only), only)
+        self.assertTrue(self.ws.clear_say(self.did, CA))                                       # clear_say drops the comb too
+        self.assertEqual(self.ws.rois(self.did, CA).say(), EMPTY)
+
+    def test_comb_refusals(self):
+        ws = self.ws
+        ws.set_rois(self.did, CA, RX, RY, image_size=SIZE)
+        for bad in ({"start_y": float("nan")}, {"start_x": float("inf")}, {"start_y": "a"}, {"start_y": True},
+                    {"start_row_y": -1}, {"start_row_x": 1.5}, {"start_row_y": True}, {"start_row_x": 10001},
+                    {"count_y": 0}, {"count_x": -2}, {"count_y": 2.5}, {"count_x": True}):
+            with self.assertRaises(DataError, msg=str(bad)):
+                ws.set_say(self.did, CA, **bad)
+        self.assertEqual(ws.rois(self.did, CA).say(), EMPTY)
+        got = ws.set_say(self.did, CA, start_row_y=2.0, count_x=3.0, start_x=7).say()          # whole floats and ints are fine
+        self.assertEqual((got["start_row_y"], got["count_x"], got["start_x"]), (2, 3, 7.0))
+        self.assertIsInstance(got["start_row_y"], int)
+        self.assertIsInstance(got["start_x"], float)
+
+    def test_the_comb_is_dropped_by_the_same_changes_as_the_say(self):
+        ws = self.ws
+        self.keep(say=COMB)
+        ws.set_rois(self.did, CA, RX, RY, image_size=SIZE)                                   # the same ROIs again: kept
+        self.assertEqual(ws.rois(self.did, CA).say(), COMB)
+        ws.set_rois(self.did, CA, RX, (210, 30, 1100, 790), image_size=SIZE)                 # a ROI changes
+        self.assertEqual(ws.rois(self.did, CA).say(), EMPTY)
+        self.keep(say=COMB)
+        ws.set_rois(self.did, CA, RX, RY, image_size=(SIZE[0] + 1, SIZE[1]))                  # the image size changes
+        self.assertEqual(ws.rois(self.did, CA).say(), EMPTY)
+        self.keep(say=COMB)
+        ws.set_placing_choice(self.did, CA, by_feature="GLR_FSW_L0")                          # the feature changes
+        self.assertEqual(ws.rois(self.did, CA).say(), EMPTY)
+        ws.set_say(self.did, CA, **COMB)
+        ws.set_placing_choice(self.did, CA, by_feature="GLR_FSW_L0", leave_out_lone=True)    # the same choice: kept
+        self.assertEqual(ws.rois(self.did, CA).say(), COMB)
+        ws.set_placing_choice(self.did, CA, leave_out_lone=False)                            # the lone-row choice changes
+        self.assertEqual(ws.rois(self.did, CA).say(), EMPTY)
+        ws.set_placing_choice(self.did, CA, by_feature="", leave_out_lone=True)
+        self.keep(say=COMB)
+        self.assertTrue(ws.clear_say(self.did, CA))                                          # the polarity: the caller's clear_say
+        self.assertEqual(ws.rois(self.did, CA).say(), EMPTY)
+        self.keep(say=COMB)
+        other = self.ids["LOT11_W02"]                                                        # copy / take do not carry it
+        self.assertEqual(ws.copy_rois(self.did, CA, ["LOT11_W02"])[0].say(), EMPTY)
+        self.assertEqual(ws.rois(self.did, CA).say(), COMB)
+        ws.clear_rois(other, CA)
+
+    def test_a_say_kept_before_the_comb_reads_with_the_defaults(self):
+        """A say_json written with the four keys only (as W15-data-store-say wrote it) reads back as none / 0 / none, and a
+        say of the four alone is written exactly as it was."""
+        ws = self.ws
+        ws.set_rois(self.did, CA, RX, RY, image_size=SIZE)
+        old = json.dumps({"leave_out_y": [1.5], "shift_y": 2, "leave_out_x": [], "shift_x": -1})
+        with ws._write() as con:
+            con.execute("UPDATE lines_roi SET say_json = ? WHERE dataset_id = ?", (old, self.did))
+        self.assertEqual(ws.rois(self.did, CA).say(), dict(EMPTY, leave_out_y=(1.5,), shift_y=2, shift_x=-1))
+        ws.set_say(self.did, CA, leave_out_y=[1.5], shift_y=2, shift_x=-1)
+        self.assertEqual(ws._one("SELECT say_json FROM lines_roi WHERE dataset_id = ?", (self.did,))[0], old)
 
     def test_refusals(self):
         ws = self.ws
@@ -210,6 +289,87 @@ class SayRecipeTest(T._Recipe):
         ws.clear_say(did, CA)                                                                  # back: holds again
         self.assertTrue(ws.fingerprint_now(did, CA).made_under_these)
         self.assertEqual(ws.fingerprint_now(did, CA).digest, r.digest)
+
+    def test_the_comb_rides_with_the_recipe_and_into_the_job_arguments(self):
+        """W15-data-store-comb: the ten keys in the recipe, its arguments, a csv it is put on and a reopen."""
+        ws = self.ws
+        r = self.make(COMB)
+        self.assertEqual(r.say(), COMB)
+        a = r.job_arguments()
+        for k, v in COMB.items():
+            self.assertEqual(a[k], v, k)
+        self.assertEqual(set(rois_mod.SAY_KEYS) - set(a), set())
+        pl = r.fingerprint["placing"]
+        self.assertEqual((pl["start_row_y"], pl["count_y"], pl["start_row_x"], pl["count_x"]), (2, 5, 1, 3))
+        self.assertEqual(self.fp(self.NAME).digest, r.digest)
+        other = self.ids["LOT11_W02"]
+        self.prepare("LOT11_W02", features=False)
+        ws.clear_rois(other, CA)
+        got = ws.apply_recipe(r, other)
+        self.assertEqual(ws.rois(other, CA).say(), COMB)
+        for k, v in COMB.items():
+            self.assertEqual(got.arguments[k], v, k)
+        ws.set_say(other, CA, **dict(COMB, count_x=9))                                   # same ROIs, another comb: the recipe's
+        ws.apply_recipe(r, other)
+        self.assertEqual(ws.rois(other, CA).say(), COMB)
+        ws.close()
+        type(self).ws = Workspace(self.dir + "/ws")
+        self.assertEqual(self.ws.recipe("standard").say(), COMB)
+        self.assertEqual(self.ws.recipe("standard").job_arguments()["start_y"], COMB["start_y"])
+
+    def test_a_recipe_made_before_the_comb_still_loads_with_none_zero_none(self):
+        """A recipe whose payload says only the four (or no say) gives none / 0 / none and its digest does not move."""
+        ws = self.ws
+        r = self.make(SAY)                                                              # a say of the four only
+        self.assertNotIn("start_y", r.payload["rois"]["say"])
+        self.assertNotIn("start_row_y", r.payload["rois"]["say"])
+        self.assertNotIn("count_x", r.payload["rois"]["say"])
+        for k in ("start_y", "start_row_y", "count_y", "start_x", "start_row_x", "count_x"):
+            self.assertNotIn(k, r.fingerprint["placing"])
+        self.assertEqual(r.say(), SAY)
+        self.assertEqual({k: r.job_arguments()[k] for k in rois_mod.SAY_KEYS}, SAY)
+        self.assertEqual(self.fp(self.NAME).digest, r.digest)                          # the digest made before holds
+        ws.close()
+        type(self).ws = Workspace(self.dir + "/ws")
+        again = self.ws.recipe("standard")
+        self.assertEqual((again.say(), again.digest), (SAY, r.digest))
+
+    def test_a_different_start_changes_the_fingerprint_an_empty_one_does_not(self):
+        ws = self.ws
+        r = self.make(SAY)
+        did = self.ids[self.NAME]
+        self.assertTrue(ws.fingerprint_now(did, CA).made_under_these)
+        for kw, word in (({"start_y": 3.5}, "start"), ({"start_row_x": 1}, "row"), ({"count_y": 4}, "number of lines")):
+            ws.set_say(did, CA, **dict(SAY, **kw))
+            now = ws.fingerprint_now(did, CA)
+            self.assertNotEqual(now.digest, r.digest, kw)
+            self.assertFalse(now.made_under_these, kw)
+            d = fingerprint_differences(r.fingerprint, now.fingerprint, "there", "here")
+            self.assertTrue(any(word in x for x in d), (kw, d))
+            self.assertTrue(any(word in x for x in now.differences), (kw, now.differences))
+        ws.set_say(did, CA, **dict(SAY, start_y=3.5))
+        a = ws.fingerprint_now(did, CA).digest
+        ws.set_say(did, CA, **dict(SAY, start_y=3.75))                                  # another start: another digest
+        self.assertNotEqual(ws.fingerprint_now(did, CA).digest, a)
+        ws.set_say(did, CA, **dict(SAY, start_y=None, start_row_y=0, count_y=None))     # empty comb: the digest it had
+        self.assertEqual(ws.fingerprint_now(did, CA).digest, r.digest)
+        self.assertTrue(ws.fingerprint_now(did, CA).made_under_these)
+
+    def test_csvjob_takes_the_ten_keys(self):
+        """`CsvJob(**arguments)` takes the ten keys as they come."""
+        a = self.make(COMB).job_arguments()
+        try:
+            from semlab.ml import CsvJob
+            import dataclasses
+        except Exception as e:                                          # noqa: BLE001 - a sibling not written yet
+            raise unittest.SkipTest("needs semlab.ml: %s" % e)
+        names = {f.name for f in dataclasses.fields(CsvJob)}
+        say = {k: a[k] for k in COMB}
+        self.assertEqual(len(say), 10)
+        self.assertTrue(set(say) <= names, set(say) - names)
+        job = CsvJob("x", CA, [], (10, 10), None, 1.0, "", None, [], **say)
+        for k, v in COMB.items():
+            self.assertEqual(getattr(job, k), v, k)
 
     def test_csvjob_takes_the_arguments(self):
         """`CsvJob(**say)` takes the keys and values as they come, and its job runs with an empty say."""

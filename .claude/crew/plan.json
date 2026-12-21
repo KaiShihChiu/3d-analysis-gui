@@ -8006,7 +8006,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-22T02:09:54",
       "answers": [
         "E-681",
@@ -8016,16 +8016,25 @@
         {
           "n": "1",
           "text": "E-681: a stored say with a start and a count comes back equal, an old recipe still loads, `CsvJob(**job_arguments)` runs, and a different start changes the fingerprint.",
-          "state": "open",
+          "state": "done",
           "from": "E-681"
         },
         {
           "n": "2",
           "text": "E-686: the page's 10-key say survives closing and reopening the csv, and `recipe_jobs.SAY_KEYS` carries them",
-          "state": "open",
+          "state": "done",
           "from": "E-686"
         }
-      ]
+      ],
+      "started": "2026-12-22T04:16:47",
+      "runsBefore": 244,
+      "runs": [
+        "20261222-041648-275f71"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-22T04:33:13",
+      "note": "ten SAY_KEYS, recipe and fingerprint carry the comb; check passed (584 tests)"
     },
     {
       "id": "W15-ui-pixel-value",
@@ -8040,6 +8049,27 @@
       "achieved": 0,
       "closed": "2026-12-22T04:16:16",
       "note": "file value with the display value after it, three viewers"
+    },
+    {
+      "id": "W15-ui-say-keys",
+      "role": "builder-ui",
+      "title": "Take the stored comb keys: recipe_jobs.SAY_KEYS from data, and the two tests that assumed the start is not kept",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-22T04:27:10",
+      "answers": [
+        "E-688"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-688: tests/ui/test_profile_draw and test_comb_lines pass and the page's ten-key say survives closing and reopening the csv.",
+          "state": "open",
+          "from": "E-688"
+        }
+      ]
     }
   ]
 }

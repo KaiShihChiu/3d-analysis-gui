@@ -1718,7 +1718,18 @@ class Workspace:
     the lone choice changes, by `clear_say`; the UI calls `clear_say` when the polarity changes
     (data keeps no polarity). `apply_recipe` puts the recipe's say on the csv with its ROIs.
     `SCHEMA_VERSION` stays 17: `lines_roi` gains `say_json` in place, table `placing_choice` is
-    new. The placing choice is part of the fingerprint's `placing` only when it is kept
+    new. `rois.SAY_KEYS` is ten keys in `CsvJob`'s order (leave_out_y, shift_y, start_y,
+    start_row_y, count_y, then the five of x): the comb the user sets by hand (W15 round 2) is
+    kept with the say per csv and care area - `start_y/x` float or None, `start_row_y/x` int 0 to
+    10000 (default 0), `count_y/x` int >= 1 or None. `set_say(..., start_*, start_row_*,
+    count_*)`, `RoiRecord.say()`, `ImageRecipe.say()` and `job_arguments()` give all ten (None, 0,
+    None for a record or recipe made before). They are dropped by the same changes as the say
+    (another ROI or image size, another feature or lone-row choice, `clear_say` for a polarity
+    change). The fingerprint's `placing` holds a start, a start row over 0 or a count only when
+    set, so digests made before and an empty comb keep theirs, while a different one is reported
+    as made under other settings. `apply_recipe` puts the recipe's ten on the csv.
+    `SCHEMA_VERSION` stays 17.
+    The placing choice is part of the fingerprint's `placing` only when it is kept
     (`by_feature` when not empty, `leave_out_lone: true` when on), so digests made before, and
     csv with no choice kept, keep theirs; the pages keep the choice in force before they store
     anything read with it. `ImageRecipe.choice() -> {by_feature, leave_out_lone}` ('' and False

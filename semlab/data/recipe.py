@@ -41,6 +41,8 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from .rois import SAY_KEYS
+
 FINGERPRINT_VERSION = 1
 DIGEST_LENGTH = 16
 PIXEL_MODE = "pixel_mode"     # the fingerprint's key (and the field of the model's record, FeatureCheck, FingerprintNow)
@@ -222,6 +224,13 @@ def differences(then: Optional[Mapping], now: Optional[Mapping], there: str = "t
         pair(what, p.get(key), q.get(key), lambda v: ", ".join("%g" % x for x in v) if v else "none")
     for key, what in (("shift_y", "the lines' shift"), ("shift_x", "the gaps' shift")):
         pair(what, p.get(key), q.get(key), lambda v: "%d" % v if v else "none")
+    for ax, noun in (("y", "lines"), ("x", "gaps")):             # W15-data-store-comb
+        pair("the %s' start" % noun, p.get("start_" + ax), q.get("start_" + ax),
+             lambda v: "the program's own" if v is None else "%g" % v)
+        pair("the row the %s' start sits on" % noun, p.get("start_row_" + ax) or 0, q.get("start_row_" + ax) or 0,
+             lambda v: "%d" % (v + 1))
+        pair("the number of %s used" % noun, p.get("count_" + ax), q.get("count_" + ax),
+             lambda v: "all" if v is None else "%d" % v)
     pair("the feature whose positions were read", p.get("by_feature"), q.get("by_feature"), lambda v: v or "none chosen")
     pair("leaving out rows and columns of one position", bool(p.get("leave_out_lone")), bool(q.get("leave_out_lone")),
          lambda v: "on" if v else "off")
@@ -327,11 +336,20 @@ class ImageRecipe:
         return fingerprint_depth(self.fingerprint)
 
     def say(self) -> Dict[str, Any]:
-        """The user's say kept with the recipe's placing ROIs (W15-data-store-say), under `CsvJob`'s keys: leave_out_y,
-        leave_out_x (tuples of floats), shift_y, shift_x (ints); empty / 0 for a recipe made before, or without lines."""
+        """The user's say kept with the recipe's placing ROIs (W15-data-store-say), under `CsvJob`'s keys (`rois.SAY_KEYS`):
+        leave_out_y, leave_out_x (tuples of floats), shift_y, shift_x (ints) and (W15-data-store-comb) start_y, start_x
+        (float or None), start_row_y, start_row_x (int >= 0), count_y, count_x (int >= 1 or None); empty / 0 / None for a
+        recipe made before, or without lines."""
         s = ((self.payload.get("rois") or {}).get("say")) or {}
-        return {"leave_out_y": tuple(float(v) for v in s.get("leave_out_y") or ()), "shift_y": int(s.get("shift_y") or 0),
-                "leave_out_x": tuple(float(v) for v in s.get("leave_out_x") or ()), "shift_x": int(s.get("shift_x") or 0)}
+        out = {}
+        for ax in ("y", "x"):
+            st, ct = s.get("start_" + ax), s.get("count_" + ax)
+            out["leave_out_" + ax] = tuple(float(v) for v in s.get("leave_out_" + ax) or ())
+            out["shift_" + ax] = int(s.get("shift_" + ax) or 0)
+            out["start_" + ax] = None if st is None else float(st)
+            out["start_row_" + ax] = int(s.get("start_row_" + ax) or 0)
+            out["count_" + ax] = None if ct is None else int(ct)
+        return {k: out[k] for k in SAY_KEYS}
 
     def choice(self) -> Dict[str, Any]:
         """The placing choice the recipe was made under (W15-data-choice-print): {"by_feature": str, "leave_out_lone":
@@ -344,8 +362,8 @@ class ImageRecipe:
         """What a batch job needs beyond what `apply_recipe` puts in the store, as plain data: structure, channel,
         point, the refine arguments (strip_half, min_match, min_amp, centre_level, smooth_px, x_pitch, args), the
         polarities, check feature, nm per pixel, and the features' channels, norm, reference, refined_only, `roiset`
-        (exact), and (W15-data-store-say) the user's say leave_out_y, leave_out_x, shift_y, shift_x under `CsvJob`'s keys
-        (`CsvJob(**arguments)` takes them as they are)."""
+        (exact), and (W15-data-store-say) the user's say leave_out_y, leave_out_x, shift_y, shift_x and (W15-data-store-comb)
+        start_*, start_row_*, count_* under `CsvJob`'s keys, ten in all (`CsvJob(**arguments)` takes them as they are)."""
         fp = self.fingerprint
         out = {"structure": fp.get("structure"), "channel": fp.get("channel"), "carearea": self.carearea}
         out.update(dict(fp.get("refine") or {}))
