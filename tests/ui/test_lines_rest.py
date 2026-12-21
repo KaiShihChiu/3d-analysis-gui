@@ -109,7 +109,7 @@ class LinesRestTest(LinesApp):
     def test_2_advanced_is_closed_has_a_fixed_room_and_refuses_what_is_out_of_range(self):
         # W10-ui-polish: the lower right is a switch between two views of the chart's whole cell, "csv positions" |
         # "Advanced": the chart is never squeezed, and nothing around it changes size when the view switches
-        names = ["csv_host", "adv_cb", "adv_summary", "counts_label", "cols_label", "dir_label", "how_label",
+        names = ["csv_host", "adv_cb", "adv_summary", "counts_label", "cols_label", "how_label",
                  "copy_label", "propose_btn", "pane_host", "words", "act_row", "side_sum"]
         self.tab.act_place("side", page="lines")
         self.idle()
@@ -119,15 +119,14 @@ class LinesRestTest(LinesApp):
             A = self.A()
             self.assertFalse(A["open"])
             self.assertEqual(A["shown"], [])
-            self.assertIn("least match 0.5", A["summary"])
+            self.assertTrue(A["summary"].startswith("defaults"), A["summary"])      # W15 round 4: what differs, one line
             closed = self.boxes(names + ["pos_plot"])
             place = self.tab.place
             lp = place.panes["lines"]
             asked = lp.winfo_reqheight()
             self.assertTrue(closed["pos_plot"][4], "the csv positions chart is shown while Advanced is closed")
-            # W15: the picker, the check box and the sentence under the chart take their own rows of the cell; the chart has
-            # the rest, whole
-            ch = self.boxes(["pick_row", "lone_cb", "lone_label"])
+            # W15 round 4: the picker and its check box take one row of the cell; the chart has the rest, whole
+            ch = self.boxes(["pick_row"])
             rows_h = sum(ch[k][3] for k in ch) + theme_px(2)
             self.assertEqual(closed["pos_plot"][2], closed["csv_host"][2], "the chart is not the cell's whole width")
             self.assertLessEqual(abs(closed["pos_plot"][3] + rows_h - closed["csv_host"][3]), theme_px(6),
@@ -193,7 +192,7 @@ class LinesRestTest(LinesApp):
     def sentence_labels(self):
         """Every sentence of the Lines page: (name, label) of the CutLabels that carry words, mapped."""
         place = self.tab.place
-        names = ["counts_label", "cols_label", "dir_label", "how_label", "copy_label", "adv_summary", "adv_hint",
+        names = ["counts_label", "cols_label", "how_label", "copy_label", "adv_summary", "adv_hint",
                  "words", "stored_label"]
         out = [(n, getattr(place, n)) for n in names]
         out += [("roi_label_" + k, v) for k, v in sorted(place.roi_label.items())]

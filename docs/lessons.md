@@ -3426,3 +3426,59 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261221-193434-8a23a1#b02da9188b
+
+## L-490 — 2026-12-21 — [crew-builder-ui] A Treeview requests the sum of its column widths, so wide cont
+- What: [crew-builder-ui] A Treeview requests the sum of its column widths, so wide content widened the pane and broke the layout tests => rule: build a content-fitted tree inside a host frame sealed to its build-time size (hscroll.host/seal), then check pane widths in the layout tests.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-210326-b209e5#a05b8fb92e
+
+## L-491 — 2026-12-21 — [crew-builder-ui] `winfo_reqwidth` is valid straight after a build, with no upda
+- What: [crew-builder-ui] `winfo_reqwidth` is valid straight after a build, with no update => rule: measure requested sizes that way instead of pumping the event loop.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-210326-b209e5#c7baca616e
+
+## L-492 — 2026-12-21 — [crew-builder-ui] A mark test used `F["q"]` where the image row is `F["y"][i][0]
+- What: [crew-builder-ui] A mark test used `F["q"]` where the image row is `F["y"][i][0]`, so the capture was grey => rule: look at a capture of a drawing change before trusting a green test, and name which coordinate a fixture field holds.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-210326-b209e5#dd2b2c7b15
+
+## L-493 — 2026-12-21 — [crew-builder-ui] `_PilPainter` is a private semlab.plot name used from the UI =
+- What: [crew-builder-ui] `_PilPainter` is a private semlab.plot name used from the UI => rule: if semlab/plot renames it, fix the import in placeview._paint, and ask the plot owner for a public name.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-210326-b209e5#3a29d03fed
+
+## L-494 — 2026-12-21 — [crew-builder-ui] Two budget readings of the same A/B were on different loads, a
+- What: [crew-builder-ui] Two budget readings of the same A/B were on different loads, and one single reading of 110 ms was taken for a regression => rule: before saying a stall is mine, run the test 7 or more times on the run-start tree and on mine on a quiet machine and compare the distributions (p99 of HEAD was 65-100 here), not one reading.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-225557-446b4b#0fb7872ffd
+
+## L-495 — 2026-12-21 — [crew-builder-ui] A tall plot was asked for and the room was a sum of blank slot
+- What: [crew-builder-ui] A tall plot was asked for and the room was a sum of blank slots (the sentence row, a fixed three-line label, a one-line direction sentence that repeated its buttons, a two-line head [cut here: 3 of 403 characters] => rule: for a room request, list every row of the column with its height and what it says in the 1920x1080 capture before moving anything; the sentence that repeats a control or a tooltip goes first.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-225557-446b4b#647e2b99de
+
+## L-496 — 2026-12-21 — [crew-builder-ui] A test class that shares one App left "Lines" on for the next
+- What: [crew-builder-ui] A test class that shares one App left "Lines" on for the next test, so a default-off capture showed lines on => rule: a test that checks or captures a default sets it itself first, and I read the capture's check box.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-225557-446b4b#a1c5a3fba0
+
+## L-497 — 2026-12-21 — [crew-builder-ui] A "120 dpi" subclass of OwnerApp printed the same sizes as the
+- What: [crew-builder-ui] A "120 dpi" subclass of OwnerApp printed the same sizes as the 96 one, so it proved nothing about a second factor => rule: when a test class claims a display factor, print the factor in force in its say line, and drop the class when it is the same run (I dropped it and say 125 % only).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-225557-446b4b#dc3c26e3ce

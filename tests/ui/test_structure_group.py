@@ -89,7 +89,7 @@ class GroupTest(OwnerApp):
         self.assertIn("30 rows x 20 cols", pos["plot_title"])
         self.assertTrue(pos["lone_note"], "the sentence of what was left out")
         self.assertTrue(pos["note"])
-        self.assertFalse(pos["note_cut"], pos["note"])
+        self.assertIn("1 point left out", pos["tip"])       # W15 round 4: the sentence is the check box's tip
         self.assertEqual(pg.pos_plot.faint_count(), 1)
         self.shot("picker_average_lone_on")
         # the check box off: the average's centre row and column are in
@@ -131,7 +131,7 @@ class GroupTest(OwnerApp):
         say("after another feature: stale %r note %r" % (pos["stale"], pos["note"]))
         self.assertIn("fit again", pos["stale"])
         self.assertIn("fit again", pos["note"])
-        self.assertFalse(pos["note_cut"], pos["note"])
+        self.assertIn("fit again", self.tab.place.words.whole_text, "said under the views, not under the plot")
         self.assertEqual(self.app.errors, [])
         self.assertTrue(self.tab.act_place("set_positions_feature", value=self.label_of(CHECK)))
         self.idle()

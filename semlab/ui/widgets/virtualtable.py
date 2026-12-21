@@ -403,12 +403,14 @@ class VirtualTable(ttk.Frame):
         self._invalidate_cache()
         self.repaint()
 
-    def fit_columns(self, sample: int = 300, fill: Optional[str] = None) -> None:
+    def fit_columns(self, sample: int = 300, fill: Optional[str] = None, grow_only: bool = False) -> None:
         """Every column takes the width its title and content need (the first `sample` rows), so a
         short table never cuts a value while space is free. Only the longest strings are measured:
         a few Tcl calls per column, whatever the row count. `fill`: the key of a column that takes the
         width the others leave instead (at least its minwidth, at most what it needs; a path cut in its
-        middle, D-44), in the same single redraw."""
+        middle, D-44), in the same single redraw. `grow_only` (W15 H, a left pane's list): never narrower than the width
+        the column had at the first fit, so an empty list and a full one keep the columns they were built with and a long
+        name makes its column wider than the pane (the bar under the table scrolls over it)."""
         from tkinter import font as tkfont
         try:
             body_font = tkfont.nametofont("TkDefaultFont")
@@ -427,6 +429,8 @@ class VirtualTable(ttk.Frame):
             texts = sorted(set(col.fmt(v) for v in vals), key=len)[-3:]
             need = max([_measure(head_font, hsize, col.title) + 16, int(len(col.title) * hcw) + 14] +
                        [max(_measure(body_font, bsize, s) + 16, int(len(s) * cw) + 14) for s in texts])
+            if grow_only:
+                need = max(need, self.__dict__.setdefault("_floor_w", {}).setdefault(col.key, col.width))
             col.width = max(col.minwidth, need)
         if fill is not None:
             self.fill_need = self.fill_width(fill)

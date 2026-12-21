@@ -16,6 +16,8 @@ semlab.plot is imported inside the factories (tests/ui/test_layering.py: no heav
 Pixels are (col, row) of pixel centres as semlab.data.placement has them; ImageView's data unit of pixel i spans
 [i, i + 1], so a pixel centre u is drawn at u + 0.5.
 """
+import math
+import time
 import tkinter as tk
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
@@ -30,7 +32,45 @@ LINE = "#5c6f82"
 PICK = "#e8590c"
 # W15: the found lines and gaps by status (used, left out by the user, found but not used): (colour, width, dashed). Three
 # looks that differ in colour, in width and in the dash.
-FOUND_LOOK = {0: ("#2fbf71", 2.4, False), 1: ("#e8297b", 2.4, True), 2: ("#ff922b", 1.2, False)}
+FOUND_LOOK = {0: ("#2fbf71", 1.0, False), 1: ("#e8297b", 1.0, True), 2: ("#ff922b", 0.8, False)}
+# W15 J1: a found line is a thin line (it hid the structures under it at 2.4 px) with a short heavier tick at each end of its
+# drawn range (the image's two edges), where the three looks are read: (length px at 100 %, width)
+FOUND_TICK = (16.0, 2.6)
+
+
+# W15 I: the profiles (ProfileView, on the page and in the Large view: one drawing code)
+PROFILE_SS = 3          # supersampling: drawn at 3x in a Pillow image and reduced
+BURST_MS = 120          # a draw within this of the last one is a burst (a drag): a preview now, the fine picture at rest
+FINE_MS = 140
+CURVE_W = 1.4           # the curve's width in px at 100 %
+CURVE = "#2f4a66"
+GRID = "#e3e8ed"
+BASE = "#9aa7b4"
+SHADE = "#eef1f4"       # the range outside the ROI
+NUMBER = "#5b6877"
+
+
+def nice_ticks(lo: float, hi: float, n: int = 5) -> List[float]:
+    """About `n` round values between `lo` and `hi` (steps of 1, 2 or 5 times a power of ten)."""
+    if not (hi > lo):
+        return [lo]
+    raw = (hi - lo) / float(max(1, n))
+    mag = 10.0 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 5, 10) if m * mag >= raw)
+    first = math.ceil(lo / step) * step
+    out = []
+    v = first
+    while v <= hi + 1e-9 * step:
+        out.append(round(v, 10))
+        v += step
+    return out
+
+
+def _fmt(v: float, step: float) -> str:
+    """A tick's number: whole when the step is, else with the decimals the step needs."""
+    if step >= 1:
+        return "%d" % int(round(v))
+    return "%.*f" % (max(0, 1 - int(math.floor(math.log10(step)))), v)
 
 
 def _hex(rgb: Sequence[int]) -> str:
@@ -133,6 +173,19 @@ def marked_image_class() -> Any:
 
         def found(self) -> List[Dict[str, Any]]:
             return [dict(d) for d in getattr(self, "_found", [])]
+
+        def set_found_visible(self, on: bool) -> None:
+            """W15 round 4: the found lines drawn across the whole image (on) or only as the short ticks at its edges
+            (off, the default); the lines stay held and the ticks are drawn either way."""
+            on = bool(on)
+            if on == getattr(self, "_found_on", False):
+                return
+            self._found_on = on
+            self._paint_overlay()
+            self._notify()
+
+        def found_visible(self) -> bool:
+            return bool(getattr(self, "_found_on", False))
 
         def set_mode(self, mode: str) -> None:
             self._mode = mode if mode in ("pan", "drag", "roi") else "pan"
@@ -246,21 +299,32 @@ def marked_image_class() -> Any:
 
         def _draw_overlay(self, p: Any, tr: Any) -> None:
             k = p.k
+            tl = FOUND_TICK[0] * k
+            full = bool(getattr(self, "_found_on", False))      # W15 round 4: the full lines only when asked for
             for d in getattr(self, "_found", []):
                 col, width, dashed = FOUND_LOOK[int(d["status"])]
+                tw = FOUND_TICK[1] * width          # the tick of a status keeps its look: dashed (left out), thinner (not used)
                 lo, hi, pos = float(d["lo"]), float(d["hi"]), float(d["pos"]) + 0.5
                 if d["axis"] == "y":
                     y = tr.py(pos)
                     x0, x1 = sorted((tr.px(lo), tr.px(hi)))
                     x0, x1 = max(x0, tr.x0), min(x1, tr.x1)
                     if tr.y0 <= y <= tr.y1 and x1 > x0:
-                        p.line([x0, y, x1, y], col, width, dash=dashed, capstyle="butt")
+                        if full:
+                            p.line([x0, y, x1, y], col, width, dash=dashed, capstyle="butt")
+                        t = min(tl, (x1 - x0) / 2.0)
+                        p.line([x0, y, x0 + t, y], col, tw, dash=dashed, capstyle="butt")
+                        p.line([x1 - t, y, x1, y], col, tw, dash=dashed, capstyle="butt")
                 else:
                     x = tr.px(pos)
                     y0, y1 = sorted((tr.py(lo), tr.py(hi)))
                     y0, y1 = max(y0, tr.y0), min(y1, tr.y1)
                     if tr.x0 <= x <= tr.x1 and y1 > y0:
-                        p.line([x, y0, x, y1], col, width, dash=dashed, capstyle="butt")
+                        if full:
+                            p.line([x, y0, x, y1], col, width, dash=dashed, capstyle="butt")
+                        t = min(tl, (y1 - y0) / 2.0)
+                        p.line([x, y0, x, y0 + t], col, tw, dash=dashed, capstyle="butt")
+                        p.line([x, y1 - t, x, y1], col, tw, dash=dashed, capstyle="butt")
             for _n, b, col, dashed in getattr(self, "_boxes", []):
                 x0, y0, x1, y1 = tr.px(b[0]), tr.py(b[1]), tr.px(b[2]), tr.py(b[3])
                 x0, x1, y0, y1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
@@ -483,7 +547,9 @@ def marked_diemap_class() -> Any:
 
 class ProfileView(tk.Canvas):
     """A mean profile of the image beside it (`axis` "y": a column at the image's right, the image's rows down it)
-    or under it ("x": a row, the image's columns along it), drawn to the image's zoom and pan."""
+    or under it ("x": a row, the image's columns along it), drawn to the image's zoom and pan. One Pillow picture, drawn at 3x
+    and reduced (`_paint`); `numbers` (the Large view) adds the value ticks' numbers and the position axis."""
+    numbers = False
 
     def __init__(self, master: Any, axis: str, image_view: Any, on_click: Optional[Callable[[float], None]] = None,
                  thickness: int = 70, **kw: Any) -> None:
@@ -506,6 +572,8 @@ class ProfileView(tk.Canvas):
         self._tick_off = []         # type: List[bool]
         self._picked = None         # type: Optional[float]
         self._found = []            # type: List[tuple]   W15: (position, status) of the lines / gaps the fit found
+        self._found_on = False      # W15 round 4: the lines across the profile drawn (the page's "Lines" check box); the
+        #                             peak marks stand either way
         self._note = "No profile yet"
         self._dark = False
         self._marks = None          # type: Any   W13: {"use", "other", "lost": positions, "point": "peak" | "centre"}
@@ -513,7 +581,15 @@ class ProfileView(tk.Canvas):
         self._click_cb = on_click
         self._watchers = []         # type: List[Callable[[], None]]
         self.draws = 0
+        self._fine_id = None        # type: Any
+        self._photo = None          # type: Any
+        self._t_last = 0.0
+        self._scale_drawn = 0
+        self.last_ms = 0.0          # the last draw's time
+        self.axis_ticks_drawn = 0
+        self.number_texts = []      # type: List[str]   the numbers of the last picture
         self.bind("<Configure>", lambda e=None: self.draw(), add="+")
+        self.bind("<Destroy>", lambda e=None: self._cancel_fine() if e is None or e.widget is self else None, add="+")
         self.bind("<ButtonRelease-1>", self._released, add="+")
         image_view.add_view_hook(self.draw)
 
@@ -536,6 +612,7 @@ class ProfileView(tk.Canvas):
         self._picked, self._note = other._picked, other._note
         self._marks = None if other._marks is None else dict(other._marks)
         self._found = list(other._found)
+        self._found_on = other._found_on
         self.draw()
 
     def set_profile(self, values: Any, start: int = 0, peaks: Sequence[float] = (), dark: bool = False) -> None:
@@ -559,6 +636,14 @@ class ProfileView(tk.Canvas):
         if new == self._found:
             return
         self._found = new
+        self.draw()
+        self._notify()
+
+    def set_found_visible(self, on: bool) -> None:
+        on = bool(on)
+        if on == self._found_on:
+            return
+        self._found_on = on
         self.draw()
         self._notify()
 
@@ -599,7 +684,7 @@ class ProfileView(tk.Canvas):
         mk = self._marks
         return {"n": 0 if self._vals is None else len(self._vals), "peaks": len(self._peaks),
                 "ticks": len(self._ticks), "off": sum(1 for v in self._tick_off if v), "picked": self._picked,
-                "found": [sum(1 for _p, s in self._found if s == k) for k in (0, 1, 2)],
+                "found": [sum(1 for _p, s in self._found if s == k) for k in (0, 1, 2)], "found_on": self._found_on,
                 "note": self._note if self._vals is None else "",
                 "marks": None if mk is None else {"use": len(mk["use"]), "other": len(mk["other"]),
                                                   "lost": len(mk["lost"]), "point": mk["point"],
@@ -619,12 +704,55 @@ class ProfileView(tk.Canvas):
             return None
         return a, b + off, lo, hi, (plot[0] + off, plot[1] + off)
 
+    # ---------------------------------------------------------------------------------------------- drawing (W15 I)
+    def flush(self) -> None:
+        """Draw the fine picture now when only a preview is on screen (the drag rested; tests and captures call it)."""
+        if self._fine_id is not None or self._scale_drawn != PROFILE_SS:
+            self._cancel_fine()
+            self._draw_now(PROFILE_SS)
+
+    def _cancel_fine(self) -> None:
+        if self._fine_id is not None:
+            try:
+                self.after_cancel(self._fine_id)
+            except tk.TclError:
+                pass
+            self._fine_id = None
+
+    def _fine(self) -> None:
+        self._fine_id = None
+        self._draw_now(PROFILE_SS)
+
     def draw(self) -> None:
+        """The profile, drawn at once in full when the last draw is old; during a burst (a drag, a resize, the page setting
+        a dozen things) a cheap preview (no supersampling) and the fine picture once the burst rests."""
+        now = time.perf_counter()
+        burst = (now - self._t_last) * 1000.0 < BURST_MS
+        self._t_last = now
+        self._cancel_fine()
+        if not burst:
+            self._draw_now(PROFILE_SS)
+            return
+        self._draw_now(1)
         try:
-            self.delete("all")
+            self._fine_id = self.after(FINE_MS, self._fine)
+        except tk.TclError:
+            self._fine_id = None
+
+    def _clear(self) -> None:
+        self.delete("all")
+        self._photo = None
+
+    def _draw_now(self, scale: int) -> None:
+        t0 = time.perf_counter()
+        try:
+            self._clear()
             w, h = self.winfo_width(), self.winfo_height()
         except tk.TclError:
             return
+        self._scale_drawn = scale
+        self.axis_ticks_drawn = 0
+        self._marks_drawn = {"use": 0, "other": 0, "lost": 0}
         if w < 4 or h < 4:
             return
         self.draws += 1
@@ -636,119 +764,223 @@ class ProfileView(tk.Canvas):
                 else:
                     self.create_text(w / 2, h / 2, text=self._note, fill="#6b7785")
             return
+        img = self._paint(scale, w, h, m)
+        if img is None:
+            return
+        from PIL import ImageTk
+        self._photo = ImageTk.PhotoImage(img, master=self)
+        self.create_image(0, 0, image=self._photo, anchor="nw")
+        self.last_ms = (time.perf_counter() - t0) * 1000.0
+
+    def _paint(self, scale: int, w: int, h: int, m: tuple) -> Any:
+        """The whole profile as one Pillow image of the canvas's size: drawn at `scale` times and reduced (antialiased).
+        Along the image's axis a sample's pixel u is at a * u + b (the image's own mapping, so the curve stays on its
+        rows / columns at every zoom and pan); the value runs from the image's side outward (y) or up from the bottom (x)."""
         import numpy as np
+        from PIL import Image
+        from semlab.plot.core import _PilPainter
+        from semlab.ui import profile_save as ps
+        from semlab.ui import theme
         a, b, lo, hi, plot = m
         v = np.asarray(self._vals, dtype=np.float64)
-        u = self._start + np.arange(len(v), dtype=np.float64)
+        n = len(v)
+        u = self._start + np.arange(n, dtype=np.float64)
         keep = (u >= lo - 1) & (u <= hi + 1) & np.isfinite(v)
-        if not keep.any():
-            return
-        uu, vv = u[keep], v[keep]
-        if len(uu) > 2000:          # a 2048 px profile zoomed out: every other sample is under a pixel
-            step = int(len(uu) // 2000) + 1
-            uu, vv = uu[::step], vv[::step]
-        span = (w if self.axis == "y" else h) - 18
-        vmin, vmax = float(np.min(vv)), float(np.max(vv))
-        rng = (vmax - vmin) or 1.0
-        t = (vv - vmin) / rng
-        if self.axis == "y":
-            vc = 14 + t * span                     # the values from the image side (left) outward
-            ac = a * uu + b
-            pts = np.column_stack([vc, ac]).ravel().tolist()
+        k = max(1.0, theme.px(100) / 100.0)
+        big = self.numbers
+        p = _PilPainter(w, h, scale=scale, bg="#ffffff", k=k)
+        S = float(scale)
+        horiz = self.axis == "x"                     # an x profile runs along the image's columns: along is the canvas x
+
+        def xy(al: Any, va: Any) -> Any:
+            return (al, va) if horiz else (va, al)
+
+        # the value's canvas range: v0 at the minimum, v1 at the maximum
+        if horiz:
+            v0, v1 = h - (16 * k if big else 4), 14 * k
         else:
-            vc = h - 4 - t * span                   # up from the bottom
-            ac = a * uu + b
-            pts = np.column_stack([ac, vc]).ravel().tolist()
-        if len(pts) >= 4:
-            self.create_line(*pts, fill=LINE, width=1)
-        # the peaks (the structures; a dark profile's peaks are its minima)
-        for c in self._peaks:
-            if not lo - 1 <= c <= hi + 1:
-                continue
-            j = int(round(c - self._start))
-            val = float(v[j]) if 0 <= j < len(v) else vmin
-            tv = (val - vmin) / rng
-            if self.axis == "y":
-                x, y = 14 + tv * span, a * c + b
-                self.create_polygon(x + 5, y - 3, x + 5, y + 3, x + 1, y, fill=PEAK, outline="")
-            else:
-                x, y = a * c + b, h - 4 - tv * span
-                self.create_polygon(x - 3, y - 5, x + 3, y - 5, x, y - 1, fill=PEAK, outline="")
-        self._draw_found(lo, hi, a, b, w, h)
-        self._draw_marks(v, lo, hi, a, b, w, h, vmin, rng, span)
+            v0, v1 = 14.0, w - (26 * k if big else 4)
+        n_vis = int(keep.sum())
+        if n_vis:
+            vv = v[keep]
+            vmin, vmax = float(vv.min()), float(vv.max())
+        else:
+            vmin, vmax = 0.0, 1.0
+        rng = (vmax - vmin) or 1.0
+
+        def V(val: Any) -> Any:
+            return v0 + (np.asarray(val, dtype=np.float64) - vmin) / rng * (v1 - v0)
+
+        p0, p1 = min(plot), max(plot)
+        d = p.draw
+        # the range outside the ROI (the profile covers only the ROI) is shaded
+        s0, s1 = a * (self._start - 0.5) + b, a * (self._start + n - 0.5) + b
+        s0, s1 = min(s0, s1), max(s0, s1)
+        for x0, x1 in ((p0, min(s0, p1)), (max(s1, p0), p1)):
+            if x1 > x0:
+                bx0, by0 = xy(x0, 0)
+                bx1, by1 = xy(x1, h if horiz else w)
+                p.rect(bx0, by0, bx1, by1, fill=SHADE)
+        # the grid at the value ticks, the baseline at the minimum
+        nt = 5 if big else 3
+        ticks = nice_ticks(vmin, vmax, nt) if n_vis else []
+        step = (ticks[1] - ticks[0]) if len(ticks) > 1 else 1.0
+        for t in ticks:
+            c = float(V(t))
+            x0, y0 = xy(p0, c)
+            x1, y1 = xy(p1, c)
+            p.line([x0, y0, x1, y1], GRID, 1.0, capstyle="butt")
+        bx0, by0 = xy(p0, v0)
+        bx1, by1 = xy(p1, v0)
+        p.line([bx0, by0, bx1, by1], BASE, 1.0, capstyle="butt")
+        # the curve: a polyline through the samples; more samples than pixels: the minimum and maximum of each pixel
+        if n_vis >= 2:
+            uu, vals = u[keep], v[keep]
+            al = a * uu + b
+            if a < 0:
+                al, vals = al[::-1], vals[::-1]
+            if abs(a) < 1.0 and len(al) > 2:
+                cell = np.floor(al).astype(np.int64)
+                starts = np.concatenate(([0], np.flatnonzero(np.diff(cell)) + 1))
+                ends = np.concatenate((starts[1:], [len(al)])) - 1
+                mn, mx = np.minimum.reduceat(vals, starts), np.maximum.reduceat(vals, starts)
+                rising = vals[ends] >= vals[starts]
+                first = np.where(rising, mn, mx)
+                last = np.where(rising, mx, mn)
+                cx = cell[starts] + 0.5
+                al = np.repeat(cx, 2)
+                vals = np.column_stack([first, last]).ravel()
+            va = V(vals)
+            pts = np.column_stack(xy(al * S, va * S)).ravel().tolist()
+            wpx = max(1, int(round(CURVE_W * k * S)))
+            if len(pts) >= 4:
+                d.line(pts, fill=CURVE, width=wpx)
         # the csv's rows (or columns) as ticks on the side of the image
         for c, off in zip(self._ticks, self._tick_off):
             if not lo - 1 <= c <= hi + 1:
                 continue
-            col = TICK_OFF if off else TICK_ON
-            if self.axis == "y":
-                y = a * c + b
-                self.create_line(0, y, 10, y, fill=col, width=2)
-            else:
-                x = a * c + b
-                self.create_line(x, 0, x, 10, fill=col, width=2)
-        if self._picked is not None and lo - 1 <= self._picked <= hi + 1:
-            if self.axis == "y":
-                y = a * self._picked + b
-                self.create_line(0, y, w, y, fill=PICK, width=2)
-            else:
-                x = a * self._picked + b
-                self.create_line(x, 0, x, h, fill=PICK, width=2)
-
-    def _draw_found(self, lo: float, hi: float, a: float, b: float, w: int, h: int) -> None:
-        for c, st in self._found:
+            x0, y0 = xy(a * c + b, 0)
+            x1, y1 = xy(a * c + b, 10 * k)
+            p.line([x0, y0, x1, y1], TICK_OFF if off else TICK_ON, 2.0, capstyle="butt")
+        # what the fit found: a thin line across the profile at each, in the look of its status
+        for c, st in (self._found if self._found_on else []):
             if not lo - 1 <= c <= hi + 1:
                 continue
-            col, width, dashed = FOUND_LOOK[st]
-            kw = {"dash": (4, 3)} if dashed else {}
-            if self.axis == "y":
-                y = a * c + b
-                self.create_line(0, y, w, y, fill=col, width=width, **kw)
-            else:
-                x = a * c + b
-                self.create_line(x, 0, x, h, fill=col, width=width, **kw)
+            col, wd, dashed = FOUND_LOOK[st]
+            x0, y0 = xy(a * c + b, min(v0, v1))
+            x1, y1 = xy(a * c + b, max(v0, v1))
+            p.line([x0, y0, x1, y1], col, wd, dash=dashed, capstyle="butt")
+        # the peaks: a mark on the curve at each top (the status look of the image: used filled, left out / not used hollow)
+        if n_vis and self._peaks:
+            fc = np.array([c for c, _s in self._found], dtype=np.float64)
+            fs = [s for _c, s in self._found]
+            for c in self._peaks:
+                if not lo - 1 <= c <= hi + 1:
+                    continue
+                val = float(np.interp(c, u, v))
+                x, y = xy(a * c + b, float(V(val)))
+                st = None
+                if len(fc):
+                    j = int(np.argmin(np.abs(fc - c)))
+                    if abs(fc[j] - c) <= 1.5:
+                        st = fs[j]
+                r = 3.6
+                if st is None:
+                    p.oval(x, y, r, fill=PEAK, outline="#ffffff", width=0.8)
+                elif st == 0:
+                    p.oval(x, y, r, fill=FOUND_LOOK[0][0], outline="#ffffff", width=0.8)
+                else:
+                    p.oval(x, y, r, fill="#ffffff", outline=FOUND_LOOK[st][0], width=1.6)
+        self._paint_marks(p, u, v, xy, V, lo, hi, a, b, ps)
+        if self._picked is not None and lo - 1 <= self._picked <= hi + 1:
+            c = a * self._picked + b
+            x0, y0 = xy(c, 0)
+            x1, y1 = xy(c, h if horiz else w)
+            p.line([x0, y0, x1, y1], PICK, 2.0, capstyle="butt")
+        self._paint_numbers(p, ticks, step, vmin, vmax, V, v0, v1, w, h, k, lo, hi, a, b, big, n_vis)
+        out = p.img
+        if scale > 1:
+            out = out.reduce(scale)
+        return out
 
-    def _draw_marks(self, v: Any, lo: float, hi: float, a: float, b: float, w: int, h: int, vmin: float, rng: float,
-                    span: float) -> None:
+    def _paint_marks(self, p: Any, u: Any, v: Any, xy: Any, V: Any, lo: float, hi: float, a: float, b: float,
+                     ps: Any) -> None:
         """W13: the lines at the point in use (a dot for the peak top, a square for the geometric centre, the colours of the
-        image's markers), at the other point (the same shape, fainter and smaller) and the lines not found (a red cross).
-        Each stands on the curve at its position."""
+        image's markers), at the other point (a larger hollow shape round it) and the lines not found (a cross). Each
+        stands on the curve at its position."""
         import numpy as np
-        from semlab.ui import profile_save as ps
-        self._marks_drawn = {"use": 0, "other": 0, "lost": 0}
         mk = self._marks
         if mk is None:
             return
         point = mk["point"]
         other = "centre" if point == "peak" else "peak"
-        u = self._start + np.arange(len(v), dtype=np.float64)
-        # the other point is a larger hollow ring of its own shape and colour round the filled one (they lie 0.7 px apart on
-        # the fixture: a faint small mark under the other was hidden by it)
         for kind, shape, rgb, r in (("other", "ring" if other == "peak" else "sq_ring", ps.POINT_RGB[other], 5),
-                                    ("use", "dot" if point == "peak" else "square", ps.POINT_RGB[point], 3),
+                                    ("use", "dot" if point == "peak" else "square", ps.POINT_RGB[point], 3.4),
                                     ("lost", "cross", ps.LOST_RGB, 4)):
             col = ps.hex_of(rgb)
             for c in mk[kind]:
                 if not lo - 1 <= c <= hi + 1:
                     continue
-                val = float(np.interp(c, u, v))
-                tv = (val - vmin) / rng
-                if self.axis == "y":
-                    x, y = 14 + tv * span, a * c + b
-                else:
-                    x, y = a * c + b, h - 4 - tv * span
+                x, y = xy(a * c + b, float(V(float(np.interp(c, u, v)))))
                 if shape == "ring":
-                    self.create_oval(x - r, y - r, x + r, y + r, outline=col, width=2)
+                    p.oval(x, y, r, outline=col, width=1.8)
                 elif shape == "sq_ring":
-                    self.create_rectangle(x - r, y - r, x + r, y + r, outline=col, width=2)
+                    p.rect(x - r, y - r, x + r, y + r, outline=col, width=1.8)
                 elif shape == "dot":
-                    self.create_oval(x - r, y - r, x + r, y + r, fill=col, outline="")
+                    p.oval(x, y, r, fill=col, outline="#ffffff", width=0.8)
                 elif shape == "square":
-                    self.create_rectangle(x - r, y - r, x + r, y + r, fill=col, outline="")
+                    p.rect(x - r, y - r, x + r, y + r, fill=col, outline="#ffffff", width=0.8)
                 else:
-                    self.create_line(x - r, y - r, x + r, y + r, fill=col, width=2)
-                    self.create_line(x - r, y + r, x + r, y - r, fill=col, width=2)
+                    p.line([x - r, y - r, x + r, y + r], col, 1.8, capstyle="butt")
+                    p.line([x - r, y + r, x + r, y - r], col, 1.8, capstyle="butt")
                 self._marks_drawn[kind] += 1
+
+    def _paint_numbers(self, p: Any, ticks: List[float], step: float, vmin: float, vmax: float, V: Any, v0: float,
+                       v1: float, w: int, h: int, k: float, lo: float, hi: float, a: float, b: float, big: bool,
+                       n_vis: int) -> None:
+        """The numbers: the Large view's value ticks (and the position axis in image pixels); the small views' minimum and
+        maximum value."""
+        if not n_vis:
+            return
+        horiz = self.axis == "x"
+        ink = NUMBER
+        self.number_texts = []
+        if big:
+            size = 9
+            for t in ticks:
+                c = float(V(t))
+                s = _fmt(t, step)
+                if horiz:
+                    p.line([0, c, 6 * k, c], ink, 1.0, capstyle="butt")
+                    p.text(8 * k, c, s, anchor="w", color=ink, size=size)
+                else:
+                    p.line([c, h - 13 * k, c, h - 8 * k], ink, 1.0, capstyle="butt")
+                    p.text(c, h - 1, s, anchor="s", color=ink, size=size)
+                self.axis_ticks_drawn += 1
+                self.number_texts.append(s)
+            # the position axis, in image pixels, on the side away from the image
+            pos = nice_ticks(max(0.0, lo), hi, 8)
+            pstep = (pos[1] - pos[0]) if len(pos) > 1 else 1.0
+            for t in pos:
+                c = a * t + b
+                s = _fmt(t, pstep)
+                if horiz:
+                    p.line([c, h - 15 * k, c, h - 11 * k], ink, 1.0, capstyle="butt")
+                    p.text(c, h - 1, s, anchor="s", color=ink, size=8)
+                else:
+                    p.line([w - 24 * k, c, w - 20 * k, c], ink, 1.0, capstyle="butt")
+                    p.text(w - 1, c, s, anchor="e", color=ink, size=8)
+                self.number_texts.append(s)
+            return
+        size = 8
+        lo_s, hi_s = "%.4g" % vmin, "%.4g" % vmax
+        if horiz:
+            spots = ((lo_s, 3 * k, h - 2, "sw"), (hi_s, 3 * k, 2, "nw"))
+        else:
+            spots = ((lo_s, 14 * k, h - 1, "sw"), (hi_s, w - 2, h - 1, "se"))
+        for s, x, y, anc in spots:
+            self.number_texts.append(s)
+            p.text(x, y, s, anchor=anc, color=ink, size=size)
 
     def _released(self, e: Any = None) -> None:
         if e is None or self._click_cb is None:

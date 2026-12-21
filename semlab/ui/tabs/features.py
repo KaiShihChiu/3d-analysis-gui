@@ -424,7 +424,7 @@ class Tab(TabBase):
         fc.body.columnconfigure(0, weight=1)
         fc.body.rowconfigure(0, weight=1)
         self.flist = SearchList(fc.body, checkable=True, extra_title="Location group", height=8,
-                                extra_width=118, extra_tip=self._group_tip,
+                                extra_width=118, extra_tip=self._group_tip, hscroll=True,
                                 on_current=self._feature_clicked, on_checked=self._checked_changed)
         self.flist.grid(row=0, column=0, sticky="nsew")
         self.by_group = tk.BooleanVar(value=True)

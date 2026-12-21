@@ -22,8 +22,10 @@ class SearchList(ttk.Frame):
                  on_checked: Optional[Callable[[List[str]], None]] = None,
                  placeholder: str = "Filter", height: int = 12, extra_width: int = 120,
                  extra_tip: Optional[Callable[[str], Optional[str]]] = None, extra2_title: str = "",
-                 extra2_width: int = 120, on_extra2: Optional[Callable[[str], None]] = None, **kw: Any) -> None:
+                 extra2_width: int = 120, on_extra2: Optional[Callable[[str], None]] = None, hscroll: bool = False,
+                 **kw: Any) -> None:
         super(SearchList, self).__init__(master, **kw)
+        self.hscroll = bool(hscroll)    # W15 H: a bar under the list (always shown) and columns as wide as their content
         self.checkable = checkable
         self.on_current = on_current
         self.on_checked = on_checked
@@ -48,7 +50,11 @@ class SearchList(ttk.Frame):
         self._two = bool(extra2_title)
         cols = ("extra", "extra2") if self._two else ("extra",)
         # with a title the extra column has a header ("Location group": the owner asked what G1 means)
-        self.tree = ttk.Treeview(self, columns=cols, show="tree headings" if extra_title else "tree",
+        holder = self
+        if self.hscroll:
+            from semlab.ui.widgets.hscroll import host
+            holder = self._host = host(self)       # keeps the list's size whatever the names are (W15 H)
+        self.tree = ttk.Treeview(holder, columns=cols, show="tree headings" if extra_title else "tree",
                                  selectmode="browse", height=height)
         self.tree.column("#0", stretch=True, width=200)
         self.tree.column("extra", stretch=False, width=theme.px(extra_width), anchor="w")
@@ -63,10 +69,15 @@ class SearchList(ttk.Frame):
             from semlab.ui.widgets.tooltip import Tooltip
             self._tip = Tooltip(self.tree, lambda e: self._tip_text(e))
         self.tree.tag_configure("muted", foreground=theme.COLORS["muted"])
-        self.tree.grid(row=1, column=0, sticky="nsew")
         sb = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
         sb.grid(row=1, column=1, sticky="ns")
         self.tree.configure(yscrollcommand=sb.set)
+        if self.hscroll:
+            from semlab.ui.widgets.hscroll import seal
+            seal(holder, self.tree)
+            holder.grid(row=1, column=0, sticky="nsew")
+        else:
+            self.tree.grid(row=1, column=0, sticky="nsew")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._selected())
         self.tree.bind("<Button-1>", self._click, add="+")
         self.tree.bind("<space>", lambda e: self._toggle(self._current))
@@ -96,6 +107,18 @@ class SearchList(ttk.Frame):
             self._checked = set()
             self._current = None
         self._rebuild()
+        if self.hscroll:
+            self._fit_columns()
+
+    def _fit_columns(self) -> None:
+        """W15 H: every column as wide as its longest text (all items, not only those the filter shows: typing does not move
+        the columns); the checkbox glyph and its gap come with the label."""
+        from semlab.ui.widgets.hscroll import fit_tree
+        texts = {"#0": [(BOX_OFF + "  " + l) if self.checkable else l for _k, l, _e in self._items],
+                 "extra": [e for _k, _l, e in self._items]}
+        if self._two:
+            texts["extra2"] = list(self._extra2.values())
+        fit_tree(self.tree, texts)
 
     def _label(self, key: str, label: str) -> str:
         if not self.checkable:

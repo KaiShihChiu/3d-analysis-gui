@@ -231,12 +231,13 @@ class LinesMixin(object):
         # the columns' words (E-560): "Columns line up (largest offset 0.5 px)", or which columns sit where
         self.cols_label = CutLabel(p, text="", lines=3)
         self.cols_label.grid(row=6, column=0, sticky="ew")
-        self.dir_label = CutLabel(p, text="", lines=1)
-        self.dir_label.grid(row=7, column=0, sticky="ew")
+        # W15 round 4: the direction's one-line sentence ("csv y: same as the image; csv x: ...") stood over the two
+        # Same / Opposite pairs that say the same: it is their tip now (`dir_text`), the room is the csv plot's
+        self.dir_text = ""
         self.how_label = CutLabel(p, text="", lines=2)
-        self.how_label.grid(row=8, column=0, sticky="ew")
+        self.how_label.grid(row=7, column=0, sticky="ew")
         fr = ttk.Frame(p)
-        fr.grid(row=9, column=0, sticky="ew", pady=(P(2), 0))
+        fr.grid(row=8, column=0, sticky="ew", pady=(P(2), 0))
         ttk.Label(fr, text="csv y").pack(side="left")
         self.diry_seg = Segmented(fr, [("same", "Same"), ("opposite", "Opposite")], value=None,
                                   on_change=lambda v: self.act_set_direction(y=v))
@@ -245,9 +246,10 @@ class LinesMixin(object):
         self.dirx_seg = Segmented(fr, [("same", "Same"), ("opposite", "Opposite")], value=None,
                                   on_change=lambda v: self.act_set_direction(x=v))
         self.dirx_seg.pack(side="left", padx=(P(3), 0))
-        Tooltip(fr, lambda e=None: "Which way the csv's axes run against the image (same: its y grows up the picture, "
-                                   "its x to the right). Told by the program, or by you when it cannot tell.")
-        self._build_advanced(p, 10)
+        Tooltip(fr, lambda e=None: (self.dir_text + "\n" if self.dir_text else "") +
+                "Which way the csv's axes run against the image (same: its y grows up the picture, "
+                "its x to the right). Told by the program, or by you when it cannot tell.")
+        self._build_advanced(p, 9)
 
     def _build_advanced(self, p: Any, row: int) -> None:
         """"Advanced", closed by default: the three constants of the lines refinement, the smoothing of both jobs and the
@@ -546,12 +548,25 @@ class LinesMixin(object):
         except tk.TclError:
             pass
 
+    def _lines_room(self, wide: bool) -> None:
+        """W15 round 4: a wide window (the side column of SIDE_WIDE_MIN) says the columns' words on two lines and the
+        Advanced values on one, and the room goes to the csv positions plot; a narrower column keeps three and two."""
+        if getattr(self, "_room_wide", None) == bool(wide):
+            return
+        self._room_wide = bool(wide)
+        self.cols_label.set_lines(2 if wide else 3)
+        self.adv_summary.set_lines(1 if wide else 2)
+
     def _adv_words(self) -> str:
+        """The Advanced header: what differs from the defaults (the opened view has every value), then the x pitch."""
         a = self.adv
         dflt = dict((k, d) for k, _l, d, _lo, _hi in ADV_FIELDS)
-        parts = ["%s %s" % (ADV_WORDS[k], dflt[k] if a[k] is None else "%g" % a[k])
-                 for k in ("min_match", "min_amp", "centre_level")]
-        parts.append("smoothing %s" % ("none" if a["smooth_px"] is None else "%g px" % a["smooth_px"]))
+        parts = ["%s %s" % (ADV_WORDS[k], "%g" % a[k]) for k in ("min_match", "min_amp", "centre_level")
+                 if a[k] is not None and float(a[k]) != float(dflt[k])]
+        if a["smooth_px"] is not None:
+            parts.append("smoothing %g px" % a["smooth_px"])
+        if not parts:
+            parts = ["defaults"]
         if a["x_pitch"] is not None:
             parts.append("x pitch %g px (typed)" % a["x_pitch"])
         elif self._pitch_used() is not None:
@@ -622,6 +637,11 @@ class LinesMixin(object):
         bodies = []
         for w in self.lines_warn:
             b = re.sub(r"^site \d+: ", "", str(w)).strip()
+            if getattr(self, "_room_wide", False):
+                # the wide window gives the sentence two lines (round 4): its asides ("one too few", the rule of the run
+                # that is used) go; the numbers and what happens to the rows stay
+                b = re.sub(r"\s*\([^()]*\)", "", b)
+                b = re.sub(r"the ([xy]) profile of the ROI shows", r"the ROI's \1 profile shows", b)
             if b not in bodies:
                 bodies.append(b)
         return bodies[0] if len(bodies) == 1 else " ".join(str(w) for w in self.lines_warn)
@@ -903,6 +923,8 @@ class LinesMixin(object):
         out = []
         if self.choice_stale:
             out.append(self.choice_stale)           # W15: what is stored was made under another choice: fit again
+        if self.choice_gone():
+            out.append(self.choice_gone())
         if self.message:
             out.append(self.message)
         d = self.data
@@ -1318,22 +1340,24 @@ class LinesMixin(object):
             else:
                 self.prop_words = ""
             self.copy_label.configure(text=self._lines_note())
-            self.counts_label.configure(text=self.lines_count_words.strip(),
-                                        style="TLabel" if self.lines_count_ok else "Error.TLabel")
+            # W15 J2: red only when the user must act (fewer found than asked, not yet accepted by "Use anyway"); more lines
+            # than rows is no error and is said in the normal ink
+            act = (not self.lines_count_ok) and self.found_pending is not None
+            self.counts_label.configure(text=self.lines_count_words.strip(), style="Error.TLabel" if act else "TLabel")
             # the next line: the columns' words, or (a count that does not hold) what the counts say, once, in red
             if self.lines_count_ok:
                 self.cols_label.configure(text=self._columns_words(), style="TLabel")
             else:
-                self.cols_label.configure(text=self._warn_words(), style="Error.TLabel")
+                self.cols_label.configure(text=self._warn_words(), style="Error.TLabel" if act else "TLabel")
             self._adv_shown()
             d = self.direction
             if d is None:
-                self.dir_label.configure(text="Direction: not decided yet (Propose lines decides it)")
+                self.dir_text = "Direction: not decided yet (Propose lines decides it)"
                 self.how_label.configure(text=getattr(self, "how_note", ""))
                 self.diry_seg.set(None)
                 self.dirx_seg.set(None)
             else:
-                self.dir_label.configure(text=pj.direction_line(d))
+                self.dir_text = pj.direction_line(d)
                 self.how_label.configure(text=pj.direction_how(d))
                 self.diry_seg.set(("same" if d.sign_y < 0 else "opposite") if d.decided_y else None)
                 self.dirx_seg.set(("same" if d.sign_x > 0 else "opposite") if d.decided_x else None)
@@ -1460,7 +1484,7 @@ class LinesMixin(object):
             "direction": None if d is None else {"sign_y": d.sign_y, "sign_x": d.sign_x, "decided_y": d.decided_y,
                                                  "decided_x": d.decided_x, "by": d.by, "check": d.check,
                                                  "scores": dict(d.scores or {})},
-            "direction_line": self.dir_label.whole_text, "direction_how": self.how_label.whole_text,
+            "direction_line": self.dir_text, "direction_how": self.how_label.whole_text,
             "direction_buttons": (self.diry_seg.value, self.dirx_seg.value),
             "columns_words": self.cols_label.whole_text, "columns_kept": None if m is None else m.get("columns"),
             "advanced": {"open": self.adv_open, "values": dict(self.adv), "fields": dict(
@@ -1470,6 +1494,8 @@ class LinesMixin(object):
                 "args_kept": None if m is None else m.get("args")},
             "check": self.check, "check_choices": list(self.check_choices),
             "counts": self.lines_count_words, "counts_ok": self.lines_count_ok, "counts_shown": self.counts_label.whole_text,
+            "counts_red": str(self.counts_label.cget("style")) == "Error.TLabel",
+            "cols_red": str(self.cols_label.cget("style")) == "Error.TLabel",
             "fit": None if self.lines_fit is None else {"sites": len(self.lines_fit.sites),
                                                         "counts_ok": bool(self.lines_fit.counts_ok),
                                                         "placed_all": bool(self.lines_fit.placed_all)},

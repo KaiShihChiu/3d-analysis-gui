@@ -17,7 +17,6 @@ from typing import Any, Dict, Optional
 
 from semlab.ui import placing_jobs as pj
 from semlab.ui import theme
-from semlab.ui.widgets.cutlabel import CutLabel
 from semlab.ui.widgets.tooltip import Tooltip
 
 
@@ -38,17 +37,33 @@ class ChoiceMixin(object):
         row.grid(row=1, column=0, sticky="ew", pady=(P(2), 0))
         ttk.Label(row, text="Positions of").pack(side="left")
         self.feat_var = tk.StringVar(value="")
-        self.feat_cb = ttk.Combobox(row, textvariable=self.feat_var, state="readonly", width=16)
-        self.feat_cb.pack(side="left", fill="x", expand=True, padx=(P(3), 0))
+        self.feat_cb = ttk.Combobox(row, textvariable=self.feat_var, state="readonly", width=12)
+        self.feat_cb.pack(side="left", fill="x", expand=True, padx=(P(3), P(6)))
         self.feat_cb.bind("<<ComboboxSelected>>", lambda e=None: self.act_set_positions_feature(self.feat_var.get()))
         Tooltip(self.feat_cb, lambda e=None: self._feat_tip())
+        # W15 round 4: in a wide window the check box stands in the picker's row (the plot has the rows that were its), its
+        # words in the tip; the narrow column has no room for both and gives it a row of its own (`_pick_room`)
         self.lone_var = tk.BooleanVar(value=True)
-        self.lone_cb = ttk.Checkbutton(host, text="Leave out rows / columns of one point", variable=self.lone_var,
+        self.lone_cb = ttk.Checkbutton(host, text="Leave out lone points", variable=self.lone_var,
                                        command=lambda: self.act_set_lone(self.lone_var.get()))
-        self.lone_cb.grid(row=2, column=0, sticky="w")
+        self._pick_host, self._pick_wide = host, None
+        self._pick_room(True)
         Tooltip(self.lone_cb, lambda e=None: self._lone_tip())
-        self.lone_label = CutLabel(host, text="", lines=1)
-        self.lone_label.grid(row=3, column=0, sticky="ew")
+
+    def _pick_room(self, wide: bool) -> None:
+        """Wide: the check box is in the picker's row. Narrow: under it, a row of its own (a row of the cell, so the plot
+        has less there)."""
+        wide = bool(wide)
+        if wide == self._pick_wide:
+            return
+        self._pick_wide = wide
+        cb = self.lone_cb
+        cb.pack_forget()
+        cb.grid_forget()
+        if wide:
+            cb.pack(in_=self.pick_row, side="left")
+        else:
+            cb.grid(in_=self._pick_host, row=2, column=0, sticky="w")
 
     def _feat_tip(self) -> str:
         ch = self.choice
@@ -64,9 +79,11 @@ class ChoiceMixin(object):
         return out
 
     def _lone_tip(self) -> str:
-        out = ("A row (or column) of the grid that holds one point while the others hold every column (a site average "
-               "written at the site's centre) is left out, and the rows and columns are numbered on what stays. The "
-               "points left out are drawn faint in the plot.")
+        out = ("Leave out rows / columns of one point. A row (or column) of the grid that holds one point while the "
+               "others hold every column (a site average written at the site's centre) is left out, and the rows and "
+               "columns are numbered on what stays. The points left out are drawn faint in the plot.")
+        if self.lone_n:
+            out += " Now: %d point%s left out." % (self.lone_n, "" if self.lone_n == 1 else "s")
         if self.lone_note:
             out += " " + self.lone_note
         return out
@@ -106,19 +123,25 @@ class ChoiceMixin(object):
             on = ch is not None and self.did is not None
             self.feat_cb.state(["!disabled", "readonly"] if on and ch["features"] else ["disabled"])
             self.lone_cb.state(["!disabled"] if on and ch["features"] else ["disabled"])
-            self.lone_label.configure(text=self.choice_text())
         except tk.TclError:
             pass
 
+    def choice_gone(self) -> str:
+        """The feature kept is not in the csv: the program's choice stands (said under the views with the stale words)."""
+        if self.choice is not None and self.choice["gone"]:
+            return "The feature kept (%s) is not in the csv: %s stands." % (self.choice["stored"] or "none",
+                                                                             self.choice["feature"] or "the structure group")
+        return ""
+
     def choice_text(self) -> str:
-        """The sentence under the position plot: what is stored was made under another choice (fit again), then what the
-        grid read left out of the rows and columns."""
+        """What the choice says besides the picker (W15 round 4: no row of its own under the plot; the words under the
+        views carry the first two, the check box's tip the third): what is stored was made under another choice (fit
+        again), the feature kept is gone, what the grid read left out of the rows and columns."""
         parts = []
         if self.choice_stale:
             parts.append("What is stored was made under another choice: fit again.")
-        if self.choice is not None and self.choice["gone"]:
-            parts.append("The feature kept (%s) is not in the csv: %s stands." % (self.choice["stored"] or "none",
-                                                                                 self.choice["feature"] or "the structure group"))
+        if self.choice_gone():
+            parts.append(self.choice_gone())
         if self.lone_n:
             # the data layer's sentence is a tip on the check box (it is two lines long); the plot's has the count
             parts.append("%d point%s left out (faint): rows / columns of one point." % (
@@ -176,6 +199,6 @@ class ChoiceMixin(object):
                 "gone": None if ch is None else ch["gone"],
                 "labels": list(self.choice_labels), "picked": self.feat_var.get(), "check_box": bool(self.lone_var.get()),
                 "enabled": [not self.feat_cb.instate(["disabled"]), not self.lone_cb.instate(["disabled"])],
-                "note": self.lone_label.whole_text, "note_shown": self.lone_label.shown_text(),
-                "note_cut": self.lone_label.is_cut(), "stale": self.choice_stale, "lone_note": self.lone_note,
+                "note": self.choice_text(), "gone_said": self.choice_gone(), "tip": self._lone_tip(),
+                "stale": self.choice_stale, "lone_note": self.lone_note, "lone_n": self.lone_n,
                 "kw": None if ch is None else dict(ch["kw"]), "plot_title": self.pos_title}

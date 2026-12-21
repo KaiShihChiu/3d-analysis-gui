@@ -953,7 +953,7 @@ class Tab(TabBase):
         self.suggestions = []       # type: List[Dict[str, Any]]
         self.suggest_buttons = []   # type: List[Any]
         self.flist = SearchList(fe, checkable=False, height=3, on_current=self._feature_clicked,
-                                extra_title="Location group", extra_width=118, extra_tip=self._group_tip)
+                                extra_title="Location group", extra_width=118, extra_tip=self._group_tip, hscroll=True)
         self.flist.grid(row=1, column=0, sticky="nsew")
         self.opt_vars = {}          # type: Dict[str, Any]
         # 4 Candidates is built first so that the search options (what the candidates come from) sit in

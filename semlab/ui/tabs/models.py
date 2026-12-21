@@ -352,6 +352,7 @@ class Tab(TabBase):
         self.models = rows
         self.list_table.set_rows([[r["name"], "v%d" % r["shown"], mj.STAGE_WORDS.get(r["stage"], r["stage"]),
                                    _f(r["rmse"])] for r in rows])
+        self.list_table.fit_columns(sample=1000, grow_only=True)       # W15 H: as wide as the longest name; the bar scrolls
         names = [r["name"] for r in rows]
         if self.sel_name in names:
             self.list_table.select([names.index(self.sel_name)])

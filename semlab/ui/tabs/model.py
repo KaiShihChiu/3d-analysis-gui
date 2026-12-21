@@ -99,6 +99,7 @@ from semlab.ui.tabs.base import TabBase
 from semlab.ui.tabs.posfeat_page import short_name, short_text
 from semlab.ui.widgets.card import Card, card_gap, card_pad, grid_card
 from semlab.ui.widgets.cutlabel import CutLabel
+from semlab.ui.widgets.hscroll import fit_tree, host, seal
 from semlab.ui.widgets.onerender import title_of
 from semlab.ui.widgets.radius import draw_run_radius
 from semlab.ui.widgets.searchlist import SearchList
@@ -321,7 +322,9 @@ class Tab(TabBase):
         td = ttk.Frame(b)
         td.grid(row=4, column=0, sticky="ew", pady=(P(4), 0))
         td.columnconfigure(0, weight=1)
-        self.train_tree = ttk.Treeview(td, columns=("csv", "tem", "aligned", "rows", "use"), show="tree headings",
+        # W15 H: built in a host (a long wafer or csv name widens its column, never the setup column) with the bar under it
+        th = self.train_host = host(td)
+        self.train_tree = ttk.Treeview(th, columns=("csv", "tem", "aligned", "rows", "use"), show="tree headings",
                                        selectmode="none", height=3)
         for col, text, w, anchor in (("#0", "Wafer", TRAIN_WAFER_W, "w"), ("csv", "csv", TRAIN_CSV_W, "w"),
                                      ("tem", "TEM dies", 70, "e"), ("aligned", "Aligned", 66, "e"), ("rows", "Rows", 48, "e"),
@@ -329,7 +332,8 @@ class Tab(TabBase):
             self.train_tree.heading(col, text=text, anchor=anchor)
             # the Wafer column takes free room too: its cell is the one read first
             self.train_tree.column(col, width=P(w), anchor=anchor, stretch=col in ("#0", "csv"))
-        self.train_tree.grid(row=0, column=0, sticky="ew")
+        seal(th, self.train_tree)
+        th.grid(row=0, column=0, sticky="ew")
         tsb = self.train_sb = ttk.Scrollbar(td, orient="vertical", command=self.train_tree.yview)
         tsb.grid(row=0, column=1, sticky="ns")
         self.train_tree.configure(yscrollcommand=tsb.set)
@@ -364,7 +368,8 @@ class Tab(TabBase):
         # other positions enters as the site's mean, and its "align it" link opens the Alignment tab on it
         self.pool_list = SearchList(fe, checkable=True, height=4, on_checked=lambda keys: self._pool_changed(),
                                     extra_title="Location group", extra_width=118, extra_tip=self._group_tip,
-                                    extra2_title="Enters as", extra2_width=170, on_extra2=self._enters_clicked)
+                                    extra2_title="Enters as", extra2_width=170, on_extra2=self._enters_clicked,
+                                    hscroll=True)
         self.pool_list.grid(row=1, column=0, sticky="nsew", pady=(P(2), 0))
         # ui.md 7: a saved image feature set enters beside the SEM features, one value per site
         # beside the filter box (W4-ui-budgets: its own line left the feature table 3 rows at 1280x775)
@@ -1367,8 +1372,7 @@ class Tab(TabBase):
         level = self.setup["level"]
         n_d = n_w = n_r = n_pred = 0
         self._train_whole = {}           # type: Dict[str, Any]   iid -> (wafer, its name, its csv's name), whole
-        wafer_room = max(theme.px(40), int(t.column("#0", "width")) - theme.px(24))     # less the tree's indent
-        csv_room = max(theme.px(30), int(t.column("csv", "width")) - theme.px(8))
+        shown_names, shown_csv = [], []     # W15 H: whole names; the columns are as wide as the longest, the bar scrolls
         for i, r in enumerate(rows):
             w = tuple(r["wafer"])
             ready = r["dies_tem"] > 0 and (r["aligned"] or level == "DIE")
@@ -1380,15 +1384,17 @@ class Tab(TabBase):
             name = wafer_label(*w)
             src = csv_label(name=r["source"]) if r["source"] else r["source"]
             self._train_whole[str(i)] = (w, name, src)
-            t.insert("", "end", iid=str(i), text=ellipsize_words(name, wafer_room, more=" …"),
-                     values=(ellipsize_words(str(src or ""), csv_room, more=" …"), r["dies_tem"], aligned, nrows,
-                             (OK_MARK if use else "") if ready else "-"))
+            shown_names.append(name)
+            shown_csv.append(str(src or ""))
+            t.insert("", "end", iid=str(i), text=name,
+                     values=(str(src or ""), r["dies_tem"], aligned, nrows, (OK_MARK if use else "") if ready else "-"))
             if use:
                 n_d += r["dies_tem"]
                 n_w += 1
                 n_r += nrows
             if not r["dies_tem"]:
                 n_pred += 1
+        fit_tree(t, {"#0": shown_names, "csv": shown_csv})
         if not rows:
             # a context change empties the table until the new facts come: its height and columns stay, or the
             # whole setup column was laid out twice, 28-37 ms of Tk in the first paint of each care-area or Rows
@@ -1417,9 +1423,9 @@ class Tab(TabBase):
     def _fit_train(self) -> None:
         shown = self._train_shown()
         self.train_btn.configure(text="Hide wafers" if shown else "Show wafers")
-        if shown == bool(self.train_tree.winfo_manager()):
+        if shown == bool(self.train_host.winfo_manager()):
             return
-        for w in (self.train_tree, self.train_sb):
+        for w in (self.train_host, self.train_sb):
             if shown:
                 w.grid()
             else:
@@ -3192,7 +3198,7 @@ class Tab(TabBase):
                                "values": list(self.train_tree.item(i, "values"))} for i in self.train_tree.get_children()],
             "training_text": self.train_label.cget("text"),
             # W4-ui-budgets: what the setup column shows (rows wholly in view) and the Training dies columns
-            "training_shown": bool(self.train_tree.winfo_manager()),
+            "training_shown": bool(self.train_host.winfo_manager()),
             "training_columns": self._train_columns_shown(),
             "pool_rows_in_view": _rows_in_view(self.pool_list.tree),
             "scheme_texts": {sc: self.scheme_checks[sc].cget("text") for sc in self.scheme_checks},

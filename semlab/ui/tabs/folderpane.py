@@ -19,6 +19,7 @@ from semlab.ui import placing_jobs as pj
 from semlab.ui import theme
 from semlab.ui.widgets.card import Card
 from semlab.ui.widgets.cutlabel import CutLabel
+from semlab.ui.widgets.hscroll import fit_tree, host, seal
 from semlab.ui.widgets.tooltip import Tooltip
 
 
@@ -103,13 +104,16 @@ class FolderPane(object):
         b = c.body
         b.columnconfigure(0, weight=1)
         b.rowconfigure(0, weight=1)
-        self.ftree = ttk.Treeview(b, columns=("n",), show="tree headings", selectmode="extended", height=5)
+        # W15 H: built in a host that keeps the pane's size: a long folder name makes the column wide, never the pane
+        fh = self.fhost = host(b)
+        self.ftree = ttk.Treeview(fh, columns=("n",), show="tree headings", selectmode="extended", height=5)
         self.ftree.heading("#0", text="Folder")
         self.ftree.heading("n", text="Images")
         self.ftree.column("#0", width=P(100 if self.compact else 170), stretch=True)
         self.ftree.column("n", width=P(60 if self.compact else 60), anchor="e", stretch=False)
         self.ftree.tag_configure("guessed", font=theme_italic())
-        self.ftree.grid(row=0, column=0, sticky="nsew")
+        seal(fh, self.ftree)        # the bar under the list is there from the start (its room is kept); shift + wheel scrolls
+        fh.grid(row=0, column=0, sticky="nsew")
         # the Extract card grows with the channels and the 1280 window is short: three folders already
         # need a scroll there (walk 1280, 2026-12-15)
         fsb = ttk.Scrollbar(b, orient="vertical", command=self.ftree.yview)
@@ -152,6 +156,7 @@ class FolderPane(object):
         for r in ov["folders"]:
             self.ftree.insert("", "end", iid=r["folder"], text=r["label"], values=(r["n"],),
                               tags=("guessed",) if r["guessed"] else ())
+        fit_tree(self.ftree, {"#0": [r["label"] for r in ov["folders"]], "n": [r["n"] for r in ov["folders"]]})
         self._tree_selects([x for x in self.sel_folders if self.ftree.exists(x)])
         self.fill_wafer_boxes(notify=False)
         text = ij.empty_text(ov["n_images"], ov["unmatched"])

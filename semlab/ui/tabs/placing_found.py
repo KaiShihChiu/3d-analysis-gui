@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from semlab.ui import placing_jobs as pj
 from semlab.ui import theme
 from semlab.ui.widgets.cutlabel import CutLabel
+from semlab.ui.widgets.placeview import FOUND_TICK
 from semlab.ui.widgets.tooltip import Tooltip
 
 CLICK_PX = 6.0          # a click this near (screen px) a found line or gap picks it
@@ -129,11 +130,13 @@ class FoundMixin(object):
         for k, b in self.shift_btn.items():
             b.state(["!disabled"] if lines and have else ["disabled"])
         self.anyway_btn.state(["!disabled"] if self.found_pending is not None and not busy else ["disabled"])
+        self.lines_check.state(["!disabled"] if lines else ["disabled"])
 
     # ===================================================================================== clicks
     def _found_near(self, axis: str, u: float, other: Optional[float] = None) -> Optional[int]:
         """The index of the found line (axis 'y') or gap ('x') of the site on screen within a click's reach of the image
-        coordinate `u` along its axis (and, with `other`, inside the range it is drawn over); None when none is."""
+        coordinate `u` along its axis (and, with `other`, inside the range it is drawn over; with the full lines off, inside
+        the reach of the ticks at the ends of what is on screen of that range); None when none is."""
         f = self._found_site()
         if f is None:
             return None
@@ -146,6 +149,13 @@ class FoundMixin(object):
             lo, hi = (xr if axis == "y" else yr)
             if not (lo - tol <= other <= hi + tol):
                 return None
+            if not self.lines_var.get():
+                om = self.img.view_map("x" if axis == "y" else "y")
+                if om is not None and om[0]:
+                    lo, hi = max(lo, float(om[2])), min(hi, float(om[3]))      # what is on screen of the range
+                    reach = (theme.px(FOUND_TICK[0]) + CLICK_PX) / abs(float(om[0]))
+                    if not (other <= lo + reach or other >= hi - reach):
+                        return None
         best, at = tol, None
         for k, px in enumerate(part["px"]):
             dist = abs(float(px) - float(u))
@@ -241,4 +251,5 @@ class FoundMixin(object):
             "q": None if f is None else {"lines": list(f["lines"]["q"]), "gaps": list(f["gaps"]["q"])},
             "buttons": dict((k, not b.instate(["disabled"])) for k, b in self.shift_btn.items()),
             "anyway": not self.anyway_btn.instate(["disabled"]),
+            "visible": bool(self.lines_var.get()), "check_enabled": not self.lines_check.instate(["disabled"]),
         }

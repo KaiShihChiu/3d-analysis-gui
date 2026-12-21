@@ -963,11 +963,30 @@ features" is the main tab after Images (`tabs/imgfeat.py`). Judged at 1920 x 108
   dashed), found but not used (orange, thin). A click leaves one out or takes it back; four arrows shift the comb;
   "Use anyway" goes on when fewer were found than asked. The say is kept with the ROIs and cleared when the
   polarity changes.
-- Known, to be done in W15's last step: the profiles' drawing and the marks on the Large view's projections (brief
-  part I), horizontal scroll bars on the left tables (part H), the Place page's contrast slider is short, the
-  lines over the image are too heavy and cannot be hidden, the counts sentence is red though it is no error, a
-  sentence longer than two lines is cut with no tip. Not tested: the "N runs fit equally" sentence, the say reaching
-  the recipe. Nothing of this section is proved on real images; 2048x1152 was not looked at.
+- The profiles (part I, the owner: "they all look too rough"): the small ones on the page and the Large view's are
+  one drawing, a Pillow picture at 3x reduced - an antialiased curve, the minimum and maximum per screen pixel when
+  there are more samples than pixels, a baseline and light grid, the range outside the ROI shaded, the found peaks
+  marked in the three looks of the image, numbers at the value ticks in the Large view and the minimum and maximum
+  on the small ones. Marks sit within 0.4 px of the image's rows at every zoom and pan. Measured at the Large view's
+  size on a 2000-sample profile: x 13.7 ms median, 19.8 ms at worst; y 7.3 and 8.7 ms (budget: median under 25,
+  worst under 50); a burst draws a cheaper preview first.
+- The found lines are short ticks at the image's two edges and marks on the projections; the "Lines" check box (off
+  by default, part K) draws them across the whole image and the profiles. A click works on a tick or a mark always,
+  and anywhere along a line when they are drawn. The Large view follows the control.
+- The csv positions plot is at least 300 px high and at least a third of the right column at 1920x1080 (part K;
+  519 x 305 as built): the picker and the "Leave out lone points" check box are one row under it (two in a narrow
+  column), the sentence row under it is gone (its words are in the check box's tip and under the image), the
+  direction sentence is the tip of its row, and in a wide window the columns' words take two lines instead of three.
+- Every list in a left pane has a horizontal scroll bar always shown and columns as wide as their content, inside a
+  host sealed to the pane's width so the pane does not grow (part H): Registry Sources, Features, Alignment's
+  feature list, Model's training dies and features pool, Images and Image features Folders, the Recipes table and
+  the Models list. Shift and the wheel scrolls it. Registry Sources no longer cuts a path in the middle.
+- Known: `tests.ui.test_app.StallUnderLoadTest` (switching tabs while jobs run) reads p99 65 to 100 ms against a
+  50 ms budget and one reading of 110.3 failed the outlier rule in a check; measured over 7 runs each, the tree
+  before W15's drawing reads the same, so W15 is not its cause (the old `W4-ui-stall`, which read 63 to 77 ms
+  when it was last looked at: the baseline has drifted). Not tested: the "N runs fit equally" sentence, the say
+  reaching the recipe through a whole recipe run. Nothing of this section is proved on real images; 2048x1152 and
+  1280x775 were checked by numbers only, nobody looked at them; the suite takes about 1190 s.
 
 ### 7.7 What is not built on these pages
 

@@ -184,7 +184,45 @@ Wanted, for `ProfileView` on the page and in the Large view (one drawing code fo
 5. Captures at 1920x1080 of the page and of the Large view (zoomed out and zoomed in on about five lines), put
    beside the W15-findings ones.
 
+## J. What main saw in round 2's captures (builder-ui, with H and I)
+
+1. The found lines over the image are too heavy: thick green lines hide the structures under them
+   (`captures/W15-round2/lines_one_left_out.png`). Thin lines (1 px at 100 %, part transparent or drawn only as short
+   ticks at the image's two edges plus a thin line), the three looks still told apart, and a check box "Lines" in a
+   row that is there to hide them; a click still works where a line is.
+2. The sentence "28 rows of the csv, 30 lines found ..." is red though it is no error now: the normal ink; red only
+   when the user must act (fewer found than asked and not yet accepted).
+3. A sentence longer than its two lines is cut with "...": its full text in a tooltip on the label (every sentence
+   label of the Place page's right side).
+4. The Place page's contrast slider is about 60 px wide: as wide as the corner cell allows (at least 110 px), the
+   label under it.
+5. Large view: the marks of the page on its projections (part E asked for them; only the curve is there).
+6. Tests for what round 2 left untested: the "N runs fit equally" sentence, the say reaching the recipe job.
+
 ## Hand-back
 
 For each part: the cause found (with the test that shows it), what changed, what is not proved. Captures viewed by
 main before anything is accepted.
+
+## K. Round 3's two faults the owner named, and the stall the check caught
+
+The owner, after round 3: "the csv positions plot at the top right is squeezed far too small, and the green lines
+are too many and too messy."
+
+1. **The position plot.** Round 2 and 3 took its height for the picker rows (`captures/W15-round3/place_lines_shown.png`:
+   it is about 110 px high and its points are a smudge). It is the one place where the user sees what the csv asks
+   for, so it needs height: at least 300 px at 1920x1080 and at least a third of the right column. Find the room by
+   moving what was put above it (the picker and the check box belong beside the ROI rows or in their own row that
+   already exists), not by making the image smaller: the image area stays at least 1100 px wide. Say in the
+   hand-back what moved and show it in a capture.
+2. **The lines over the image.** Even thin, a line across the whole image for each of 28 rows and 20 columns, with
+   the circles and points on top, hides the picture. Default: short ticks at the image's edges and the marks on the
+   profiles only, no full-width lines; a "Lines" control turns the full lines on when the user wants to check them
+   (keep the clicks working in both states, on the ticks and on the profiles). Three looks (used, left out, not
+   used) stay told apart in both states. A capture of each state.
+3. **The stall the integration check caught** (not the agent's own run): `tests.ui.test_app.StallUnderLoadTest.
+   test_switching_tabs_while_jobs_run_keeps_the_tk_thread_free`, `ui.stall_demo_jobs.p99 = 110.3` against a 50 ms
+   budget, and beyond median + 5 sd of its own 30 quiet readings (limit 102.7), so it is not the old W4-ui-stall
+   noise. Find the cause before changing anything: the new drawing (`placeview._paint`, a Pillow picture at 3x) or
+   the content-fitted trees of part H are the first suspects; measure, say which, and fix it so the check passes on
+   a quiet machine. Do not raise the budget.

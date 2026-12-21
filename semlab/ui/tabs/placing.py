@@ -260,7 +260,9 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
         self.img.on_drag(self._dragged)
         self.img.on_roi(self._roi_drawn)
         self.img.on_hover(self._image_hover)
-        self.yprof = ProfileView(views, "y", self.img, on_click=self._row_clicked, thickness=P(64))
+        # W15 J4: the corner below this column holds the contrast slider, at least 110 px wide: so is the column (the views
+        # keep their 1100 px together; the image gives the difference)
+        self.yprof = ProfileView(views, "y", self.img, on_click=self._row_clicked, thickness=max(P(64), 110))
         self.yprof.grid(row=0, column=1, sticky="ns", padx=(P(2), 0))
         self.xprof = ProfileView(views, "x", self.img, on_click=self._col_clicked, thickness=P(48))
         self.xprof.grid(row=1, column=0, sticky="ew", pady=(P(2), 0))
@@ -272,7 +274,7 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
         self.corner.columnconfigure(0, weight=1)
         from semlab.ui.widgets.rangeslider import RangeSlider
         self.contrast_slider = RangeSlider(self.corner, 0.0, 100.0, self.contrast[0], self.contrast[1],
-                                           on_change=self._contrast_moved, width=P(60))
+                                           on_change=self._contrast_moved, width=max(P(60), 110))
         self.contrast_slider.grid(row=0, column=0, sticky="ew", pady=(P(2), 0))
         self.contrast_label = ttk.Label(self.corner, text="1 - 99 %", style="Muted.TLabel", anchor="center")
         self.contrast_label.grid(row=1, column=0, sticky="ew")
@@ -343,6 +345,15 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
         self.large_btn = ttk.Button(act, text="Large view...", width=-4, command=lambda: self.act_large_view())
         self.large_btn.pack(side="left", padx=(P(6), 0))
         Tooltip(self.large_btn, lambda e=None: "The image and its two projections in a window of their own (it follows this page)")
+        # W15 round 4: the found lines stand as short ticks at the image's edges and as marks on the projections; this
+        # draws them across the whole image (and across the projections) too. Clicks work in both states.
+        self.lines_var = tk.BooleanVar(value=False)         # round 4: off, the ticks at the image's edges and the marks stand
+        self.lines_check = ttk.Checkbutton(act, text="Lines", variable=self.lines_var, style="TCheckbutton",
+                                           command=lambda: self.act_show_lines(self.lines_var.get()))
+        self.lines_check.pack(side="left", padx=(P(6), 0))
+        Tooltip(self.lines_check, lambda e=None: "Draw the lines and gaps the fit found across the whole image and its "
+                                                 "projections (off: short ticks at the image's edges and the marks on "
+                                                 "the projections; a click on a tick or a mark works either way)")
         # D-59 point 3: the stored placement's words and the proof's words are two lines of their own, conclusions in the
         # normal text colour
         two = ttk.Frame(act)
@@ -484,6 +495,8 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
             # row under the image too (W10-ui-polish: the chart of the csv positions is not squeezed)
             wide = self.frame.winfo_width() >= theme.px(SIDE_WIDE_AT)
             want = theme.px(SIDE_WIDE_MIN) if wide else theme.px(300)
+            self._lines_room(wide)
+            self._pick_room(wide)
             if not wide:        # the widest pane's own request: one width for every step, as wide as any needs (not less)
                 for pane in self.panes.values():
                     want = max(want, pane.winfo_reqwidth())
@@ -744,6 +757,16 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
         self.large = LargeView(self.app, self)
         return True
 
+    def act_show_lines(self, on: Optional[bool] = None) -> bool:
+        """W15 round 4: draw the found lines and gaps across the whole image and its projections, or only as ticks at the
+        image's edges and marks on the projections (None: the other way)."""
+        on = (not self.lines_var.get()) if on is None else bool(on)
+        self.lines_var.set(on)
+        self.img.set_found_visible(on)
+        self.yprof.set_found_visible(on)
+        self.xprof.set_found_visible(on)
+        return True
+
     def act_close_large_view(self) -> bool:
         lv = self.large
         if lv is None:
@@ -877,6 +900,8 @@ class PlacePage(LinesMixin, FoundMixin, ChoiceMixin, SaveMixin, object):
             return
         if self.choice_stale:
             lines.append(self.choice_stale)         # W15: what is stored was made under another choice: fit again
+        if self.choice_gone():
+            lines.append(self.choice_gone())
         roi = self._roi_sentence()
         if roi:
             lines.append(roi)

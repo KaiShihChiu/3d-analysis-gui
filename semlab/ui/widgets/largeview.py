@@ -9,79 +9,23 @@ on the page. One at a time: the page keeps `page.large`.
 
 The Toplevel is placed by `app.place_window` (cloaked under test, D-18); this module never lifts, focuses or grabs.
 """
-import math
 import tkinter as tk
 from tkinter import ttk
 from typing import Any, Dict, List, Optional
 
 from semlab.ui import theme
+from semlab.ui.widgets.placeview import _fmt, nice_ticks     # noqa: F401  (the ticks are the page's own drawing code)
 
 THICK = 240             # the projections' thickness (px at 100 %): at least 240 px
 SIZE = (1600, 950)      # the window's first size (px at 100 %), the main window's when smaller
 
 
-def nice_ticks(lo: float, hi: float, n: int = 5) -> List[float]:
-    """About `n` round values between `lo` and `hi` (steps of 1, 2 or 5 times a power of ten)."""
-    if not (hi > lo):
-        return [lo]
-    raw = (hi - lo) / float(max(1, n))
-    mag = 10.0 ** math.floor(math.log10(raw))
-    step = next(m * mag for m in (1, 2, 5, 10) if m * mag >= raw)
-    first = math.ceil(lo / step) * step
-    out = []
-    v = first
-    while v <= hi + 1e-9 * step:
-        out.append(round(v, 10))
-        v += step
-    return out
-
-
-def _fmt(v: float, step: float) -> str:
-    """A tick's number: whole when the step is, else with the decimals the step needs."""
-    if step >= 1:
-        return "%d" % int(round(v))
-    return "%.*f" % (max(0, 1 - int(math.floor(math.log10(step)))), v)
-
-
 def large_profile_class() -> Any:
-    """A ProfileView with a value axis (ticks and numbers on the values' own scale); made once."""
+    """The page's ProfileView with the value axis' numbers and the position axis (the same drawing code); made once."""
     from semlab.ui.widgets.placeview import ProfileView
 
     class LargeProfile(ProfileView):
-        def draw(self) -> None:
-            ProfileView.draw(self)
-            self.axis_ticks_drawn = 0
-            try:
-                if self._vals is None or self._map() is None:
-                    return
-                import numpy as np
-                w, h = self.winfo_width(), self.winfo_height()
-                a, b, lo, hi, _plot = self._map()
-                v = np.asarray(self._vals, dtype=np.float64)
-                u = self._start + np.arange(len(v), dtype=np.float64)
-                keep = (u >= lo - 1) & (u <= hi + 1) & np.isfinite(v)
-                if not keep.any() or w < 40 or h < 40:
-                    return
-                vv = v[keep]
-                vmin, vmax = float(vv.min()), float(vv.max())
-                rng = (vmax - vmin) or 1.0
-                span = (w if self.axis == "y" else h) - 18
-                ticks = nice_ticks(vmin, vmax, 5)
-                step = (ticks[1] - ticks[0]) if len(ticks) > 1 else 1.0
-                font = ("TkDefaultFont", 8)
-                for t in ticks:
-                    f = (t - vmin) / rng
-                    if self.axis == "y":
-                        x = 14 + f * span
-                        self.create_line(x, h - 12, x, h - 6, fill="#6b7785")
-                        self.create_text(x, h - 1, text=_fmt(t, step), anchor="s", fill="#6b7785", font=font)
-                    else:
-                        y = h - 4 - f * span
-                        self.create_line(0, y, 6, y, fill="#6b7785")
-                        self.create_text(10, y, text=_fmt(t, step), anchor="w", fill="#6b7785", font=font)
-                    self.axis_ticks_drawn += 1
-            except tk.TclError:
-                return
+        numbers = True
 
     return LargeProfile
 
@@ -151,6 +95,7 @@ class LargeView(object):
             self.img.set_roi_box(getattr(pg.img, "_roi_box", None))
             self.img.set_boxes(pg.img.boxes())
             self.img.set_found(pg.img.found())
+            self.img.set_found_visible(pg.img.found_visible())
             self.yprof.copy_from(pg.yprof)
             self.xprof.copy_from(pg.xprof)
             self.note.configure(text="")

@@ -192,6 +192,15 @@ def guess_unit_nm(frame: Any, image_size: Sequence[int], nm_per_px: float) -> fl
     return float(best)
 
 
+SAY_KEYS = ("leave_out_y", "shift_y", "leave_out_x", "shift_x")
+
+
+def say_kw(args: Dict[str, Any]) -> Dict[str, Any]:
+    """W15: the user's say of the recipe (the lines and gaps left out, the comb shifted) as `CsvJob` takes it, as it is: the
+    keys the recipe holds, none that it does not (a recipe made before the say has none: the fit then decides alone)."""
+    return dict((k, args[k]) for k in SAY_KEYS if k in args)
+
+
 def prepare_job(ctx: Any, ws: Any, name: str, did: int, crop: int, replace_roi_set: bool = True) -> Dict[str, Any]:
     """Put the recipe on csv `did` (`apply_recipe`: its placing ROIs and the care area's ROI set) and build the job
     `apply_to_csv` takes: every site of the care area, its image of the channel (None: the site has none), the check feature's
@@ -272,9 +281,7 @@ def prepare_job(ctx: Any, ws: Any, name: str, did: int, crop: int, replace_roi_s
     for k in ("window", "rounds", "centre_by"):
         if k in extra:
             kw[k] = extra[k]
-    for k in ("leave_out_y", "shift_y", "leave_out_x", "shift_x"):     # W15: the user's say of the recipe, as it is
-        if k in args:
-            kw[k] = args[k]
+    kw.update(say_kw(args))
     csv_name = str(ws.sem_datasets().set_index("id").loc[int(did), "name"])
     job = CsvJob(csv_name, ca, out, size,
                  arithmetic_of(arith_mod), unit_nm, check, RoiSet.from_dict(args["roiset"]), chans, channel, **kw)

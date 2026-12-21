@@ -88,10 +88,11 @@ from semlab.ui.project import WAFER_BY_WORDS
 from semlab.ui.tabs.base import TabBase
 from semlab.ui.tabs.folderpane import csv_choices, link_folders
 from semlab.ui.widgets.card import Card, grid_card
+from semlab.ui.widgets.hscroll import fit_tree, host, seal
 from semlab.ui.widgets.rolelist import KEY_NAMES, MIXED, REQUIRED_NAMES, ROLE_NAMES, RoleList
 from semlab.ui.widgets.segmented import Segmented
 from semlab.ui.widgets.splitter import Splitter
-from semlab.ui.widgets.tooltip import Tooltip, ellipsize_middle
+from semlab.ui.widgets.tooltip import Tooltip
 from semlab.ui.widgets.virtualtable import Column, ColumnSource, VirtualTable
 
 COLLS_MAX_ROWS = 5
@@ -656,12 +657,15 @@ class Tab(TabBase):
         sf = src_card.body
         sf.columnconfigure(0, weight=1)
         sf.rowconfigure(1, weight=1)
-        self.sources = ttk.Treeview(sf, columns=("n",), show="tree", selectmode="browse", height=6)
+        # W15 H: a long path is whole in the list and the bar under it scrolls (it was cut in its middle, the whole in a
+        # tooltip); the list is built in a host that keeps the pane's size whatever the paths are
+        sh = host(sf)
+        self.sources = ttk.Treeview(sh, columns=("n",), show="tree", selectmode="browse", height=6)
         self.sources.column("#0", width=theme.px(200), stretch=True)
         self.sources.column("n", width=theme.px(60), anchor="e", stretch=False)
-        self.sources.grid(row=1, column=0, sticky="nsew")
-        # a long path is cut in its middle to the column's width; the whole path is in a tooltip
-        self.sources.bind("<Configure>", lambda e: self.debounce("sources", 60, self._fit_sources), add="+")
+        seal(sh, self.sources)
+        sh.grid(row=1, column=0, sticky="nsew")
+        self.sources_host = sh
         self.sources_tip = Tooltip(self.sources, self._source_tip)
         b = ttk.Frame(sf)
         b.grid(row=2, column=0, sticky="ew", pady=(theme.px(6), 0))
@@ -796,10 +800,7 @@ class Tab(TabBase):
 
     def _listed(self, d: Dict[str, Any]) -> None:
         self.data = d
-        self.sources.delete(*self.sources.get_children())
-        for s in d["sources"]:
-            self.sources.insert("", "end", iid=str(s["id"]), text=s["path"], values=("{:,}".format(s["n_files"]),))
-        self._fit_sources()
+        self._fill_sources(d["sources"])
         self._fill_files()
         self._image_csv_shown()         # a folder's csv set in the Folders pane: the details say it too (W15 D)
         # the Collections card and the TEM list in a Tk slice of their own: the whole listing held Tk
@@ -857,14 +858,15 @@ class Tab(TabBase):
                     on_error=lambda exc, t: (ended(None), self._say("Summary failed: %s" % exc, "error")),
                     on_cancel=lambda: ended(None))
 
-    def _fit_sources(self) -> None:
-        if self.data is None:
-            return
-        width = int(self.sources.column("#0", "width")) - theme.px(24)     # less the tree's indent
-        for s in self.data["sources"]:
-            iid = str(s["id"])
-            if self.sources.exists(iid):
-                self.sources.item(iid, text=ellipsize_middle(s["path"], width))
+    def _fill_sources(self, sources: Sequence[Dict[str, Any]]) -> None:
+        """The sources, each path whole (W15 H: the column is as wide as the longest path and the bar under the list scrolls
+        over it; it was cut in its middle to the column's width)."""
+        self.sources.delete(*self.sources.get_children())
+        counts = []
+        for s in sources:
+            counts.append("{:,}".format(s["n_files"]))
+            self.sources.insert("", "end", iid=str(s["id"]), text=s["path"], values=(counts[-1],))
+        fit_tree(self.sources, {"#0": [s["path"] for s in sources], "n": counts})
 
     def _source_tip(self, e: Any) -> Optional[str]:
         iid = self.sources.identify_row(e.y)
@@ -876,7 +878,7 @@ class Tab(TabBase):
         return s["path"]
 
     def source_texts(self) -> List[str]:
-        """The source lines as shown (cut in the middle when long)."""
+        """The source lines as shown (the whole paths)."""
         return [self.sources.item(i, "text") for i in self.sources.get_children()]
 
     def _fill_files(self) -> None:

@@ -106,8 +106,7 @@ class RecipePage(object):
                                   empty_text="No recipe yet. Keep as recipe... is offered once this csv has placement, "
                                              "refine and features.", on_select=self._recipe_picked)
         self.table.grid(row=0, column=0, sticky="nsew")
-        self.table.fit_headers()
-        self.table.keep_filled("name")
+        self.table.fit_headers()        # (W15 H: the columns then grow with the rows, `_recipes_done`; the bar under scrolls)
         self.notice = CutLabel(b, text="", lines=2, style="Muted.TLabel")
         self.notice.grid(row=1, column=0, sticky="ew", pady=(P(3), 0))
         self.keep_tip = Tooltip(self.keep_btn, lambda e=None: self._why.get("keep") or None)
@@ -244,6 +243,7 @@ class RecipePage(object):
         self.table.set_rows(ColumnSource([
             [r["name"] for r in rows], [r["at"][:10] for r in rows], [r["from"] for r in rows],
             [r["digest"][:8] for r in rows], ["%d / %d" % (r["n_uses"], r["n_tables"]) for r in rows]]))
+        self.table.fit_columns(sample=1000, grow_only=True)     # W15 H: as wide as the longest name; the bar scrolls
         self.recipe_cb.configure(values=names)
         if self.selected not in names:
             self.selected = names[0] if names else None
