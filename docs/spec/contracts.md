@@ -3502,6 +3502,13 @@ class Chart(tk.Canvas):
 - `LineSeries` (W13) has `marker` (None | "circle" | "square" | "cross" | "diamond"),
   `marker_size` 3.5, `filled` True (False: an outline) and `line` True (False: the symbols alone,
   a marker layer). The legend swatch shows the same symbol. Tests: `tests/plot/test_markers.py`.
+- `LineChart.set_axis_labels(x="", y="", y_right="", y_right_color=None)` (W14): a title for the
+  right axis, rotated beside its ticks, its room counted so the legend stays outside the plot;
+  with no title the plot rectangle is unchanged. `LineSeries(plain=True)` (W14, default False): a
+  context line drawn in exactly its `color` and `width` (not blended toward the background, no
+  marks, no legend entry). In `render_image` a line is never lighter than on the canvas. The
+  suite's Tk roots are made quiet (`tests/plot/_background.py` `install_quiet_tk`): no test
+  window may take the foreground. Tests: `tests/plot/test_right_title.py`.
 - Drawing must hold the budget in `ui.md`: a widget that would create more than 4,000 canvas items
   for its marks draws them into one Pillow image instead and shows that (see `ScatterChart`).
 - Every `set_*` call with empty arrays shows the empty message.

@@ -506,8 +506,20 @@ class ProcessTest(unittest.TestCase):
     def run_py(self, *args):
         import subprocess
         import sys
+        # D-18: a child of a test never takes the foreground. Tk activates the first frame window a
+        # process makes; the gallery's bare `tk.Tk()` took the foreground that way. The gallery child
+        # runs through tests/plot/_gallery_child.py (a quiet root); the others get the same switch and
+        # a STARTUPINFO that asks for no activation, as tests/ui/helpers.py does.
+        env = dict(os.environ)
+        env["SEMLAB_BACKGROUND"] = "1"
+        kw = {"env": env}
+        if sys.platform == "win32":
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 4          # SW_SHOWNOACTIVATE
+            kw["startupinfo"] = si
         return subprocess.run([sys.executable, "-B"] + list(args), cwd=ROOT, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, universal_newlines=True, timeout=120)
+                              stderr=subprocess.STDOUT, universal_newlines=True, timeout=120, **kw)
 
     def test_import_is_light(self):
         # the window must be on screen before scipy or pandas load (ui.md section 2)
@@ -519,7 +531,7 @@ class ProcessTest(unittest.TestCase):
     def test_gallery_exports(self):
         folder = tempfile.mkdtemp(prefix="semlab_gallery_")
         self.addCleanup(shutil.rmtree, folder, True)
-        r = self.run_py("-m", "semlab.plot", "--export", folder, "--resolution", "1")
+        r = self.run_py("-m", "tests.plot._gallery_child", "--export", folder, "--resolution", "1")
         self.assertEqual(r.returncode, 0, r.stdout)
         names = sorted(os.listdir(folder))
         self.assertEqual(len(names), 24, names)     # 11 of page 1, 6 at the owner's scale, 7 folds

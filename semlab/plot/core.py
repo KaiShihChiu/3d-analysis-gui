@@ -633,7 +633,9 @@ class _PilPainter(_Painter):
             return
         s = self.scale
         k = self.k
-        wpx = max(1, int(round(width * k * s)))
+        # never lighter than the canvas: Tk draws a pen of int(w k + 0.5) screen pixels (at least 1),
+        # so a width Tk rounds up (1.5 at k 1.1: 2 px) is not rounded down by the export (3 of 6)
+        wpx = max(1, int(round(width * k * s)), s * max(1, int(width * k + 0.5)))
         pts = self._xy(coords)
         if dash:
             segs = _dash_segments(pts, max(1, round(4 * k)) * s, max(1, round(3 * k)) * s)

@@ -3286,3 +3286,24 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261221-065438-3b3f54#19966e6ea0
+
+## L-470 — 2026-12-21 — [crew-builder-plot] The UI saw "hairline" and suspected rounding; the width code
+- What: [crew-builder-plot] The UI saw "hairline" and suspected rounding; the width code was right and the cause was the colour blend of a non-emphasised series, found only by printing the pixel colours of the render => rule: when a line looks too thin or light in an export, read its drawn colour and pixel width from the image before changing a width rule.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-073725-e14a56#55058235b1
+
+## L-471 — 2026-12-21 — [crew-builder-plot] The check's window poller flagged one foreground take that a
+- What: [crew-builder-plot] The check's window poller flagged one foreground take that a `git archive HEAD` copy reproduced without my change => rule: reproduce a poller violation on a HEAD copy (per-module Watcher run in scratch) before blaming the change, and say so in the handoff (R-185).
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-073725-e14a56#c9ecb33372
+
+## L-472 — 2026-12-21 — [crew-builder-plot] A poller violation reproduced on a HEAD copy was not pre-exi
+- What: [crew-builder-plot] A poller violation reproduced on a HEAD copy was not pre-existing "noise": bare `tk.Tk()` roots in tests/plot are open to Tk's first [cut here: 116 of 516 characters] => rule: every root of tests/plot comes from the quiet `tkinter.Tk` of `tests/plot/_background.py` (installed by tests/plot/__init__.py); find the module with a per-module Watcher sweep and repeat sweeps until 5 are clean before three full checks.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261221-074910-5ca8ef#7f704718d2

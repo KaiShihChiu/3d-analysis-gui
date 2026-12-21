@@ -7534,7 +7534,18 @@
       "after": [],
       "needs": "",
       "status": "planned",
-      "added": "2026-12-21T07:22:23"
+      "added": "2026-12-21T07:22:23",
+      "answers": [
+        "E-653"
+      ],
+      "parts": [
+        {
+          "n": "1",
+          "text": "E-653: the saved profile picture shows \"Read-on curve (detrended)\" rotated beside the right ticks in `#6e6e6e` and the legend right of it.",
+          "state": "open",
+          "from": "E-653"
+        }
+      ]
     },
     {
       "id": "W14-plot-right-title",
@@ -7543,7 +7554,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-21T07:22:27",
       "answers": [
         "E-651"
@@ -7552,10 +7563,19 @@
         {
           "n": "1",
           "text": "E-651: a `LineChart` takes a right-axis title (e.g. `set_axis_labels(x, y, y_right=\"\")`), drawn rotated beside the right tick labels in the same grey as the ticks, its room counted in `_margins_ext...",
-          "state": "open",
+          "state": "done",
           "from": "E-651"
         }
-      ]
+      ],
+      "started": "2026-12-21T07:37:25",
+      "runsBefore": 226,
+      "runs": [
+        "20261221-074910-5ca8ef"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-21T08:29:28",
+      "note": "right-axis title, plain line flag, quiet Tk roots in tests/plot; 3 check runs with 0 violations; integration passed"
     }
   ]
 }

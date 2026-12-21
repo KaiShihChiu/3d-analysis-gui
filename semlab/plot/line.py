@@ -4,7 +4,8 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .core import (AXIS, BG, KIND_AXIS, MUTED, SYMBOLS, TICK_PX, Chart, Transform, drawing, fmt_value, pad_range)
+from .core import (AXIS, BG, KIND_AXIS, LABEL_PX, MUTED, SYMBOLS, TICK_PX, Chart, Transform, drawing, fmt_value,
+                   pad_range, truncate_words)
 from .palette import blend, categorical
 from .ticks import all_whole
 
@@ -32,6 +33,12 @@ class LineSeries:
     marker_size: float = 3.5                # half extent of the symbol, reference pixels (times k)
     filled: bool = True                     # False: an outline only (a cross is always strokes)
     line: bool = True                       # False: the symbols alone (a marker layer)
+    plain: bool = False                     # True: a context line (not emphasised: no marks, not listed in
+                                            # the legend) drawn in exactly its `color` and `width`, on the
+                                            # canvas and in `render_image`; the default draws a context
+                                            # line pale (its colour 55 % toward the background). Needs a
+                                            # `color`; has no effect on an emphasised series (those are
+                                            # drawn in their colour already)
 
 
 def finite_runs(mask: np.ndarray) -> List[Tuple[int, int]]:
@@ -88,6 +95,8 @@ class LineChart(Chart):
         self._hit_s = np.zeros(0, dtype=np.int64)
         self._hit_i = np.zeros(0, dtype=np.int64)
         self._colors = []
+        self._yr_label = ""       # the right axis' title (`set_axis_labels(y_right=)`)
+        self._yr_color = None     # its colour; None: the tick labels' colour
         self._x_whole = None      # the distinct x when every x is a whole number (and no categories)
         self._y_whole = False     # every left-axis value is a whole number (a count)
         Chart.__init__(self, master, width, height, **kw)
@@ -113,7 +122,8 @@ class LineChart(Chart):
                         "line": bool(getattr(s, "line", True)),
                         "width": float(s.width or 1.0), "emphasis": bool(s.emphasis) or mk is not None,
                         "dashed": bool(s.dashed), "axis": "right" if s.axis == "right" else "left",
-                        "keep": bool(getattr(s, "keep_in_legend", False))})
+                        "keep": bool(getattr(s, "keep_in_legend", False)),
+                        "plain": bool(getattr(s, "plain", False))})
         self._series = out
         self._categories = [str(c) for c in categories] if categories is not None else None
         self._band = band_points(band, out)
@@ -123,6 +133,15 @@ class LineChart(Chart):
         self._view = None
         self._state = "data"
         self.redraw()
+
+    def set_axis_labels(self, x: str = "", y: str = "", y_right: str = "",
+                        y_right_color: Optional[str] = None) -> None:
+        """The axis titles. `y_right` titles the right-hand axis (drawn rotated beside its tick
+        labels, in `y_right_color`, default the colour of those labels; its room is counted in the
+        layout so the legend stands right of it). It shows only while a series is on the right axis."""
+        self._yr_label = y_right or ""
+        self._yr_color = y_right_color or None
+        Chart.set_axis_labels(self, x, y)
 
     def set_emphasis(self, names: Sequence[str]) -> None:
         keep = set(str(n) for n in names)
@@ -189,7 +208,8 @@ class LineChart(Chart):
                 s["draw_color"] = s["color"] or pal[k]
                 k += 1
             else:
-                s["draw_color"] = blend(s["color"], BG, 0.55) if s["color"] else PALE
+                s["draw_color"] = s["color"] if s["plain"] and s["color"] else \
+                    blend(s["color"], BG, 0.55) if s["color"] else PALE
 
     def _right_tr(self, tr):
         """The transform of the right-hand axis: the left view mapped linearly onto the right range."""
@@ -242,11 +262,15 @@ class LineChart(Chart):
         return [self._entry(s) for s in chosen]
 
     def _right_axis_width(self, p):
+        """The room right of the plot: the tick labels, and the right axis' title when it has one."""
         if self._right_home is None:
             return 0
         lo, hi = self._right_home
         labels = self._numeric_ticks(p, lo, hi, 300 * p.k, horizontal=False)
-        return int(max([p.text_width(t) for _, t in labels] or [0]) + 12 * p.k)
+        room = int(max([p.text_width(t) for _, t in labels] or [0]) + 12 * p.k)
+        if self._yr_label:
+            room += int(p.text_height(LABEL_PX) + 4 * p.k)
+        return room
 
     def _legend_shown(self, p, w):
         """The legend stands right of the plot (else under it, or given way: `_legend_plan`)."""
@@ -292,10 +316,11 @@ class LineChart(Chart):
                 p.polygon(top + bot, fill=BAND)
         hp, hq, hs, hi_ = [], [], [], []
         pale = [i for i, s in enumerate(self._series) if not s["emphasis"]]
+        loose = [i for i in pale if not self._series[i]["plain"]]    # a plain line is no part of a crowd
         # Tk paints a line wider than one pixel through a slow pen: 50 lines of 600 points take 15 ms
         # at 1 px and 240 to 470 ms at 1.5 to 3.5 px. A crowd of context lines therefore stays one
         # screen pixel wide at every factor (on export too, so the PNG matches); the emphasised ones grow.
-        crowd = sum(len(self._series[i]["x"]) for i in pale) > CROWD_VERTICES
+        crowd = sum(len(self._series[i]["x"]) for i in loose) > CROWD_VERTICES
         order = pale + [i for i, s in enumerate(self._series) if s["emphasis"]]
         for k, si in enumerate(order):
             if k == len(pale):
@@ -310,7 +335,7 @@ class LineChart(Chart):
             spread = float(np.median(gaps)) if len(gaps) else 99.0 * p.k
             if s["emphasis"]:
                 width = max(2.2, s["width"] * 2.0) if spread >= 3 * p.k else max(1.5, s["width"] * 1.3)
-            elif crowd and p.k > 1.0:
+            elif crowd and p.k > 1.0 and not s["plain"]:
                 width = min(s["width"], 1.0) / p.k
             else:
                 width = s["width"]
@@ -368,10 +393,19 @@ class LineChart(Chart):
                         MUTED)
             with drawing(p, KIND_AXIS):
                 p.line([tr.x1, tr.y0, tr.x1, tr.y1], AXIS, 1)
+                drawn = 0.0
                 for v, t in labels:
                     Y = tr2.py(v)
                     p.line([tr.x1, Y, tr.x1 + 4 * p.k, Y], AXIS, 1)
                     p.text(tr.x1 + 6 * p.k, Y, t, anchor="w", color=rcol, size=TICK_PX)
+                    drawn = max(drawn, p.text_width(t, TICK_PX))
+                if self._yr_label:
+                    # 4 k past the widest tick label drawn, as the left title stands from its labels
+                    lh = p.text_height(LABEL_PX)
+                    title = truncate_words(p, self._yr_label, tr.y1 - tr.y0, LABEL_PX)
+                    if title:
+                        p.text(tr.x1 + 6 * p.k + drawn + 4 * p.k + lh / 2, (tr.y0 + tr.y1) / 2, title,
+                               anchor="center", color=self._yr_color or rcol, size=LABEL_PX, angle=90)
 
     def _hit(self, x, y):
         if not len(self._hit_px):
