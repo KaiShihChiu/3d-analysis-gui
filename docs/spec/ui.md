@@ -998,9 +998,11 @@ features" is the main tab after Images (`tabs/imgfeat.py`). Judged at 1920 x 108
   - Every table of the app has the horizontal bar now, not only the left panes: the Registry's Collections table,
     the Place page's sites and positions trees, the Position features ROI tree, the Images saved sets and seven
     dialog trees. Not tables, so not covered: the TEM datasets card, two Listboxes and the failed-job Text.
-  - Known: the start, the tooth it sits on and the count live in the page only until builder-data stores them, so
-    closing and reopening a csv loses them and a recipe does not carry them. At 1280x775 the pane still clips the
-    direction row.
+  - The start, the tooth it sits on and the count are kept with the csv's ROIs and ride the recipe
+    (`semlab.data.rois.SAY_KEYS`, ten keys): closing and reopening a csv gives the hand-set comb back, and a
+    recipe run places the lines the same way. The UI holds no list of its own; it reads the store's when asked.
+  - Known: nobody has closed and reopened a workspace in the running app to see the comb return; the proof is by
+    test. At 1280x775 the pane still clips the direction row.
 - Known: `tests.ui.test_app.StallUnderLoadTest` (switching tabs while jobs run) reads p99 65 to 100 ms against a
   50 ms budget and one reading of 110.3 failed the outlier rule in a check; measured over 7 runs each, the tree
   before W15's drawing reads the same, so W15 is not its cause (the old `W4-ui-stall`, which read 63 to 77 ms

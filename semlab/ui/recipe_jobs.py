@@ -192,12 +192,20 @@ def guess_unit_nm(frame: Any, image_size: Sequence[int], nm_per_px: float) -> fl
     return float(best)
 
 
-SAY_KEYS = ("leave_out_y", "shift_y", "leave_out_x", "shift_x")
+def __getattr__(name: str) -> Any:
+    """`SAY_KEYS` is the store's (`semlab.data.rois.SAY_KEYS`, ten: per axis the places left out, the shift, the start, the start
+    row, the count), read when asked: a module of the UI imports semlab.data inside functions only."""
+    if name == "SAY_KEYS":
+        from semlab.data.rois import SAY_KEYS
+        return tuple(SAY_KEYS)
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
 
 
 def say_kw(args: Dict[str, Any]) -> Dict[str, Any]:
-    """W15: the user's say of the recipe (the lines and gaps left out, the comb shifted) as `CsvJob` takes it, as it is: the
-    keys the recipe holds, none that it does not (a recipe made before the say has none: the fit then decides alone)."""
+    """W15: the user's say of the recipe (the lines and gaps left out, the comb shifted, where it starts and how many teeth
+    keep a peak) as `CsvJob` takes it, as it is: the keys the recipe holds, none that it does not (a recipe made before the
+    say has none: the fit then decides alone)."""
+    from semlab.data.rois import SAY_KEYS
     return dict((k, args[k]) for k in SAY_KEYS if k in args)
 
 

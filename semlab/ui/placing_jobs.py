@@ -1096,12 +1096,10 @@ def counts_words(fit: Any) -> Tuple[str, bool, List[str]]:
 # (a click) or takes it back, and shifts the comb by whole lines (four buttons). The say is numbers (places in pixels
 # from the middle of the program's own comb, whole lines), the same for every site of a csv and care area.
 
-SAY_KEYS = ("leave_out_y", "shift_y", "leave_out_x", "shift_x")
 # W15 round 6 (the owner's own handle): per axis the start (the place, pixels from the reference comb's middle, of the found
-# peak the comb's `start_row`-th tooth stands on) and the count of teeth that keep a measured peak. The workspace does not
-# store them yet (builder-data is doing that): the page holds them, `say_stored` hands the store what it knows, and
+# peak the comb's `start_row`-th tooth stands on) and the count of teeth that keep a measured peak. The workspace stores
+# them with the ROIs (the keys are `semlab.data.rois.SAY_KEYS`, see `empty_say`): `say_stored` hands the store its keys, and
 # `say_merged` puts a stored say back beside what the page holds.
-HAND_KEYS = ("start_y", "start_row_y", "count_y", "start_x", "start_row_x", "count_x")
 MAX_SHIFT = 40
 STATUS_WORDS = {0: "used", 1: "left out by you", 2: "found, not used"}
 
@@ -1131,8 +1129,8 @@ def say_is_empty(say: Optional[Dict[str, Any]]) -> bool:
 
 
 def stored_keys() -> Tuple[str, ...]:
-    """The parts of the say the workspace stores (`semlab.data.rois.SAY_KEYS`: four today, the start and the count when
-    builder-data has made room for them)."""
+    """The parts of the say the workspace stores (`semlab.data.rois.SAY_KEYS`: ten, the start, the start row and
+    the count with the places left out and the shift)."""
     from semlab.data.rois import SAY_KEYS as STORED
     return tuple(STORED)
 
@@ -1237,7 +1235,7 @@ def say_store_job(ctx: Any, ws: Any, did: int, ca: str, say: Dict[str, Any], roi
                   size: Sequence[int]) -> Dict[str, Any]:
     """Keep the say with the csv's ROIs (`set_say`; it needs ROIs kept: when none are, the ROIs on screen, 'the whole image'
     among them, are kept first). An empty say clears it. Returns {say, rois}."""
-    s = say_stored(say)                 # W15 round 6: the start and the count are the page's until the store has room for them
+    s = say_stored(say)                 # W15 round 6: the start and the count go to the store with the rest
     rec = ws.rois(int(did), ca)
     if rec is None:
         rec = ws.set_rois(int(did), ca, roi_x, roi_y, image_size=(int(size[0]), int(size[1])), made_by="Images tab")

@@ -3559,3 +3559,10 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261222-023336-9bd451#8d0d083664
+
+## L-509 — 2026-12-22 — [crew-builder-ui] A key list copied into the UI went stale when the data package
+- What: [crew-builder-ui] A key list copied into the UI went stale when the data package grew it => rule: the UI reads the data package's key list lazily (function or module `__getattr__`) and a test compares the two.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-043556-bc4758#e8879e76f9

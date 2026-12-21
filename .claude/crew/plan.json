@@ -8057,7 +8057,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "done",
       "added": "2026-12-22T04:27:10",
       "answers": [
         "E-688"
@@ -8066,8 +8066,39 @@
         {
           "n": "1",
           "text": "E-688: tests/ui/test_profile_draw and test_comb_lines pass and the page's ten-key say survives closing and reopening the csv.",
-          "state": "open",
+          "state": "done",
           "from": "E-688"
+        }
+      ],
+      "started": "2026-12-22T04:35:42",
+      "runsBefore": 245,
+      "runs": [
+        "20261222-045736-cf46bb"
+      ],
+      "expected": 1,
+      "achieved": 1,
+      "closed": "2026-12-22T05:41:59",
+      "note": "SAY_KEYS read from the store, two tests state the new truth, the dead four-key lists deleted; check passed, 0 violations"
+    },
+    {
+      "id": "W15-data-keys-tied",
+      "role": "builder-data",
+      "title": "One test ties semlab.data.rois.SAY_KEYS to semlab.ml.fswlines.SAY_KEYS (today only a literal COMB in test_say does)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-22T05:33:04",
+      "parts": [
+        {
+          "n": "1",
+          "text": "A test imports both lists and asserts they are equal, in order, so neither can grow without the other; tests may import across packages even though semlab.data must not import semlab.ml",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Do the same for the mirrored limits (fswlines.MAX_SHIFT vs rois.SHIFT_MAX, and START_ROW_MAX) if they are meant to be equal; if they are not, say so in a comment",
+          "state": "open"
         }
       ]
     }

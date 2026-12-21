@@ -369,14 +369,23 @@ class CombTest(OwnerApp):
             self.assertIsNone(F["say"]["start_x"])
             self.assertEqual(F["say"]["start_row_x"], 0)
             self.assertEqual(self.app.errors, [])
-            # the part the workspace keeps is the four it knows; the page keeps the rest
+            # the workspace keeps the hand-set comb with the ROIs: the start, the start row and the count too
             self.assertTrue(pl.act_set_start("x", "0"))
             self.idle(300)
             kept = self.app.ws.rois(self.ids["LOT10_W01"], "LE500").say()
             say("kept in the workspace: %s | on the page: start_x %s start_row_x %s" % (
                 kept, self.F()["say"]["start_x"], self.F()["say"]["start_row_x"]))
-            self.assertNotIn("start_x", kept)
             self.assertEqual(self.F()["say"]["start_row_x"], 1)
+            for k in ("start_x", "start_row_x", "count_x"):
+                self.assertIn(k, kept)
+            self.assertEqual(kept["start_row_x"], 1)
+            self.assertEqual(kept["start_x"], self.F()["say"]["start_x"])
+            self.assertEqual(kept["count_x"], self.F()["say"]["count_x"])
+            # a page that holds nothing of its own takes the whole hand-set comb back from the stored say
+            from semlab.ui import placing_jobs as pjobs
+            back = pjobs.say_merged(kept, pjobs.empty_say())
+            self.assertEqual((back["start_x"], back["start_row_x"], back["count_x"]),
+                             (kept["start_x"], kept["start_row_x"], kept["count_x"]))
             self.assertTrue(pl.act_set_start("x", ""))
             self.idle(300)
         finally:

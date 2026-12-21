@@ -376,9 +376,13 @@ class ProfileDrawTest(OwnerApp):
             self.assertIn("4 runs of lines fit equally", pl.copy_label.whole_text)
         pl._found_shown()
         self.assertNotIn("runs of", pl.found_words)
-        # the say of the recipe: the four keys as they are, none that the recipe lacks, and CsvJob takes them
-        say_in = {"leave_out_y": (12.5, 80.0), "shift_y": 1, "leave_out_x": (), "shift_x": -1, "check": "F", "channel": "BSE"}
-        self.assertEqual(rj.say_kw(say_in), {"leave_out_y": (12.5, 80.0), "shift_y": 1, "leave_out_x": (), "shift_x": -1})
+        # the say of the recipe: the ten keys as they are (the start, the start row and the count too), none that the recipe
+        # lacks, and CsvJob takes them
+        say_in = {"leave_out_y": (12.5, 80.0), "shift_y": 1, "leave_out_x": (), "shift_x": -1, "start_x": 7.5, "start_row_x": 1,
+                  "count_y": 4, "check": "F", "channel": "BSE"}
+        self.assertEqual(rj.say_kw(say_in), {"leave_out_y": (12.5, 80.0), "shift_y": 1, "leave_out_x": (), "shift_x": -1,
+                                             "start_x": 7.5, "start_row_x": 1, "count_y": 4})
+        self.assertEqual(len(rj.SAY_KEYS), 10)
         self.assertEqual(rj.say_kw({"check": "F"}), {})
         fields = set(CsvJob.__dataclass_fields__) if hasattr(CsvJob, "__dataclass_fields__") else set()
         for k in rj.SAY_KEYS:
