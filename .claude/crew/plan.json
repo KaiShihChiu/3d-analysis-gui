@@ -8174,6 +8174,9 @@
           "text": "semlab/ui/placing_jobs.py MAX_SHIFT is a third copy no test names: either read semlab.data.rois.SHIFT_MAX lazily (as SAY_KEYS now is) or assert they are equal in a ui test",
           "state": "open"
         }
+      ],
+      "answers": [
+        "E-693"
       ]
     },
     {
@@ -8196,6 +8199,9 @@
           "text": "Above the limit the error says 'is 0 or more', which does not say what is wrong: give the range",
           "state": "open"
         }
+      ],
+      "answers": [
+        "E-694"
       ]
     }
   ]
