@@ -55,3 +55,17 @@
 - How to apply: when a timing case fails, ask first whether the change reaches its path; if not, repeat the case alone (several times, CPU baseline beside it) and then the check; report it in the handoff as a spike with the numbers and what else ran, and change no budget or code for it
 - Rule: Repeat a timing failure in an untouched path before blaming the change, and say in the handoff that it was a spike
 - Source: handoff-rule of run 20261215-133117-9af770#6f3bdf36ee
+
+## L-471 — 2026-12-21 — [crew-builder-plot] The check's window poller flagged one foreground take that a
+- What: [crew-builder-plot] The check's window poller flagged one foreground take that a `git archive HEAD` copy reproduced without my change => rule: reproduce a poller violation on a HEAD copy (per-module Watcher run in scratch) before blaming the change, and say so in the handoff (R-185).
+- Why: The poller flagged a foreground take that a git archive HEAD copy showed too, so the change had not caused it.
+- How to apply: Run the Watcher per test module on a HEAD copy in scratch, say so in the handoff, then go on to find the source (L-472).
+- Rule: Reproduce a window poller violation on a HEAD copy before blaming the change, and say so in the handoff
+- Source: handoff-rule of run 20261221-073725-e14a56#c9ecb33372
+
+## L-472 — 2026-12-21 — [crew-builder-plot] A poller violation reproduced on a HEAD copy was not pre-exi
+- What: [crew-builder-plot] A poller violation reproduced on a HEAD copy was not pre-existing "noise": bare `tk.Tk()` roots in tests/plot are open to Tk's first [cut here: 116 of 516 characters] => rule: every root of tests/plot comes from the quiet `tkinter.Tk` of `tests/plot/_background.py` (installed by tests/plot/__init__.py); find the module with a per-module Watcher sweep and repeat sweeps until 5 are clean before three full checks.
+- Why: Bare tk.Tk() roots in tests/plot are open to Tk's first-frame activation, which reaches the foreground by launcher luck; the frame can be made by a Toplevel's update.
+- How to apply: tests/plot/__init__.py installs _background.install_quiet_tk; sweep the Watcher per module until 5 sweeps are clean, then run three full checks.
+- Rule: Every root of tests/plot is the quiet tkinter.Tk of tests/plot/_background.py; a window the poller saw is fixed at its source
+- Source: handoff-rule of run 20261221-074910-5ca8ef#7f704718d2

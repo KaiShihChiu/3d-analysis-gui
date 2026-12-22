@@ -37,7 +37,7 @@ Lessons: L-52
 
 ### Cut a title, an axis title or a colour bar title only with truncate_words, and judge every cut against the contract sentence for its kind
 
-Contracts 3.3 gives each kind of text its own cut. A chart's title, both axis titles and the colour bar's title go through `core.truncate_words`: whole, else cut after a whole word with "...", else left out; never inside a word or a parenthesis, never in the middle (a one-word axis title that does not fit is left out). Legend entries and category names use `truncate_text`, an end cut that never ends inside a parenthesis. Before you call a cut in a capture right, find the sentence for that kind and compare.
+Contracts 3.3 gives each kind of text its own cut. A chart's title, both axis titles and the colour bar's title go through `core.truncate_words`: whole, else cut after a whole word with "...", else left out; never inside a word or a parenthesis, never in the middle (a one-word axis title that does not fit is left out). Category names use `truncate_text`, an end cut that never ends inside a parenthesis; legend names follow the middle-cut rule below. Before you call a cut in a capture right, find the sentence for that kind and compare.
 
 Why: a run read "Pre...m)" in its own contact sheets and called it right under R-30, a rule written for heat map column names; the contract said titles end at a word, and the main caught it.
 
@@ -45,15 +45,15 @@ Example: "Predicted against TEM (DIE, LOWO)" becomes "Predicted against TEM..." 
 
 Lessons: L-155
 
-### Cut only a heat map's column names in the middle
+### Cut in the middle only heat map column names and legend names, a cut legend name whole on hover, never a title
 
-Heat map column names share long prefixes and differ at their end, so they, and only they, are cut in the middle with `heatmap.truncate_middle`, the full name on hover. A middle ellipsis anywhere else is a fault.
+These two kinds of name differ at their end, so they, and only they, are cut in the middle with `core.truncate_middle`. A cut legend name shows whole in a tooltip. A middle ellipsis anywhere else is a fault.
 
-Why: end-cut names read "IMG_Topography3_glcm..." for both homogeneity and contrast, so two columns looked the same; only the PNG showed it.
+Why: end-cut heat map names read "IMG_Topography3_glcm..." for both homogeneity and contrast, so two columns looked the same. E-483 then needed the same cut for legend names, which the rule of that time did not allow.
 
-Example: `semlab/plot/heatmap.py` `truncate_middle(p, s, max_w)` gives "IMG_To...m_homogeneity"; tests/plot/test_title_rule.py `TitleCodeScanTest` allows `a + "..." + b` only in that function.
+Example: `semlab/plot/core.py` `truncate_middle(p, s, max_w)` (heatmap imports it) gives "IMG_To...m_homogeneity"; `_legend_name` cuts a legend name with it and `name_tip_boxes()` gives the tooltip boxes; tests/plot/test_title_rule.py `TitleCodeScanTest` allows `a + "..." + b` only in that function.
 
-Lessons: L-34
+Lessons: L-34, L-336
 
 ### Test a text rule on every widget class, at 240 px wide and at display 1.0 and 1.25: a text beside a mark is whole inside its area or not drawn
 

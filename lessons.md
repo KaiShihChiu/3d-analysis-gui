@@ -206,12 +206,12 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Instances: 2
 - Archive: L-31, L-118
 
-## R-30: Cut only a heat map's long column names in the middle, so the end that tells them apart stays
+## R-30: Cut in the middle only heat map column names and legend names, with core.truncate_middle, a cut legend name whole on hover; never a title
 - Trigger: [crew-builder-plot] End-cut feature names read "IMG_Topography3_glcm..." for bot
-- Tier: 1
+- Tier: 2
 - Enforced-by: (none)
-- Instances: 1
-- Archive: L-34
+- Instances: 2
+- Archive: L-34, L-336
 
 ## R-31: Above the size where each row can no longer be read, draw an overview and let hover name the row
 - Trigger: [crew-builder-plot] A 600-row heat map at readable row height showed 12 of 600 r
@@ -1731,3 +1731,66 @@ Maintained by `distill-runner.py --index`; verified by `check-lessons.py`.
 - Enforced-by: (none)
 - Instances: 1
 - Archive: L-341
+
+## R-248: Read a faint or thin mark's colour, width and count from the image before calling it gone or changing a width
+- Trigger: [crew-builder-plot] The brief said the parity lost its grid; its own after captu
+- Tier: 2
+- Enforced-by: (none)
+- Instances: 2
+- Archive: L-283, L-470
+
+## R-249: When a change makes plots smaller, compare tick and grid counts per chart with the tree before it
+- Trigger: [crew-builder-plot] A plot a few px lower dropped from 7 y ticks to 3 because `t
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-284
+
+## R-250: When a finding names a tab at a window size, measure that chart's real size in the app before choosing a test size
+- Trigger: [crew-builder-plot] E-483's chart had no ScatterChart of its own size in my test
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-335
+
+## R-251: Reproduce a flaky pixel test in its module order under load, and identify the bad read by its colour, before changing the capture
+- Trigger: [crew-builder-plot] E-494's single test never failed in 600 loaded rounds of its
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-342
+
+## R-252: A capture of a cloaked window waits for a composed frame and checks that the read is this window's drawn frame, never its content
+- Trigger: [crew-builder-plot] The old capture accepted any read that was not all black; th
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-343
+
+## R-253: Change the signature pin in tests/plot/test_widgets.py ContractTest together with a new public argument, and name it as the pin
+- Trigger: [crew-builder-plot] The ScatterChart signature is pinned in test_widgets `Contra
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-351
+
+## R-254: Never reuse a legend name as a value label; give the caller its own argument
+- Trigger: [crew-builder-plot] A legend name and a value name differ ("training die" agains
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-352
+
+## R-255: Reproduce a window poller violation on a HEAD copy before blaming the change, and say so in the handoff
+- Trigger: [crew-builder-plot] The check's window poller flagged one foreground take that a
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-471
+
+## R-256: Every root of tests/plot is the quiet tkinter.Tk of tests/plot/_background.py; a window the poller saw is fixed at its source
+- Trigger: [crew-builder-plot] A poller violation reproduced on a HEAD copy was not pre-exi
+- Tier: 1
+- Enforced-by: (none)
+- Instances: 1
+- Archive: L-472

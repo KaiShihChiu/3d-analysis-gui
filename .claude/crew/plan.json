@@ -8087,7 +8087,7 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "planned",
+      "status": "running",
       "added": "2026-12-22T05:33:04",
       "parts": [
         {
@@ -8098,6 +8098,56 @@
         {
           "n": "2",
           "text": "Do the same for the mirrored limits (fswlines.MAX_SHIFT vs rois.SHIFT_MAX, and START_ROW_MAX) if they are meant to be equal; if they are not, say so in a comment",
+          "state": "open"
+        }
+      ],
+      "started": "2026-12-22T08:31:30",
+      "runsBefore": 247
+    },
+    {
+      "id": "M17-steward-plot",
+      "role": "steward",
+      "title": "Digest builder-plot's 11 loose lessons into its skills (L-336 states no rule: give it one or retire it)",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "done",
+      "added": "2026-12-22T08:32:12",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Lay out docs/crew/roles/builder-plot/skills/plan.json so each lesson sits in one topic or under retired with its reason, then --plan until OK and --plan --apply, in this one run",
+          "state": "done"
+        },
+        {
+          "n": "2",
+          "text": "Fill each rebuilt SKILL.md in its skeleton's shape and finish with crew skills builder-plot --check clean",
+          "state": "done"
+        }
+      ],
+      "started": "2026-12-22T08:32:12",
+      "runsBefore": 248,
+      "runs": [
+        "20261222-083239-bf869e"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-22T08:36:13",
+      "note": "11 lessons placed, L-336 kept under R-30, public-chart-arguments is new; --check clean, 0 loose; main approved R-248..R-256"
+    },
+    {
+      "id": "M18-steward-plot-eval",
+      "role": "steward",
+      "title": "Run the public-chart-arguments eval case written in M17 and say what it showed",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-22T08:36:13",
+      "parts": [
+        {
+          "n": "1",
+          "text": "Run the new topic's eval case; if it does not discriminate, say so and either sharpen it or retire it with the reason",
           "state": "open"
         }
       ]

@@ -11,7 +11,7 @@
 - What: [crew-builder-plot] End-cut feature names read "IMG_Topography3_glcm..." for both homogeneity and contrast, and only the PNG showed it => rule: cut long feature names in the middle so the end that tells them apart stays.
 - Why: image features share long prefixes (IMG_Topography3_glcm_...); an end cut leaves only the shared part, so two different columns carry the same label and the reader cannot tell them apart
 - How to apply: shorten labels with `semlab/plot/heatmap.py` `truncate_middle(p, s, max_w)` ("IMG_To...m_homogeneity"), measured through the painter's `text_width`; show the full name in the hover tip
-- Rule: Cut only a heat map's long column names in the middle, so the end that tells them apart stays
+- Rule: Cut in the middle only heat map column names and legend names, with core.truncate_middle, a cut legend name whole on hover; never a title
 - Source: handoff-rule of run 20261214-213736-5ee6f8#54f6d4580c
 
 ## L-52 — 2026-12-14 — [crew-builder-plot] Chart text was a serif fallback because `nametofont(..., roo
@@ -55,3 +55,10 @@
 - How to apply: a test or walk of where text stands runs at tk scaling 1.0 and 1.25 (tests/plot/test_outside.py `GalleryOutsideTest.test_at_the_owners_display`, test_title_rule.py `TitleRuleTest`); a probe of placement does the same
 - Rule: Every layout test of text placement runs at tk scaling 1.0 and 1.25
 - Source: handoff-rule of run 20261215-190159-18a0ca#49c1097456
+
+## L-336 — 2026-12-17 — [crew-builder-plot] Approved R-30 and test_title_rule allowed a middle cut only
+- What: [crew-builder-plot] Approved R-30 and test_title_rule allowed a middle cut only for heat map columns; E-483 needed one for legend names => rule (draft, changes R-30): legend names and heat map column names are cut in the middle by `core.truncate_middle` only, a cut legend name shows whole on hover; titles never.
+- Why: Approved R-30 and test_title_rule allowed a middle cut only for heat map columns while E-483 needed it for legend names; the draft was approved (R-30 reads so since 2026-12-17 in rules.md).
+- How to apply: semlab/plot/core.py _legend_name cuts with truncate_middle and shows the whole name in a tooltip; test_title_rule.py ALLOWED_MIDDLE allows that one helper.
+- Rule: Cut in the middle only heat map column names and legend names, with core.truncate_middle, a cut legend name whole on hover; never a title
+- Source: handoff-norule of run 20261217-024033-84bce8#b86f75bb0e

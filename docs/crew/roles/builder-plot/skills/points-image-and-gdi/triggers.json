@@ -4,7 +4,8 @@
     "semlab/plot/_tklook.py",
     "tests/plot/test_point_image.py",
     "tests/plot/test_image_fallback.py",
-    "tests/plot/paint_probe.py"
+    "tests/plot/paint_probe.py",
+    "tests/plot/test_capture.py"
   ],
   "tools": [],
   "keywords": [
@@ -21,6 +22,8 @@
     "GdiStub",
     "SamePixelsTest",
     "PrintWindow",
-    "pixel"
+    "pixel",
+    "DwmFlush",
+    "CaptureFault"
   ]
 }

@@ -45,6 +45,16 @@ Example: `semlab/plot/core.py` `_PilPainter.text` now rotates about the anchor p
 
 Lessons: L-36
 
+### Read a faint or thin mark's pixels before calling it gone or changing its width
+
+When a mark seems missing, too thin or too light in a picture, read the saved image at that place (colour and pixel width), or count the canvas items of its kind, before you report it or edit a width rule.
+
+Why: the parity was reported to have lost its grid while the capture held 3 lines at (235,235,235), invisible when scaled down. A "hairline" export line was suspected of rounding, but the width was right: a non-emphasised series is drawn blended 55 % toward the background.
+
+Example: tests/plot/test_grid.py `canvas_grid(c)` counts grid lines; a context line that must keep its exact colour is `LineSeries(plain=True)` in semlab/plot/line.py.
+
+Lessons: L-283, L-470
+
 ### Look at the charts inside the real application on sample_data, not only the gallery
 
 The gallery uses demo data and the export painter. The real application uses the screen painter, the App's fonts and `sample_data/`. Ask the main (or builder-ui's walk, which captures windows cloaked at the screen's 0,0 corner with real pixels under D-18, watched by the check's window poller) for captures of the tabs your change reaches, and read them.

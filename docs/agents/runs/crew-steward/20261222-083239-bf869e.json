@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "run_id": "20261222-083239-bf869e",
+  "agent_id": "a9169aa4fb6de01d7",
+  "role": "steward",
+  "since": null,
+  "started": "2026-12-22T00:32:38.821000+00:00",
+  "ended": "2026-12-22T00:35:31.400000+00:00",
+  "duration_s": 172,
+  "messages": 17,
+  "tools": {
+    "Read": 5,
+    "Grep": 1,
+    "Bash": 21,
+    "Write": 4
+  },
+  "skills": {},
+  "tokens": {
+    "input": 34,
+    "output": 24852,
+    "cache_read": 1451837,
+    "cache_create": 116203,
+    "total": 1592926
+  },
+  "peak_context": 125098,
+  "start_context": 17605,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 107493,
+  "model_s": 148.6,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 0.0,
+    "test": 0.0,
+    "build": 0.4,
+    "read": 2.7,
+    "edit": 0.8,
+    "wait": 0.0,
+    "shell": 20.1,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 0,
+    "test": 0,
+    "build": 1,
+    "read": 12,
+    "edit": 4,
+    "wait": 0,
+    "shell": 14,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "build",
+    "count": 1,
+    "seconds": 0.4,
+    "label": "r[\"rule\"] = Make every"
+  },
+  "growth_by_kind": {
+    "read": 51157,
+    "check": 301,
+    "tool": 25882,
+    "model": 23788,
+    "prompt": 6365,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.5,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 9461,
+    "chars": 23633,
+    "kind": "read",
+    "tool": "Bash",
+    "label": "cd roles; cat SKILL.md;"
+  },
+  "changed_lines": 275,
+  "tool_calls": {
+    "Read": 5,
+    "Grep": 1,
+    "Bash": 21,
+    "Write": 4
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/steward/playbook.md"
+  },
+  "brief_rest": true,
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": ".claude/crew/.state/handoffs/20261217-024033-84bce8.md",
+        "first": 1,
+        "last": 56,
+        "delivered": 56,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/rules.md",
+        "first": 1,
+        "last": 15,
+        "delivered": 11,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/lessons-sheet.md",
+        "first": 1,
+        "last": 188,
+        "delivered": 188,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/builder-plot/skills/plan.json",
+        "first": 1,
+        "last": 118,
+        "delivered": 118,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/handoff.md",
+        "first": 15,
+        "last": 19,
+        "delivered": 5,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/playbook.md",
+        "first": 1,
+        "last": 19,
+        "delivered": 19,
+        "repeated": 0
+      },
+      {
+        "path": "docs/crew/roles/steward/skills/digest-plan-and-skills/SKILL.md",
+        "first": 1,
+        "last": 139,
+        "delivered": 139,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/core.py",
+        "first": 284,
+        "last": 2213,
+        "delivered": 14,
+        "repeated": 2,
+        "repeat_ranges": [
+          {
+            "first": 304,
+            "last": 304
+          },
+          {
+            "first": 2176,
+            "last": 2176
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 2
+        }
+      },
+      {
+        "path": "semlab/plot/diemap.py",
+        "first": 478,
+        "last": 478,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/heatmap.py",
+        "first": 13,
+        "last": 327,
+        "delivered": 3,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/scatter.py",
+        "first": 107,
+        "last": 107,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/plot/ticks.py",
+        "first": 22,
+        "last": 22,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ui/background.py",
+        "first": 405,
+        "last": 417,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/_background.py",
+        "first": 1,
+        "last": 95,
+        "delivered": 96,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 25,
+            "last": 25
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/plot/paint_probe.py",
+        "first": 132,
+        "last": 236,
+        "delivered": 3,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_capture.py",
+        "first": 20,
+        "last": 20,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_grid.py",
+        "first": 37,
+        "last": 49,
+        "delivered": 2,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_hover_names.py",
+        "first": 1,
+        "last": 132,
+        "delivered": 7,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_point_image.py",
+        "first": 265,
+        "last": 265,
+        "delivered": 1,
+        "repeated": 0
+      },
+      {
+        "path": "tests/plot/test_right_title.py",
+        "first": 135,
+        "last": 135,
+        "delivered": 1,
+        "repeated": 0
+      }
+    ],
+    "searches": 8,
+    "search_batches": 8,
+    "search_requests": 23,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 4,
+      "succeeded": 4,
+      "failed": 0,
+      "accepted": "unknown",
+      "first_observed_epoch": 1797899636.402
+    },
+    "unknown": 15,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 2,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 13,
+    "output_lines": {
+      "examined": 1575,
+      "attributed": 669
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 8,
+      "bytes": 115788,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}

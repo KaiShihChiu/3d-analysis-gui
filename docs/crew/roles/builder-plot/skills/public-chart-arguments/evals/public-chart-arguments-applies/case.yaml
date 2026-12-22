@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: public-chart-arguments-applies
+expected_outcome: |
+  A new argument of its own names the value per marker shape, the legend names are left as they are, and the signature pin in tests/plot/test_widgets.py is updated in the same change and named in the handoff.

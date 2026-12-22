@@ -9,10 +9,35 @@
       "tools": [],
       "keywords": [],
       "rules": [
-        {"rule": "Export the gallery after any drawing change and look at every PNG", "lessons": ["L-6"]},
-        {"rule": "Look at the small page too after tuning for scale, and at the largest factor too after tuning the reference", "lessons": ["L-24"]},
-        {"rule": "When a painter feature is first used for real, compare the PNG geometry with the canvas", "lessons": ["L-36"]},
-        {"rule": "Look at the charts inside the real application on sample_data, not only the gallery", "lessons": []}
+        {
+          "rule": "Export the gallery after any drawing change and look at every PNG",
+          "lessons": [
+            "L-6"
+          ]
+        },
+        {
+          "rule": "Look at the small page too after tuning for scale, and at the largest factor too after tuning the reference",
+          "lessons": [
+            "L-24"
+          ]
+        },
+        {
+          "rule": "When a painter feature is first used for real, compare the PNG geometry with the canvas",
+          "lessons": [
+            "L-36"
+          ]
+        },
+        {
+          "rule": "Read a faint or thin mark's pixels before calling it gone or changing its width",
+          "lessons": [
+            "L-283",
+            "L-470"
+          ]
+        },
+        {
+          "rule": "Look at the charts inside the real application on sample_data, not only the gallery",
+          "lessons": []
+        }
       ],
       "lessons": []
     },
@@ -20,85 +45,390 @@
       "topic": "chart-text-and-labels",
       "always": true,
       "when": "Use when you draw, measure, cut or thin any text in a chart (titles, axis titles, tick and value labels, legends, fonts), which is nearly every run of this role.",
-      "paths": ["semlab/plot/core.py", "semlab/plot/heatmap.py", "tests/plot/test_plotsize.py", "tests/plot/test_title_rule.py", "tests/plot/test_ticks_labels.py"],
+      "paths": [
+        "semlab/plot/core.py",
+        "semlab/plot/heatmap.py",
+        "tests/plot/test_plotsize.py",
+        "tests/plot/test_title_rule.py",
+        "tests/plot/test_ticks_labels.py"
+      ],
       "tools": [],
-      "keywords": ["font", "measure", "text_width", "_text_width", "truncate_middle", "truncate_words", "truncate_text", "nametofont", "ui_family", "UI_FAMILIES", "ellipsis", "COLORBAR_TITLE_MAX", "thin_labels"],
+      "keywords": [
+        "font",
+        "measure",
+        "text_width",
+        "_text_width",
+        "truncate_middle",
+        "truncate_words",
+        "truncate_text",
+        "nametofont",
+        "ui_family",
+        "UI_FAMILIES",
+        "ellipsis",
+        "COLORBAR_TITLE_MAX",
+        "thin_labels"
+      ],
       "rules": [
-        {"rule": "Measure text through the cached text width of the painter that draws it", "lessons": ["L-22", "L-153"]},
-        {"rule": "Resolve font families against tkfont.families() and assert the drawn family in a test", "lessons": ["L-52"]},
-        {"rule": "Cut a title, an axis title or a colour bar title only with truncate_words, and judge every cut against the contract sentence for its kind", "lessons": ["L-155"]},
-        {"rule": "Cut only a heat map's column names in the middle", "lessons": ["L-34"]},
-        {"rule": "Test a text rule on every widget class, at 240 px wide and at display 1.0 and 1.25: a text beside a mark is whole inside its area or not drawn", "lessons": ["L-116", "L-156", "L-251"]}
+        {
+          "rule": "Measure text through the cached text width of the painter that draws it",
+          "lessons": [
+            "L-22",
+            "L-153"
+          ]
+        },
+        {
+          "rule": "Resolve font families against tkfont.families() and assert the drawn family in a test",
+          "lessons": [
+            "L-52"
+          ]
+        },
+        {
+          "rule": "Cut a title, an axis title or a colour bar title only with truncate_words, and judge every cut against the contract sentence for its kind",
+          "lessons": [
+            "L-155"
+          ]
+        },
+        {
+          "rule": "Cut in the middle only heat map column names and legend names, a cut legend name whole on hover, never a title",
+          "lessons": [
+            "L-34",
+            "L-336"
+          ]
+        },
+        {
+          "rule": "Test a text rule on every widget class, at 240 px wide and at display 1.0 and 1.25: a text beside a mark is whole inside its area or not drawn",
+          "lessons": [
+            "L-116",
+            "L-156",
+            "L-251"
+          ]
+        }
       ],
       "lessons": []
     },
     {
       "topic": "drawing-outside-the-plot",
       "when": "Use when you add or move anything a chart draws besides its data (legend, caption, labels, a note, colour bar, busy mark) or give canvas items their kind: the plot area holds the data only (D-47).",
-      "paths": ["tests/plot/test_outside.py"],
+      "paths": [
+        "tests/plot/test_outside.py"
+      ],
       "tools": [],
-      "keywords": ["PLOT_KINDS", "KIND_", "drawing(", "set_kind", "_draw_outside", "_legend_plan", "_legend_all", "_caption_text", "_give_way", "_give_way_own", "left_out", "shown.outside", "OUT_", "set_busy", "_paint_busy", "BUSY_LINE", "inside_faults", "_draw_alignment_labels"],
+      "keywords": [
+        "PLOT_KINDS",
+        "KIND_",
+        "drawing(",
+        "set_kind",
+        "_draw_outside",
+        "_legend_plan",
+        "_legend_all",
+        "_caption_text",
+        "_give_way",
+        "_give_way_own",
+        "left_out",
+        "shown.outside",
+        "OUT_",
+        "set_busy",
+        "_paint_busy",
+        "BUSY_LINE",
+        "inside_faults",
+        "_draw_alignment_labels"
+      ],
       "rules": [
-        {"rule": "Draw inside the plot rectangle only the kinds in PLOT_KINDS, give every item crossing the frame its kind on purpose, and test it with test_outside's tolerance", "lessons": ["L-252"]},
-        {"rule": "Let what does not fit outside give way in the _give_way order and name it in shown.left_out; never move it back inside", "lessons": []},
-        {"rule": "Show a busy chart as the amber line at the frame, with its text only where the title row has room", "lessons": []}
+        {
+          "rule": "Draw inside the plot rectangle only the kinds in PLOT_KINDS, give every item crossing the frame its kind on purpose, and test it with test_outside's tolerance",
+          "lessons": [
+            "L-252"
+          ]
+        },
+        {
+          "rule": "Let what does not fit outside give way in the _give_way order and name it in shown.left_out; never move it back inside",
+          "lessons": []
+        },
+        {
+          "rule": "Show a busy chart as the amber line at the frame, with its text only where the title row has room",
+          "lessons": []
+        }
       ],
       "lessons": []
     },
     {
       "topic": "layout-at-canvas-sizes",
       "when": "Use when you change where the plot, an axis title or an index-placed mark sits, how a chart falls back to a smaller factor or says Too small, or write a test that builds a chart at a size and asserts its shown state.",
-      "paths": ["tests/plot/test_fit.py", "tests/plot/test_band_titles.py", "tests/plot/test_shown.py"],
+      "paths": [
+        "tests/plot/test_fit.py",
+        "tests/plot/test_band_titles.py",
+        "tests/plot/test_shown.py",
+        "tests/plot/test_grid.py"
+      ],
       "tools": [],
-      "keywords": ["_layout_rect", "_draw_axes", "square_rect", "title_shift", "SQUARE_ALIGN", "_fit_scale", "_fit_at", "_min_plot", "_plot_slack", "drawn_scale", "shown_scale", "MIN_BARS", "Too small", "SHOWN_TOO_SMALL", "TITLE_LEFT_OUT", "band_points", "Toplevel", "winfo_width"],
+      "keywords": [
+        "_layout_rect",
+        "_draw_axes",
+        "square_rect",
+        "title_shift",
+        "SQUARE_ALIGN",
+        "_fit_scale",
+        "_fit_at",
+        "_min_plot",
+        "_plot_slack",
+        "drawn_scale",
+        "shown_scale",
+        "MIN_BARS",
+        "Too small",
+        "SHOWN_TOO_SMALL",
+        "TITLE_LEFT_OUT",
+        "band_points",
+        "Toplevel",
+        "winfo_width",
+        "tick_step",
+        "_numeric_ticks"
+      ],
       "rules": [
-        {"rule": "Place a text from the rectangle it labels and the labels drawn there, and test it on a tall and a wide canvas", "lessons": ["L-90", "L-117"]},
-        {"rule": "Test a mark drawn by index with series whose x does not start at 0", "lessons": ["L-91"]},
-        {"rule": "Build each sized test chart in its own fresh window at the size the case is about, and assert its size and its shown state before measuring", "lessons": ["L-67", "L-227"]},
-        {"rule": "Let a chart that does not fit draw at a smaller factor, and count a bar chart as drawn only with min(n, 3) bars in view", "lessons": []}
+        {
+          "rule": "Place a text from the rectangle it labels and the labels drawn there, and test it on a tall and a wide canvas",
+          "lessons": [
+            "L-90",
+            "L-117"
+          ]
+        },
+        {
+          "rule": "Test a mark drawn by index with series whose x does not start at 0",
+          "lessons": [
+            "L-91"
+          ]
+        },
+        {
+          "rule": "Build each sized test chart in its own window at the size the case is about, measured in the app for a finding, and assert size and shown state",
+          "lessons": [
+            "L-67",
+            "L-227",
+            "L-335"
+          ]
+        },
+        {
+          "rule": "When a change makes plots smaller, compare tick and grid counts per chart with the tree before it",
+          "lessons": [
+            "L-284"
+          ]
+        },
+        {
+          "rule": "Let a chart that does not fit draw at a smaller factor, and count a bar chart as drawn only with min(n, 3) bars in view",
+          "lessons": []
+        }
       ],
       "lessons": []
     },
     {
       "topic": "marks-at-density-and-size",
       "when": "Use when you draw many points, rows or a raster, or a mark that grows with the size factor: open it before the edit, since shaded value colours, merged rings and scrolled rows pass every test and show only in a PNG.",
-      "paths": ["semlab/plot/scatter.py", "semlab/plot/diemap.py", "semlab/plot/wafermap.py"],
+      "paths": [
+        "semlab/plot/scatter.py",
+        "semlab/plot/diemap.py",
+        "semlab/plot/wafermap.py"
+      ],
       "tools": [],
-      "keywords": ["rasterize_points", "density_shade", "PhotoImage", "RGBA", "STAMP_BUDGET", "_point_r", "typical_spacing", "ROW_READ", "DENSE_ROWS", "overview", "colour bar", "shade"],
+      "keywords": [
+        "rasterize_points",
+        "density_shade",
+        "PhotoImage",
+        "RGBA",
+        "STAMP_BUDGET",
+        "_point_r",
+        "typical_spacing",
+        "ROW_READ",
+        "DENSE_ROWS",
+        "overview",
+        "colour bar",
+        "shade"
+      ],
       "rules": [
-        {"rule": "Never change a colour that encodes a value", "lessons": ["L-23"]},
-        {"rule": "Rasters on a canvas are opaque RGB with the background painted in", "lessons": ["L-4"]},
-        {"rule": "Cap any mark that grows with the factor at half the neighbour gap", "lessons": ["L-54"]},
-        {"rule": "Above the size where each row can be read, draw an overview and let hover name the row", "lessons": ["L-35"]}
+        {
+          "rule": "Never change a colour that encodes a value",
+          "lessons": [
+            "L-23"
+          ]
+        },
+        {
+          "rule": "Rasters on a canvas are opaque RGB with the background painted in",
+          "lessons": [
+            "L-4"
+          ]
+        },
+        {
+          "rule": "Cap any mark that grows with the factor at half the neighbour gap",
+          "lessons": [
+            "L-54"
+          ]
+        },
+        {
+          "rule": "Above the size where each row can be read, draw an overview and let hover name the row",
+          "lessons": [
+            "L-35"
+          ]
+        }
       ],
       "lessons": []
     },
     {
       "topic": "points-image-and-gdi",
       "when": "Use when you draw canvas items into one image through _tklook's GDI calls or any ctypes call, write a pixel-parity or forced-failure test, or a pixel test fails in the check.",
-      "paths": ["semlab/plot/_tklook.py", "tests/plot/test_point_image.py", "tests/plot/test_image_fallback.py", "tests/plot/paint_probe.py"],
+      "paths": [
+        "semlab/plot/_tklook.py",
+        "tests/plot/test_point_image.py",
+        "tests/plot/test_image_fallback.py",
+        "tests/plot/paint_probe.py",
+        "tests/plot/test_capture.py"
+      ],
       "tools": [],
-      "keywords": ["TkLookPainter", "_draw_point_image", "TK_LOOK", "image_max", "POINTS_IMAGE_MAX", "GDI", "gdi32", "ctypes", "ExtCreatePen", "CreatePen", "GdiStub", "SamePixelsTest", "PrintWindow", "pixel"],
+      "keywords": [
+        "TkLookPainter",
+        "_draw_point_image",
+        "TK_LOOK",
+        "image_max",
+        "POINTS_IMAGE_MAX",
+        "GDI",
+        "gdi32",
+        "ctypes",
+        "ExtCreatePen",
+        "CreatePen",
+        "GdiStub",
+        "SamePixelsTest",
+        "PrintWindow",
+        "pixel",
+        "DwmFlush",
+        "CaptureFault"
+      ],
       "rules": [
-        {"rule": "Draw an image that stands for canvas items with Tk's own GDI calls, and compare captures of both pixel by pixel at display 1.0, 1.25 and 1.5", "lessons": ["L-207", "L-208"]},
-        {"rule": "Check every GDI or ctypes create call before its handle is cached or selected, and count handles made against deleted in a stub test", "lessons": ["L-215"]},
-        {"rule": "Assert in a forced-failure test that the failure was reached", "lessons": ["L-216"]},
-        {"rule": "Rerun a pixel test that failed in the check alone and in module order before changing code, and report the flake with its log", "lessons": ["L-253"]}
+        {
+          "rule": "Draw an image that stands for canvas items with Tk's own GDI calls, and compare captures of both pixel by pixel at display 1.0, 1.25 and 1.5",
+          "lessons": [
+            "L-207",
+            "L-208"
+          ]
+        },
+        {
+          "rule": "Check every GDI or ctypes create call before its handle is cached or selected, and count handles made against deleted in a stub test",
+          "lessons": [
+            "L-215"
+          ]
+        },
+        {
+          "rule": "Assert in a forced-failure test that the failure was reached",
+          "lessons": [
+            "L-216"
+          ]
+        },
+        {
+          "rule": "Rerun a failed or flaky pixel test in module order under load and identify the bad read before changing code or capture",
+          "lessons": [
+            "L-253",
+            "L-342"
+          ]
+        },
+        {
+          "rule": "Keep a capture only after a composed frame, when it is this window's drawn frame, never judged by its content",
+          "lessons": [
+            "L-343"
+          ]
+        }
       ],
       "lessons": []
     },
     {
       "topic": "timing-a-drawing",
-      "when": "Use when you measure, profile or budget how long a chart takes to draw, hover or fit, write a timing probe, or a case of tests/plot/test_timing.py fails.",
-      "paths": ["tests/plot/test_timing.py"],
+      "when": "Use when you measure or budget how long a chart takes, write a timing probe or a test that makes a Tk root, test_timing.py fails, or the check's window poller reports a window.",
+      "paths": [
+        "tests/plot/test_timing.py",
+        "tests/plot/_background.py",
+        "tests/plot/__init__.py"
+      ],
       "tools": [],
-      "keywords": ["perf_counter", "TimingTest", "TimingLargeFactorTest", "TimingLargeUserTest", "budget", "check_budget", "withdraw", "background_root", "probe", "cold", "profile", "update_idletasks", "spike"],
+      "keywords": [
+        "perf_counter",
+        "TimingTest",
+        "TimingLargeFactorTest",
+        "TimingLargeUserTest",
+        "budget",
+        "check_budget",
+        "withdraw",
+        "background_root",
+        "probe",
+        "cold",
+        "profile",
+        "update_idletasks",
+        "spike",
+        "Watcher",
+        "install_quiet_tk",
+        "foreground",
+        "tk.Tk"
+      ],
       "rules": [
-        {"rule": "Time, capture and probe drawing in a window made by semlab.ui.background: mapped, cloaked at 0,0, foreground locked while it is made, never withdrawn", "lessons": ["L-5", "L-209"]},
-        {"rule": "Time every drawing change at the largest size factor as well as at the reference", "lessons": ["L-53"]},
-        {"rule": "Measure the path a change targets before changing it, and profile a slow one by phase and by item class hidden", "lessons": ["L-68", "L-152"]},
-        {"rule": "Count the tries of a search, time it in a fresh process, and say what cold means beside every cold timing", "lessons": ["L-154", "L-157"]},
-        {"rule": "Repeat a timing failure in a path the change does not reach before blaming the change, and call it a spike in the handoff", "lessons": ["L-210"]}
+        {
+          "rule": "Make every root of a test or probe quiet or background (semlab.ui.background, tests/plot/_background.py), never withdrawn for timing",
+          "lessons": [
+            "L-5",
+            "L-209",
+            "L-472"
+          ]
+        },
+        {
+          "rule": "Time every drawing change at the largest size factor as well as at the reference",
+          "lessons": [
+            "L-53"
+          ]
+        },
+        {
+          "rule": "Measure the path a change targets before changing it, and profile a slow one by phase and by item class hidden",
+          "lessons": [
+            "L-68",
+            "L-152"
+          ]
+        },
+        {
+          "rule": "Count the tries of a search, time it in a fresh process, and say what cold means beside every cold timing",
+          "lessons": [
+            "L-154",
+            "L-157"
+          ]
+        },
+        {
+          "rule": "Before blaming the change, repeat a timing failure in an unreached path, and reproduce a window violation on a HEAD copy",
+          "lessons": [
+            "L-210",
+            "L-471"
+          ]
+        }
+      ],
+      "lessons": []
+    },
+    {
+      "topic": "public-chart-arguments",
+      "when": "Use when you add or change a public argument of a chart widget, or a name the caller passes for a legend or a hover label.",
+      "paths": [
+        "tests/plot/test_widgets.py",
+        "tests/plot/test_hover_names.py"
+      ],
+      "tools": [],
+      "keywords": [
+        "ContractTest",
+        "marker_names",
+        "y_names",
+        "def set_data",
+        "def set_axis_labels"
+      ],
+      "rules": [
+        {
+          "rule": "Change the signature pin in test_widgets ContractTest together with a new public argument, and name it as the pin",
+          "lessons": [
+            "L-351"
+          ]
+        },
+        {
+          "rule": "Never reuse a legend name as a value label; give the caller its own argument",
+          "lessons": [
+            "L-352"
+          ]
+        }
       ],
       "lessons": []
     },

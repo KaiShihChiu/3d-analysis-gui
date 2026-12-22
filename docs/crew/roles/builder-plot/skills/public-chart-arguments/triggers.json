@@ -1,0 +1,15 @@
+{
+  "layout": 2,
+  "paths": [
+    "tests/plot/test_widgets.py",
+    "tests/plot/test_hover_names.py"
+  ],
+  "tools": [],
+  "keywords": [
+    "ContractTest",
+    "marker_names",
+    "y_names",
+    "def set_data",
+    "def set_axis_labels"
+  ]
+}

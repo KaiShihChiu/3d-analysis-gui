@@ -36,15 +36,25 @@ Example: `semlab/plot/line.py` `band_points(band, series)` ties `(lo, hi)` to th
 
 Lessons: L-91
 
-### Build each sized test chart in its own fresh window at the size the case is about, and assert its size and its shown state before measuring
+### Build each sized test chart in its own window at the size the case is about, measured in the app for a finding, and assert size and shown state
 
-A Tk window keeps the size of its first content, so a chart packed into a shared root may not get the size the test asked for; and a case named for a fallback ("Too small", a cut or left-out title, a legend that gave way) proves nothing at a size where the fallback does not happen. Make a new Toplevel (or a placed frame resized through `<Configure>`) per sized chart, assert `chart._size()` equals the size asked for and that `chart.shown` is the state the case is about (`what`, `title`, `left_out`), then measure, and destroy it after. A cross-check that `shown` agrees with the canvas is not enough on its own: both can agree on the wrong state.
+When a finding names a tab at a window size, first read that chart's real size from the app (an empty `App(test_mode)` with fpixels patched is enough, D-55; read the chart, not a label standing in its place): E-483's page was 528x340 and no test chart had that size. A Tk window keeps the size of its first content, so a chart packed into a shared root may not get the size the test asked for; and a case named for a fallback ("Too small", a cut or left-out title, a legend that gave way) proves nothing at a size where the fallback does not happen. Make a new Toplevel (or a placed frame resized through `<Configure>`) per sized chart, assert `chart._size()` equals the size asked for and that `chart.shown` is the state the case is about (`what`, `title`, `left_out`), then measure, and destroy it after. A cross-check that `shown` agrees with the canvas is not enough on its own: both can agree on the wrong state.
 
 Why: a cap test packed a 1440x960 chart into the class's withdrawn root, which had kept the 480x320 of an earlier test; `winfo_width` said 480 and the test measured k 1.0 instead of 1.75. In W3-plot-drew the first left-out-title case used one long word at 640 px, where it fitted, so `shown.title` said "whole" and agreed with the canvas; the case now resizes to 240 px first.
 
 Example: tests/plot/test_plotsize.py `FactorTest.test_user_on_auto_is_capped_on_a_chart` builds its own window; tests/plot/test_fit.py `make_chart(kind, parent, w, h)` sizes each chart; tests/plot/test_shown.py places each chart at its exact size, `ShownTest.settle(c)` runs Tk until `not c.shown.pending`, then asserts `c.shown.title == TITLE_LEFT_OUT` (or `what == SHOWN_TOO_SMALL`) as well as `agree(test, c, where)`. A root for timing or capture comes from `tests/plot/_background.py` `background(win, "WxH")`.
 
-Lessons: L-67, L-227
+Lessons: L-67, L-227, L-335
+
+### When a change makes plots smaller, compare tick and grid counts per chart with the tree before it
+
+A layout change that takes a few pixels from the plot can halve a chart's ticks. Count ticks and grid lines per chart kind, before and after, on the canvas and in the export, at display 1.0 and 1.25.
+
+Why: the legend and caption moved outside the plot, and the parity export went from 7 y ticks to 3 because the tick step is picked from a target count of height / 42 k; it read as a lost grid.
+
+Example: `semlab/plot/core.py` `Chart._numeric_ticks` now takes n or n + 1, whichever is nearer the height's target; tests/plot/test_grid.py `grid_charts`, `canvas_grid` (`GRID_VERBOSE=1` prints every case).
+
+Lessons: L-284
 
 ### Let a chart that does not fit draw at a smaller factor, and count a bar chart as drawn only with min(n, 3) bars in view
 

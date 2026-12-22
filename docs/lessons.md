@@ -239,7 +239,7 @@ Do not renumber; `L-n` ids are referenced from the index.
 - What: [crew-builder-plot] End-cut feature names read "IMG_Topography3_glcm..." for both homogeneity and contrast, and only the PNG showed it => rule: cut long feature names in the middle so the end that tells them apart stays.
 - Why: image features share long prefixes (IMG_Topography3_glcm_...); an end cut leaves only the shared part, so two different columns carry the same label and the reader cannot tell them apart
 - How to apply: shorten labels with `semlab/plot/heatmap.py` `truncate_middle(p, s, max_w)` ("IMG_To...m_homogeneity"), measured through the painter's `text_width`; show the full name in the hover tip
-- Rule: Cut only a heat map's long column names in the middle, so the end that tells them apart stays
+- Rule: Cut in the middle only heat map column names and legend names, with core.truncate_middle, a cut legend name whole on hover; never a title
 - Source: handoff-rule of run 20261214-213736-5ee6f8#54f6d4580c
 
 ## L-35 — 2026-12-14 — [crew-builder-plot] A 600-row heat map at readable row height showed 12 of 600 r
@@ -1980,16 +1980,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-283 — 2026-12-16 — [crew-builder-plot] The brief said the parity lost its grid; its own after captu
 - What: [crew-builder-plot] The brief said the parity lost its grid; its own after capture held the lines (235,235,235), only 3 of them, invisible in a scaled look => rule: read the pixels (or count the kind-grid items) before taking "gone" from a picture of a faint 1 px mark.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: The parity's after capture still held 3 faint grid lines (235,235,235) that did not show in a scaled-down look, and the brief took the grid for gone.
+- How to apply: Read the pixel at the expected place of the saved PNG, or count the kind-grid items (tests/plot/test_grid.py canvas_grid), before reporting a faint 1 px mark as missing.
+- Rule: Read a faint or thin mark's colour, width and count from the image before calling it gone or changing a width
 - Source: handoff-rule of run 20261216-151439-e0ce10#62d6892cce
 
 ## L-284 — 2026-12-16 — [crew-builder-plot] A plot a few px lower dropped from 7 y ticks to 3 because `t
 - What: [crew-builder-plot] A plot a few px lower dropped from 7 y ticks to 3 because `tick_step` picks the step nearest int(target) => rule: when a layout change makes plots smaller, compare tick and grid counts per chart with the tree before it, on canvas and export, at display 1.0 and 1.25.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: The legend and caption moved outside the plot, the plot got a few px lower and the parity export fell from 7 y ticks to 3; nothing filtered the grid.
+- How to apply: Count ticks and grid lines per chart kind on canvas and export at display 1.0 and 1.25, before and after (semlab/plot/core.py _numeric_ticks, tests/plot/test_grid.py).
+- Rule: When a change makes plots smaller, compare tick and grid counts per chart with the tree before it
 - Source: handoff-rule of run 20261216-151439-e0ce10#124121d1f7
 
 ## L-285 — 2026-12-16 — [crew-builder-ui] The proof numbers differed from the brief's in the 12th digit
@@ -2344,16 +2344,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-335 — 2026-12-17 — [crew-builder-plot] E-483's chart had no ScatterChart of its own size in my test
 - What: [crew-builder-plot] E-483's chart had no ScatterChart of its own size in my tests; the page size (528x340 at 1280x775/120) came from an empty `App(test_mode)` with fpixels patched, reading the message label in the chart's place => rule: when a finding names a tab at a window size, measure that chart's real size in the app (empty is enough under D-55) before choosing a test size.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: The tests had no ScatterChart of the size E-483 was seen at; the page size 528x340 at 1280x775/120 had to be read from the app.
+- How to apply: Build an empty App(test_mode) with fpixels patched at the finding's window size, read that chart's page size, and use it as the test size (D-55).
+- Rule: When a finding names a tab at a window size, measure that chart's real size in the app before choosing a test size
 - Source: handoff-rule of run 20261217-024033-84bce8#ce2750931b
 
 ## L-336 — 2026-12-17 — [crew-builder-plot] Approved R-30 and test_title_rule allowed a middle cut only
 - What: [crew-builder-plot] Approved R-30 and test_title_rule allowed a middle cut only for heat map columns; E-483 needed one for legend names => rule (draft, changes R-30): legend names and heat map column names are cut in the middle by `core.truncate_middle` only, a cut legend name shows whole on hover; titles never.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: Approved R-30 and test_title_rule allowed a middle cut only for heat map columns while E-483 needed it for legend names; the draft was approved (R-30 reads so since 2026-12-17 in rules.md).
+- How to apply: semlab/plot/core.py _legend_name cuts with truncate_middle and shows the whole name in a tooltip; test_title_rule.py ALLOWED_MIDDLE allows that one helper.
+- Rule: Cut in the middle only heat map column names and legend names, with core.truncate_middle, a cut legend name whole on hover; never a title
 - Source: handoff-norule of run 20261217-024033-84bce8#b86f75bb0e
 
 ## L-337 — 2026-12-17 — [crew-builder-data] The Grep tool refused a content search whose pattern held `_
@@ -2393,16 +2393,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-342 — 2026-12-17 — [crew-builder-plot] E-494's single test never failed in 600 loaded rounds of its
 - What: [crew-builder-plot] E-494's single test never failed in 600 loaded rounds of its own body, yet the module-order loop of the pixel tests failed in 10 of 120 rounds, and the failing count matched a flat #f0f0f0 read exactly => rule: reproduce a flaky pixel test in its module order under load, and identify the bad read by the colour that gives the reported count, before you change the capture.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: The single test failed 0 of 600 loaded rounds while the pixel tests in module order failed 10 of 120; 251,778 unlike pixels of 252,000 is what a flat #f0f0f0 read gives.
+- How to apply: Loop test_point_image with FallbackPixelsTest under load, keep the failing reads, and match the differing count to a flat colour before editing paint_probe.capture.
+- Rule: Reproduce a flaky pixel test in its module order under load, and identify the bad read by its colour, before changing the capture
 - Source: handoff-rule of run 20261217-034507-ad3ea7#44d58656b2
 
 ## L-343 — 2026-12-17 — [crew-builder-plot] The old capture accepted any read that was not all black; th
 - What: [crew-builder-plot] The old capture accepted any read that was not all black; the cure was a DwmFlush before the read (all 960 later reads were good at try 1) => rule: a capture of a cloaked window waits for a composed frame and checks that the read is this window's drawn frame, never its content.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: The old capture kept any read that was not all black, so a #f0f0f0, stale or half-composed frame passed; after a DwmFlush all 960 reads were good at try 1.
+- How to apply: tests/plot/paint_probe.py capture waits (DwmFlush), reads twice, checks size, equality and corners, and raises CaptureFault; it never looks at the content.
+- Rule: A capture of a cloaked window waits for a composed frame and checks that the read is this window's drawn frame, never its content
 - Source: handoff-rule of run 20261217-034507-ad3ea7#ed6fcd41e9
 
 ## L-344 — 2026-12-17 — [crew-steward] builder-ui's rules.md stood at 30 lines and a digest added seven
@@ -2456,16 +2456,16 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-351 — 2026-12-17 — [crew-builder-plot] The ScatterChart signature is pinned in test_widgets `Contra
 - What: [crew-builder-plot] The ScatterChart signature is pinned in test_widgets `ContractTest`, so any new `set_data` argument fails that pin until it is listed => rule: when I add a public argument, update the contract pin in tests/plot/test_widgets.py in the same change and name it in the handoff as the pin, not as a changed behaviour test.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: test_widgets ContractTest pins the set_data signature, so a new argument fails it until listed.
+- How to apply: Add the argument and its default to the pinned list in tests/plot/test_widgets.py in the same change and name it in the handoff as the contract pin.
+- Rule: Change the signature pin in tests/plot/test_widgets.py ContractTest together with a new public argument, and name it as the pin
 - Source: handoff-rule of run 20261217-073440-3de06d#a87eee4d93
 
 ## L-352 — 2026-12-17 — [crew-builder-plot] A legend name and a value name differ ("training die" agains
 - What: [crew-builder-plot] A legend name and a value name differ ("training die" against "predicted") => rule: never reuse a legend name as a value label; give the caller its own argument.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: The Radius chart's legend says 'training die' where the value is a prediction, so reusing it in the hover would mislabel the value.
+- How to apply: ScatterChart.set_data takes y_names {shape: name} apart from marker_names; a shape without a name keeps the y axis title.
+- Rule: Never reuse a legend name as a value label; give the caller its own argument
 - Source: handoff-rule of run 20261217-073440-3de06d#36e5c767f8
 
 ## L-353 — 2026-12-17 — [crew-builder-ui] qa ruled out the table cache because `clear()` did not help, a
@@ -3289,23 +3289,23 @@ Do not renumber; `L-n` ids are referenced from the index.
 
 ## L-470 — 2026-12-21 — [crew-builder-plot] The UI saw "hairline" and suspected rounding; the width code
 - What: [crew-builder-plot] The UI saw "hairline" and suspected rounding; the width code was right and the cause was the colour blend of a non-emphasised series, found only by printing the pixel colours of the render => rule: when a line looks too thin or light in an export, read its drawn colour and pixel width from the image before changing a width rule.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: The UI suspected width rounding; the width was right and the pale look was the 55 % blend of a non-emphasised series, seen only in the printed pixel colours.
+- How to apply: Read the drawn colour and pixel width from the exported image; a context line that must keep its colour is LineSeries(plain=True).
+- Rule: Read a faint or thin mark's colour, width and count from the image before calling it gone or changing a width
 - Source: handoff-rule of run 20261221-073725-e14a56#55058235b1
 
 ## L-471 — 2026-12-21 — [crew-builder-plot] The check's window poller flagged one foreground take that a
 - What: [crew-builder-plot] The check's window poller flagged one foreground take that a `git archive HEAD` copy reproduced without my change => rule: reproduce a poller violation on a HEAD copy (per-module Watcher run in scratch) before blaming the change, and say so in the handoff (R-185).
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: The poller flagged a foreground take that a git archive HEAD copy showed too, so the change had not caused it.
+- How to apply: Run the Watcher per test module on a HEAD copy in scratch, say so in the handoff, then go on to find the source (L-472).
+- Rule: Reproduce a window poller violation on a HEAD copy before blaming the change, and say so in the handoff
 - Source: handoff-rule of run 20261221-073725-e14a56#c9ecb33372
 
 ## L-472 — 2026-12-21 — [crew-builder-plot] A poller violation reproduced on a HEAD copy was not pre-exi
 - What: [crew-builder-plot] A poller violation reproduced on a HEAD copy was not pre-existing "noise": bare `tk.Tk()` roots in tests/plot are open to Tk's first [cut here: 116 of 516 characters] => rule: every root of tests/plot comes from the quiet `tkinter.Tk` of `tests/plot/_background.py` (installed by tests/plot/__init__.py); find the module with a per-module Watcher sweep and repeat sweeps until 5 are clean before three full checks.
-- Why: - pending
-- How to apply: - pending
-- Rule: unclaimed
+- Why: Bare tk.Tk() roots in tests/plot are open to Tk's first-frame activation, which reaches the foreground by launcher luck; the frame can be made by a Toplevel's update.
+- How to apply: tests/plot/__init__.py installs _background.install_quiet_tk; sweep the Watcher per module until 5 sweeps are clean, then run three full checks.
+- Rule: Every root of tests/plot is the quiet tkinter.Tk of tests/plot/_background.py; a window the poller saw is fixed at its source
 - Source: handoff-rule of run 20261221-074910-5ca8ef#7f704718d2
 
 ## L-473 — 2026-12-21 — [crew-builder-data] A new module constant named STRUCTURE shadowed schema.STRUCT
@@ -3566,3 +3566,10 @@ Do not renumber; `L-n` ids are referenced from the index.
 - How to apply: - pending
 - Rule: unclaimed
 - Source: handoff-rule of run 20261222-043556-bc4758#e8879e76f9
+
+## L-510 — 2026-12-22 — [crew-steward] docs/lessons.md mixes CRLF and LF between entries, so a script th
+- What: [crew-steward] docs/lessons.md mixes CRLF and LF between entries, so a script that fills stubs failed on the newer ones => rule: take the line ending from each entry, not from the whole file.
+- Why: - pending
+- How to apply: - pending
+- Rule: unclaimed
+- Source: handoff-rule of run 20261222-083239-bf869e#33fe229e22

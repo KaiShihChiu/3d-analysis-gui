@@ -3,7 +3,8 @@
   "paths": [
     "tests/plot/test_fit.py",
     "tests/plot/test_band_titles.py",
-    "tests/plot/test_shown.py"
+    "tests/plot/test_shown.py",
+    "tests/plot/test_grid.py"
   ],
   "tools": [],
   "keywords": [
@@ -24,6 +25,8 @@
     "TITLE_LEFT_OUT",
     "band_points",
     "Toplevel",
-    "winfo_width"
+    "winfo_width",
+    "tick_step",
+    "_numeric_ticks"
   ]
 }

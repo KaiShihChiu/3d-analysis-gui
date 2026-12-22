@@ -34,3 +34,17 @@
 - How to apply: in tests/plot/test_shown.py and any test of "Too small", a cut or left-out title, or what gives way, first build the size where the fallback happens, then assert the state itself (`c.shown.title == TITLE_LEFT_OUT`, `c.shown.what == SHOWN_TOO_SMALL`) as well as `agree(test, c, where)`
 - Rule: A test of a fallback state builds the size where the fallback happens and asserts the state, not only that the query agrees with the canvas
 - Source: handoff-rule of run 20261215-153858-af9018#f1245b4f65
+
+## L-284 — 2026-12-16 — [crew-builder-plot] A plot a few px lower dropped from 7 y ticks to 3 because `t
+- What: [crew-builder-plot] A plot a few px lower dropped from 7 y ticks to 3 because `tick_step` picks the step nearest int(target) => rule: when a layout change makes plots smaller, compare tick and grid counts per chart with the tree before it, on canvas and export, at display 1.0 and 1.25.
+- Why: The legend and caption moved outside the plot, the plot got a few px lower and the parity export fell from 7 y ticks to 3; nothing filtered the grid.
+- How to apply: Count ticks and grid lines per chart kind on canvas and export at display 1.0 and 1.25, before and after (semlab/plot/core.py _numeric_ticks, tests/plot/test_grid.py).
+- Rule: When a change makes plots smaller, compare tick and grid counts per chart with the tree before it
+- Source: handoff-rule of run 20261216-151439-e0ce10#124121d1f7
+
+## L-335 — 2026-12-17 — [crew-builder-plot] E-483's chart had no ScatterChart of its own size in my test
+- What: [crew-builder-plot] E-483's chart had no ScatterChart of its own size in my tests; the page size (528x340 at 1280x775/120) came from an empty `App(test_mode)` with fpixels patched, reading the message label in the chart's place => rule: when a finding names a tab at a window size, measure that chart's real size in the app (empty is enough under D-55) before choosing a test size.
+- Why: The tests had no ScatterChart of the size E-483 was seen at; the page size 528x340 at 1280x775/120 had to be read from the app.
+- How to apply: Build an empty App(test_mode) with fpixels patched at the finding's window size, read that chart's page size, and use it as the test size (D-55).
+- Rule: When a finding names a tab at a window size, measure that chart's real size in the app before choosing a test size
+- Source: handoff-rule of run 20261217-024033-84bce8#ce2750931b

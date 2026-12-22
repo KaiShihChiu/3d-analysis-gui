@@ -20,3 +20,17 @@
 - How to apply: when a painter path is used for the first time (`semlab/plot/core.py` `_PilPainter.text` with an angle, here), export the PNG and compare positions with the canvas items' coordinates; note that Tk 8.6 `canvas.bbox` of rotated text is the rotated box, so test the labels' spacing, not bbox overlap
 - Rule: When a painter feature is first used for real, compare the PNG geometry with the canvas geometry, not only with itself
 - Source: handoff-rule of run 20261214-213736-5ee6f8#a660780340
+
+## L-283 — 2026-12-16 — [crew-builder-plot] The brief said the parity lost its grid; its own after captu
+- What: [crew-builder-plot] The brief said the parity lost its grid; its own after capture held the lines (235,235,235), only 3 of them, invisible in a scaled look => rule: read the pixels (or count the kind-grid items) before taking "gone" from a picture of a faint 1 px mark.
+- Why: The parity's after capture still held 3 faint grid lines (235,235,235) that did not show in a scaled-down look, and the brief took the grid for gone.
+- How to apply: Read the pixel at the expected place of the saved PNG, or count the kind-grid items (tests/plot/test_grid.py canvas_grid), before reporting a faint 1 px mark as missing.
+- Rule: Read a faint or thin mark's colour, width and count from the image before calling it gone or changing a width
+- Source: handoff-rule of run 20261216-151439-e0ce10#62d6892cce
+
+## L-470 — 2026-12-21 — [crew-builder-plot] The UI saw "hairline" and suspected rounding; the width code
+- What: [crew-builder-plot] The UI saw "hairline" and suspected rounding; the width code was right and the cause was the colour blend of a non-emphasised series, found only by printing the pixel colours of the render => rule: when a line looks too thin or light in an export, read its drawn colour and pixel width from the image before changing a width rule.
+- Why: The UI suspected width rounding; the width was right and the pale look was the 55 % blend of a non-emphasised series, seen only in the printed pixel colours.
+- How to apply: Read the drawn colour and pixel width from the exported image; a context line that must keep its colour is LineSeries(plain=True).
+- Rule: Read a faint or thin mark's colour, width and count from the image before calling it gone or changing a width
+- Source: handoff-rule of run 20261221-073725-e14a56#55058235b1

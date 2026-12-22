@@ -34,3 +34,17 @@
 - How to apply: when a pixel test fails in the whole check, rerun it alone, then its module in order, then the check, before touching code; if it passes, keep the failing log, name the test and what ran beside it in the handoff's left, and change nothing for it
 - Rule: Rerun a failed pixel test alone and in module order before changing code, and report the flake with its log
 - Source: handoff-rule of run 20261215-190159-18a0ca#a3ad4a02df
+
+## L-342 — 2026-12-17 — [crew-builder-plot] E-494's single test never failed in 600 loaded rounds of its
+- What: [crew-builder-plot] E-494's single test never failed in 600 loaded rounds of its own body, yet the module-order loop of the pixel tests failed in 10 of 120 rounds, and the failing count matched a flat #f0f0f0 read exactly => rule: reproduce a flaky pixel test in its module order under load, and identify the bad read by the colour that gives the reported count, before you change the capture.
+- Why: The single test failed 0 of 600 loaded rounds while the pixel tests in module order failed 10 of 120; 251,778 unlike pixels of 252,000 is what a flat #f0f0f0 read gives.
+- How to apply: Loop test_point_image with FallbackPixelsTest under load, keep the failing reads, and match the differing count to a flat colour before editing paint_probe.capture.
+- Rule: Reproduce a flaky pixel test in its module order under load, and identify the bad read by its colour, before changing the capture
+- Source: handoff-rule of run 20261217-034507-ad3ea7#44d58656b2
+
+## L-343 — 2026-12-17 — [crew-builder-plot] The old capture accepted any read that was not all black; th
+- What: [crew-builder-plot] The old capture accepted any read that was not all black; the cure was a DwmFlush before the read (all 960 later reads were good at try 1) => rule: a capture of a cloaked window waits for a composed frame and checks that the read is this window's drawn frame, never its content.
+- Why: The old capture kept any read that was not all black, so a #f0f0f0, stale or half-composed frame passed; after a DwmFlush all 960 reads were good at try 1.
+- How to apply: tests/plot/paint_probe.py capture waits (DwmFlush), reads twice, checks size, equality and corners, and raises CaptureFault; it never looks at the content.
+- Rule: A capture of a cloaked window waits for a composed frame and checks that the read is this window's drawn frame, never its content
+- Source: handoff-rule of run 20261217-034507-ad3ea7#ed6fcd41e9

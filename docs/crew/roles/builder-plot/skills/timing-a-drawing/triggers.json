@@ -1,7 +1,9 @@
 {
   "layout": 2,
   "paths": [
-    "tests/plot/test_timing.py"
+    "tests/plot/test_timing.py",
+    "tests/plot/_background.py",
+    "tests/plot/__init__.py"
   ],
   "tools": [],
   "keywords": [
@@ -17,6 +19,10 @@
     "cold",
     "profile",
     "update_idletasks",
-    "spike"
+    "spike",
+    "Watcher",
+    "install_quiet_tk",
+    "foreground",
+    "tk.Tk"
   ]
 }

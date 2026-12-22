@@ -12,7 +12,7 @@ Since W3-plot-diemap-paint the DieMap draws up to `POINTS_VECTOR_MAX` visible po
 - Draw an image of canvas items with `_tklook.TkLookPainter` (Tk's own GDI calls), not Pillow, on Windows.
 - Compare captures of items and image pixel by pixel at display 1.0, 1.25 and 1.5; 1.0 always.
 - Each GDI/ctypes create or draw call: check for 0 and raise OSError before caching or selecting.
-- A forced-failure case asserts `GdiStub.forced()` first; a pixel test that fails in the check: rerun it alone.
+- A forced-failure case asserts `GdiStub.forced()` first; a flaky pixel test: loop its module under load.
 
 ## Rules
 
@@ -46,15 +46,25 @@ Example: tests/plot/test_image_fallback.py `ChartFallbackTest.test_each_failure_
 
 Lessons: L-216
 
-### Rerun a pixel test that failed in the check alone and in module order before changing code, and report the flake with its log
+### Rerun a failed or flaky pixel test in module order under load and identify the bad read before changing code or capture
 
-A pixel test that fails in the whole check but not in your own runs is rerun alone, then with its module in order, then the whole check, before you touch code. If it passes, keep the failing log, and name the test, the count and what ran beside it in the handoff's `## left`; change nothing for it.
+A pixel test that fails in the whole check is rerun alone, then looped with its module in order under load, before you touch code. Match the differing pixel count to what a bad read would give (a flat background colour, an earlier frame). If it only passes, keep the failing log and name the test, the count and what ran beside it in the handoff's `## left`.
 
-Why: in W5-plot-outside the first whole check failed `SamePixelsTest` "line at 150 %" with 19,586 differing pixels; it passed 3 times alone, in module order (93 tests) and in the rerun of the check, and a probe showed image and ovals identical. Changing the drawing for it would have changed a correct path.
+Why: a 19,586-pixel failure passed on every rerun with image and ovals identical. E-494's single test never failed in 600 loaded rounds, while the module-order loop failed 10 of 120, and its count (251,778 of 252,000) was that of a flat #f0f0f0 read.
 
-Example: `.venv/Scripts/python.exe -m unittest tests.plot.test_point_image.SamePixelsTest` alone, then `tests.plot.test_point_image`, then `checks/builder-plot.py`; the handoff of run 20261215-190159-18a0ca names the flaky case and keeps its log.
+Example: loop `tests.plot.test_point_image` with test_image_fallback's `FallbackPixelsTest` under load and keep the captures of failed rounds.
 
-Lessons: L-253
+Lessons: L-253, L-342
+
+### Keep a capture only after a composed frame, when it is this window's drawn frame, never judged by its content
+
+A capture of a cloaked window lets Tk draw, waits with DwmFlush, reads twice, and checks that the read is this window's drawn frame (size, two equal reads, its own background at the corners). It never accepts or retries a read because of what the drawing shows.
+
+Why: the old capture kept any read that was not all black, so a blank, stale or half-composed frame passed. With DwmFlush before the read, all 960 reads were good at the first try. A content check would retry away a pixel the painter really got wrong.
+
+Example: tests/plot/paint_probe.py `capture(widget, hwnd)` raises `CaptureFault`; tests/plot/test_capture.py `CaptureCasesTest`; test_point_image `test_one_wrong_pixel_still_fails`.
+
+Lessons: L-343
 
 ## Before hand-back
 
