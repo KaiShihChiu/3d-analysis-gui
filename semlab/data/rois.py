@@ -164,7 +164,7 @@ def changed_words(ca: str, at: str, then: Dict[str, Any], now: Optional[RoiRecor
 SAY_KEYS = ("leave_out_y", "shift_y", "start_y", "start_row_y", "count_y",
             "leave_out_x", "shift_x", "start_x", "start_row_x", "count_x")
 SHIFT_MAX = 40            # builder-ml's limit (`LinesJob.shift_*`: whole lines / gaps)
-LEAVE_OUT_MAX = 200
+LEAVE_OUT_MAX = 200       # the store's own: not tied to any number of semlab.ml, which takes any number of places
 START_ROW_MAX = 10000     # builder-ml's limit (`LinesJob.start_row_*`)
 
 
@@ -212,6 +212,7 @@ def say_of(leave_out_y=(), shift_y=0, leave_out_x=(), shift_x=0, start_y=None, s
                 c = float(ct)
             except (TypeError, ValueError):
                 raise DataError("The count of the %s used is a whole number (or None), not %r." % (ax, ct))
+            # the count's upper bound is the store's own, stricter: semlab.ml has none, so it is tied to nothing there
             if isinstance(ct, bool) or c != c or c != round(c) or c < 1 or c > START_ROW_MAX * 1000:
                 raise DataError("The count of the %s used is a whole number of 1 or more (or None), not %r." % (ax, ct))
             cv = int(c)

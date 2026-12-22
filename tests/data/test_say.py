@@ -19,6 +19,22 @@ COMB = dict(SAY, start_y=-17.0 / 3.0, start_row_y=2, count_y=5, start_x=0.1 + 0.
 RX2 = (60, 40, 1200, 700)
 
 
+class SayTiedToMlTest(unittest.TestCase):
+    def test_the_stores_keys_and_limits_are_ml_s(self):
+        """W15-data-keys-tied: `rois` keeps its own copy of `fswlines`' say keys and limits because `semlab.data` must
+        not import `semlab.ml`, so the product code cannot tie them; a test may import both. Keys equal as tuples, in
+        order; the shift and start-row limits equal (ml writes the latter as a literal, so it is tried at its edge).
+        Not tied, the store's own: `LEAVE_OUT_MAX` and the upper bound of a count (ml has neither)."""
+        from semlab.ml import MlError, fswlines
+        self.assertEqual(tuple(rois_mod.SAY_KEYS), tuple(fswlines.SAY_KEYS))
+        self.assertEqual(rois_mod.SHIFT_MAX, fswlines.MAX_SHIFT)
+        for key in ("start_row_y", "start_row_x"):
+            top = rois_mod.START_ROW_MAX
+            self.assertEqual(fswlines._check_say({key: top})[key], top)
+            with self.assertRaises(MlError):
+                fswlines._check_say({key: top + 1})
+
+
 class SayStoreTest(T._Recipe):
     NAME = "LOT11_W01"
 

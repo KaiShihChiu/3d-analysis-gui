@@ -8087,22 +8087,29 @@
       "wave": "",
       "after": [],
       "needs": "",
-      "status": "running",
+      "status": "done",
       "added": "2026-12-22T05:33:04",
       "parts": [
         {
           "n": "1",
           "text": "A test imports both lists and asserts they are equal, in order, so neither can grow without the other; tests may import across packages even though semlab.data must not import semlab.ml",
-          "state": "open"
+          "state": "done"
         },
         {
           "n": "2",
           "text": "Do the same for the mirrored limits (fswlines.MAX_SHIFT vs rois.SHIFT_MAX, and START_ROW_MAX) if they are meant to be equal; if they are not, say so in a comment",
-          "state": "open"
+          "state": "done"
         }
       ],
       "started": "2026-12-22T08:31:30",
-      "runsBefore": 247
+      "runsBefore": 247,
+      "runs": [
+        "20261222-083158-504a6c"
+      ],
+      "expected": 2,
+      "achieved": 2,
+      "closed": "2026-12-22T08:48:47",
+      "note": "SayTiedToMlTest ties the keys, the shift limit and the start-row limit; two limits deliberately untied with comments; check passed 585 tests"
     },
     {
       "id": "M17-steward-plot",
@@ -8148,6 +8155,45 @@
         {
           "n": "1",
           "text": "Run the new topic's eval case; if it does not discriminate, say so and either sharpen it or retire it with the reason",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W15-ui-shift-limit",
+      "role": "builder-ui",
+      "title": "The UI's third MAX_SHIFT = 40 copy: read the store's SHIFT_MAX or tie it with a test",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-22T08:48:54",
+      "parts": [
+        {
+          "n": "1",
+          "text": "semlab/ui/placing_jobs.py MAX_SHIFT is a third copy no test names: either read semlab.data.rois.SHIFT_MAX lazily (as SAY_KEYS now is) or assert they are equal in a ui test",
+          "state": "open"
+        }
+      ]
+    },
+    {
+      "id": "W15-ml-start-row-const",
+      "role": "builder-ml",
+      "title": "fswlines._check_say: the start-row limit as a named constant, and an error that gives the range",
+      "wave": "",
+      "after": [],
+      "needs": "",
+      "status": "planned",
+      "added": "2026-12-22T08:48:54",
+      "parts": [
+        {
+          "n": "1",
+          "text": "The limit 10000 is a literal inside _check_say; name it so tests and the data package can point at it instead of a private function",
+          "state": "open"
+        },
+        {
+          "n": "2",
+          "text": "Above the limit the error says 'is 0 or more', which does not say what is wrong: give the range",
           "state": "open"
         }
       ]

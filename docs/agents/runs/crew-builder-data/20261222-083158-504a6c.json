@@ -1,0 +1,309 @@
+{
+  "schema": 1,
+  "run_id": "20261222-083158-504a6c",
+  "agent_id": "aad31492e23520cc4",
+  "role": "builder-data",
+  "since": null,
+  "started": "2026-12-22T00:31:56.510000+00:00",
+  "ended": "2026-12-22T00:41:54.297000+00:00",
+  "duration_s": 597,
+  "messages": 7,
+  "tools": {
+    "Read": 2,
+    "Grep": 1,
+    "Bash": 5
+  },
+  "skills": {},
+  "tokens": {
+    "input": 14,
+    "output": 7820,
+    "cache_read": 195449,
+    "cache_create": 102810,
+    "total": 306093
+  },
+  "peak_context": 52412,
+  "start_context": 16323,
+  "end_state": "end_turn",
+  "versions": {
+    "agent-crew": "0.37.19"
+  },
+  "context_growth": 36089,
+  "model_s": 50.7,
+  "idle_s": 0.0,
+  "tool_s": {
+    "check": 539.6,
+    "test": 4.2,
+    "build": 0.0,
+    "read": 1.2,
+    "edit": 0.0,
+    "wait": 0.0,
+    "shell": 2.0,
+    "other": 0.0
+  },
+  "calls": {
+    "check": 3,
+    "test": 1,
+    "build": 0,
+    "read": 3,
+    "edit": 0,
+    "wait": 0,
+    "shell": 1,
+    "other": 0
+  },
+  "open_calls": 0,
+  "top_repeat": {
+    "kind": "check",
+    "count": 1,
+    "seconds": 538.4,
+    "label": "python.exe -B builder-data.py >"
+  },
+  "growth_by_kind": {
+    "read": 10540,
+    "check": 1319,
+    "tool": 9357,
+    "model": 7050,
+    "prompt": 7824,
+    "unattributed": 0
+  },
+  "chars_per_token": 2.34,
+  "rereads": {
+    "count": 0,
+    "tokens": 0
+  },
+  "largest_result": {
+    "tokens": 8880,
+    "chars": 20753,
+    "kind": "tool",
+    "tool": "Bash",
+    "label": "cd 3d-analysis-lab; sed -n"
+  },
+  "changed_lines": 0,
+  "tool_calls": {
+    "Read": 2,
+    "Grep": 1,
+    "Bash": 5
+  },
+  "skill_calls": {},
+  "first_call": {
+    "tool": "Read",
+    "path": "docs/crew/roles/builder-data/playbook.md"
+  },
+  "brief_rest": true,
+  "read_evidence": {
+    "window": "known",
+    "reads": [
+      {
+        "path": "docs/crew/roles/builder-data/playbook.md",
+        "first": 1,
+        "last": 163,
+        "delivered": 163,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/data/rois.py",
+        "first": 155,
+        "last": 225,
+        "delivered": 69,
+        "repeated": 0
+      },
+      {
+        "path": "semlab/ml/fswlines.py",
+        "first": 54,
+        "last": 1518,
+        "delivered": 136,
+        "repeated": 49,
+        "repeat_ranges": [
+          {
+            "first": 54,
+            "last": 54
+          },
+          {
+            "first": 139,
+            "last": 139
+          },
+          {
+            "first": 159,
+            "last": 159
+          },
+          {
+            "first": 164,
+            "last": 165
+          },
+          {
+            "first": 588,
+            "last": 588
+          },
+          {
+            "first": 610,
+            "last": 610
+          },
+          {
+            "first": 815,
+            "last": 815
+          },
+          {
+            "first": 825,
+            "last": 825
+          },
+          {
+            "first": 828,
+            "last": 829
+          },
+          {
+            "first": 864,
+            "last": 864
+          },
+          {
+            "first": 885,
+            "last": 885
+          },
+          {
+            "first": 910,
+            "last": 910
+          },
+          {
+            "first": 932,
+            "last": 932
+          },
+          {
+            "first": 1018,
+            "last": 1019
+          },
+          {
+            "first": 1042,
+            "last": 1042
+          },
+          {
+            "first": 1044,
+            "last": 1046
+          },
+          {
+            "first": 1069,
+            "last": 1069
+          },
+          {
+            "first": 1317,
+            "last": 1321
+          },
+          {
+            "first": 1326,
+            "last": 1327
+          },
+          {
+            "first": 1332,
+            "last": 1332
+          },
+          {
+            "first": 1341,
+            "last": 1342
+          },
+          {
+            "first": 1353,
+            "last": 1353
+          },
+          {
+            "first": 1364,
+            "last": 1364
+          },
+          {
+            "first": 1424,
+            "last": 1424
+          },
+          {
+            "first": 1426,
+            "last": 1426
+          },
+          {
+            "first": 1518,
+            "last": 1518
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 49
+        }
+      },
+      {
+        "path": "semlab/ml/fswrefine.py",
+        "first": 63,
+        "last": 556,
+        "delivered": 6,
+        "repeated": 0
+      },
+      {
+        "path": "tests/data/test_say.py",
+        "first": 1,
+        "last": 330,
+        "delivered": 104,
+        "repeated": 1,
+        "repeat_ranges": [
+          {
+            "first": 57,
+            "last": 57
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 1
+        }
+      },
+      {
+        "path": "tests/ui/test_profile_draw.py",
+        "first": 375,
+        "last": 400,
+        "delivered": 29,
+        "repeated": 3,
+        "repeat_ranges": [
+          {
+            "first": 385,
+            "last": 385
+          },
+          {
+            "first": 388,
+            "last": 388
+          },
+          {
+            "first": 391,
+            "last": 391
+          }
+        ],
+        "repeat_context": {
+          "unclassified": 3
+        }
+      }
+    ],
+    "searches": 5,
+    "search_batches": 5,
+    "search_requests": 6,
+    "map": {
+      "find": 0,
+      "tests": 0,
+      "other": 0
+    },
+    "map_lookups": {},
+    "edits": {
+      "observed": 0,
+      "succeeded": 0,
+      "failed": 0,
+      "accepted": "unknown"
+    },
+    "unknown": 5,
+    "orphans": 0,
+    "truncated": 0,
+    "failed_read_calls": 1,
+    "incomplete_read_calls": 0,
+    "unmatched_blocks": 4,
+    "output_lines": {
+      "examined": 586,
+      "attributed": 507
+    },
+    "coverage": "partial",
+    "reasons": [],
+    "snapshot": {
+      "files": 4,
+      "bytes": 160511,
+      "skipped": 0,
+      "limit": 2000000,
+      "reasons": [],
+      "source": "handback-working-tree"
+    }
+  }
+}
